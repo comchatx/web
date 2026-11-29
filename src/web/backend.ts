@@ -2,7 +2,7 @@ import type { Money } from "../shared/money.js";
 import type { StreamEvent } from "./stream-model.js";
 import type { DoorReason, DoorWork } from "../shared/door.js";
 import type { Language } from "./strings.js";
-import type { PendingPick, PickOutcome } from "../shared/card-choices.js";
+import type { PendingPick } from "../shared/card-choices.js";
 import type { Catalogue, Way } from "./catalogue.js";
 import type { DialogAnswer } from "../shared/dialog.js";
 import type { SignInStep } from "../shared/sign-in.js";
@@ -36,9 +36,9 @@ export type Balance = { readonly available?: number; readonly open_floor: number
  * `GET /me` read once: the box, the balance, how units read as money and the month's spending. Settings and the sidebar draw from this one
  * answer; a month the ledger could not give is absent, never zero.
  */
-/** The platform's word on the box's Machine: none running, one on its way up, or one started. */
-export type Machine = "off" | "starting" | "on";
-const MACHINES: readonly string[] = ["off", "starting", "on"];
+/** The account's word on its computer: off, on its way up, on, or closing. */
+export type Machine = "off" | "starting" | "on" | "closing";
+const MACHINES: readonly string[] = ["off", "starting", "on", "closing"];
 export const readMachine = (value: unknown): Machine | undefined => (typeof value === "string" && MACHINES.includes(value) ? value as Machine : undefined);
 
 /**
@@ -137,9 +137,12 @@ export type SeatsPrice = { readonly due: number; readonly next?: number; readonl
 export type SeatsBuy = { readonly seats: number; readonly at: number };
 /** A count of seats set: the count held now, and the count a cut sets for the renewal. */
 export type SeatsSet = { readonly seats: number; readonly next?: number };
-/** Why the platform did not change the count, which stays as it was: `declined`, `seats_limit`, `seats_taken`, `no_subscription`, `cancelling` or `retrying`. */
+/**
+ * Why the platform did not change the count, which stays as it was: `declined`, `seats_limit`, `seats_taken`, `no_subscription`, `cancelling` or
+ * `retrying`; a decline carries the payment provider's own message, where it gave one.
+ */
 export class SeatsRefused extends Error {
-  constructor(readonly reason: string) { super(reason); }
+  constructor(readonly reason: string, readonly words?: string) { super(reason); }
 }
 /** An invitation waiting on the signed-in person: the organization it is to, the role, and who sent it. */
 export type InvitedTo = { readonly id: string; readonly organization: { readonly id: string; readonly name: string }; readonly role: MemberRole; readonly inviter?: string };
@@ -261,7 +264,8 @@ export type Coupon = {
 /** The account's invitation link while it is a member, and the friends it brought, newest news first. */
 export type Invitations = { readonly link?: string; readonly coupons: readonly Coupon[] };
 /** The payment provider's word on a payment or a card confirmed in the page. */
-export type PayAnswer = { readonly state: "paid" | "saved" | "checking" | "open" } | { readonly state: "refused"; readonly code: string };
+/** A refusal carries the provider's code, and its own message where it gave one, in the page's language as the provider has it. */
+export type PayAnswer = { readonly state: "paid" | "saved" | "checking" | "open" } | { readonly state: "refused"; readonly code: string; readonly message?: string };
 /** The element a form's fields are drawn into, named by what is asked of it: this module is also read where there is no page. */
 export type FormBox = { replaceChildren(...nodes: unknown[]): void };
 /** The provider's form for one session: the total it will take, as it prints it, its fields drawn into a box, and the confirm. */
@@ -394,13 +398,16 @@ export type FieldsCheck = { readonly ok: true } | { readonly ok: false; readonly
 export type Spending = { readonly credited?: number; readonly spent: { readonly model: number; readonly sources: number; readonly boxTime?: number; readonly boxStorage?: number } };
 
 /**
- * `via` names the person's own credential a model comes through; a model without one is the platform's. `aggregator` says its provider
+ * `via` names the person's own credential a model comes through. `aggregator` says its provider
  * serves other makers' models and names the maker ahead of the model id, as the box's catalogue marks the provider.
  */
 export type Model = {
   readonly provider: string; readonly id: string; readonly name: string; readonly via?: string; readonly aggregator?: true;
-  /** Which of the person's credentials `via` names, where the answer says; without it the provider's own records say. */
-  readonly own?: "key" | "account";
+  /**
+   * Who pays for it, as a read that answered says: the platform where `/me` serves it, the person's key or account where their
+   * credentials name it. Absent where no read said, and then no payer is named.
+   */
+  readonly own?: "platform" | "key" | "account";
   /** The series the model is a version of, where the vendor's models are offered by series. */
   readonly series?: string;
   /** On the card's offer: the id of that series, which a pick of the row names, and whether the person pinned this version of it. */
@@ -423,6 +430,8 @@ export type Models = {
   /** The levels pi offers for the model in use, in pi's order, as its `get_available_thinking_levels` answers beside that `get_state`. */
   readonly thinkingLevels?: readonly string[];
 };
+/** What the running computer did with a pick or a level handed to it: took it, or has it for its next model call. */
+export type Handed = "taken" | "handed";
 /** What the account's list says of the thinking level: the entry still waiting for the box, and how the box ended the last one. */
 export type RowThinking = {
   readonly waiting?: { readonly id: string; readonly level: string };
@@ -458,6 +467,10 @@ export class Unopened extends Error {
 /** A command the box was not there to take: not running, closing, or with its control not up yet. pi never saw it. */
 export class NotRunning extends Error {
   constructor() { super("the box was not there to take the command"); }
+}
+/** A key its vendor refused at its save: `words` are the vendor's own, where it gave any. */
+export class KeyRefused extends Error {
+  constructor(readonly words?: string) { super("invalid_api_key"); }
 }
 /** A command pi answered and refused: `words` are pi's own reason, where it gave one. */
 export class Refused extends Error {
@@ -598,9 +611,10 @@ export type Version = { readonly id: string; readonly name: string; readonly inp
 export type Series = { readonly name: string; readonly versions: readonly Version[]; readonly inChat: boolean; readonly pinned?: string; readonly gone?: string; readonly maker?: Maker; readonly listed?: true };
 /**
  * What chat offers where the record keeps series: the vendors on the card, in their order, and the models their ticked series are on now,
- * each named by its series; and the vendors holding chat's places, the turned-off ones among them.
+ * each named by its series; what else each of those vendors' ways reach, which the menu lists after them; and the vendors holding chat's
+ * places, the turned-off ones among them.
  */
-export type ChatOffer = { readonly vendors: readonly string[]; readonly models: readonly Model[]; readonly places: readonly string[] };
+export type ChatOffer = { readonly vendors: readonly string[]; readonly models: readonly Model[]; readonly rest?: readonly Model[]; readonly places: readonly string[] };
 /** Every vendor's chat series by the vendor's plugin id, held or not; a vendor with no series is absent. */
 export type SeriesByVendor = Readonly<Record<string, readonly Series[]>>;
 /** The version a series is on now: the one pinned, else the latest; none for a series with no version. */
@@ -780,22 +794,15 @@ export interface Backend {
   ruleSeen(): Promise<boolean>;
   /** Keeps in the person's card choices that they need not be told the rule again. */
   seeRule(): Promise<void>;
-  /** The model chosen and not yet taken by pi, kept by the platform for the next message; none when nothing waits. */
-  pendingPick(): Promise<PendingPick | undefined>;
   /**
-   * Chooses a model: a running box takes it (`taken`); otherwise the platform keeps it for the next message (`pending`), and no box is
-   * woken for it. Rejects with `model_not_allowed` for a model the account may not use, `model_refused` when pi would not switch, and
-   * otherwise with the failure.
+   * Hands a model pick to the running computer, and nothing is kept of it: pi took it (`taken`), or has it and uses it from its next model
+   * call (`handed`). Rejects with `model_refused` when pi would not switch, `computer_off` while the computer is off, and otherwise with the failure.
    */
-  pick(pick: PendingPick): Promise<"taken" | "pending">;
-  /** Hears what became of a pending pick at a message, which the platform hands to the box first: `taken`, or the refusal's code. */
-  onPickOutcome(listener: (outcome: PickOutcome) => void): void;
-  /** The thinking level waiting in the account's list, and the end the box last gave one, read with the pending pick. */
-  pendingThinking(): Promise<RowThinking>;
-  /** 保持开机 as the account's row holds it, read with the pending pick and never from cx's computer; none where the row could not be read. */
+  pick(pick: PendingPick): Promise<Handed>;
+  /** 保持开机 as the account's row holds it, never read from cx's computer; none where the row could not be read. */
   keptAwake(): Promise<Awake | undefined>;
-  /** Chooses pi's thinking level: the platform keeps it in the account's list for the box, whatever the box is doing, and answers the entry it became. */
-  chooseThinking(level: string): Promise<{ readonly id: string; readonly level: string }>;
+  /** Hands pi a thinking level as `pick` hands a model, answered the same way; a refusal is `thinking_refused`. */
+  chooseThinking(level: string): Promise<Handed>;
   /**
    * The list. Rejects where no list can be read — with the computer's own reason where it answered that it could not list, else with
    * the platform's word or the status.

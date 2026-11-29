@@ -6,10 +6,13 @@ import { kindOf, turnOf } from "./cx-scene.js";
 import { PlatformBackend } from "./platform-backend.js";
 import { lineOf } from "./step-line.js";
 import { FileUploads } from "./file-uploads.js";
-import { FLOOR_MS, LIFE_WAIT_MS, OPEN_RETRIES, STOP_WAIT_MS, TURN_WAIT_MS, Visit, WAIT_MS } from "./visit.js";
+import { OPTION_FORM } from "../shared/option-form.js";
+import { FLOOR_MS, LIFE_WAIT_MS, OPEN_BOUND_MS, OPEN_RETRIES, STOP_WAIT_MS, TURN_WAIT_MS, Visit, WAIT_MS } from "./visit.js";
 
 const EPOCH = "a".repeat(32);
 const ME: Me = { kind: "signed_in", account: "acct", email: undefined, name: undefined, box: "provisioned", balance: { available: 1000, open_floor: 10, can_open: true }, money: { currency: "USD", unitsPerMinor: 1 }, spending: undefined };
+/** The account answering with no word on the computer, as the platform does when its read of the Machine fails. */
+const NAMELESS = { ...ME, machine: undefined } as Me;
 const entry = (seq: number, body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => ({ epoch: EPOCH, seq, entryId: `e${seq}`, body });
 const said = (seq: number, content: string): Readonly<Record<string, unknown>> => entry(seq, { form: "message", role: "user", content });
 const answered = (seq: number, text: string): Readonly<Record<string, unknown>> => entry(seq, { form: "message", role: "assistant", content: [{ form: "text", text }], stopReason: "stop" });
@@ -63,10 +66,24 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   let slowAccount: Promise<void> | undefined;
   /** The messages that reached pi, through the platform or straight. */
   const delivered: string[] = [];
+  /** Fly's Machine as the account names it where the test's account names none: off once the box closed or its stream ended so, on when it opens. */
+  let stopped = false;
+  /** Opens under way, the page's or the platform's: the account reads the computer starting from the ask. */
+  let opening = 0;
+  /** Closes under way: routing writes the ask before it asks the box, and the account reads the computer closing from then. */
+  let closeAsking = 0;
+  /** The box said it is closing: the end of its stream that follows is its Machine stopping. */
+  let closingSaid = false;
+  /** A close asked from elsewhere, the row's last ask until an open is asked. */
+  let closeElsewhere = false;
+  // Where the test's account names no Machine, it says what the platform would, in every state: starting from an open's ask until it
+  // answers, off once the box closed or routing found none, closing from a close's ask until the box is off, and on otherwise: a box
+  // that closes with no close asked, by its own timer or a stop signal, is on to the account until its Machine stops.
+  const account = (read: Me): Me => (read?.kind !== "signed_in" || "machine" in read ? read : { ...read, machine: opening > 0 ? "starting" : stopped ? "off" : closeAsking > 0 || closeElsewhere ? "closing" : "on" });
   const visit = new Visit({
     backend: {
-      open: async () => { asked.push("open"); await options.openAnswered; return opens.shift() ?? { kind: "open" }; },
-      close: async () => { asked.push("close"); await options.closing?.(); return options.closeAnswer ?? "closed"; },
+      open: async () => { asked.push("open"); closeElsewhere = false; opening++; try { await options.openAnswered; } finally { opening--; } const opened = opens.shift() ?? { kind: "open" }; if (opened.kind === "open" || opened.kind === "opening") stopped = false; return opened; },
+      close: async () => { asked.push("close"); closeAsking++; try { await options.closing?.(); } finally { closeAsking--; } const answer = options.closeAnswer ?? "closed"; if (answer === "closed") stopped = true; return answer; },
       restart: async () => { asked.push("restart"); if (options.restartAnswer === "fails") throw new Error("restart answered 503"); return options.restartAnswer ?? "restarted"; },
       stream: (since, hear, broken) => {
         asked.push(`stream ${since ?? "-"}`);
@@ -100,7 +117,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
         if ((type === "prompt" || type === "steer") && !visit.awake && !boxUp) {
           const held = { id: hold ?? (++heldIds).toString(16).padStart(16, "0"), message: String(command["message"]), at: now };
           row = [...row, held];
-          platformOpen ??= (async (): Promise<Opened> => { asked.push("platform open"); await options.openAnswered; return opens.shift() ?? { kind: "open" }; })().finally(() => { platformOpen = undefined; });
+          platformOpen ??= (async (): Promise<Opened> => { asked.push("platform open"); closeElsewhere = false; opening++; try { await options.openAnswered; } finally { opening--; } return opens.shift() ?? { kind: "open" }; })().finally(() => { platformOpen = undefined; });
           const opened = await platformOpen;
           // One taken back meanwhile is not sent: the platform answers that it kept it.
           if (!row.includes(held)) return { held };
@@ -110,6 +127,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
           if (opened.kind === "failed") throw new Unopened(opened);
           // The box up, the platform sends what it kept and answers with pi's own answer, as below.
           boxUp = true;
+          stopped = false;
           kept = held;
         }
         if (type === "prompt" || type === "steer") delivered.push(String(command["message"]));
@@ -137,12 +155,12 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
         return type === "prompt" || type === "steer" ? { sentAt: now } : {};
       },
     },
-    account: async () => { asked.push("me"); const read = me; if (slowAccount !== undefined) await slowAccount; return read; },
+    account: async () => { asked.push("me"); const read = account(me); if (slowAccount !== undefined) await slowAccount; return read; },
     glance: () => { options.glance?.(); },
     now: () => now,
     later: (ms, then) => { const timer = { at: now + ms, then, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true; }; },
     place: { read: () => kept, write: (word) => { kept = word; } },
-    changed: (what) => { whats.push(what); drawn.push(visit.idle); waiting.push(visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []))); switching.push({ said: visit.box === "waking", refused: visit.blocked !== undefined, given: given.length }); },
+    changed: (what) => { whats.push(what); drawn.push(visit.idle); waiting.push(visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []))); switching.push({ said: visit.computer === "starting", refused: visit.blocked !== undefined, given: given.length }); },
     heard: () => { asked.push("heard"); },
     board: () => { options.board?.(); },
     giveBack: (messages, how, why) => { given.push(...messages); whys.push(why); if (how === "asked") taken.push(...messages); },
@@ -168,12 +186,21 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     expect(open).toHaveLength(1);
     return open[0]!;
   };
-  const hear = async (event: string, data: unknown): Promise<void> => { live().hear({ event, data }); await settle(); };
-  const end = async (reason: string, status?: number): Promise<void> => { if (reason === "box_ended" || reason === "box_unavailable") boxUp = false; const connection = live(); connection.closed = true; connection.hear({ event: "end", data: { reason, ...(status === undefined ? {} : { status }) } }); await settle(); };
+  const hear = async (event: string, data: unknown): Promise<void> => {
+    if (event === "sleep" && typeof data === "object" && data !== null && (data as Record<string, unknown>)["dueInMs"] === 0) closingSaid = true;
+    if (event === "life") { closingSaid = false; stopped = false; }
+    live().hear({ event, data }); await settle();
+  };
+  const end = async (reason: string, status?: number, word?: string): Promise<void> => {
+    if (reason === "box_ended" && closingSaid) stopped = true;
+    if (reason === "box_unavailable" && status === 409) { if (word === "box_closing") closingSaid = true; else stopped = true; }
+    if (reason === "box_ended" || reason === "box_unavailable") boxUp = false; const connection = live(); connection.closed = true; connection.hear({ event: "end", data: { reason, ...(status === undefined ? {} : { status }), ...(word === undefined ? {} : { word }) } }); await settle(); };
   return {
     visit, asked, posted, delivered, connections, given, taken, whys, drawn, whats, waiting, switching, settle, pass, live, hear, end,
     refuse: (words: string | undefined) => { refusal = words; },
     setMe: (next: Me) => { me = next; },
+    /** A close asked from elsewhere, another tab's or the floor's: routing wrote its ask, so the account says closing until the box is off. */
+    closeAsked: () => { closeElsewhere = true; },
     failCommands: (types?: readonly string[]) => { commandFails = types ?? true; },
     piHolds: (messages: readonly string[]) => { piHolds = messages; },
     kept: () => kept,
@@ -189,7 +216,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
 }
 
 /** Whether the computer is drawn switching on. */
-const starting = (page: { readonly visit: Visit }): boolean => page.visit.box === "waking";
+const starting = (page: { readonly visit: Visit }): boolean => page.visit.computer === "starting";
 
 /** A page opened on a box that sleeps: the store's copy of its life, then the relay's word that routing found the box not running. */
 async function openedAsleep(options: Parameters<typeof world>[0] = {}) {
@@ -200,7 +227,7 @@ async function openedAsleep(options: Parameters<typeof world>[0] = {}) {
   return page;
 }
 
-/** A page whose box is awake and idle. */
+/** A page whose box is awake and idle: it asked the account, the stream, the account again at the life, and heard it. */
 async function openedAwake(options: Parameters<typeof world>[0] = {}) {
   const page = world(options);
   await page.visit.look();
@@ -213,12 +240,13 @@ async function openedAwake(options: Parameters<typeof world>[0] = {}) {
 describe("a page opens on what the store holds, and on nothing else", () => {
   it("reads the account and asks the newest part of its kept life, draws the stored exchange from one read, and opens nothing", async () => {
     const page = await openedAsleep();
-    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`]);
+    // Routing's word that the box is not running has the account read once, which says it off.
+    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me"]);
     expect(page.visit.stream.items).toHaveLength(80);
-    expect([page.visit.stream.cursor, page.visit.box, page.visit.connection]).toEqual([`${EPOCH}:80`, "asleep", "idle"]);
+    expect([page.visit.stream.cursor, page.visit.link, page.visit.connection]).toEqual([`${EPOCH}:80`, "asleep", "idle"]);
     // A box asleep is not looked for again, and nothing opens it: an hour passes and the page asks nothing.
     await page.pass(60 * 60_000);
-    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`]);
+    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me"]);
   });
 
   it("asks for the newest part when it kept no place, for the store to say which life the box last named", async () => {
@@ -231,8 +259,9 @@ describe("a page opens on what the store holds, and on nothing else", () => {
 
   it("knows a box that runs by its life on the same connection, and only then reads what only a running box answers", async () => {
     const page = await openedAwake();
-    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "heard"]);
-    expect([page.visit.box, page.visit.running, page.visit.idle]).toEqual(["awake", false, true]);
+    // The life reads the account once: its answer, not the life, says the computer is on.
+    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me", "heard"]);
+    expect([page.visit.link, page.visit.running, page.visit.idle]).toEqual(["awake", false, true]);
   });
 
   it("sends pi nothing while the box is awake and idle: an hour passes, by the page's waits and by the window's timers, and no get_state goes out", async () => {
@@ -264,21 +293,45 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     expect(page.asked).toEqual(["me", "me"]);
   });
 
+  it("holds the computer off while the account says it is off or starting, and not before the account first answers or once it is on", async () => {
+    const starting = world({ me: { ...ME, machine: "starting" } as Me });
+    expect(starting.visit.off).toBe(false);
+    await starting.visit.look();
+    expect([starting.visit.machine, starting.visit.off]).toEqual(["starting", true]);
+    const on = await openedAwake();
+    expect([on.visit.machine, on.visit.off]).toEqual(["on", false]);
+    const asleep = world({ me: { ...ME, machine: "off" } as Me });
+    await asleep.visit.look();
+    expect([asleep.visit.machine, asleep.visit.off]).toEqual(["off", true]);
+  });
+
+  it("holds the computer off when the account says starting after a press whose answer was lost on a page that heard its stream awake, and on when it says on", async () => {
+    for (const [machine, off] of [["starting", true], ["on", false]] as const) {
+      const page = await openedAwake();
+      expect(page.visit.off).toBe(false);
+      // The press answered 502 box_unreachable: the page reads the account again, which names the machine.
+      page.setMe({ ...ME, machine } as Me);
+      await page.visit.look();
+      expect([page.visit.machine, page.visit.off], machine).toEqual([machine, off]);
+    }
+  });
+
   it("draws a start the account says is under way as one, its time unknown: the box's 'not there yet' draws no sleep, the account is read until it says on, and then the box is listened to", async () => {
     const page = world({ me: { ...ME, machine: "starting" } as Me });
     await page.visit.look();
     // The page listens once, for what is stored; the box is not up yet.
-    expect([page.visit.box, page.visit.startUntimed, page.asked]).toEqual(["waking", true, ["me", `stream ${EPOCH}:newest`]]);
+    expect([page.visit.computer, page.visit.startUntimed, page.asked]).toEqual(["starting", true, ["me", `stream ${EPOCH}:newest`]]);
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, page.visit.startUntimed]).toEqual(["waking", true]);
+    expect([page.visit.computer, page.visit.startUntimed]).toEqual(["starting", true]);
     // While the account says it starts, the account alone is read.
+    // Routing's 409 reads the account once; while it says it starts, the account alone is read.
     await page.pass(WAIT_MS);
-    expect([page.visit.box, page.asked]).toEqual(["waking", ["me", `stream ${EPOCH}:newest`, "me"]]);
+    expect([page.visit.computer, page.asked]).toEqual(["starting", ["me", `stream ${EPOCH}:newest`, "me", "me"]]);
     page.setMe({ ...ME, machine: "on" } as Me);
     await page.pass(WAIT_MS);
-    expect([page.asked, page.visit.startUntimed]).toEqual([["me", `stream ${EPOCH}:newest`, "me", "me", `stream ${EPOCH}:newest`], false]);
+    expect([page.asked, page.visit.startUntimed]).toEqual([["me", `stream ${EPOCH}:newest`, "me", "me", "me", `stream ${EPOCH}:newest`], false]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    expect(page.visit.box).toBe("awake");
+    expect(page.visit.link).toBe("awake");
   });
 
   it("draws a start the account read as off once the account says the computer is off", async () => {
@@ -287,7 +340,7 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     await page.end("box_unavailable", 409);
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.pass(WAIT_MS);
-    expect([page.visit.box, page.visit.startUntimed]).toEqual(["asleep", false]);
+    expect([page.visit.link, page.visit.startUntimed]).toEqual(["asleep", false]);
   });
 
   it("keeps a start it read as one of unknown beginning through an account read that fails: the line counts no time it does not know", async () => {
@@ -296,12 +349,12 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     await page.end("box_unavailable", 409);
     page.setMe(undefined as unknown as Me);
     await page.pass(WAIT_MS);
-    const line = lineOf({ stream: page.visit.stream, atWork: page.visit.atWork, starting: page.visit.box === "waking", untimed: page.visit.startUntimed });
-    expect([page.visit.box, page.visit.startUntimed, typeof line === "object" ? line.timed : line]).toEqual(["waking", true, false]);
+    const line = lineOf({ stream: page.visit.stream, atWork: page.visit.atWork, starting: page.visit.computer === "starting", untimed: page.visit.startUntimed });
+    expect([page.visit.computer, page.visit.startUntimed, typeof line === "object" ? line.timed : line]).toEqual(["starting", true, false]);
     // The next true answer ends it.
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.pass(WAIT_MS);
-    expect([page.visit.box, page.visit.startUntimed]).toEqual(["asleep", false]);
+    expect([page.visit.link, page.visit.startUntimed]).toEqual(["asleep", false]);
   });
 
   it("stops reading the account for a start it read once the box is heard alive and the account says on with nothing held", async () => {
@@ -312,8 +365,9 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     await page.pass(WAIT_MS);
     const reads = page.asked.filter((one) => one === "me").length;
     await page.pass(3 * WAIT_MS);
-    expect([page.visit.box, page.visit.startUntimed, page.asked.filter((one) => one === "me").length]).toEqual(["awake", false, reads]);
-    expect(reads).toBe(2);
+    expect([page.visit.link, page.visit.startUntimed, page.asked.filter((one) => one === "me").length]).toEqual(["awake", false, reads]);
+    // The first look, the read the life asks, and the one the held message asked.
+    expect(reads).toBe(3);
   });
 
   it("reads the account again slowly while the balance is under the floor, and still shows the stored exchange", async () => {
@@ -322,10 +376,10 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`]);
     await page.pass(FLOOR_MS);
     expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me"]);
-    // A box known asleep has nothing to say: the next reads are of the account alone.
+    // A box known asleep has nothing to say: routing's 409 reads the account, and the next reads are of the account alone.
     await page.end("box_unavailable", 409);
     await page.pass(2 * FLOOR_MS);
-    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me", "me", "me"]);
+    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me", "me", "me", "me"]);
     // Nothing the person does opens a box the floor keeps shut: the message goes back.
     await page.visit.send("hello");
     expect([page.asked.includes("open"), page.given]).toEqual([false, ["hello"]]);
@@ -339,11 +393,11 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     await page.settle();
     expect(page.visit.stream.items.at(-1)).toMatchObject({ kind: "user", text: "next question", pending: true });
     await sending;
-    expect([page.visit.box, page.asked.slice(2)]).toEqual(["waking", ["prompt next question steer", "platform open", `stream ${EPOCH}:80`]]);
+    expect([page.visit.link, page.asked.slice(3)]).toEqual(["opened", ["prompt next question steer", "platform open", `stream ${EPOCH}:80`]]);
     // Answered with pi's own answer once the platform sent it: the box's moment for it, as for any message the box took.
     expect([page.given, page.visit.stream.items.at(-1)]).toEqual([[], expect.objectContaining({ text: "next question", pending: true, sentAt: 0 })]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    expect(page.visit.box).toBe("awake");
+    expect(page.visit.link).toBe("awake");
     // pi's record of it, which the platform sent, takes its place: drawn once, and sent by the page once.
     await page.hear("entry", entry(81, { form: "message", role: "user", content: "next question", timestamp: 5 }));
     expect(page.visit.stream.items.filter((item) => item.kind === "user" && item.text === "next question")).toEqual([expect.objectContaining({ pending: false })]);
@@ -414,7 +468,7 @@ describe("the box opens for a message, or for cx, and for nothing that only read
   it("sends straight to a box that is awake, opening nothing", async () => {
     const page = await openedAwake();
     await page.visit.send("more");
-    expect(page.asked.slice(3)).toEqual(["prompt more steer"]);
+    expect(page.asked.slice(4)).toEqual(["prompt more steer"]);
   });
 
   it("gives back every message the platform kept for an open that was refused, and draws what the open came to", async () => {
@@ -423,7 +477,7 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     await page.visit.send("two");
     expect(page.given).toEqual(["one", "two"]);
     expect(page.visit.stream.items.some((item) => item.kind === "user" && item.pending)).toBe(false);
-    expect([page.visit.box, page.visit.blocked]).toEqual(["asleep", { kind: "refused", reason: "global_limit" }]);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "refused", reason: "global_limit" }]);
     expect(page.asked.filter((one) => one === "platform open" || one === "open")).toEqual(["platform open"]);
   });
 
@@ -432,11 +486,11 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     expect(starting(page)).toBe(false);
     const sending = page.visit.send("next question");
     await page.settle();
-    expect([page.visit.box, starting(page)]).toEqual(["waking", true]);
+    expect([page.visit.link, starting(page)]).toEqual(["opened", true]);
     // Heard awake, the computer is on: the start ends with the computer, not with the message's turn.
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, page.visit.atWork, starting(page)]).toEqual(["awake", true, false]);
+    expect([page.visit.link, page.visit.atWork, starting(page)]).toEqual(["awake", true, false]);
     await page.hear("turn", { kind: "turn", running: true });
     expect(starting(page)).toBe(false);
     // A message sent while that turn runs steers it: the computer is on, and nothing says otherwise when the turn ends before pi takes it.
@@ -444,12 +498,13 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     page.live().hear({ event: "turn", data: { kind: "turn", running: false } });
     expect([page.visit.atWork, starting(page)]).toEqual([true, false]);
     await steering;
-    // A computer that said it is going to sleep now is switched on again for a message.
+    // A message sent to a computer the account says is closing waits behind the close, drawn closing, and the account says its start.
     const closing = await openedAwake();
+    closing.closeAsked();
     await closing.hear("sleep", { kind: "sleep", dueInMs: 0 });
     void closing.visit.send("before it sleeps");
     await closing.settle();
-    expect(starting(closing)).toBe(true);
+    expect([starting(closing), closing.visit.computer]).toEqual([false, "closing"]);
     // A message that starts no turn ends its wait with the wait for its turn.
     const quiet = await openedAsleep();
     const command = quiet.visit.send("/a-command");
@@ -464,7 +519,7 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     const page = world();
     await page.visit.look();
     await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: stored });
-    expect(page.visit.box).toBe("unknown");
+    expect(page.visit.link).toBe("unknown");
     const sending = page.visit.send("hello");
     await page.settle();
     await page.hear("life", { kind: "life", epoch: EPOCH });
@@ -476,14 +531,14 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     await gone.visit.look();
     const waiting = gone.visit.send("hello");
     await gone.settle();
-    expect(gone.visit.box).toBe("unknown");
+    expect(gone.visit.link).toBe("unknown");
     await gone.end("box_unavailable", 409);
-    expect(gone.visit.box).toBe("waking");
+    expect(gone.visit.link).toBe("waking");
     answer();
     await gone.settle();
     await gone.hear("life", { kind: "life", epoch: EPOCH });
     await waiting;
-    expect([gone.visit.box, gone.asked.includes("prompt hello steer")]).toEqual(["awake", true]);
+    expect([gone.visit.link, gone.asked.includes("prompt hello steer")]).toEqual(["awake", true]);
   });
 
   it("ends a start with what a refused open came to, and gives the message back", async () => {
@@ -505,7 +560,7 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     page.failCommands();
     await page.visit.send("one");
     // Nothing reached the platform, so nothing was kept: the message is back where it was written, and the account is read to learn whether the platform is there.
-    expect([page.given, page.visit.box, page.asked.includes("open"), page.asked.at(-1)]).toEqual([["one"], "asleep", false, "me"]);
+    expect([page.given, page.visit.link, page.asked.includes("open"), page.asked.at(-1)]).toEqual([["one"], "asleep", false, "me"]);
     const after = page.switching.filter((draw) => draw.given > 0);
     expect([after.length > 0, after.some((draw) => draw.said)]).toEqual([true, false]);
   });
@@ -523,25 +578,144 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     // Long past the three waits it is still a start: nothing ends it, and nothing is said in its place.
     for (let round = 0; round < 38; round++) await page.pass(OPEN_RETRIES[2]);
     expect(page.asked.filter((one) => one === "open")).toHaveLength(42);
-    expect([page.visit.box, page.visit.blocked, page.given, page.waiting.at(-1)]).toEqual(["waking", undefined, [], []]);
+    expect([page.visit.link, page.visit.blocked, page.given, page.waiting.at(-1)]).toEqual(["waking", undefined, [], []]);
     await page.pass(OPEN_RETRIES[2]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, page.given, page.asked.at(-1)]).toEqual(["awake", [], "heard"]);
+    expect([page.visit.link, page.given, page.asked.at(-1)]).toEqual(["awake", [], "heard"]);
   });
+  it("ends 「正在开机」 in 已开机 when the box it attached to is heard alive, however long its boot takes inside the bound", async () => {
+    const page = await openedAsleep();
+    const waking = page.visit.wake();
+    await page.settle();
+    // 11-27: the open attached to a Machine Fly's proxy started, whose box was still booting and said nothing for a while.
+    await page.pass(LIFE_WAIT_MS);
+    await waking;
+    expect([page.visit.link, page.visit.computer]).toEqual(["opened", "starting"]);
+    await page.pass(OPEN_BOUND_MS - LIFE_WAIT_MS - 1);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
+    await page.pass(OPEN_BOUND_MS);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
+  });
+
+  it("ends 「正在开机」 in a refusal the seller can press again when the opened box is not heard alive within the bound", async () => {
+    const page = await openedAsleep();
+    const waking = page.visit.wake();
+    await page.settle();
+    await page.pass(LIFE_WAIT_MS);
+    await waking;
+    await page.pass(OPEN_BOUND_MS - LIFE_WAIT_MS);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "failed", step: "box", status: 504, reason: "no_life" }]);
+    expect(page.visit.canOpen).toBe(true);
+    // Pressed again, it opens again.
+    const opens = page.asked.filter((one) => one === "open").length;
+    void page.visit.wake();
+    await page.settle();
+    expect(page.asked.filter((one) => one === "open")).toHaveLength(opens + 1);
+  });
+
+  it("ends an open answered between states in the same refusal once the bound from the press has passed", async () => {
+    const between: Opened = { kind: "refused", reason: "box_closing" };
+    const page = await openedAsleep({ opens: Array.from({ length: 100 }, () => between) });
+    const waking = page.visit.wake();
+    await page.pass(OPEN_BOUND_MS + OPEN_RETRIES[2]);
+    await waking;
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "failed", step: "box", status: 504, reason: "no_life" }]);
+  });
+
+  it("ends a start whose open never answers at its deadline, lets that open go, and a press after it opens anew", async () => {
+    const page = await openedAsleep({ openAnswered: new Promise<void>(() => undefined) });
+    const waking = page.visit.wake();
+    await page.settle();
+    await page.pass(OPEN_BOUND_MS - 1);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["waking", undefined]);
+    await page.pass(1);
+    expect(await waking).toBe(false);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "failed", step: "box", status: 504, reason: "no_life" }]);
+    const opens = page.asked.filter((one) => one === "open").length;
+    void page.visit.wake();
+    await page.settle();
+    expect([page.asked.filter((one) => one === "open").length, page.visit.link]).toEqual([opens + 1, "waking"]);
+  });
+
+  it("asks a refused start again until its deadline and not once after it", async () => {
+    const page = await openedAsleep({ opens: Array.from({ length: 200 }, (): Opened => ({ kind: "refused", reason: "lease_held" })) });
+    const waking = page.visit.wake();
+    await page.settle();
+    await page.pass(OPEN_BOUND_MS);
+    expect(await waking).toBe(false);
+    expect(page.visit.blocked).toEqual({ kind: "failed", step: "box", status: 504, reason: "no_life" });
+    const opens = page.asked.filter((one) => one === "open").length;
+    await page.pass(OPEN_BOUND_MS);
+    expect(page.asked.filter((one) => one === "open")).toHaveLength(opens);
+  });
+
+  it("gives each start its own deadline: one ended by sleep cannot end a press that follows it", async () => {
+    // The first press opens; the second meets a box between states, asked again across where the first's deadline fell.
+    const page = await openedAsleep({ opens: [{ kind: "open" }, ...Array.from({ length: 10 }, (): Opened => ({ kind: "refused", reason: "lease_held" }))] });
+    const first = page.visit.wake();
+    await page.settle();
+    // The first start's box is found not running: asleep, its start over.
+    await page.end("box_unavailable", 409);
+    await page.pass(LIFE_WAIT_MS);
+    await first;
+    expect(page.visit.link).toBe("asleep");
+    await page.pass(OPEN_BOUND_MS - LIFE_WAIT_MS - 1_000);
+    const second = page.visit.wake();
+    await page.settle();
+    // Past where the first start's deadline fell, the second is still under way, asked again.
+    await page.pass(5_000);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["waking", undefined]);
+    await page.pass(OPEN_RETRIES[2] * 10);
+    expect(await second).toBe(true);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect(page.visit.link).toBe("awake");
+  });
+
+  it("ends a start a message began at the same deadline when the platform never answers it", async () => {
+    const page = await openedAsleep({ openAnswered: new Promise<void>(() => undefined) });
+    void page.visit.send("hello");
+    await page.settle();
+    expect(page.visit.link).toBe("waking");
+    await page.pass(OPEN_BOUND_MS);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "failed", step: "box", status: 504, reason: "no_life" }]);
+  });
+
+  it("leaves the seller's next press alone when the answer to a message sent under an earlier start lands after it, and still gives that message back", async () => {
+    const page = await openedAsleep();
+    const reply = Promise.withResolvers<never>();
+    const backend = page.visit.ports.backend as { command: unknown; open: unknown };
+    backend.command = () => reply.promise;
+    backend.open = () => new Promise<never>(() => undefined);
+    void page.visit.send("one");
+    await page.settle();
+    await page.pass(OPEN_BOUND_MS);
+    expect(page.visit.blocked).toMatchObject({ reason: "no_life" });
+    let settled = false;
+    const retry = page.visit.wake().then((woke) => { settled = true; return woke; });
+    await page.settle();
+    expect(page.visit.link).toBe("waking");
+    // The first message's answer, late: the platform would not open for it.
+    reply.reject(new Unopened({ kind: "refused", reason: "lease_held" }));
+    await page.settle();
+    expect([page.visit.link, page.visit.blocked, settled, page.given.flat()]).toEqual(["waking", undefined, false, ["one"]]);
+    void retry;
+  });
+
   it("asks again, as an open under way, when the open came back with a status and no word of the platform's: something between cut it", async () => {
     const cut: Opened = { kind: "failed", step: "box", status: 502, reason: undefined };
     const page = await openedAsleep({ opens: [cut, { kind: "failed", step: "session", status: 504, reason: undefined }] });
     const sending = page.visit.wake();
     await page.settle();
-    expect([page.asked.filter((one) => one === "open").length, page.visit.box, page.visit.blocked]).toEqual([1, "waking", undefined]);
+    expect([page.asked.filter((one) => one === "open").length, page.visit.link, page.visit.blocked]).toEqual([1, "waking", undefined]);
     await page.pass(OPEN_RETRIES[0]);
     await page.pass(OPEN_RETRIES[1]);
     // The third ask is answered as the open in flight ends: the box is open, and the page goes on to it.
     expect([page.asked.filter((one) => one === "open").length, page.visit.blocked]).toEqual([3, undefined]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, page.visit.blocked, page.visit.unreachable]).toEqual(["awake", undefined, false]);
+    expect([page.visit.link, page.visit.blocked, page.visit.unreachable]).toEqual(["awake", undefined, false]);
   });
 
   it("asks again, as a start under way, when 开机 reaches a box still closing: the box refuses it until its close has ended, and no failure is drawn", async () => {
@@ -550,20 +724,20 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     const page = await openedAsleep({ opens: [closing, closing] });
     const sending = page.visit.wake();
     await page.settle();
-    expect([page.asked.filter((one) => one === "open").length, page.visit.box, page.visit.blocked]).toEqual([1, "waking", undefined]);
+    expect([page.asked.filter((one) => one === "open").length, page.visit.link, page.visit.blocked]).toEqual([1, "waking", undefined]);
     await page.pass(OPEN_RETRIES[0]);
     await page.pass(OPEN_RETRIES[1]);
     expect([page.asked.filter((one) => one === "open").length, page.visit.blocked]).toEqual([3, undefined]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, page.visit.blocked]).toEqual(["awake", undefined]);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
   });
 
   it("draws the open failed as before when the platform refused it with its word, and out of reach when nothing answered", async () => {
     const refused = await openedAsleep({ opens: [{ kind: "failed", step: "box", status: 503, reason: "indeterminate" }] });
     await refused.visit.wake();
     await refused.pass(10_000);
-    expect([refused.asked.filter((one) => one === "open").length, refused.visit.box, refused.visit.blocked]).toEqual([1, "asleep", { kind: "failed", step: "box", status: 503, reason: "indeterminate" }]);
+    expect([refused.asked.filter((one) => one === "open").length, refused.visit.link, refused.visit.blocked]).toEqual([1, "asleep", { kind: "failed", step: "box", status: 503, reason: "indeterminate" }]);
     const silent = await openedAsleep({ opens: [{ kind: "failed", step: "box", status: undefined, reason: undefined }] });
     silent.setMe(undefined as unknown as Me);
     await silent.visit.wake();
@@ -577,13 +751,13 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     const page = await openedAsleep({ opens: [{ kind: "opening" }] });
     const sending = page.visit.wake();
     await page.settle();
-    expect([page.visit.box, page.visit.blocked, page.asked.filter((one) => one === "open")]).toEqual(["waking", undefined, ["open"]]);
+    expect([page.visit.computer, page.visit.blocked, page.asked.filter((one) => one === "open")]).toEqual(["starting", undefined, ["open"]]);
     await page.pass(OPEN_RETRIES[0]);
-    expect([page.visit.box, page.given, page.asked.filter((one) => one === "open")]).toEqual(["waking", [], ["open"]]);
+    expect([page.visit.computer, page.given, page.asked.filter((one) => one === "open")]).toEqual(["starting", [], ["open"]]);
     expect(page.asked).not.toContain("heard");
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, page.asked.at(-1)]).toEqual(["awake", "heard"]);
+    expect([page.visit.link, page.asked.at(-1)]).toEqual(["awake", "heard"]);
   });
   it("gives a message back when the box took it in no answer, and keeps the rest going", async () => {
     const page = await openedAwake();
@@ -613,15 +787,15 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     const sending = page.visit.send("hello");
     await page.settle();
     // The relay found no box before the open was answered: the page connects again once the open is done.
-    expect(page.visit.box).toBe("unknown");
+    expect(page.visit.link).toBe("unknown");
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, page.visit.connection]).toEqual(["waking", "idle"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["waking", "idle"]);
     answer();
     await page.settle();
     expect(page.asked.at(-1)).toBe(`stream ${EPOCH}:80`);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect(page.visit.box).toBe("awake");
+    expect(page.visit.link).toBe("awake");
   });
 
 });
@@ -637,7 +811,7 @@ describe("a start that did not happen", () => {
     await page.settle();
     expect(page.asked.slice(before)).toEqual(["me", expect.stringMatching(/^stream /)]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    expect([page.visit.box, page.visit.connection]).toEqual(["awake", "open"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["awake", "open"]);
     // A page that holds its stream heard everything meanwhile: shown again, it asks nothing.
     const held = page.asked.length;
     page.visit.show();
@@ -652,7 +826,7 @@ describe("a start that did not happen", () => {
     await page.visit.send("one");
     await page.settle();
     expect(page.asked.filter((one) => one === "me")).toHaveLength(before + 1);
-    expect([page.visit.canOpen, page.visit.box, page.given]).toEqual([false, "asleep", ["one"]]);
+    expect([page.visit.canOpen, page.visit.link, page.given]).toEqual([false, "asleep", ["one"]]);
     // Any other refusal is the platform's own: nothing about the account changed.
     const full = await openedAsleep({ opens: [{ kind: "refused", reason: "global_limit" }] });
     const reads = full.asked.filter((one) => one === "me").length;
@@ -667,35 +841,38 @@ describe("a start that did not happen", () => {
     page.setMe(undefined as unknown as Me);
     await page.visit.send("one");
     await page.settle();
-    expect([page.visit.box, page.visit.blocked, page.visit.unreachable, page.given]).toEqual(["asleep", undefined, true, ["one"]]);
+    expect([page.visit.link, page.visit.blocked, page.visit.unreachable, page.given]).toEqual(["asleep", undefined, true, ["one"]]);
     expect(page.asked.filter((one) => one === "me")).toHaveLength(before + 1);
     page.setMe(ME);
     await page.pass(60_000);
     expect(page.visit.unreachable).toBe(false);
   });
 
-  it("has the account read when the computer goes to sleep under a page watching it without the person's asking, and not when they switched it off", async () => {
+  it("reads the account when the box says it closes and when its stream ends under that close, whoever asked, and draws what the account says", async () => {
     const fell = await openedAwake();
-    const before = fell.asked.filter((one) => one === "me").length;
+    fell.closeAsked();
     await fell.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    expect([fell.visit.link, (fell.visit.computer === "closing")]).toEqual(["awake", true]);
     await fell.end("box_ended");
-    expect([fell.visit.box, fell.asked.filter((one) => one === "me").length]).toEqual(["asleep", before + 1]);
+    expect([fell.visit.link, (fell.visit.computer === "closing")]).toEqual(["asleep", false]);
     const asked = await openedAwake();
     const reads = asked.asked.filter((one) => one === "me").length;
     await asked.visit.sleep();
-    await asked.end("box_ended");
-    expect([asked.visit.box, asked.asked.filter((one) => one === "me").length]).toEqual(["asleep", reads]);
-    // Nor when the box says it sleeps, and its stream ends, before the switch-off itself has answered.
+    // The press reads the account, and so does the box's answer: off, the stream the box left is let go.
+    expect([asked.visit.link, asked.asked.filter((one) => one === "me").length, asked.connections.every((one) => one.closed)]).toEqual(["asleep", reads + 2, true]);
+    // The box says it closes and its stream ends before the press is answered: the read the end asks, after the press, says off and ends
+    // the press there, and the box's answer later asks nothing more.
     let closed = (): void => {};
     const early = await openedAwake({ closing: () => new Promise<void>((resolve) => { closed = resolve; }) });
-    const earlier = early.asked.filter((one) => one === "me").length;
     const off = early.visit.sleep();
     await early.settle();
     await early.hear("sleep", { kind: "sleep", dueInMs: 0 });
     await early.end("box_ended");
+    expect(early.visit.link).toBe("asleep");
+    const before = early.asked.filter((one) => one === "me").length;
     closed();
     await off;
-    expect([early.visit.box, early.asked.filter((one) => one === "me").length]).toEqual(["asleep", earlier]);
+    expect([early.visit.link, early.visit.failed, early.asked.filter((one) => one === "me").length]).toEqual(["asleep", undefined, before]);
   });
 
   it("ends a refusal for the balance when credit arrives: the computer is off again and can be switched on", async () => {
@@ -706,7 +883,7 @@ describe("a start that did not happen", () => {
     expect([page.visit.canOpen, page.visit.blocked]).toEqual([false, { kind: "refused", reason: "balance" }]);
     page.setMe(ME);
     await page.pass(60_000);
-    expect([page.visit.canOpen, page.visit.blocked, page.visit.box]).toEqual([true, undefined, "asleep"]);
+    expect([page.visit.canOpen, page.visit.blocked, page.visit.link]).toEqual([true, undefined, "asleep"]);
     // While the account still says it can open, the platform's refusal stands: it is what the page knows.
     const lagging = await openedAsleep({ opens: [{ kind: "refused", reason: "balance" }] });
     await lagging.visit.send("one");
@@ -722,30 +899,27 @@ describe("what cx's cards ask of the computer", () => {
   it("says a switch-off did not finish when the box refuses it as busy, and keeps the computer on", async () => {
     const page = await openedAwake({ closeAnswer: "busy" });
     await page.visit.sleep();
-    expect([page.asked.includes("close"), page.visit.failed, page.visit.box]).toEqual([true, "close", "awake"]);
+    expect([page.asked.includes("close"), page.visit.failed, page.visit.link]).toEqual([true, "close", "awake"]);
   });
 
-  it("keeps a switch-off whose request ended unanswered going while the platform reads the computer on, and ends it off when the box sleeps", async () => {
-    let page!: Awaited<ReturnType<typeof openedAwake>>;
-    // The platform stopped waiting for the box's answer (its fetch ends at 300 s) while the box went on closing.
-    page = await openedAwake({ closeAnswer: "unanswered" });
-    page.setMe({ ...ME, machine: "on" } as Me);
-    let over = false;
-    const off = page.visit.sleep().then(() => { over = true; });
-    await page.settle();
-    expect([over, page.visit.asked, page.visit.failed, page.visit.box]).toEqual([false, "close", undefined, "awake"]);
-    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+  it("ends a switch-off whose request went unanswered at the account's word: closing is drawn closing and read again until it says off", async () => {
+    const page = await openedAwake({ closeAnswer: "unanswered" });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.sleep();
+    const drawn = (): string => kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+    expect([drawn(), page.visit.failed]).toEqual(["closing", undefined]);
+    await page.pass(WAIT_MS);
+    expect(drawn()).toBe("closing");
     page.setMe({ ...ME, machine: "off" } as Me);
-    await page.end("box_ended", 200);
-    await off;
-    expect([page.visit.box, page.visit.closing, page.visit.failed, page.visit.closesWaiting]).toEqual(["asleep", false, undefined, 0]);
+    await page.pass(WAIT_MS);
+    expect([drawn(), page.visit.link, (page.visit.computer === "closing")]).toEqual(["off", "asleep", false]);
   });
 
   it("ends a switch-off whose request ended unanswered at once where the platform already reads the computer off", async () => {
     const page = await openedAwake({ closeAnswer: "unanswered" });
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.visit.sleep();
-    expect([page.visit.box, page.visit.failed]).toEqual(["asleep", undefined]);
+    expect([page.visit.link, page.visit.failed]).toEqual(["asleep", undefined]);
   });
 
   it("draws a switch-off the platform refused as not done where it reads the computer on, and the line about it goes with the next state drawn", async () => {
@@ -754,27 +928,32 @@ describe("what cx's cards ask of the computer", () => {
     page = await openedAwake({ closing: async () => { await page.hear("sleep", { kind: "sleep", dueInMs: 0 }); throw new Error("close answered 500"); } });
     page.setMe({ ...ME, machine: "on" } as Me);
     await page.visit.sleep();
-    const drawn = (): string => kindOf({ pending: false, box: page.visit.box, closing: page.visit.closing, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+    // The press ended at the account's answer; the line comes with the platform's answer to the close, after the box's word.
+    await page.settle();
+    await page.settle();
+    const drawn = (): string => kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
     expect([drawn(), page.visit.failed]).toEqual(["on", "close"]);
     // The next state drawn takes the line with it: here the computer going off.
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.end("box_ended", 200);
     await page.pass(WAIT_MS);
-    expect([page.visit.box, page.visit.failed]).toEqual(["asleep", undefined]);
+    expect([page.visit.link, page.visit.failed]).toEqual(["asleep", undefined]);
   });
 
-  it("takes the line about a switch-off that did not finish away as a start begins, where the platform could not be read at its end", async () => {
-    let page!: Awaited<ReturnType<typeof openedAwake>>;
-    page = await openedAwake({ closing: async () => { await page.hear("sleep", { kind: "sleep", dueInMs: 0 }); throw new Error("close answered 502"); } });
+  it("keeps the line about a switch-off that failed while the account cannot be read, and takes it away once the account says off", async () => {
+    const page = await openedAwake({ closing: async () => { throw new Error("close answered 502"); } });
     page.setMe(undefined as unknown as Me);
     await page.visit.sleep();
-    expect(page.visit.failed).toBe("close");
+    expect([page.visit.failed, page.visit.link]).toEqual(["close", "awake"]);
     page.setMe({ ...ME, machine: "off" } as Me);
+    await page.end("box_ended");
+    await page.pass(1_000);
+    expect([page.visit.link, page.visit.failed]).toEqual(["asleep", undefined]);
     const starting = page.visit.wake();
     await page.settle();
-    expect([page.visit.box, page.visit.failed]).toEqual(["waking", undefined]);
+    expect([page.visit.link, page.visit.computer]).toEqual(["opened", "starting"]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    await starting;
+    expect(await starting).toBe(true);
   });
 
   it("draws a switch-off whose request failed as done when the platform reads the computer off, with no line", async () => {
@@ -782,19 +961,19 @@ describe("what cx's cards ask of the computer", () => {
     page = await openedAwake({ closing: async () => { await page.hear("sleep", { kind: "sleep", dueInMs: 0 }); throw new Error("close answered 502"); } });
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.visit.sleep();
-    expect([page.visit.box, page.visit.closing, page.visit.failed]).toEqual(["asleep", false, undefined]);
+    expect([page.visit.link, (page.visit.computer === "closing"), page.visit.failed]).toEqual(["asleep", false, undefined]);
   });
 
-  it.each(["busy", "fails"] as const)("lets go of what a switch-off waits on once the box answers it %s, as one it closes does", async (outcome) => {
+  it.each(["busy", "fails"] as const)("ends each press the box answered %s at its read, the computer on with the line, and a press it closes ends off", async (outcome) => {
     let fails = outcome === "fails";
     const options: { closeAnswer: "closed" | "busy" | "unanswered"; closing: () => Promise<void> } = { closeAnswer: outcome === "busy" ? "busy" : "closed", closing: async () => { if (fails) throw new Error("close failed"); } };
     const page = await openedAwake(options);
     for (let press = 0; press < 10; press++) await page.visit.sleep();
-    const kept = page.visit.closesWaiting;
+    expect([page.visit.link, (page.visit.computer === "closing"), page.visit.failed, page.visit.idle]).toEqual(["awake", false, "close", true]);
     fails = false;
     options.closeAnswer = "closed";
     await page.visit.sleep();
-    expect([kept, page.visit.closesWaiting, page.visit.box]).toEqual([0, 0, "asleep"]);
+    expect([page.visit.link, page.visit.failed]).toEqual(["asleep", undefined]);
   });
 
   it("opens a sleeping box by the same gate as a first message, and does nothing for a box already awake", async () => {
@@ -802,7 +981,7 @@ describe("what cx's cards ask of the computer", () => {
     const waking = asleep.visit.wake();
     await asleep.settle();
     await asleep.hear("life", { kind: "life", epoch: EPOCH });
-    expect([await waking, asleep.asked.slice(2)]).toEqual([true, ["open", `stream ${EPOCH}:80`, "heard"]]);
+    expect([await waking, asleep.asked.slice(3)]).toEqual([true, ["open", `stream ${EPOCH}:80`, "me", "heard"]]);
     const awake = await openedAwake();
     expect(await awake.visit.wake()).toBe(true);
     expect(awake.asked.includes("open")).toBe(false);
@@ -812,17 +991,31 @@ describe("what cx's cards ask of the computer", () => {
     const page = await openedAwake();
     const before = page.asked.length;
     page.visit.notThere(page.visit.found);
-    expect([page.visit.awake, page.visit.box]).toEqual([false, "awake"]);
+    expect([page.visit.awake, page.visit.link]).toEqual([false, "awake"]);
     const one = page.visit.wake();
     const two = page.visit.wake();
     await page.settle();
-    expect(page.visit.box).toBe("awake");
+    expect([page.visit.link, starting(page)]).toEqual(["opened", false]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     expect([await one, await two, page.visit.awake, page.asked.slice(before).filter((ask) => ask === "open" || ask.startsWith("stream"))]).toEqual([true, true, true, ["open", `stream ${EPOCH}:80`]]);
     // A box the page already does not hear as on is left as it is: its open is the one a wake asks.
     const asleep = await openedAsleep();
     asleep.visit.notThere(asleep.visit.found);
-    expect([asleep.visit.box, asleep.asked.includes("open")]).toEqual(["asleep", false]);
+    expect([asleep.visit.link, asleep.asked.includes("open")]).toEqual(["asleep", false]);
+  });
+
+  it("drops a 关机 pressed while the box was not heard once its open is refused: the next start that comes up is not switched off", async () => {
+    const page = await openedAwake({ opens: [{ kind: "refused", reason: "global_limit" }] });
+    page.visit.notThere(page.visit.found);
+    let over = false;
+    void page.visit.sleep().then(() => { over = true; });
+    expect(await page.visit.wake()).toBe(false);
+    await page.settle();
+    expect([over, page.visit.link]).toEqual([true, "asleep"]);
+    const woke = page.visit.wake();
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([await woke, page.asked.includes("close")]).toEqual([true, false]);
   });
 
   /** Files the page uploads through the visit, each first begin refused for the box's state and answered when the test says. */
@@ -919,8 +1112,8 @@ describe("what cx's cards ask of the computer", () => {
       await flush();
       refusals.get("busy.txt")!();
       await flush();
-      const scene = kindOf({ pending: false, box: page.visit.box, closing: page.visit.closing, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
-      expect([before.closed, working(page.visit.stream), page.visit.running, page.visit.stoppable, page.visit.box, scene, opens()]).toEqual([false, true, true, true, "awake", "working", 1]);
+      const scene = kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+      expect([before.closed, working(page.visit.stream), page.visit.running, page.visit.stoppable, page.visit.link, scene, opens()]).toEqual([false, true, true, true, "awake", "working", 1]);
       expect(uploads.cards.map((card) => card.state)).toEqual([name === "still opening" ? "done" : "failed"]);
     });
   }
@@ -1003,16 +1196,95 @@ describe("what cx's cards ask of the computer", () => {
     expect(page.asked.includes("open")).toBe(false);
   });
 
-  it("puts an idle box to sleep by the box's own close, and takes the end that follows as sleep, not as a box to look for", async () => {
+  it("keeps switching off past the close's answer while the account says closing, and says off once the account reads it off", async () => {
+    const page = await openedAwake({ closeAnswer: "closed" });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.sleep();
+    // The press ends at its read; the card follows the account, which says the computer is still closing.
+    expect([page.visit.link, (page.visit.computer === "closing"), page.visit.idle]).toEqual(["awake", true, false]);
+    await page.pass(WAIT_MS / 2);
+    expect((page.visit.computer === "closing")).toBe(true);
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.visit.link, (page.visit.computer === "closing")]).toEqual(["asleep", false]);
+  });
+
+  it("never takes a read asked before the press's answer for the switch-off's end: the read asked after it is the one drawn", async () => {
+    let closed = (): void => {};
+    const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { closed = resolve; }) });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    const answer = page.slowAccount();
+    const looking = page.visit.look();
+    let done = false;
+    const off = page.visit.sleep().then(() => { done = true; });
+    await page.settle();
+    // The box answers its close; the account says closing from now on, and the read asked before the press lands after the answer, saying on.
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    closed();
+    await page.settle();
+    answer();
+    await looking;
+    await off;
+    expect([done, (page.visit.computer === "closing"), page.visit.link]).toEqual([true, true, "awake"]);
+  });
+
+  it("gives the computer back on when the box refused the close at work: on is drawn on, and the switch-off can be pressed again", async () => {
+    const page = await openedAwake({ closeAnswer: "busy" });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.visit.sleep();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([page.visit.link, (page.visit.computer === "closing"), page.visit.failed, page.visit.idle]).toEqual(["awake", false, "close", true]);
+  });
+
+  it("gives 开机 back when the account says off after the close, though Fly may run the Machine again, and opens nothing for it", async () => {
+    const page = await openedAwake({ closeAnswer: "closed" });
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.visit.sleep();
+    await page.pass(WAIT_MS * 3);
+    const drawn = kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+    expect([drawn, page.asked.includes("open")]).toEqual(["off", false]);
+  });
+
+  it("reads the account on routing's 409 whatever its word: closing is drawn closing until the account says off, not running is off", async () => {
+    const closing = await openedAwake();
+    closing.closeAsked();
+    await closing.end("box_unavailable", 409, "box_closing");
+    expect([closing.visit.link, (closing.visit.computer === "closing")]).toEqual(["awake", true]);
+    // Still saving, the account says closing for as long as the save takes, and the page opens nothing and listens to nothing.
+    await closing.pass(WAIT_MS * 3);
+    expect([closing.visit.link, (closing.visit.computer === "closing"), closing.asked.includes("open"), closing.connections.filter((one) => !one.closed)]).toEqual(["awake", true, false, []]);
+    closing.setMe({ ...ME, machine: "off" } as Me);
+    await closing.pass(WAIT_MS);
+    expect([closing.visit.link, (closing.visit.computer === "closing")]).toEqual(["asleep", false]);
+    const stopped = await openedAwake();
+    await stopped.end("box_unavailable", 409, "box_not_running");
+    expect(stopped.visit.link).toBe("asleep");
+  });
+
+  it("leaves a switch-off whose close routing answered closing to the account: the press ends at its read, and on is on", async () => {
+    let closed = (): void => {};
+    const page = await openedAwake({ closeAnswer: "busy", closing: () => new Promise<void>((resolve) => { closed = resolve; }) });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    // The press ends at the account's answer, though the close has not been answered.
+    await page.visit.sleep();
+    await page.end("box_unavailable", 409, "box_closing");
+    expect([(page.visit.computer === "closing"), page.visit.asked]).toEqual([true, undefined]);
+    // The box refused the close at work: the platform gave the open back, and the account says on at its next read.
+    page.setMe({ ...ME, machine: "on" } as Me);
+    closed();
+    await page.pass(WAIT_MS);
+    expect([(page.visit.computer === "closing"), page.visit.failed, page.asked.includes("open")]).toEqual([false, "close", false]);
+  });
+
+  it("puts an idle box to sleep by the box's own close, and asks nothing more of it", async () => {
     const page = await openedAwake();
     await page.visit.sleep();
-    expect(page.asked.at(-1)).toBe("close");
-    expect(page.visit.box).toBe("asleep");
-    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
-    await page.end("box_ended");
+    // The press reads the account, and so does the box's answer.
+    expect(page.asked.slice(-3)).toEqual(["close", "me", "me"]);
+    expect([page.visit.link, page.connections.filter((one) => !one.closed)]).toEqual(["asleep", []]);
     await page.pass(60_000);
-    expect(page.asked.at(-1)).toBe("close");
-    expect(page.visit.box).toBe("asleep");
+    expect(page.asked.slice(-3)).toEqual(["close", "me", "me"]);
+    expect(page.visit.link).toBe("asleep");
   });
 
   it("asks nothing of a box the box says is at work: no close, no compaction", async () => {
@@ -1021,7 +1293,7 @@ describe("what cx's cards ask of the computer", () => {
     expect(page.visit.idle).toBe(false);
     await page.visit.sleep();
     await page.visit.compact();
-    expect(page.asked.slice(3)).toEqual([]);
+    expect(page.asked.slice(4)).toEqual([]);
   });
 
   it("compacts with pi's own command, and holds a message sent meanwhile until pi has answered", async () => {
@@ -1036,11 +1308,11 @@ describe("what cx's cards ask of the computer", () => {
     expect(page.visit.asked).toBe("compact");
     const sending = page.visit.send("after");
     await page.settle();
-    expect(page.asked.slice(3)).toEqual(["compact"]);
+    expect(page.asked.slice(4)).toEqual(["compact"]);
     answer();
     await compacting;
     await sending;
-    expect(page.asked.slice(3)).toEqual(["compact", "prompt after"]);
+    expect(page.asked.slice(4)).toEqual(["compact", "prompt after"]);
   });
 
   it("compacts on the person's last choice of model: the compaction waits for the picks still on their way, as a message does", async () => {
@@ -1049,17 +1321,17 @@ describe("what cx's cards ask of the computer", () => {
     const page = await openedAwake({ beforeSend: () => picks });
     const compacting = page.visit.compact();
     await page.settle();
-    expect(page.asked.slice(3)).toEqual([]);
+    expect(page.asked.slice(4)).toEqual([]);
     chosen();
     await compacting;
-    expect(page.asked.slice(3)).toEqual(["compact"]);
+    expect(page.asked.slice(4)).toEqual(["compact"]);
   });
 
   it("says a request that did not complete, and leaves the box as it was", async () => {
     const page = await openedAwake();
     page.failCommands();
     await page.visit.compact();
-    expect([page.visit.failed, page.visit.asked, page.visit.box]).toEqual(["compact", undefined, "awake"]);
+    expect([page.visit.failed, page.visit.asked, page.visit.link]).toEqual(["compact", undefined, "awake"]);
   });
 
   it("asks nothing more while a compaction it asked is unanswered: a second ask is not sent", async () => {
@@ -1073,10 +1345,10 @@ describe("what cx's cards ask of the computer", () => {
     await page.settle();
     const later = [page.visit.compact(), page.visit.sleep()];
     await page.settle();
-    expect([page.visit.asked, page.asked.slice(3)]).toEqual(["compact", ["compact"]]);
+    expect([page.visit.asked, page.asked.slice(4)]).toEqual(["compact", ["compact"]]);
     for (const answer of answers) answer();
     await Promise.all([first, ...later]);
-    expect([page.visit.asked, page.asked.slice(3), page.visit.box]).toEqual([undefined, ["compact"], "awake"]);
+    expect([page.visit.asked, page.asked.slice(4), page.visit.link]).toEqual([undefined, ["compact"], "awake"]);
   });
 
   it("says no failure answered to a Summarise after a compaction ended: the summary it asked for is written", async () => {
@@ -1099,7 +1371,7 @@ describe("what cx's cards ask of the computer", () => {
     await page.hear("compaction", { kind: "compaction", running: true });
     expect([page.visit.idle, page.visit.atWork]).toEqual([false, true]);
     await page.visit.compact();
-    expect(page.asked.slice(3)).toEqual([]);
+    expect(page.asked.slice(4)).toEqual([]);
     await page.hear("compaction", { kind: "compaction", running: false });
     expect(page.visit.idle).toBe(true);
   });
@@ -1145,14 +1417,14 @@ describe("how a stream ends", () => {
     expect([broke.visit.connection, broke.visit.stoppable]).toEqual(["reconnecting", false]);
   });
 
-  it("draws a sleeping box's page asleep at once when routing says the box is not running: one stream, and no word of reconnecting", async () => {
+  it("draws a sleeping box's page asleep at the account's read when routing says the box is not running: one stream, and no word of reconnecting", async () => {
     const page = world();
     await page.visit.look();
     await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: stored });
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, page.visit.connection]).toEqual(["asleep", "idle"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "idle"]);
     await page.pass(60_000);
-    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`]);
+    expect(page.asked).toEqual(["me", `stream ${EPOCH}:newest`, "me"]);
   });
 
   it("follows a running turn through a reconnect routing could not answer once: the account is read, the stream asked again, and the answer draws", async () => {
@@ -1163,7 +1435,7 @@ describe("how a stream ends", () => {
     const before = page.asked.length;
     // The reconnect's call to the box answers 503: routing could not say whether the box runs, so it is not taken as asleep.
     await page.end("box_unavailable", 503);
-    expect([page.visit.box, page.visit.connection]).toEqual(["awake", "reconnecting"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["awake", "reconnecting"]);
     await page.pass(1_000);
     expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
@@ -1173,7 +1445,7 @@ describe("how a stream ends", () => {
     ] });
     await page.hear("turn", { kind: "turn", running: false });
     expect(page.visit.stream.items.at(-1)).toMatchObject({ kind: "assistant", blocks: [{ kind: "text", text: "the long answer" }] });
-    expect([page.visit.box, page.visit.connection]).toEqual(["awake", "open"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["awake", "open"]);
   });
 
   it("takes a box stopped mid-turn, its sleep frame missed, as asleep when routing says it is not running, so a message sent then goes to the platform, which opens it", async () => {
@@ -1182,7 +1454,7 @@ describe("how a stream ends", () => {
     await page.hear("turn", { kind: "turn", running: true });
     await page.end("max_age");
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, page.visit.connection]).toEqual(["asleep", "idle"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "idle"]);
     const before = page.asked.length;
     const sending = page.visit.send("are you there");
     await page.settle();
@@ -1190,7 +1462,7 @@ describe("how a stream ends", () => {
     expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:80`, "heard"]);
+    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:80`, "me", "heard"]);
   });
 
   it("follows a running turn through a stream the box's side broke: the stream is asked again, and the rest of the answer draws", async () => {
@@ -1200,7 +1472,7 @@ describe("how a stream ends", () => {
     const before = page.asked.length;
     // The platform's read of the box broke mid-turn; the relay ends it box_ended, which says nothing of sleep.
     await page.end("box_ended");
-    expect([page.visit.box, page.visit.connection]).toEqual(["awake", "reconnecting"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["awake", "reconnecting"]);
     await page.pass(1_000);
     expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
@@ -1210,7 +1482,7 @@ describe("how a stream ends", () => {
     ] });
     await page.hear("turn", { kind: "turn", running: false });
     expect(page.visit.stream.items.at(-1)).toMatchObject({ kind: "assistant", blocks: [{ kind: "text", text: "the long answer" }] });
-    expect([page.visit.box, page.visit.connection]).toEqual(["awake", "open"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["awake", "open"]);
   });
 
   it("sends a message to the platform to keep for a box whose stream broke, since nothing has heard it since", async () => {
@@ -1223,7 +1495,7 @@ describe("how a stream ends", () => {
     expect(page.asked.slice(before)).toEqual(["prompt still there? steer", "platform open", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect(page.asked.slice(before)).toEqual(["prompt still there? steer", "platform open", `stream ${EPOCH}:80`, "heard"]);
+    expect(page.asked.slice(before)).toEqual(["prompt still there? steer", "platform open", `stream ${EPOCH}:80`, "me", "heard"]);
   });
 
   it("draws a box asleep once the platform says its Machine is off, instead of reconnecting to it for ever", async () => {
@@ -1232,7 +1504,7 @@ describe("how a stream ends", () => {
     await page.end("box_ended");
     const before = page.asked.length;
     await page.pass(1_000);
-    expect([page.visit.box, page.visit.connection, page.asked.slice(before)]).toEqual(["asleep", "idle", ["me"]]);
+    expect([page.visit.link, page.visit.connection, page.asked.slice(before)]).toEqual(["asleep", "idle", ["me"]]);
     await page.pass(60_000);
     expect(page.asked.slice(before)).toEqual(["me"]);
   });
@@ -1243,7 +1515,7 @@ describe("how a stream ends", () => {
     await page.pass(1_000);
     await page.visit.send("hello");
     await page.settle();
-    expect([page.visit.box, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
+    expect([page.visit.link, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
     page.setMe({ ...ME, machine: "on" });
     const before = page.asked.length;
     // The stream to the box that runs ends as a broken one does, not as sleep: the failed open said nothing of the box.
@@ -1252,7 +1524,7 @@ describe("how a stream ends", () => {
     await page.pass(2_000);
     expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    expect([page.visit.box, page.visit.blocked, page.visit.awake]).toEqual(["awake", undefined, true]);
+    expect([page.visit.link, page.visit.blocked, page.visit.awake]).toEqual(["awake", undefined, true]);
   });
 
   it("stops reconnecting to a box drawn asleep only because an open failed once the platform says its Machine is off", async () => {
@@ -1261,13 +1533,13 @@ describe("how a stream ends", () => {
     await page.pass(1_000);
     await page.visit.send("hello");
     await page.settle();
-    expect([page.visit.box, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
+    expect([page.visit.link, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
     page.setMe({ ...ME, machine: "off" });
     const before = page.asked.length;
     await page.end("box_ended");
     expect(page.visit.connection).toBe("reconnecting");
     await page.pass(2_000);
-    expect([page.visit.box, page.visit.connection, page.asked.slice(before)]).toEqual(["asleep", "idle", ["me"]]);
+    expect([page.visit.link, page.visit.connection, page.asked.slice(before)]).toEqual(["asleep", "idle", ["me"]]);
     await page.pass(60_000);
     expect([page.visit.connection, page.asked.slice(before)]).toEqual(["idle", ["me"]]);
   });
@@ -1276,7 +1548,7 @@ describe("how a stream ends", () => {
     const held = await openedAwake();
     held.setMe({ ...ME, machine: "off" });
     await held.visit.look();
-    expect([held.visit.box, held.visit.awake]).toEqual(["awake", true]);
+    expect([held.visit.link, held.visit.awake]).toEqual(["awake", true]);
   });
 
   it("asks once more after a box stopped mid-turn with its sleep frame missed, and draws it asleep on routing's 409", async () => {
@@ -1287,7 +1559,7 @@ describe("how a stream ends", () => {
     await page.end("box_ended");
     await page.pass(1_000);
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, page.visit.connection]).toEqual(["asleep", "idle"]);
+    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "idle"]);
     await page.pass(60_000);
     // Asleep without the person's asking, the account is read once more: the balance may be why.
     expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`, "me"]);
@@ -1316,10 +1588,11 @@ describe("how a stream ends", () => {
 
   it("takes a box that said it is going to sleep as asleep when its stream ends", async () => {
     const page = await openedAwake();
+    page.closeAsked();
     await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
-    expect(page.visit.closing).toBe(true);
+    expect((page.visit.computer === "closing")).toBe(true);
     await page.end("box_ended");
-    expect(page.visit.box).toBe("asleep");
+    expect(page.visit.link).toBe("asleep");
   });
 
   it("holds when the sleep is due as the box says it, and copies no threshold of its own", async () => {
@@ -1333,7 +1606,8 @@ describe("how a stream ends", () => {
   it("connects again at once when the stream ages out, keeping what it knows of the box, and later for a stream that broke", async () => {
     const page = await openedAwake();
     await page.end("max_age");
-    expect([page.asked.at(-1), page.visit.box]).toEqual([`stream ${EPOCH}:80`, "awake"]);
+    // The end reads the account once, beside the stream asked again.
+    expect([page.asked.slice(-2), page.visit.link]).toEqual([[`stream ${EPOCH}:80`, "me"], "awake"]);
     await page.end("box_silent");
     expect(page.visit.connection).toBe("reconnecting");
     await page.pass(1_000);
@@ -1351,7 +1625,8 @@ describe("a box opened again before its close ended", () => {
   // never ended, and a box names its life once on a stream: only a stream made after the open hears it.
   it("makes its stream again after an open that found the box closing, and is awake once the box names its life on it", async () => {
     const page = await openedAwake();
-    // The box says it is going to sleep: its close is under way, asked in another tab or by its own timer.
+    // The box says it is going to sleep: its close is under way, asked in another tab.
+    page.closeAsked();
     await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
     const held = page.live();
     const before = page.asked.length;
@@ -1361,7 +1636,7 @@ describe("a box opened again before its close ended", () => {
     expect(held.closed).toBe(true);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     expect(await woke).toBe(true);
-    expect([page.visit.box, starting(page)]).toEqual(["awake", false]);
+    expect([page.visit.link, starting(page)]).toEqual(["awake", false]);
   });
 
   it("makes its stream again when Switch on, pressed while the page's own switch-off closes the box, opens it once the close answers", async () => {
@@ -1381,11 +1656,12 @@ describe("a box opened again before its close ended", () => {
     expect(page.asked.filter((one) => one.startsWith("stream"))).toEqual([`stream ${EPOCH}:newest`, `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     expect(await on).toBe(true);
-    expect([page.visit.box, starting(page)]).toEqual(["awake", false]);
+    expect([page.visit.link, starting(page)]).toEqual(["awake", false]);
   });
 
   it("makes its stream again when the platform opens a closing box for a message, and is awake once the box names its life on it", async () => {
     const page = await openedAwake();
+    page.closeAsked();
     await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
     const before = page.asked.length;
     const sending = page.visit.send("still there?");
@@ -1393,7 +1669,7 @@ describe("a box opened again before its close ended", () => {
     expect(page.asked.slice(before)).toEqual(["prompt still there? steer", "platform open", `stream ${EPOCH}:80`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect([page.visit.box, starting(page)]).toEqual(["awake", false]);
+    expect([page.visit.link, starting(page)]).toEqual(["awake", false]);
   });
 });
 
@@ -1840,10 +2116,10 @@ describe("Stop keeps what the person sent", () => {
     await page.settle();
     void page.visit.send("four");
     await page.pass(STOP_WAIT_MS - 1);
-    expect([sent(page), page.visit.handing]).toEqual([["abort"], true]);
+    expect(sent(page)).toEqual(["abort"]);
     await page.pass(1);
     await page.pass(10);
-    expect([sent(page), page.visit.handing, page.visit.stoppable]).toEqual([["abort", "prompt four steer"], false, true]);
+    expect([sent(page), page.visit.stoppable]).toEqual([["abort", "prompt four steer"], true]);
     void page.visit.stop();
     await page.settle();
     expect(sent(page).slice(2)).toEqual(["clear_queue", "abort"]);
@@ -1903,7 +2179,9 @@ describe("Stop keeps what the person sent", () => {
     expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
     await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
     await page.end("box_ended");
-    expect(page.visit.box).toBe("asleep");
+    // No close was asked: the account says off at the read after the broken connection's wait, once the Machine stopped.
+    await page.pass(1_000);
+    expect(page.visit.link).toBe("asleep");
     const waking = page.visit.wake();
     await page.settle();
     await page.hear("life", { kind: "life", epoch: EPOCH });
@@ -1922,7 +2200,7 @@ describe("Stop keeps what the person sent", () => {
       await off;
       await page.pass(10);
       expect(sent(page)).toEqual(["prompt two steer", "clear_queue", "abort"]);
-      expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.box]).toEqual([["two"], [], ["close"], "asleep"]);
+      expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([["two"], [], ["close"], "asleep"]);
     });
 
     it("leaves the computer on when the stop was not taken: cx still works, and a box at work is not closed", async () => {
@@ -1930,7 +2208,7 @@ describe("Stop keeps what the person sent", () => {
       page.failCommands(["abort"]);
       await page.visit.stopAndSleep();
       await page.pass(10);
-      expect([page.asked.includes("close"), page.visit.box, page.visit.atWork]).toEqual([false, "awake", true]);
+      expect([page.asked.includes("close"), page.visit.link, page.visit.atWork]).toEqual([false, "awake", true]);
     });
 
     it("ends at the stop while pi has not answered for the message it holds: no close, the message still waits, and a switch-off after pi answers gives it back first", async () => {
@@ -1942,12 +2220,12 @@ describe("Stop keeps what the person sent", () => {
       await off;
       await page.pass(10);
       expect(sent(page)).toEqual(["prompt two steer", "clear_queue", "abort", "clear_queue"]);
-      expect([page.given, echoes(page).map((one) => one && one[0]), page.asked.includes("close"), page.visit.box]).toEqual([[], ["two"], false, "awake"]);
+      expect([page.given, echoes(page).map((one) => one && one[0]), page.asked.includes("close"), page.visit.link]).toEqual([[], ["two"], false, "awake"]);
       await page.visit.sleep();
-      expect([sent(page).slice(4), page.given, page.asked.includes("close"), page.visit.box]).toEqual([["clear_queue"], [], false, "awake"]);
+      expect([sent(page).slice(4), page.given, page.asked.includes("close"), page.visit.link]).toEqual([["clear_queue"], [], false, "awake"]);
       page.failCommands([]);
       await page.visit.sleep();
-      expect([sent(page).slice(5), page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.box]).toEqual([["clear_queue"], ["two"], [], ["close"], "asleep"]);
+      expect([sent(page).slice(5), page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([["clear_queue"], ["two"], [], ["close"], "asleep"]);
     });
 
     it("gives back every message the stopped run left when pi's queue answers empty or short after a lost answer: an empty queue is no word that pi read them, and the close comes after", async () => {
@@ -1967,7 +2245,7 @@ describe("Stop keeps what the person sent", () => {
         page.failCommands([]);
         page.piHolds(queue);
         await page.visit.sleep();
-        expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.box], held.join()).toEqual([[...held], [], ["close"], "asleep"]);
+        expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link], held.join()).toEqual([[...held], [], ["close"], "asleep"]);
         expect(atClose, held.join()).toEqual([[...held]]);
       }
     });
@@ -1979,10 +2257,10 @@ describe("Stop keeps what the person sent", () => {
       const before = page.asked.length;
       const on = page.visit.restart();
       await page.settle();
-      expect(page.visit.box).toBe("waking");
+      expect(page.visit.link).toBe("opened");
       await page.hear("life", { kind: "life", epoch: EPOCH });
       expect(await on).toBe(true);
-      expect([page.asked.slice(before).filter((one) => one === "restart" || one === "open"), page.visit.box, sent(page)]).toEqual([["restart", "open"], "awake", []]);
+      expect([page.asked.slice(before).filter((one) => one === "restart" || one === "open"), page.visit.link, sent(page)]).toEqual([["restart", "open"], "awake", []]);
     });
 
     it("stops cx's answer first, as Stop and switch off does: the message that waited goes back, and the restart follows once nothing is at work", async () => {
@@ -2001,12 +2279,12 @@ describe("Stop keeps what the person sent", () => {
       const page = await busy([]);
       page.failCommands(["abort"]);
       expect(await page.visit.restart()).toBe(false);
-      expect([page.asked.includes("restart"), page.visit.box]).toEqual([false, "awake"]);
+      expect([page.asked.includes("restart"), page.visit.link]).toEqual([false, "awake"]);
       for (const restartAnswer of ["busy", "fails"] as const) {
         const resting = await openedAwake({ restartAnswer });
         const before = resting.asked.length;
         expect(await resting.visit.restart(), restartAnswer).toBe(false);
-        expect([resting.asked.slice(before), resting.visit.box], restartAnswer).toEqual([["restart"], "awake"]);
+        expect([resting.asked.slice(before), resting.visit.link], restartAnswer).toEqual([["restart"], "awake"]);
       }
     });
   });
@@ -2627,7 +2905,7 @@ describe("a package's dialog is answered from the page", () => {
     const page = await openedAwake();
     await page.hear("ui_request", confirm("d-1", { timeout: 60_000 })); await page.hear("ui_request", confirm("d-2")); await page.hear("ui_request", ask("n-1", { method: "notify", message: "fyi" }));
     await page.end("box_unavailable", 409);
-    expect([page.visit.box, held(page)]).toEqual(["asleep", ["n-1"]]);
+    expect([page.visit.link, held(page)]).toEqual(["asleep", ["n-1"]]);
     // The same dialog asked on the box's next run counts its own time, not what was left of the first's.
     const draws = page.drawn.length;
     await page.pass(NOTICE_MS);
@@ -2704,6 +2982,52 @@ describe("a package's dialog is answered from the page", () => {
     expect(held(page)).toEqual([]);
   });
 
+  const option = (id: string, asking: string) => ask(id, { method: "input", title: "Restock?", placeholder: JSON.stringify({ form: OPTION_FORM, ask: asking, questions: [{ words: "Restock?", options: [{ name: "Yes" }] }] }) });
+  /** A page whose computer went to sleep with two option cards standing, of two askings. */
+  async function cardsAsleep(options: Parameters<typeof world>[0] = {}) {
+    const page = await openedAwake(options);
+    await page.hear("ui_request", option("o-1", "restock"));
+    await page.hear("ui_request", option("o-2", "price"));
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    await page.end("box_ended");
+    // No close was asked: the account says off at the read after the broken connection's wait, once the Machine stopped.
+    await page.pass(1_000);
+    expect([page.visit.link, held(page)]).toEqual(["asleep", ["o-1", "o-2"]]);
+    return page;
+  }
+
+  it("switches the computer on once for option cards answered and a message sent while it starts", async () => {
+    let started = (): void => {};
+    const page = await cardsAsleep({ openAnswered: new Promise<void>((done) => { started = done; }) });
+    const opens = page.asked.filter((one) => one === "open").length;
+    const answers = [page.visit.answer("o-1", { value: "yes" }), page.visit.answer("o-2", { value: "no" })];
+    const sent = page.visit.send("next question");
+    await page.settle();
+    expect(page.asked.filter((one) => one === "open").length - opens).toBe(1);
+    started();
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("ui_request", option("o-3", "restock"));
+    await page.hear("ui_request", option("o-4", "price"));
+    expect(await Promise.all(answers)).toEqual([true, true]);
+    await sent;
+  });
+
+  it("gives an option card's answer back as not sent once the computer it switched on sleeps again with its package not asking again", async () => {
+    const page = await cardsAsleep();
+    let given: boolean | undefined;
+    void page.visit.answer("o-1", { value: "yes" }).then((taken) => { given = taken; });
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: false });
+    await page.pass(10 * 60_000);
+    // The computer is on and its package has not asked again: the answer still waits for it.
+    expect([page.visit.link, given]).toEqual(["awake", undefined]);
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    await page.end("box_ended");
+    await page.pass(1_000);
+    expect([page.visit.link, given, page.posted.filter((command) => command["type"] === "extension_ui_response")]).toEqual(["asleep", false, []]);
+  });
 });
 
 describe("the messages a Stop kept reach pi in the order written", () => {
@@ -3213,7 +3537,9 @@ describe("an option card holds nothing of cx's", () => {
     await page.hear("ui_request", option("o-1"));
     await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
     await page.end("box_ended");
-    expect([page.visit.box, held(page)]).toEqual(["asleep", ["o-1"]]);
+    // No close was asked: the account says off at the read after the broken connection's wait, once the Machine stopped.
+    await page.pass(1_000);
+    expect([page.visit.link, held(page)]).toEqual(["asleep", ["o-1"]]);
     const answering = page.visit.answer("o-1", { value: VALUE });
     await page.settle();
     expect(page.asked).toContain("open");
@@ -3234,5 +3560,155 @@ describe("a line cx says for the tutorial", () => {
     expect(page.visit.stream.items).toEqual([{ kind: "guide", key: "guide:t1", line: "T1", values: { name: "Ana" }, shown: 3 }]);
     page.visit.receive({ event: "cx_says", data: { key: "t1", line: "T10" } });
     expect(page.visit.stream.items).toHaveLength(1);
+  });
+});
+
+describe("the page draws the account's last answer about the computer and keeps none of its own", () => {
+  const drawn = (page: { readonly visit: Visit }): string => kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+
+  it("ends a 关机 press at the close's own reply though the account read asked after the press is held", async () => {
+    const page = await openedAwake({ closeAnswer: "busy" });
+    const answer = page.slowAccount();
+    let ended = false;
+    const press = page.visit.sleep().then(() => { ended = true; });
+    await page.pass(2 * WAIT_MS);
+    expect([ended, page.visit.asked, page.visit.failed]).toEqual([true, undefined, "close"]);
+    answer();
+    await press;
+  });
+
+  it("ends a 关机 press at the close's own reply though a look begun before the press is held", async () => {
+    const page = await openedAwake({ closeAnswer: "busy" });
+    const answer = page.slowAccount();
+    void page.visit.look();
+    await page.settle();
+    let ended = false;
+    const press = page.visit.sleep().then(() => { ended = true; });
+    await page.pass(2 * WAIT_MS);
+    expect([ended, page.visit.asked, page.visit.failed]).toEqual([true, undefined, "close"]);
+    answer();
+    await press;
+  });
+
+  it("listens again on routing's 409 only after the broken connection's wait while the account still says on, however long the two disagree", async () => {
+    const page = await openedAwake();
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    const before = page.asked.length;
+    const count = (): readonly number[] => { const since = page.asked.slice(before); return [since.filter((one) => one === "me").length, since.filter((one) => one.startsWith("stream")).length]; };
+    // The box closes by a stop no close asked: routing answers every stream that it is closing, while the account says on.
+    for (let round = 0; round < 50 && page.connections.some((one) => !one.closed); round++) await page.end("box_unavailable", 409, "box_closing");
+    expect([count(), drawn(page)]).toEqual([[1, 0], "on"]);
+    await page.pass(1_000);
+    expect(count()).toEqual([2, 1]);
+    await page.end("box_unavailable", 409, "box_closing");
+    await page.pass(1_999);
+    expect(count()).toEqual([3, 1]);
+    await page.pass(1);
+    expect(count()).toEqual([4, 2]);
+  });
+
+  it("draws a second 开机 as a start where a read since the first said off before the platform saw that open", async () => {
+    let opened = (): void => {};
+    const page = await openedAsleep({ openAnswered: new Promise<void>((done) => { opened = done; }) });
+    page.setMe({ ...ME, machine: "off" } as Me);
+    const first = page.visit.wake();
+    await page.settle();
+    expect(drawn(page)).toBe("starting");
+    // A return to the tab reads the account inside the open's round trip, before its grant is written: off, which ends that press.
+    page.visit.show();
+    await page.settle();
+    expect(drawn(page)).toBe("off");
+    const second = page.visit.wake();
+    await page.settle();
+    expect(drawn(page)).toBe("starting");
+    page.setMe({ ...ME, machine: "on" } as Me);
+    opened();
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([await first, await second, drawn(page)]).toEqual([true, true, "on"]);
+  });
+
+  it("reads the account once at a life conflict held for the seller, and asks no stream", async () => {
+    const page = await openedAwake();
+    const before = page.asked.length;
+    await page.end("life_conflict");
+    await page.pass(60_000);
+    expect([page.visit.connection, page.asked.slice(before)]).toEqual(["held", ["me"]]);
+  });
+
+  it("draws closing in a tab opened while the computer is closing, and listens to nothing", async () => {
+    const page = world({ me: { ...ME, machine: "closing" } as Me });
+    await page.visit.look();
+    expect([drawn(page), page.connections.length]).toEqual(["closing", 0]);
+    await page.pass(WAIT_MS);
+    expect([drawn(page), page.connections.length]).toEqual(["closing", 0]);
+  });
+
+  it("ends a 关机 press at the account's answer, though the close's own answer is held, and draws on where the account says on", async () => {
+    let answer = (): void => {};
+    const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    let ended = false;
+    const press = page.visit.sleep().then(() => { ended = true; });
+    await page.pass(WAIT_MS);
+    expect([ended, page.visit.asked, drawn(page)]).toEqual([true, undefined, "on"]);
+    answer();
+    await press;
+  });
+
+  it("keeps closing through an account read that names no computer: only an answer about the computer changes it", async () => {
+    const page = await openedAwake();
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.look();
+    expect(drawn(page)).toBe("closing");
+    page.setMe(NAMELESS);
+    await page.pass(WAIT_MS);
+    expect([page.asked.filter((one) => one === "me").length > 2, (page.visit.computer === "closing"), drawn(page)]).toEqual([true, true, "closing"]);
+  });
+
+  it("draws closing in a tab that saw the computer starting once the account says closing, though this tab asked nothing", async () => {
+    const page = world({ me: { ...ME, machine: "starting" } as Me });
+    await page.visit.look();
+    await page.end("box_unavailable", 409);
+    expect(drawn(page)).toBe("starting");
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.pass(WAIT_MS);
+    await page.pass(WAIT_MS);
+    expect([(page.visit.computer === "closing"), page.visit.asked, drawn(page)]).toEqual([true, undefined, "closing"]);
+  });
+
+  it("does not end a 关机 press at an account read that names no computer: it ends at the close's own reply", async () => {
+    let answer = (): void => {};
+    const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    page.setMe(NAMELESS);
+    let ended = false;
+    const press = page.visit.sleep().then(() => { ended = true; });
+    await page.settle();
+    expect([ended, page.visit.asked]).toEqual([false, "close"]);
+    answer();
+    await press;
+    expect([ended, page.visit.asked]).toEqual([true, undefined]);
+  });
+
+  it("says no switch-off failed of a computer the account says is closing, though the box's reply came back busy", async () => {
+    let answer = (): void => {};
+    const page = await openedAwake({ closeAnswer: "busy", closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.sleep();
+    answer();
+    await page.settle();
+    expect([page.visit.failed, drawn(page)]).toEqual([undefined, "closing"]);
+  });
+
+  it("draws nothing from a passive tab's box saying it closes now: it reads the account, and draws what the account answers", async () => {
+    const page = await openedAwake();
+    page.setMe({ ...ME, machine: "on" } as Me);
+    const answer = page.slowAccount();
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    expect([(page.visit.computer === "closing"), drawn(page)]).toEqual([false, "on"]);
+    answer();
+    await page.settle();
+    expect([(page.visit.computer === "closing"), drawn(page)]).toEqual([false, "on"]);
   });
 });

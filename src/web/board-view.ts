@@ -26,12 +26,12 @@ import { bar, type Twelfths } from "./waiting.js";
 
 /** The parts of a tab read in one go at most: the whole of it is read, so a file that lands in it is seen. */
 const TODO_PARTS = Math.ceil(BOARD_MAX_FILES / BOARD_PART);
+/** The pictures 复制 puts on the clipboard, by their kind. */
+const PICTURES: Readonly<Record<string, string>> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 /**
  * The bars of a file while it opens, as the sheet draws them at 1280 px: two groups of lines of different lengths, in twelfths of the
  * pane, since the app draws no width from an element's own style; 0 is the blank line between the groups.
  */
-/** The pictures 复制 puts on the clipboard, by their kind. */
-const PICTURES: Readonly<Record<string, string>> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const FILE_WAIT: readonly (Twelfths | 0)[] = [6, 12, 11, 0, 4, 12, 10, 12, 5];
 
 export type BoardPorts = {
@@ -73,10 +73,10 @@ const plusIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "16
 const puzzleIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round", "aria-hidden": "true", class: "icon" }, svg("path", { d: "M3.3 8.7h4.2a3 3 0 1 1 3.6 0h4.2v4.2a3 3 0 1 1 0 3.6v4.2H3.3z" }));
 /** A name for a board as the seller types it: one space for every run of them, none at either end. */
 const plainName = (typed: string): string => typed.replace(/\s+/g, " ").trim();
-/** A tab of the strip: its press, the field its name is changed in, the mark that asks to delete it, and the dot of something unseen. */
 /** Whether the seller's system asks for less transparency: then the board's place while the computer is off has no glass. */
 const clearView = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-transparency: reduce)").matches;
 
+/** A tab of the strip: its press, the field its name is changed in, the mark that asks to delete it, and the dot of something unseen. */
 type TabParts = { readonly wrap: HTMLElement; readonly button: HTMLButtonElement; readonly field: HTMLInputElement; readonly close: HTMLButtonElement; readonly dot: HTMLElement };
 type FileTabParts = { readonly wrap: HTMLElement; readonly button: HTMLButtonElement; readonly close: HTMLButtonElement; readonly dot: HTMLElement };
 /**
@@ -120,14 +120,14 @@ const titleOf = (entry: BoardEntry): string => entry.title;
 const idOf = (kind: "u" | "tab" | "file", key: string): string =>
   `board-${kind}-${key.replace(/[^A-Za-z0-9-]/g, (char) => `_${char.charCodeAt(0).toString(16).padStart(4, "0")}`)}`;
 
+/** How long a spoken line stands, as the app's (`app.ts`). */
+const HEARD_MS = 1500;
+
 /**
  * The board, the column's one page (`parts/cx-board.md`): a strip of tabs, one per directory of the board, each drawn as its files' cards
  * or as the page its folder holds, and the files cx named open on tabs of their own. Each card is kept from draw to draw, so the focus
  * stays on it.
  */
-/** How long a spoken line stands, as the app's (`app.ts`). */
-const HEARD_MS = 1500;
-
 export class BoardView {
   #model: BoardModel = EMPTY_BOARD;
   #reading: Promise<void> | undefined;
@@ -192,6 +192,8 @@ export class BoardView {
     this.#off.element.style.top = last ? `${this.#body.scrollTop}px` : "";
     // The glass clears over the board as it comes, once; under reduced motion it is clear at once.
     if (was !== undefined && off === undefined && glassed) this.#body.classList.add("unglass");
+    // A page that did not load while the computer was off is read once more as it comes on; one that loaded is left as it is.
+    if (was !== undefined && off === undefined && this.#frame !== undefined) this.#frame.renew(this.#frame.failed);
     if (off !== undefined) this.#body.classList.remove("unglass");
     if (was === undefined && off !== undefined && held) this.#off.focus();
     if (was !== undefined && off === undefined && placed) this.#shownButton()?.focus({ preventScroll: true });
@@ -466,7 +468,6 @@ export class BoardView {
     return this.#model.tabs.includes(tab) && !this.#offStrip(tab) ? tab : undefined;
   }
 
-  /** Shows a tab: one the board does not hold yet is shown once a read brings it; a plugin's board taken off the strip comes back to its place. */
   /** Shows a tab by its key on the strip, a file's among them, as a window of its own opens on the one shown where it was asked. */
   show(key: string): void {
     if (!isFileKey(key)) { this.showTab(key); this.ports.changed(); return; }
@@ -481,6 +482,7 @@ export class BoardView {
   /** The name of what the strip shows, a file's or a board's; none while nothing is shown. */
   get shownName(): string | undefined { const key = this.shownKey; return key === undefined ? undefined : this.#keyName(key); }
 
+  /** Shows a tab: one the board does not hold yet is shown once a read brings it; a plugin's board taken off the strip comes back to its place. */
   showTab(tab: string): void { this.#places.putBack(tab); this.#tab = tab; this.#file = undefined; this.#reloadPages(); this.draw(); }
 
   /**
@@ -824,7 +826,10 @@ export class BoardView {
           // The pages live as the read says, out of sight too; a tab whose page went takes its number with it.
           const framed = this.#framed();
           if (paged) { this.#frame?.keep(this.#allFramed()); this.#counts.only(new Set(framed.keys())); } else if (!first.shown) this.#frame?.clear();
-          if (first.shown && first.tabs !== undefined) this.#seen.only(new Set(first.tabs));
+          if (first.shown && first.tabs !== undefined) {
+            this.#seen.only(new Set(first.tabs));
+            for (const tab of this.#doorMarked) if (!first.tabs.includes(tab)) this.#doorMarked.delete(tab);
+          }
           if (first.shown) this.#seen.readOf(tabs, this.#live, new Map(this.#model.tabs.filter((tab) => tab === TASKS_TAB || read.has(tab)).map((tab) => [tab, this.#newest(tab)] as const)));
         } catch { /* the board stays as it was drawn */ }
         this.draw();
@@ -1177,6 +1182,7 @@ export class BoardView {
       const next = rest[Math.min(at, rest.length - 1)];
       this.#model = { ...this.#model, tabs: this.#model.tabs.filter((one) => one !== tab), others: new Map([...this.#model.others].filter(([one]) => one !== tab)) };
       this.#pages = new Map([...this.#pages].filter(([one]) => one !== tab));
+      this.#doorMarked.delete(tab);
       if (next !== undefined && isFileKey(next)) this.#showFile(next.slice(1));
       else { if (next !== undefined) this.#tab = next; this.draw(); }
       this.ports.changed();

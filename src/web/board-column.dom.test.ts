@@ -182,7 +182,7 @@ describe("the board's column", () => {
     const farOver = column(true, 248, "5000", "1");
     farOver.made.install(true);
     farOver.made.set(true);
-    expect([farOver.made.element.style.width, farOver.made.overChat]).toEqual([`${MOST}px`, true]);
+    expect([farOver.made.element.style.width, farOver.root.classList.contains("board-over")]).toEqual([`${MOST}px`, true]);
     const none = column(true, 248, "nothing");
     none.made.install(true);
     none.made.set(true);
@@ -328,14 +328,14 @@ describe("the board's column", () => {
     made.install(true);
     made.set(true);
     // It first opens beside the chat; only the seller's drag or key takes it over.
-    expect([made.overChat, root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([false, false, ""]);
+    expect([root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([false, ""]);
     const width = (): number => parseFloat(made.element.style.width);
     changed.mockClear();
     const start = width();
     made.divider.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 900, bubbles: true }));
     made.divider.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 900 - (MEET - width()) - 40, bubbles: true }));
     // Past the chat's least the chat keeps that width, give the turn's last pixel, and the divider moves over it by as much as the column passes it.
-    expect([width(), made.overChat, root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([MEET + 40, true, true, "-41px"]);
+    expect([width(), root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([MEET + 40, true, "-41px"]);
     // Nothing of the frame is drawn again: the move over the chat costs what any other move does.
     expect(changed).not.toHaveBeenCalled();
     made.divider.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: -5_000, bubbles: true }));
@@ -348,30 +348,30 @@ describe("the board's column", () => {
     // Escape during a drag puts it back over the chat as it was.
     made.divider.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 2, clientX: 900, bubbles: true }));
     made.divider.dispatchEvent(new PointerEvent("pointermove", { pointerId: 2, clientX: 2_000, bubbles: true }));
-    expect(made.overChat).toBe(false);
+    expect(root.classList.contains("board-over")).toBe(false);
     made.took(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect([width(), made.overChat]).toEqual([MOST, true]);
+    expect([width(), root.classList.contains("board-over")]).toEqual([MOST, true]);
     // Drawn back by the keyboard, it stands beside the chat, and the browser keeps that.
     made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
-    expect([made.overChat, root.classList.contains("board-over"), stored.at(-1), storedOver.at(-1)]).toEqual([false, false, String(COLUMN_LEAST * REM), "0"]);
+    expect([root.classList.contains("board-over"), stored.at(-1), storedOver.at(-1)]).toEqual([false, String(COLUMN_LEAST * REM), "0"]);
     made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
     // Full screen by the keyboard keeps the width the column had, beside the chat, for the way back.
     expect([made.full, root.classList.contains("board-full"), storedOver.at(-1)]).toEqual([true, true, "0"]);
     // Escape leaves full screen first, the column open beside the chat at its first-open width; full screen again by the keyboard.
     expect(made.took(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true);
-    expect([made.full, root.classList.contains("board-full"), made.open, made.overChat, width()]).toEqual([false, false, true, false, start]);
+    expect([made.full, root.classList.contains("board-full"), made.open, root.classList.contains("board-over"), width()]).toEqual([false, false, true, false, start]);
     made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
     expect(made.full).toBe(true);
     // Closed, the chat comes back and full screen is not kept; opened again, the column lies where the seller left it before full screen:
     // beside the chat at that width.
     made.set(false);
-    expect([made.overChat, made.full, root.classList.contains("board-over")]).toEqual([false, false, false]);
+    expect([made.full, root.classList.contains("board-over")]).toEqual([false, false]);
     made.set(true);
-    expect([made.overChat, made.full, width()]).toEqual([false, false, start]);
+    expect([root.classList.contains("board-over"), made.full, width()]).toEqual([false, false, start]);
     // A window too narrow for the column beside the chat draws it as the sheet, never dragged over the chat.
     flip(false);
     made.set(true);
-    expect([made.over, made.overChat, made.divider.style.marginLeft]).toEqual([true, false, ""]);
+    expect([made.over, root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([true, false, ""]);
   });
 });
 
@@ -577,7 +577,7 @@ describe("the pull of the column's edge", () => {
     const reloaded = column(true, 248, stored.at(-1), storedOver.at(-1));
     reloaded.made.install(true);
     reloaded.made.set(true);
-    expect([reloaded.made.full, parseFloat(reloaded.made.element.style.width), reloaded.made.overChat]).toEqual([false, first, false]);
+    expect([reloaded.made.full, parseFloat(reloaded.made.element.style.width), reloaded.root.classList.contains("board-over")]).toEqual([false, first, false]);
   });
 
   it("keeps the width it had before a drag into full screen for the next opening, and Escape after the drag lands on its first-open width", () => {

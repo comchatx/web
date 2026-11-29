@@ -36,7 +36,8 @@ export function lastThinkingRecord(items: readonly Item[]): { readonly key: stri
 /** How the model in use is paid: a sign-in costs nothing per answer, so the line under the levels says nothing of cost there. */
 export type Way = "paid" | "signedIn";
 
-export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way };
+/** `off`: the computer is off, so the level it last had is named and nothing opens. */
+export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way; readonly off?: true };
 
 /**
  * The selector beside the model, in the model card's own form: a quiet button that says the level pi answered, and a card of the model's
@@ -51,6 +52,8 @@ export class ThinkingCard {
   readonly #rows = h("div", { class: "mp-rows" });
   readonly #card = h("div", { class: "mp-card tl-card", role: "menu", "aria-hidden": "true" }, this.#rows);
   readonly #trigger: HTMLButtonElement;
+  /** The line while the computer is off: a press or a pointer on it says why nothing opens, and the words go with the pointer. */
+  readonly #offLine = tip(h("button", { type: "button", class: "mp-trigger tl-trigger mp-off" }), () => [this.ports.say("model.offChange")], { says: true });
   /** The row's name, where the control is a row whole: it stands at the press's left, the level at its right. */
   #lead: HTMLElement | undefined;
   readonly #outside = (event: Event): void => { if (!(event.target instanceof Node && this.element.contains(event.target))) this.close(); };
@@ -96,14 +99,23 @@ export class ThinkingCard {
   redraw(): void {
     const say = this.ports.say;
     const thinking = this.#view.thinking;
-    if (thinking === undefined || thinking.levels.length < 2) {
+    if (this.#view.off === true && thinking !== undefined) {
+      this.close();
+      hideTipWithin(this.element);
+      this.#offLine.replaceChildren(...(this.#lead === undefined ? [thinking.level] : [this.#lead, h("span", { class: "cc-chosen" }, thinking.level)]));
+      this.#offLine.setAttribute("aria-label", say("thinking.spoken", { level: thinking.level }));
+      this.element.replaceChildren(this.#offLine);
+      this.element.hidden = false;
+      return;
+    }
+    if (thinking === undefined || thinking.levels.length < 2 || this.#view.off === true) {
       this.close();
       hideTipWithin(this.element);
       this.element.replaceChildren();
       this.element.hidden = true;
       return;
     }
-    if (this.element.hidden) { this.element.replaceChildren(this.#trigger, this.#card); this.element.hidden = false; }
+    if (this.element.hidden || this.element.firstChild === this.#offLine) { this.element.replaceChildren(this.#trigger, this.#card); this.element.hidden = false; }
     // The row on cx's card is named 思考强度: the level is said by pi's own name.
     this.#trigger.replaceChildren(...(this.#lead === undefined ? [thinking.level] : [this.#lead, h("span", { class: "cc-chosen" }, thinking.level)]));
     this.#trigger.setAttribute("aria-label", say("thinking.spoken", { level: thinking.level }));

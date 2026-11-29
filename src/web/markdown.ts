@@ -34,7 +34,7 @@ const VIDEO = /^<?https:\/\/github\.com\/user-attachments\/assets\/[^\s<>]+>?$/;
 const worded = (tokens: readonly Token[]): boolean => tokens.some((token) => token.type === "image" || ((token.type === "text" || token.type === "code_inline") && token.content.trim() !== ""));
 
 /** npm's CDN, which serves a package's files and a GitHub repository's: the one host a README's pictures are drawn from, as the pages' policy admits. */
-export const PICTURE_HOST = "https://cdn.jsdelivr.net/";
+const PICTURE_HOST = "https://cdn.jsdelivr.net/";
 
 /** Where a README's pictures may come from: the package's files at `base`, and its own repository where npm names one on GitHub. */
 export type Pictures = { readonly base?: string | undefined; readonly repository?: string | undefined };

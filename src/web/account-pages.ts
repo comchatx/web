@@ -21,7 +21,7 @@ import { amount, around, termsLink, type UsageReads } from "./usage-page.js";
 export const inviting = (money: UsageReads["money"]): boolean => money !== undefined;
 
 /** Whether the membership renews when its period ends: by card, or from a balance that holds the price. */
-export const renewing = (reads: UsageReads | undefined): boolean => {
+const renewing = (reads: UsageReads | undefined): boolean => {
   const money = reads?.money;
   return reads?.subscription?.status === "active" || (money?.member?.switch === true && money.renewal.short === 0);
 };
@@ -74,8 +74,8 @@ const group = (say: Say, title: StringKey | undefined, rows: readonly Child[], r
 };
 
 /** The kinds of picture the identity provider takes for a photo, and the most it takes. */
-export const PHOTO_KINDS = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
-export const PHOTO_MOST = 10 * 1000 * 1000;
+const PHOTO_KINDS = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+const PHOTO_MOST = 10 * 1000 * 1000;
 /** The account's round mark, in the row and in the corner alike: its photo, else the first character of its name. */
 export const avatar = (who: string, photo: string | undefined, extra?: string): HTMLElement =>
   h("span", { class: extra === undefined ? "avatar" : `avatar ${extra}`, "aria-hidden": "true" }, photo !== undefined ? h("img", { src: photo, alt: "" }) : firstLetter(who));
@@ -111,8 +111,6 @@ export class AccountPages {
   #refused = false;
 
   constructor(readonly ports: AccountPorts) {}
-
-  get invitations(): Invitations | undefined { return this.#invitations; }
 
   /** An opening starts afresh: what an earlier one read is dropped. Each part reads its own when the window draws it. */
   begin(): void {

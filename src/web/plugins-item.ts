@@ -1,6 +1,6 @@
 import type { RowHead } from "./plugins-queue.js";
 import { linked, OFFER } from "./box-words.js";
-import { FIRST_PAIR, MONEY_AS, SignInEnded, formatShown, formatTotal, refusalOf, type ConnectionCheck, type FieldsCheck, type SourcePair, type Features, type StoreConnection, type GrantAccount, type Words, type Account, type Backend, type Model, type Models, type Provider, type Series, type Source, type Version, versionInUse, type NpmPackage } from "./backend.js";
+import { FIRST_PAIR, KeyRefused, MONEY_AS, SignInEnded, formatShown, formatTotal, refusalOf, type ConnectionCheck, type FieldsCheck, type SourcePair, type Features, type StoreConnection, type GrantAccount, type Words, type Account, type Backend, type Model, type Models, type Provider, type Series, type Source, type Version, versionInUse, type NpmPackage } from "./backend.js";
 import type { Money } from "../shared/money.js";
 import { nameIn, ourShippedBox, vendorIn, type Bundle, type Plugin, type Prompt, type SourceLine, type Way } from "./catalogue.js";
 import { fill, h, placed, refocus, type Child } from "./dom.js";
@@ -1633,7 +1633,7 @@ export class ItemPage {
     const accounts = this.context.held.accounts ?? this.#modelReads?.accounts ?? [];
     const providers = this.#providers();
     // Where ways are not stored, the balance is one only where the platform serves a model of the maker's on its own credential, not through the person's.
-    const balance = this.context.features.modelPlugins || this.context.held.served === undefined || vendorModels(plugin, this.context.held.served).some((one) => one.via === undefined);
+    const balance = this.context.features.modelPlugins || this.context.held.served === undefined || vendorModels(plugin, this.context.held.served).some((one) => one.own === "platform");
     const doors = (way: "key" | "account"): readonly Door[] => ((way === "key" ? plugin.model?.keys : plugin.model?.accounts) ?? []).flatMap((provider) => {
       const listed = way === "key" ? providers.find((one) => one.id === provider) : accounts.find((one) => one.id === provider);
       return listed === undefined ? [] : [{ way, provider, on: way === "key" ? (listed as Provider).ownKey : (listed as Account).signedIn}];
@@ -1696,7 +1696,7 @@ export class ItemPage {
 
   /**
    * A version's price, as every table of series draws it: in and out per million tokens, where the balance serves it first. A version a
-   * subscription or a key serves first shows none, since the balance pays for it only once that way runs out (「ah——A/A」).
+   * subscription or a key serves first shows none, since the balance pays for it only where the seller picks it (「ah——A/A」).
    */
   #versionCells(plugin: Plugin, version: Version, priced: boolean): readonly Child[] {
     return [
@@ -2114,13 +2114,18 @@ export class ItemPage {
       const save = async (): Promise<void> => {
         const value = field.value.trim();
         if (value === "") { keyNote.textContent = this.#say("pl.st.keyEmpty"); field.focus(); return; }
-        // The row's focused "Key saved." is the one word; it is told elsewhere only to a seller who has left the page.
-        const at = here();
-        await this.#act(async () => { await backend.saveOwnKey(provider, value); this.#typed.delete(typed); await store([way, ...without(way)]); await this.#tickVendor(provider); },
-          () => (here() !== at ? this.#say("pl.ms.keySaved") : undefined));
+        // The sentence is the key's write's alone: answered, saved; refused or unanswered, not saved, and a second press writes the same key.
+        // A key its vendor refused says the vendor's own words where ours would stand, and ours where it gave none.
+        // The order of use is a second write, whose failure is not the key's and which no sentence of the page's says.
+        await this.#act(async () => {
+          await backend.saveOwnKey(provider, value);
+          this.#typed.delete(typed);
+          await store([way, ...without(way)]).catch(() => undefined);
+          await this.#tickVendor(provider);
+        }, "pl.ms.keySaved", (error) => (error instanceof KeyRefused ? error.words : undefined));
       };
       const saving = button(this.#say("pl.ms.save"), save, true);
-      // Enter presses Save from where Save stands, so the redraw lands the keyboard on the row's "Key saved." as a press of Save does.
+      // Enter presses Save from where Save stands, so the redraw lands the keyboard on the row's word as a press of Save does.
       field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); saving.focus({ preventScroll: true }); void this.#waits.run(`way ${plugin.id} ${place}`, save, saving); } });
       return [field, saving, keyNote];
     };
@@ -2136,7 +2141,7 @@ export class ItemPage {
       const signingIn = account !== undefined && this.#signIn?.account === account.id ? this.#signIn : undefined;
       return h("li", { id: place }, h("div", { class: "pl-row pl-way-row" },
         h("span", { class: "pl-row-text" }, h("strong", {}, this.#doorLabel(plugin, door)), h("span", { class: "quiet" }, ...this.#doorBill(plugin, door)), goes(door) !== undefined && h("span", { class: "quiet" }, goes(door))),
-        h("span", { class: "pl-way-act" }, on && h("span", { class: "quiet", ...(way === "platform" ? {} : { tabindex: "-1", "data-focus": place }) }, this.#say(way === "key" ? "pl.ms.keySaved" : way === "account" ? "pl.ms.signedIn" : "pl.ms.connected")), ...(member ? [] : control(door)))),
+        h("span", { class: "pl-way-act" }, on && h("span", { class: "quiet", ...(way === "platform" ? {} : { tabindex: "-1", "data-focus": place }) }, this.#say(way === "account" ? "pl.ms.signedIn" : "pl.ms.connected")), ...(member ? [] : control(door)))),
         stepped(signingIn) && this.#card(signingIn),
         account !== undefined && !on && signingIn === undefined && this.#lastLine(account, nameOf(door)));
     };
@@ -2468,11 +2473,11 @@ export class ItemPage {
    * Does one thing, then reads the world again; a word of what happened is drawn with the page the reload draws, until the next action.
    * A failure says the action's own failed line, a failed save the not-saved one. Answers whether the thing was done.
    */
-  async #act(work: () => Promise<void | "unsaid">, told?: StringKey | string | (() => string | undefined), failed?: string, about?: About): Promise<boolean> {
+  async #act(work: () => Promise<void | "unsaid">, told?: StringKey | string | (() => string | undefined), failed?: string | ((error: unknown) => string | undefined), about?: About): Promise<boolean> {
     const at = here();
     const words = (): string | undefined => (typeof told === "function" ? told() : told === undefined || told === "" ? undefined : told.startsWith("pl.") ? this.#say(told as StringKey) : told);
-    const notSaved = failed ?? this.#say("pl.st.notSaved");
-    if (about === undefined) return work().then(() => this.#answered(true, words(), undefined, at), () => this.#answered(false, notSaved, undefined, at));
+    const notSaved = (error?: unknown): string => (typeof failed === "function" ? failed(error) : failed) ?? this.#say("pl.st.notSaved");
+    if (about === undefined) return work().then(() => this.#answered(true, words(), undefined, at), (error: unknown) => this.#answered(false, notSaved(error), undefined, at));
     // A click is answered once it is written down, asleep or awake; what is said of it waits for its end, and a failure then stands on its record.
     const late = (said: string | undefined): void => {
       if (said === undefined || said === "") return;
@@ -2488,7 +2493,7 @@ export class ItemPage {
         // An install is answered at its write, which `#answered` already read the world after: it has no end of its own to read again for.
         if (!written) resolve(await this.#answered(true, undefined, about, at)); else if ((how === "done" || how === "unsaid") && about.act !== "install") await this.context.reload();
         if (!written) late(how === "done" ? words() : "");
-      }, async () => { const answered = this.#answered(false, notSaved, about, at); if (!written) resolve(await answered); else await answered; });
+      }, async () => { const answered = this.#answered(false, notSaved(), about, at); if (!written) resolve(await answered); else await answered; });
     });
   }
 

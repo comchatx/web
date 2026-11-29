@@ -336,6 +336,28 @@ describe("the base's own boards at the strip", () => {
     expect([names(), view.tab, held.has("Reports"), backend.board.mock.calls.length - reads, view.page.querySelector(".unseen[role=status]")!.textContent]).toEqual([["Watch", TASKS_TAB], "Watch", false, 0, "Deleted “Reports”."]);
   });
 
+  it("takes the door's dot with a deleted board, here or on the box: a new board of the same name carries none", async () => {
+    const { view, held } = own({ [TASKS_TAB]: [], "Board 1": [], Watch: [] });
+    await view.read();
+    const dotted = (name: string): boolean => !tabNamed(name).querySelector<HTMLElement>(".tab-dot")!.hidden;
+    view.doorMarked("Board 1");
+    expect(dotted("Board 1")).toBe(true);
+    view.showTab("Board 1");
+    key(tabNamed("Board 1"), "Delete");
+    [...document.querySelector<HTMLDialogElement>("dialog.tab-ask")!.querySelectorAll("button")].find((one) => one.textContent === "Delete")!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    await settle();
+    expect([names(), dotted("Board 1"), view.fresh]).toEqual([["Board 1", "Watch", TASKS_TAB], false, false]);
+    // Deleted on the box, by cx or another window, the read that no longer lists it takes its dot.
+    view.doorMarked("Watch");
+    held.delete("Watch");
+    await view.read();
+    held.set("Watch", []);
+    await view.read();
+    expect([names().includes("Watch"), dotted("Watch")]).toEqual([true, false]);
+  });
+
   it("gives a file box of a renamed board its new address once the list read after the rename gives it, and offers no old one meanwhile", async () => {
     const { view, backend } = own({ [TASKS_TAB]: [], Reports: [{ file: "weekly.pdf", place: "todo", modified: 7, readable: false, title: "weekly.pdf", body: "" }] });
     // The steward's address is the file's place in the tree, as it is when the list is read; the file's time does not change with the rename.

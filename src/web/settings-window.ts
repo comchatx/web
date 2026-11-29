@@ -16,9 +16,8 @@ import { ComputerSection, type Power } from "./computer-section.js";
 import { bar, block, rowsFor, skeleton, type Twelfths, type Rows } from "./waiting.js";
 
 type SignedIn = Extract<Me, { kind: "signed_in" }>;
-/** How long the page under a closed window may take to draw, and draw again, where the keyboard lands. */
 /** The window's sections, in the order its side lists them. */
-export const SECTIONS = ["account", "general", "billing", "usage", "computer"] as const;
+const SECTIONS = ["account", "general", "billing", "usage", "computer"] as const;
 export type Section = (typeof SECTIONS)[number];
 /**
  * Whose window it is: a person's 设置, or 组织设置, its peer, which an organization's admin opens for the organization the session has
@@ -26,24 +25,24 @@ export type Section = (typeof SECTIONS)[number];
  */
 export type WindowKind = "person" | "organization";
 /** 组织设置's sections, in the order its side lists them. */
-export const ORGANIZATION_SECTIONS = ["org", "members", "billing", "usage"] as const;
+const ORGANIZATION_SECTIONS = ["org", "members", "billing", "usage"] as const;
 /** What the window shows: a section, or the invitation sheet, the window without its side. */
 export type Place = Section | "org" | "members" | "invite";
 /** Where each window's addresses start. */
-export const PREFIX: Readonly<Record<WindowKind, string>> = { person: "#/settings", organization: "#/organization" };
+const PREFIX: Readonly<Record<WindowKind, string>> = { person: "#/settings", organization: "#/organization" };
 /** The addresses of the sections a section took the place of: the old settings page's parts and the window's old sections keep reaching the window. */
 const SECTION_OF: Readonly<Record<string, Section>> = {
   account: "account", general: "general", language: "general", appearance: "general", notifications: "general", billing: "billing", balance: "billing", usage: "usage", spending: "usage", computer: "computer",
 };
 /** The old 条款's parts, at the page of 账单 whose rules each held; a part no page of 账单 linked to, and 条款 itself, reach 通用. */
 const TERMS_FROM: Readonly<Record<string, BillingPage | "billing">> = { lots: "top-up", plan: "subscribe", cancel: "billing" };
-export const SHEET = "#/invite";
+const SHEET = "#/invite";
 
 /**
  * What a history entry of the window holds: the page under it, and whether the window's own opening made the entry, so closing takes
  * that step back. A window reached by its address made none, and closing rewrites its entry to the page under it.
  */
-export type WindowEntry = { readonly settingsWindow: { readonly under: string; readonly stepped: boolean } };
+type WindowEntry = { readonly settingsWindow: { readonly under: string; readonly stepped: boolean } };
 const entryOf = (state: unknown): WindowEntry["settingsWindow"] | undefined => {
   const held = (state as Partial<WindowEntry> | null)?.settingsWindow;
   return typeof held?.under === "string" && typeof held.stepped === "boolean" ? held : undefined;
@@ -69,7 +68,7 @@ export function sectionOf(hash: string, kind: WindowKind = "person"): Place | un
   return got[1] === undefined ? SECTIONS[0] : SECTION_OF[got[1]] ?? SECTIONS[0];
 }
 /** The page inside 账单 an address names, 充值 or 订阅; none for the section itself. */
-export function pageOf(hash: string, kind: WindowKind = "person"): BillingPage | undefined {
+function pageOf(hash: string, kind: WindowKind = "person"): BillingPage | undefined {
   const got = ADDRESS[kind].exec(hash);
   if (got === null || sectionOf(hash, kind) !== "billing") return undefined;
   const named = got[1] === "terms" ? TERMS_FROM[got[2]!] : got[2];
@@ -81,7 +80,7 @@ export function spanOf(hash: string, kind: WindowKind = "person"): "month" | und
   return got !== null && sectionOf(hash, kind) === "usage" && got[2] === "month" ? "month" : undefined;
 }
 /** The row an address opens 「cx 的电脑」 at, which the computer's window links its parts to; none for the section itself. */
-export function rowOf(hash: string): "size" | "storage" | undefined {
+function rowOf(hash: string): "size" | "storage" | undefined {
   const got = ADDRESS.person.exec(hash);
   return got !== null && sectionOf(hash) === "computer" && (got[2] === "size" || got[2] === "storage") ? got[2] : undefined;
 }
@@ -314,7 +313,6 @@ export class SettingsWindow {
   get #inviting(): boolean { return inviting(this.#usage.reads?.money); }
 
   get #history(): History { return this.ports.history ?? globalThis.history; }
-  get opened(): boolean { return this.element.open; }
 
   /** The window stands at a section, whether or not the browser has already closed its dialog on Escape. */
   get showing(): boolean { return this.#section !== undefined; }
@@ -330,16 +328,16 @@ export class SettingsWindow {
     this.ports.moved();
   }
 
-  /**
-   * Closing takes back the step that opening made; a window opened by its address made none, and rewrites its own entry. The sheet
-   * opened from a page of the window closes back onto that page, in the entry's place.
-   */
   /** A sign-out of every device refused after the session was renewed: 账户 opens with the refusal under its button. */
   refusedAll(): void {
     this.#account.refusedAll();
     this.open(`${this.#base}/account`);
   }
 
+  /**
+   * Closing takes back the step that opening made; a window opened by its address made none, and rewrites its own entry. The sheet
+   * opened from a page of the window closes back onto that page, in the entry's place.
+   */
   shut(): void {
     if (!this.element.open) return;
     if (this.#section === "invite" && this.#sheetBack !== undefined) { const back = this.#sheetBack; this.#sheetBack = undefined; this.#go(back, "pane"); return; }
@@ -355,10 +353,6 @@ export class SettingsWindow {
     this.ports.moved();
   }
 
-  /**
-   * The window as the address holds it: drawn, at the section it names, where it names one, and gone where it does not. Coming to an
-   * entry of the window is an opening, and an opening reads the account afresh before its pane is drawn.
-   */
   /** The page read the account again while 「cx 的电脑」 is shown: its readings are drawn from that answer. */
   watched(me: SignedIn): void {
     this.#watched = me;
@@ -383,6 +377,10 @@ export class SettingsWindow {
     if (this.element.open && this.#section === "computer" && this.#ready("computer") && this.element.querySelector("dialog.cz-step[open]") === null) this.#redraw();
   }
 
+  /**
+   * The window as the address holds it: drawn, at the section it names, where it names one, and gone where it does not. Coming to an
+   * entry of the window is an opening, and an opening reads the account afresh before its pane is drawn.
+   */
   async show(section: Place | undefined): Promise<void> {
     if (section === undefined) {
       // The browser may close the dialog on Escape before Back lands: what the window was showing says it stood.

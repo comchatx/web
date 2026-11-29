@@ -1,5 +1,5 @@
 import { dots } from "./account-pages.js";
-import type { Backend, Member, MemberRole, Members, Organization, WaitingInvitation } from "./backend.js";
+import type { Backend, Member, Members, Organization, WaitingInvitation } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
 import { choice, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
 import { inviteStep } from "./invite-step.js";
@@ -303,5 +303,3 @@ export class MembersPage {
 
 /** A member as the page names them in a question: the address, which no two share, else the name. */
 const who = (one: Member): string => one.email ?? one.name ?? "";
-
-export type { MemberRole };

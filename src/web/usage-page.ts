@@ -374,7 +374,7 @@ export function leadsOf(reads: Pick<UsageReads, "me" | "subscription">, money: A
 }
 
 /** An account that has never spent, as `/account/money` says it: one whose only lot is today's sign-up lot, untouched. */
-export function neverSpent(money: AccountMoney | undefined, now: number): boolean {
+function neverSpent(money: AccountMoney | undefined, now: number): boolean {
   if (money === undefined) return false;
   return beganToday(money, now) && money.lots[0]!.used === 0;
 }
@@ -386,7 +386,7 @@ function beganToday(money: AccountMoney | undefined, now: number): boolean {
 }
 
 /** A part of the site's terms page by its anchor's name, the same in each language. */
-export type TermsPart = "balance" | "pro" | "top-ups" | "invitations";
+type TermsPart = "balance" | "pro" | "top-ups" | "invitations";
 /** The way to a rule's own words on the site's terms page, in the window's language, opened beside the window. */
 export const termsLink = (say: Say, w: Writer, words: StringKey, part: TermsPart, key = "rules"): HTMLElement =>
   h("a", { class: "sw-link meta", href: `${SITE_PAGES[w.language].terms}#${part}`, target: "_blank", rel: "noopener", "data-key": key },
@@ -401,4 +401,3 @@ export function around(say: Say, key: Parameters<Say>[0], drawn: string, value: 
 }
 const row = (label: string, help: readonly Child[] | undefined, ctl: HTMLElement): HTMLElement => h("li", { class: "sw-row" },
   h("div", { class: "sw-text" }, h("p", { class: "sw-label" }, label), help !== undefined && h("p", { class: "sw-help quiet" }, ...help)), h("div", { class: "sw-ctl" }, ctl));
-/** Now on the browser's clock, to the minute, as a bar under a day is named. */

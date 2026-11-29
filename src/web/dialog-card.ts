@@ -9,11 +9,8 @@ export type DialogPorts = {
   readonly say: (key: StringKey) => string;
   /** Sends the person's answer; false when it did not reach pi, and the card takes another. */
   readonly answer: (id: string, answer: DialogAnswer) => Promise<boolean>;
-  /**
-   * The waits of the page that draws the card, so a card drawn anew while its answer goes is drawn as still sending. Without them the
-   * card holds its own.
-   */
-  readonly waits?: Waits;
+  /** The waits of the page that draws the card, so a card drawn anew while its answer goes is drawn as still sending. */
+  readonly waits: Waits;
 };
 
 /**
@@ -21,15 +18,14 @@ export type DialogPorts = {
  * confirm is the yes-or-no card (`option-card.ts` `confirmCard`). The words are the package's own and are drawn as text. One answer
  * goes at a time; while it goes the card takes no other, and one that did not arrive is said under it with the card as the person left
  * it. Every dialog here can be skipped by its Skip, which pi reads as no answer. Escape is the page's, not the card's: while a turn runs
- * it is Stop, which lets each waiting question go unanswered before it stops the turn; at rest it does nothing to a card. `masked`
- * hides what is typed in an input, which only a provider's sign-in asks for.
+ * it is Stop, which lets each waiting question go unanswered before it stops the turn; at rest it does nothing to a card.
  */
-export function dialogCard(dialog: Dialog, ports: DialogPorts, masked = false): HTMLElement {
+export function dialogCard(dialog: Dialog, ports: DialogPorts): HTMLElement {
   const unsent = h("p", { class: "quiet dialog-unsent", role: "status", hidden: true }, ports.say("dialog.unsent"));
   const controls = h("fieldset", { class: "dialog-controls" });
   const key = `dialog ${dialog.id}`;
   let card!: HTMLElement;
-  const waits = ports.waits ?? new Waits(() => card);
+  const { waits } = ports;
   // The answer's press turns, and every other press of the card is marked as taking none, and takes none: until the page lets a
   // taken answer's dialog go, or until one that did not reach pi gives the card back as the person left it.
   const send = (answer: DialogAnswer, pressed: HTMLElement): void => {
@@ -50,7 +46,7 @@ export function dialogCard(dialog: Dialog, ports: DialogPorts, masked = false): 
   const skip = button(ports.say("dialog.skip"), { cancelled: true }, "skip");
   const sendPress = h("button", { type: "submit", class: "primary", "data-answer": "send", "data-focus": `${key} send` }, ports.say("composer.send"));
   const named = dialog.title === "" ? undefined : dialog.title;
-  const field = dialog.method === "input" ? h("input", { type: masked ? "password" : "text", autocomplete: masked ? "off" : undefined, "aria-label": named, placeholder: dialog.placeholder, "data-focus": `${key} field` })
+  const field = dialog.method === "input" ? h("input", { type: "text", "aria-label": named, placeholder: dialog.placeholder, "data-focus": `${key} field` })
     : dialog.method === "editor" ? h("textarea", { "aria-label": named, rows: "6", "data-focus": `${key} field` }) : undefined;
   if (field !== undefined && dialog.method === "editor") field.value = dialog.prefill ?? "";
   if (dialog.method === "select") controls.append(h("div", { class: "dialog-options" }, ...dialog.options.map((option, n) => button(option, { value: option }, `option ${n}`))), h("div", { class: "dialog-acts" }, skip));

@@ -24,7 +24,7 @@ const HOUR = 3_600_000;
 const wall = (day: Day, clock = "00:00"): number => { const [y, m, d] = parts(day); return Date.UTC(y, m - 1, d, Number(clock.slice(0, 2)), Number(clock.slice(3, 5))); };
 const clocks = new Map<string, Intl.DateTimeFormat>();
 /** An instant as a zone's clock reads it, `YYYY-MM-DDTHH:MM`. */
-export function wallOf(at: number, zone: string): string {
+function wallOf(at: number, zone: string): string {
   const clock = clocks.get(zone) ?? new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   clocks.set(zone, clock);
   const part = Object.fromEntries(clock.formatToParts(at).map((one) => [one.type, one.value]));
@@ -39,7 +39,7 @@ function instantsOf(day: Day, clock: string, zone: string): readonly number[] {
 /** The first instant of the hour an instant falls in, as the zone's clock counts its hours. */
 const hourOf = (at: number, zone: string): number => at - (((at + offsetAt(at, zone)) % HOUR) + HOUR) % HOUR;
 /** The zone the browser's clock reads, which the window's reads are asked in. */
-export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /**
  * A bar the platform served, by the part of the calendar it holds: under a day the instant it begins, which its stamp names with the
  * offset it was read at, so an hour the clock repeats is two bars; else its day, else its month.
@@ -226,8 +226,8 @@ export function styled<T extends HTMLElement>(element: T, properties: Readonly<R
 }
 
 export const icon = (path: string, cls = "icon"): SVGElement => svg("svg", { class: cls, viewBox: "0 0 16 16", "aria-hidden": "true" }, svg("path", { d: path }));
-export const CHEVRON = "M4 6l4 4 4-4";
-export const TICK = "M3.5 8.5l3 3 6-7";
+const CHEVRON = "M4 6l4 4 4-4";
+const TICK = "M3.5 8.5l3 3 6-7";
 export const CROSS = "M4 4l8 8M12 4l-8 8";
 
 /**

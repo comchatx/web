@@ -145,7 +145,6 @@ export class ComputerWindow {
   #custom = false;
   #typed: string | undefined;
   #failed = false;
-  /** 自定义 was pressed, not reached by the arrows: the press goes on into its field. */
   /** What Enter last took from the field, so leaving it after does not take the same time again. */
   #committed: string | undefined;
   /** The field is being left with a time typed: the browser has taken its focus already and is moving it on. */

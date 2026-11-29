@@ -1,11 +1,9 @@
-import { BoardRefused, ComputerPending, MONEY_AS, isMember, type Account, type Awake, type AccountMoney, type Backend, type ChatOffer, type Me, type OpenedFrom, type Models, type Parts, type Provider, type RowThinking, type Source, type Spaces, type Subscription } from "./backend.js";
+import { BoardRefused, ComputerPending, MONEY_AS, isMember, type Account, type Awake, type AccountMoney, type Backend, type ChatOffer, type Me, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription } from "./backend.js";
 import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
-import type { PickOutcome } from "../shared/card-choices.js";
 import { readCard, TASKS_TAB, type CardRow } from "../shared/board.js";
 import { fileName, isFileKey } from "./board-files.js";
 import { FileNames, type BoardName } from "./paths.js";
-import { THINKING_REFUSED } from "../shared/package-request.js";
 import { lineTone } from "./box-state.js";
 import { balanceLine, closedLine, linked, type BoxLine } from "./box-words.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
@@ -27,7 +25,7 @@ import { accountGroup, inUseName, switchable } from "./account-switch.js";
 /** A control named by its `aria-label`, whose drawn tip says that name as it stands when shown (`forms.ts`); it carries no `title`. */
 const named = <T extends HTMLElement>(control: T): T => tip(control, () => [control.getAttribute("aria-label") ?? ""]);
 import { perFrame } from "./frame.js";
-import { pickLine, ModelCard, NO_VIEW, Picks, afterPick, afterRead, cardView, drawnPick, droppedName, shownModels, within, type Choice, type Level, type PickAnswer, type SeriesPick, type Shown } from "./model-card.js";
+import { pickLine, ModelCard, NO_VIEW, Picks, cardView, droppedName, type Level, type SeriesPick } from "./model-card.js";
 import { cardOf, connected, holds, href, installed, othersHref, pressOf, route as catalogueRoute, withoutCard } from "./plugins-model.js";
 import { packageNamed } from "./catalogue.js";
 import type { CardWords, NoticeHeadings } from "../shared/maker-words.js";
@@ -55,7 +53,7 @@ import { addIcon, MessageRows, sendIcon, stopIcon, type Said } from "./message-r
 import { boardSource, sentWith, unquoted, type Quote, type QuoteFrom } from "./quote.js";
 import { fileSaid, QuoteBox } from "./quote-box.js";
 import { SlashList } from "./slash-list.js";
-import { clamped, lastThinkingRecord, PI_DEFAULT, ThinkingCard, type Thinking } from "./thinking-level.js";
+import { lastThinkingRecord, ThinkingCard, type Thinking } from "./thinking-level.js";
 import { markWords, QuotePick, wordsIn } from "./quote-pick.js";
 import { HistoryView } from "./history-view.js";
 import { CX_SAYS, earlier, EMPTY, failureWords, joined, lastSaid, lastSeq, later, stretch, TurnEnds, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
@@ -88,7 +86,7 @@ const LOAD_EVERY_MS = 15_000;
 /** Narrower than this the sidebar lies over the page and starts closed: tool output, tables and code need the width. */
 const WIDE = "(min-width: 56rem)";
 
-type Glance = { readonly sources: readonly Source[]; readonly models: Models; readonly providers: readonly Provider[] | undefined; readonly accounts: readonly Account[]; readonly ticked: readonly string[] | undefined; readonly offer?: ChatOffer | undefined; readonly pending: Choice | undefined; readonly taken?: Choice | undefined };
+type Glance = { readonly sources: readonly Source[]; readonly models: Models; readonly providers: readonly Provider[] | undefined; readonly accounts: readonly Account[]; readonly ticked: readonly string[] | undefined; readonly offer?: ChatOffer | undefined };
 /** cx's size above the composer: the sidebar size of the character spike. */
 const CX_SIZE = 30;
 /** How long cx keeps typing after the person's last keystroke. */
@@ -218,25 +216,14 @@ export class App {
   /** Each card's words as the catalogue's makers' packages give them, by which the model card and the stream name a maker; none until it answers. */
   #makers: CardWords = {};
   #headings: NoticeHeadings = new Map();
-  /**
-   * pi's last word of its level and the levels its model takes, as the models answer or the box's end of a level brought them, with pi's
-   * last record of a level the page had then, which a later record is drawn over. Kept while the box sleeps, as the model card keeps what it offered.
-   */
-  #thinkingWord: { readonly level: string; readonly levels: readonly string[]; readonly seen: string | undefined; readonly on?: { readonly provider: string; readonly id: string } } | undefined;
-  /** The person's press: its level from the click, and the entry of the account's list it became once the platform answered. */
-  #thinkingPress: { readonly level: string; readonly id?: string; readonly ended?: true } | undefined;
-  /** What the account's list says of the thinking level, as last read with the pending pick. */
-  #thinkingRow: RowThinking = {};
-  /** The box refused the person's last press, its entry ended so: said under the model line, awake, until the next press. */
+  /** pi's last word of its level and the levels its model takes, as the models answer brought them, with pi's last record of a level the page had then, which a later record is drawn over. */
+  #thinkingWord: { readonly level: string; readonly levels: readonly string[]; readonly seen: string | undefined } | undefined;
+  /** pi refused the person's last press of a level: said under the level, awake, until the next press. */
   #thinkingKept = false;
-  /** Each press and each settling of one: a read of the list begun before the latest says nothing of the press now, and is dropped. */
-  #thinkingTurn = 0;
   /** Each wake of the box and each life it begins: a models answer asked before the latest is another pi's, and is dropped. */
   #lives = 0;
   /** The newest models answer taken, with the wake or life it answers for: a first glance read across a later one draws it. */
   #modelsTaken: { readonly lives: number; readonly models: Models } | undefined;
-  #thinkingNext: string | undefined;
-  #thinkingSending: Promise<void> | undefined;
   #accountAsked = 0;
   #accountTaken = 0;
   /** The account this page was drawn for: what it holds is theirs. */
@@ -250,7 +237,9 @@ export class App {
   readonly #presumed: boolean;
   /** The first place the view held when the page last looked whether the person is at the top. */
   #fromSeen: number | undefined;
-  readonly #picks = new Picks((pick) => this.backend.pick(pick), (pick, answer) => this.#picked(pick, answer));
+  // A pick pi took or holds is read again from pi, where the model in use lives; one whose outcome is unknown reads the account first,
+  // which says whether the computer is on, and then pi.
+  readonly #picks = new Picks((pick) => this.backend.pick(pick), (_pick, known) => { void (known ? this.#readModels() : this.#visit.look()); });
   #sidebarOpen: boolean;
   /** The corner's button and the account menu it opens, the set's menu (`forms.ts`): one each for the page's life, so a redraw keeps them. */
   readonly #accountButton = tip(h("button", { type: "button", class: "account-button" }), () => [this.#accountWho]);
@@ -345,7 +334,7 @@ export class App {
   #computerAsk = 0;
   /** A restart asked from the window that has not ended: the window says the computer is restarting. */
   #restarting = false;
-  /** The seller's switch-off, from its press until it answers: the window says 正在关机, and 开机 takes no press until it is off. */
+  /** This tab's switch-off, from its press to the account's first answer asked after it that names the computer, or the close's reply: the window says 正在关机 meanwhile. */
   #switchingOff = false;
   /** The sources bought from most recently, under the sidebar's Plugins entry, and the receipt a purchase sends from its row to cx. */
   readonly #bar = new SourcesBar({
@@ -393,7 +382,7 @@ export class App {
   #roadSoon = false;
   /** The steps whose lines cx has said; the played answer's start while it plays (1.12); a 1.11′ that waits for the seller's own turn. */
   readonly #roadSaid = new Set<Step>();
-  #played: number | undefined;
+  #played = false;
   #roadHeld = false;
   /** The first question as the page put it in the box at 1.11 on this visit, in the language it was put in. */
   #roadOffer: string | undefined;
@@ -607,7 +596,6 @@ export class App {
         draw: (said) => this.#under(said).map((row) => failureUnder(this.#say, this.language, row, isMember(this.#me?.kind === "signed_in" ? this.#me : undefined) ? undefined : () => { void this.#catalogue.retry(row); })),
       },
       modelName: ({ provider, id, name }) => droppedName(`${provider}/${id}`, this.#glance?.models.available ?? [], name),
-      makers: () => this.#makers,
       headings: () => this.#headings,
       chooseModel: () => this.#chooseModel(),
       pluginRows: (names, heard) => this.#catalogue.chatRows(names, heard),
@@ -656,7 +644,7 @@ export class App {
       ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names } }),
       // In a board's window the seller's own choice is what it shows: a tab asked at its opening and not yet shown is asked no more.
       chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); if (this.#boardWindowed) { this.#windowShows = undefined; this.#windowAsked = undefined; queueMicrotask(() => this.#titleWindow()); } },
-      pressed: (tab) => { if (this.#column.open) this.#door.pressed(tab); },
+      pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open,
       computer: {
         off: () => offOf(this.#scene?.kind),
@@ -686,8 +674,8 @@ export class App {
     };
     // A change to the account's packages can change whether History shows titles, so History is read again with it.
     this.#catalogue = new PluginsPage({ say: this.#say, language: () => this.language, backend, me, changed: (updated, installed) => { void this.#history.reread(); void this.#board.read(); if (updated !== undefined) this.#board.updated(updated); if (installed !== undefined) this.#installed(installed); return this.refresh(false); }, ask, announce: (words) => { this.#announce.textContent = words; }, glanced: () => this.#drawSidebar(),
-      starting: () => this.#me?.kind === "signed_in" && this.#me.box !== "pending" && this.#visit.box === "waking",
-      answering: () => this.#visit.running, power: () => (this.#visit.box === "asleep" || (this.#visit.box === "awake" && this.#visit.closing) ? "off" : this.#visit.box === "waking" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") { this.#updateStream(); if (this.#feature !== undefined) this.#drawFeature(); } }, written: this.#roadPressed });
+      starting: () => this.#me?.kind === "signed_in" && this.#me.box !== "pending" && this.#visit.computer === "starting",
+      answering: () => this.#visit.running, power: () => (this.#visit.computer === "off" || this.#visit.computer === "closing" ? "off" : this.#visit.computer === "starting" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") { this.#updateStream(); if (this.#feature !== undefined) this.#drawFeature(); } }, written: this.#roadPressed });
     void backend.catalogue().then((catalogue) => {
       this.#makers = catalogue.words;
       this.#drawComposer();
@@ -698,7 +686,7 @@ export class App {
     backend.watchPhoto(() => { if (this.#me?.kind === "signed_in") this.draw(); });
     const windowPorts: WindowPorts = {
       backend, say: this.#say, language: () => this.language, features: () => backend.features, me, moved: () => this.#moved(), home: root,
-      power: () => (this.#visit.box === "asleep" ? "off" : this.#visit.box === "waking" ? "starting" : this.#visit.box === "awake" && this.#visit.closing ? "closing" : "on"),
+      power: () => (this.#visit.computer === "unknown" ? "on" : this.#visit.computer),
       watch: (on) => { this.#sectionWatched = on; this.#watchLoad(); },
       setLanguage: (language) => this.setLanguage(language),
       appearance: () => globalThis.CmxAppearance?.read() ?? "system", setAppearance: (appearance) => globalThis.CmxAppearance?.choose(appearance),
@@ -751,9 +739,6 @@ export class App {
       },
       heard: () => { this.#lives++; void this.#readModels(); if (this.route === "plugins") this.#catalogue.heard(); },
       life: () => { this.#lives++; void this.#readModels(); },
-      spoke: () => { void this.#readThinkingRow(); },
-      // A message follows the person's last choice of model: it waits until every pick they made has reached the platform.
-      beforeSend: () => Promise.all([this.#picks.idle(), within(this.#thinkingSending, this.#picks.boundMs)]).then(() => undefined),
       giveBack: (given, how, why) => {
         // A board's page's message comes back as its words, without the marker naming the board.
         const messages = given.map((message) => readFromBoard(message)?.text ?? message);
@@ -772,7 +757,6 @@ export class App {
       },
     });
     backend.hold(() => this.#draft.value);
-    backend.onPickOutcome((outcome) => this.#pickOutcome(outcome));
     this.#computer = new ComputerWindow({
       say: this.#say, does: (act) => this.#computerDoes(act), setAwake: (on, minutes) => this.#setAwake(on, minutes), close: (back) => this.#shutCard(back),
       links: { usage: "#/settings/usage/month", plugins: href.home("yours"), help: backend.links.help, size: "#/settings/computer/size", storage: "#/settings/computer/storage" },
@@ -969,25 +953,19 @@ export class App {
    * until that life's read answers, which then writes it as any models answer does.
    */
   async #readGlance(): Promise<void> {
-    const mark = this.#picks.mark;
-    const turn = this.#thinkingTurn;
-    const lives = this.#lives;
     void this.#readModels();
     // The sources bar and the sidebar's Plugins dot draw their own reads as they answer: the card and the composer row wait for neither.
     void this.#sourcesReads.refresh();
     void this.#catalogue.glance().then(() => this.#drawSidebar(), () => undefined);
     try {
-      const [providers, accounts, ticked, pending, offer, thinking] = await Promise.all([
+      const [providers, accounts, ticked, offer] = await Promise.all([
         this.backend.providers().catch(() => this.#glance?.providers), this.backend.accounts().catch(() => this.#glance?.accounts ?? []),
-        this.backend.vendors().catch(() => this.#glance?.ticked), this.backend.pendingPick().catch(() => this.#glance?.pending),
-        this.backend.chatOffer().catch(() => this.#glance?.offer), this.backend.pendingThinking().catch(() => undefined),
+        this.backend.vendors().catch(() => this.#glance?.ticked), this.backend.chatOffer().catch(() => this.#glance?.offer),
       ]);
       // The newest answer applied, which a later read may have given while the rest of the glance was still coming.
       const sources = this.#sourcesReads.latest ?? this.#glance?.sources ?? [];
       const taken = this.#modelsTaken?.lives === this.#lives ? this.#modelsTaken.models : undefined;
-      this.#glance = afterRead(this.#glance, { sources, models: this.#glance?.models ?? taken ?? NO_MODELS, providers, accounts, ticked, pending: drawnPick(pending, offer), offer }, mark !== this.#picks.mark);
-      // Asked of a pi the box has since left or woken from, the level is not drawn; the read the wake began answers for the pi there is.
-      if (lives === this.#lives && thinking !== undefined) this.#thinkingRead(thinking, turn);
+      this.#glance = { sources, models: this.#glance?.models ?? taken ?? NO_MODELS, providers, accounts, ticked, offer };
     } catch { /* the last glance stands */ }
   }
 
@@ -1002,6 +980,7 @@ export class App {
   #paidBack = false;
   async #readAccount(): Promise<Me | undefined> {
     const order = ++this.#accountAsked;
+    const asked = this.#visit.asking();
     try {
       // The accounts the sign-in holds wait on the identity SDK, which may load late or never: the account and the stream do not wait on
       // them, and the corner draws them when they come, unless a newer account read was taken first.
@@ -1013,13 +992,15 @@ export class App {
       // Another person signed in on this browser, as in another tab: all the page holds is the last one's, so it starts again as them.
       if (me.kind === "signed_in" && (this.#person ??= me.account) !== me.account) { this.backend.again(); return await new Promise<never>(() => {}); }
       this.#me = me;
+      // The answer is what the computer is before the window takes its parts from it: one that came on keeps its processor's figure.
+      this.#visit.me = me;
+      this.#visit.heardAccount(me, asked);
       // The open window's parts are the account's at each read of it, as storage grows under installs.
       if (this.#opened === "computer" && me.kind === "signed_in") this.#partsFrom(Promise.resolve(me));
       // An account without a computer is on the road to it, unless the person skipped it for this page load (`road.ts`).
       if (me.kind === "signed_in" && me.box === "pending" && this.road?.skipped === false && !this.#leavingVisit) this.road.go(this.#cameBack, me.invitationLink);
       // An invitation's link followed by a person with a computer of their own is answered on the road's card, which brings them back.
       else if (me.kind === "signed_in" && me.box === "provisioned" && (me.invited?.[0] !== undefined || me.invitationLink !== undefined) && this.road !== undefined && !this.#leavingVisit) this.road.go(this.#cameBack, me.invitationLink);
-      this.#visit.me = me;
       this.#money = money;
       void spaces.then((held) => {
         if (order !== this.#accountTaken || JSON.stringify(held) === JSON.stringify(this.#spaces)) return;
@@ -1045,146 +1026,46 @@ export class App {
     }
   }
 
-  /**
-   * A message applied the pending pick: pi now runs on it, or refused it and stays on its model. The page drops its copy of the pick and
-   * says a refusal; a pick taken reads the models again for pi's level on it.
-   */
-  #pickOutcome(outcome: PickOutcome): void {
-    const glance = this.#glance;
-    const pick = glance?.pending;
-    if (glance !== undefined && pick !== undefined) {
-      const models = outcome === "taken" ? { ...glance.models, current: { provider: pick.provider, id: pick.modelId } } : glance.models;
-      this.#glance = outcome === "taken" ? { ...glance, models, pending: undefined, taken: pick } : { ...glance, models, pending: undefined };
-    }
-    if (this.#picks.heard(outcome) || pick !== undefined) this.#drawComposer();
-    if (outcome === "taken" && this.#visit.awake) void this.#readModels();
-  }
-
   /** A box just heard answers for its own models, which a read while it slept could not ask. */
   async #readModels(): Promise<void> {
-    const mark = this.#picks.mark;
-    const turn = this.#thinkingTurn;
     const lives = this.#lives;
-    const read = await Promise.all([this.backend.models(), this.backend.pendingPick().catch(() => this.#glance?.pending), this.backend.chatOffer().catch(() => this.#glance?.offer), this.backend.pendingThinking().catch(() => undefined)]).catch(() => undefined);
+    const read = await Promise.all([this.backend.models(), this.backend.chatOffer().catch(() => this.#glance?.offer)]).catch(() => undefined);
     // A read refused leaves the row as it was; one asked of a pi the box has since left or woken from answers for none: the read the wake
     // began answers for the pi there is.
     if (read === undefined || lives !== this.#lives) return;
-    const [models, pending, offer, thinking] = read;
+    const [models, offer] = read;
     this.#modelsTaken = { lives, models };
-    if (this.#glance !== undefined) this.#glance = afterRead(this.#glance, { ...this.#glance, models, pending: drawnPick(pending, offer), offer }, mark !== this.#picks.mark);
+    if (this.#glance !== undefined) this.#glance = { ...this.#glance, models, offer };
     this.#thinkingAnswer(models);
-    if (thinking !== undefined) this.#thinkingRead(thinking, turn);
     this.#drawComposer();
   }
 
-  /**
-   * The level and its levels come with the models answer; one that names no level, as a read while the box sleeps, leaves the last. A level
-   * without a usable set is still the box's word, with no levels to offer, so no selector is drawn until an answer brings a set.
-   */
+  /** The level and its levels come with the models answer; one that names no level leaves the last. Off, the answer names the level the computer last had, with no levels. */
   #thinkingAnswer(models: Models): void {
     if (models.thinkingLevel === undefined) return;
-    const on = models.current === undefined ? {} : { on: { provider: models.current.provider, id: models.current.id } };
-    this.#thinkingWord = { level: models.thinkingLevel, levels: models.thinkingLevels ?? [], seen: lastThinkingRecord(this.#visit.stream.items)?.key, ...on };
+    this.#thinkingWord = { level: models.thinkingLevel, levels: models.thinkingLevels ?? [], seen: lastThinkingRecord(this.#visit.stream.items)?.key };
   }
 
-  /** What the account's list says of the thinking level, read alone: the box said it ended an entry. */
-  async #readThinkingRow(): Promise<void> {
-    const turn = this.#thinkingTurn;
-    const row = await this.backend.pendingThinking().catch(() => undefined);
-    if (row === undefined) return;
-    this.#thinkingRead(row, turn);
-    this.#drawComposer();
-  }
-
-  /**
-   * The list read: a press whose entry has left it was ended by the box. pi refused it, which is said, its level as it was; otherwise pi's
-   * word of its level is the models answer's, read again for it, and the press stands until that answer comes. The end says nothing of the
-   * level drawn: pi may have moved since. A read begun before the latest press, or before its answer named its entry, changes nothing.
-   */
-  #thinkingRead(row: RowThinking, turn: number): void {
-    if (turn !== this.#thinkingTurn) return;
-    this.#thinkingRow = row;
-    const press = this.#thinkingPress;
-    if (press?.id === undefined || press.ended === true || row.waiting?.id === press.id) return;
-    this.#thinkingTurn++;
-    if (row.end?.reason === THINKING_REFUSED) {
-      this.#thinkingPress = undefined;
-      this.#thinkingKept = true;
-      return;
-    }
-    const ended = { ...press, ended: true as const };
-    this.#thinkingPress = ended;
-    void this.#readModels().catch(() => {}).then(() => {
-      if (this.#thinkingPress === ended) this.#thinkingPress = undefined;
-      this.#drawComposer();
-    });
-  }
-
-  /**
-   * The level as drawn, awake or asleep, as the model card draws its model: a level waiting in the account's list, the person's own press
-   * first, over pi's word of it — the models answer's, or pi's later record — with the levels from the answer, and clamped to them as pi
-   * clamps a level to the model's, so the page draws the level pi will run.
-   */
-  #thinkingDrawn(levels: readonly string[] | undefined, named: { readonly provider: string; readonly id: string } | undefined): { readonly thinking: Thinking; readonly kept: boolean } | undefined {
-    // pi's word is of the model it runs; while the card names another, a pick waiting, the levels are that model's record's.
-    const live = this.#thinkingWord;
-    const word = live !== undefined && (live.on === undefined || named === undefined || (live.on.provider === named.provider && live.on.id === named.id)) ? live : this.#thinkingGuess(levels, live?.level) ?? live;
+  /** The level as drawn: pi's word of it, the models answer's, or pi's later record of a level. */
+  #thinkingDrawn(): Thinking | undefined {
+    const word = this.#thinkingWord;
     if (word === undefined) return undefined;
-    const waiting = this.#thinkingPress?.level ?? this.#thinkingRow.waiting?.level;
     const record = lastThinkingRecord(this.#visit.stream.items);
-    const said = record !== undefined && record.key !== word.seen ? record.level : word.level;
-    const level = waiting ?? said;
-    return { thinking: { level: clamped(level, word.levels) ?? level, levels: word.levels }, kept: waiting === undefined && this.#thinkingKept && this.#visit.awake };
+    return { level: record !== undefined && record.key !== word.seen ? record.level : word.level, levels: word.levels };
   }
 
   /**
-   * The level pi will run where it has not said one for the model the card names: asleep, not yet answering, or a pick not yet run. It is
-   * the one the box last wrote as the account's default (the settings file, which a sleeping box cannot be asked, holds the level of the
-   * last entry it ended ok), else the level pi runs now, which the box keeps across a change of model, else pi's own default; clamped to
-   * that model's levels from the box's catalogue. The box's own level takes its place when it comes, with or without a set.
-   */
-  #thinkingGuess(levels: readonly string[] | undefined, running: string | undefined): { readonly level: string; readonly levels: readonly string[]; readonly seen: undefined } | undefined {
-    if (levels === undefined) return undefined;
-    const end = this.#thinkingRow.end;
-    const level = clamped(end?.ok === true ? end.level : running ?? PI_DEFAULT, levels);
-    return level === undefined ? undefined : { level, levels, seen: undefined };
-  }
-
-  /**
-   * One press: the level is drawn at once and goes to the platform, which keeps it in the account's list for the box, as a pick: one at a
-   * time, the latest replacing any not yet sent, and a message waits for it. A press the platform did not take leaves the level as it was.
+   * One press is one call. pi's refusal is said under the level, which pi kept; any other failure leaves the outcome unknown, so the account
+   * and then pi are read again and nothing is said of it. A computer gone off since the read says nothing: the row turns to its off line.
    */
   #chooseThinking(level: string): void {
     this.#thinkingKept = false;
-    this.#thinkingPress = { level };
-    this.#thinkingTurn++;
-    this.#thinkingNext = level;
-    this.#thinkingSending ??= this.#sendThinking();
     this.#drawComposer();
-  }
-
-  async #sendThinking(): Promise<void> {
-    for (let level = this.#thinkingNext; level !== undefined; level = this.#thinkingNext) {
-      this.#thinkingNext = undefined;
-      const press = this.#thinkingPress;
-      const entry = await this.backend.chooseThinking(level).catch(() => undefined);
-      if (this.#thinkingPress === press) {
-        this.#thinkingPress = entry === undefined ? undefined : { level, id: entry.id };
-        this.#thinkingTurn++;
-        // The box may have ended it before the answer came: the list says so.
-        void this.#readThinkingRow();
-      }
-      this.#drawComposer();
-    }
-    this.#thinkingSending = undefined;
-  }
-
-  /** The answer to the person's last pick corrects the line. */
-  #picked(pick: Choice, answer: PickAnswer): void {
-    if (this.#glance !== undefined) this.#glance = afterPick(this.#glance, pick, answer);
-    // pi on another model is at another level, which comes with the models answer.
-    if (answer === "taken" && this.#visit.awake) void this.#readModels();
-    this.#drawComposer();
+    void this.backend.chooseThinking(level).then(() => this.#readModels(), (error: unknown) => {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "thinking_refused") { this.#thinkingKept = true; this.#drawComposer(); }
+      else if (code !== "computer_off") void this.#visit.look();
+    });
   }
 
   /** Reads the account again: the balance, the box, whether anyone is signed in, and what the sidebar and the composer show at a glance. */
@@ -1306,7 +1187,6 @@ export class App {
     const me = this.#me?.kind === "signed_in" ? this.#me : undefined;
     const held = this.#computerRead.parts ?? me?.parts;
     this.#computerRead = { ...this.#computerRead, ...(held === undefined ? {} : { parts: this.#asRuns(held) }), opened: ask, reading: true };
-    this.#restartComing = false;
     const took = (part: ComputerRead): void => this.#tookComputer(ask, part);
     void this.backend.keptAwake().then((awake) => took(awake === undefined ? {} : { awake }), () => undefined);
     // An organization's member is charged for no hours of the computer: their month draws nothing, never a $0.
@@ -1321,7 +1201,10 @@ export class App {
     };
     plugins();
     // The parts as Fly says them now: the page's own account read may be from before the computer was switched on.
-    this.#partsFrom(this.backend.me());
+    const asked = this.#visit.asking();
+    const parts = this.backend.me();
+    void parts.then((me) => { this.#visit.heardAccount(me, asked); }, () => undefined);
+    this.#partsFrom(parts);
   }
 
   #tookComputer(ask: number, part: ComputerRead): void {
@@ -1340,16 +1223,12 @@ export class App {
     this.#tookComputer(ask, { plugins: count });
   }
 
-  /** The computer's state as the open window last saw it; none while the window is shut. */
-  #windowBox: Visit["box"] | undefined;
   /** Counts the reads the window takes its parts from: an answer is taken only if no later read was asked. */
   #partsAsk = 0;
-  /** A restart under way until its computer is next seen running: the restart reads the account itself, so that coming on reads nothing more. */
-  #restartComing = false;
 
   /** The processor's and the memory's figures are a running computer's alone: one asleep or starting keeps only its storage's. */
   #asRuns(parts: Parts): Parts {
-    if (this.#visit.box !== "asleep" && this.#visit.box !== "waking") return parts;
+    if (this.#visit.computer !== "off" && this.#visit.computer !== "starting") return parts;
     const { cpu: _cpu, memory: _memory, ...kept } = parts;
     return kept;
   }
@@ -1372,19 +1251,15 @@ export class App {
   }
 
   /**
-   * The open window follows its computer: one that goes to sleep keeps its storage's figure and drops the processor's and the memory's,
-   * and one that comes on — from asleep or waking to awake, not back from a lost connection or a first read — is read once then, which
-   * also brings 开机时间. A restart reads the account itself, however long its computer takes to be seen running.
+   * The open window follows its computer: one off or starting keeps its storage's figure and drops the processor's and the memory's. One
+   * that comes on is drawn so at an account answer, which is the window's read too, and brings 开机时间.
    */
   #followComputer(): void {
-    const box = this.#visit.box, was = this.#windowBox;
-    this.#windowBox = box;
+    const box = this.#visit.computer;
     const parts = this.#computerRead.parts;
-    if ((box === "asleep" || box === "waking") && (parts?.cpu !== undefined || parts?.memory !== undefined)) this.#computerRead = { ...this.#computerRead, parts: this.#asRuns(parts) };
-    if (box !== "awake" || (was !== "asleep" && was !== "waking")) return;
-    if (this.#restartComing) this.#restartComing = false;
-    else this.#partsFrom(this.#readAccount());
+    if ((box === "off" || box === "starting") && (parts?.cpu !== undefined || parts?.memory !== undefined)) this.#computerRead = { ...this.#computerRead, parts: this.#asRuns(parts) };
   }
+
 
   /**
    * While cx's computer is shown, in its window or in Settings, and it is on, the account is read again on the supplier's beat for the
@@ -1395,7 +1270,7 @@ export class App {
   #watchLoad(): void {
     const shown = (): { readonly window: boolean; readonly any: boolean } => {
       const window = this.#computer.opened && this.#opened === "computer";
-      return { window, any: (window || this.#sectionWatched) && this.#visit.box === "awake" && !this.#visit.closing };
+      return { window, any: (window || this.#sectionWatched) && this.#visit.computer === "on" };
     };
     if (!shown().any) { clearTimeout(this.#loadTimer); this.#loadTimer = undefined; return; }
     if (this.#loadTimer !== undefined) return;
@@ -1436,7 +1311,10 @@ export class App {
     void visit.wake().then(() => this.draw());
   }
 
-  /** 关机 or 停止并关机, said as one span from the press to the answer, whatever the computer says on the way (it goes dark before it answers). */
+  /**
+   * 关机 or 停止并关机, said as one span from the press to the account's first answer asked after it that names the computer, whatever it
+   * says, or the close's reply; from there the card draws what the account says, closing included.
+   */
   async #switchOff(act: "off" | "stopOff"): Promise<void> {
     if (this.#switchingOff) return;
     this.#switchingOff = true;
@@ -1451,11 +1329,8 @@ export class App {
     if (this.#restarting) return false;
     this.#restarting = true;
     this.#hushNewer();
-    this.#restartComing = this.#windowBox !== undefined;
     this.#drawCx();
     const on = await this.#visit.restart().catch(() => false);
-    // A restart that left its computer asleep brings nothing on: a start pressed after it is the window's to read.
-    if (this.#visit.box === "asleep") this.#restartComing = false;
     const read = this.#readAccount();
     this.#partsFrom(read);
     await read;
@@ -1550,20 +1425,20 @@ export class App {
 
   #words(said: Word): string { return this.#say(said.key, said.values); }
 
+  /** Why cx's computer is off as the corner reads it, in the words the page prints for each cause; nothing where it has none. */
+  #offWhy(): UploadWhy | undefined {
+    const visit = this.#visit;
+    const me = this.#me?.kind === "signed_in" ? this.#me : undefined;
+    const kind = kindOf({ pending: me?.box === "pending", computer: visit.computer, atWork: visit.atWork, refusal: visit.blocked, floor: me?.balance?.can_open === false, unreachable: visit.unreachable });
+    return kind === "balance" ? "cx.say.balance" : kind === "unreachable" || kind === "unreachableAsleep" ? "status.unreachable" : kind === "refused" ? "cx.say.refused" : kind === "failed" ? "cx.say.failed" : undefined;
+  }
+
   /**
    * cx at its computer, from what the page already knows (`scene`): the drawing, each target's card, and what cx says as a kind begins.
    * A word that goes by itself lasts a few seconds, and the page draws again at its end and as each minute of the computer's time left
    * passes. An open card whose actions the new drawing changes closes, so a press does what its label said when it was aimed; where
    * only its words change it stays.
    */
-  /** Why cx's computer is off as the corner reads it, in the words the page prints for each cause; nothing where it has none. */
-  #offWhy(): UploadWhy | undefined {
-    const visit = this.#visit;
-    const me = this.#me?.kind === "signed_in" ? this.#me : undefined;
-    const kind = kindOf({ pending: me?.box === "pending", box: visit.box, closing: visit.closing, atWork: visit.atWork, refusal: visit.blocked, floor: me?.balance?.can_open === false, unreachable: visit.unreachable || visit.connection === "reconnecting" });
-    return kind === "balance" ? "cx.say.balance" : kind === "unreachable" || kind === "unreachableAsleep" ? "status.unreachable" : kind === "refused" ? "cx.say.refused" : kind === "failed" ? "cx.say.failed" : undefined;
-  }
-
   #drawCx(): void {
     this.#roadLater();
     const visit = this.#visit;
@@ -1573,14 +1448,14 @@ export class App {
     const low = balance?.available !== undefined && me !== undefined && balance.available < 100 * me.money.unitsPerMinor;
     const was = this.#scene;
     const read = scene({
-      pending: me?.box === "pending", box: visit.box, closing: visit.closing, stream: visit.stream, atWork: visit.atWork, refusal: visit.blocked,
-      floor: balance?.can_open === false, unreachable: visit.unreachable || visit.connection === "reconnecting", asking: visit.asked !== undefined,
+      pending: me?.box === "pending", computer: visit.computer, stream: visit.stream, atWork: visit.atWork, refusal: visit.blocked,
+      floor: balance?.can_open === false, unreachable: visit.unreachable, asking: visit.asked !== undefined,
       low, typing: this.#typing !== undefined, draft: this.#draft.value.length, sleepDueAt: visit.sleepDueAt, now, restarting: this.#restarting, switchingOff: this.#switchingOff,
       newer: this.#newerWaits(me),
     });
     // While the tutorial's answer plays, cx writes beside it as beside an answer being written; the computer is free, so nothing is
     // offered to stop.
-    const played = this.#played !== undefined && read.kind === "on" ? { ...read, state: "writing" as const, out: true, signals: { ...read.signals, dot: "working" as const } } : read;
+    const played = this.#played && read.kind === "on" ? { ...read, state: "writing" as const, out: true, signals: { ...read.signals, dot: "working" as const } } : read;
     const drawn = this.#writing !== undefined ? { ...played, out: true } : played;
     this.#scene = drawn;
     // The board's place follows the computer: drawn again as it goes off or changes how it is off, and read again as it comes on. The
@@ -1656,7 +1531,7 @@ export class App {
     if (me?.newer !== true) return false;
     const awake = this.#computerRead.awake;
     if (awake === undefined) {
-      if (!this.#keptAsked && this.#visit.box === "awake") {
+      if (!this.#keptAsked && this.#visit.computer === "on") {
         this.#keptAsked = true;
         void this.backend.keptAwake().then((read) => {
           // It fills a value no one has read: one the window read, or the seller set, meanwhile is newer than this answer.
@@ -1714,7 +1589,6 @@ export class App {
     keep(this.#ccCard, "hidden", surface !== this.#ccCard);
     if (surface !== this.#computer.element) this.#computer.close();
     else if (drawn !== undefined) { this.#followComputer(); this.#computer.update(this.#windowView(drawn)); }
-    if (surface !== this.#computer.element) this.#windowBox = undefined;
     if (surface !== this.#ccCard && this.#ccFaceCx !== undefined) { this.#ccFaceCx.destroy(); this.#ccFaceCx = undefined; }
     // A shut card says nothing: its status would go on reading the state it was opened on.
     if (name === undefined || drawn === undefined) { this.#offered = undefined; this.#ccTitle.textContent = ""; return; }
@@ -2171,10 +2045,10 @@ export class App {
     this.#road = "1.12";
     this.guide(null);
     this.receive({ event: CX_SAYS, data: { key: "road:S1", line: "S1" } });
-    this.#played = Date.now();
+    this.#played = true;
     this.draw();
     void this.#speak(["A1", "A2"]).then(() => {
-      this.#played = undefined;
+      this.#played = false;
       this.draw();
       if (this.#road === "1.12") this.#lead("1.13");
     });
@@ -2292,10 +2166,6 @@ export class App {
   }
 
   /**
-   * While the answer is produced cx stands beside its last line, left of the answer, and scrolls with it. Run in the frame the
-   * stream's draw, a scroll or a resize asks for — never on a timer.
-   */
-  /**
    * The line cx was last placed beside, where it stood on screen and in the stream: when it stands at the same place in the stream, only a
    * scroll moved it, and cx moves with it as one piece; when the stream itself changed, cx glides to the new place.
    */
@@ -2307,6 +2177,10 @@ export class App {
     return before !== undefined && Math.abs(y + this.#scroller.scrollTop - before.inStream) < 0.5 ? y - before.y : 0;
   }
 
+  /**
+   * While the answer is produced cx stands beside its last line, left of the answer, and scrolls with it. Run in the frame the
+   * stream's draw, a scroll or a resize asks for — never on a timer.
+   */
   #placeCx(): void {
     const drawn = this.#scene;
     if (drawn === undefined) return;
@@ -2376,7 +2250,7 @@ export class App {
     else if (this.#startSeen) { this.#startSeen = false; this.#catalogue.settled(); }
     this.#noteWaited();
     // The tutorial's played answer says what an answer being written says, its time from its start; no step of a turn is under way.
-    const said = this.#played !== undefined ? PLAYED_LINE : lineOf({ stream: visit.stream, atWork: visit.atWork, starting, untimed: visit.startUntimed, closing: this.#switchingOff, installing: this.#catalogue.installing(), on: visit.box === "awake" && !visit.closing,
+    const said = this.#played ? PLAYED_LINE : lineOf({ stream: visit.stream, atWork: visit.atWork, starting, untimed: visit.startUntimed, closing: this.#switchingOff || visit.computer === "closing", installing: this.#catalogue.installing(), on: visit.computer === "on",
       skillPlugin: (pkg) => packageNamed(this.#catalogue.held.catalogue.plugins, pkg, this.language) });
     this.#lineNow = this.#lineClock.at(said, now, { startedAt: this.#startedAt, cardFrom: (key) => this.#streamView.cardFrom(key), sent: sentOf(visit.stream), running: stepsUnderWay(visit.stream) });
     this.#fillLine(now);
@@ -2458,8 +2332,8 @@ export class App {
     if (document.hidden && this.#ready.on() && this.#ready.permission() === "granted") new Notification(this.#say("app.name"), { body: this.#say("sw.ready"), tag: `turn ${this.#visit.stream.cursor ?? ""}` });
   }
 
-  /** Choosing a place in the contents moves the page there; from another page that means going back to the stream first. */
   /**
+   * Choosing a place in the contents moves the page there; from another page that means going back to the stream first.
    * The conversation at a place: at once when the view holds it; otherwise its stretch is read, said as it is waited on, and drawn in
    * place of the live view, which goes on taking the turn under way. A stretch that reaches the latest joins it. On a narrow screen the
    * sidebar closes and the button that opens it again takes the focus.
@@ -2983,6 +2857,9 @@ export class App {
     if (asked !== undefined) this.#openAsked(asked);
   }
 
+  /** A press in the column, on the board's own page or into a page's frame: the seller took the board in sight, and no other. */
+  #pressedOn(tab: string): void { if (this.#column.open && this.#board.visible === tab) this.#door.pressed(tab); }
+
   /**
    * What a page may ask of the board around it (`parts/board-page.md` §1): a sentence after the message box's words, a message sent as the
    * seller's own and naming its board, its own tab's files, and its board shown through the door. Its number is the board's to keep.
@@ -3000,7 +2877,7 @@ export class App {
       show: (tab, name) => this.#showAsked(tab, name),
       open: (tab, path, file) => this.#openFile(path, tab === TASKS_TAB ? "card" : "page", file === undefined ? undefined : { tab, file }),
       save: (tab, name, from) => this.#saveFromPage(tab, name, from),
-      pressed: (tab) => { if (this.#column.open && this.#board.visible === tab) this.#door.pressed(tab); },
+      pressed: (tab) => this.#pressedOn(tab),
       // A board in a window of its own has no chat beside it to quote into.
       ...(this.#boardWindowed ? {} : { quote: (tab: string, given: Quoted) => this.#quoteFromPage(tab, given) }),
     };
@@ -3008,10 +2885,9 @@ export class App {
 
   /**
    * Words a page shows, quoted at the seller's press over the message box with where they were, the keyboard there and nothing sent: full
-   * screen is left, and a sheet over the chat closes, as for a page's draft. With no press it is refused and nothing changes.
+   * screen is left, and a sheet over the chat closes, as for a page's draft.
    */
   #quoteFromPage(tab: string, given: Quoted): void {
-    if (!this.#pressed()) throw new BoardRefused("no_press");
     this.quoteFromBoard(given.text, quotedFrom(tab, given, (one) => this.#board.label(one)));
   }
 
@@ -3031,17 +2907,11 @@ export class App {
     else this.#openAsked(from.board);
   }
 
-  /** A press reaches this page from inside a page's frame as from anywhere in it: a page's draft and send need one. */
-  #pressed(): boolean {
-    return (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive === true;
-  }
-
   /**
    * A file a page hands the seller, at their press: the words it gave, or one of its own tab's files as the board reads it, saved by the
-   * app under the page's name for it. With no press it is refused and nothing is read.
+   * app under the page's name for it.
    */
   async #saveFromPage(tab: string, name: string, from: { readonly text: string } | { readonly file: string }): Promise<"saved"> {
-    if (!this.#pressed()) throw new BoardRefused("no_press");
     const text = "text" in from ? from.text : await (this.backend.boardFile?.(tab, from.file) ?? Promise.reject(new BoardRefused("unavailable")));
     saveFile(name, text);
     return "saved";
@@ -3049,11 +2919,9 @@ export class App {
 
   /**
    * A page's sentence, at the seller's press, lands after any words in the message box, the keyboard with it, and nothing is sent: full
-   * screen is left, and a sheet over the chat closes, so the sentence is seen. With no press it is refused, and the route, the keyboard and
-   * the message box are left as they were.
+   * screen is left, and a sheet over the chat closes, so the sentence is seen.
    */
   #draftFromPage(text: string): void {
-    if (!this.#pressed()) throw new BoardRefused("no_press");
     const held = this.#draft.value.replace(/\s+$/, "");
     this.#column.setFull(false);
     if (this.#column.over) this.#column.set(false);
@@ -3075,10 +2943,9 @@ export class App {
 
   /**
    * A page's message, sent as the seller's own through the ordinary send, naming the board it came from; the proxy lets it through only at
-   * a real press, and this page's own activation is asked too: with none it is refused. One that cannot go now, at a press, is a draft.
+   * a real press. One that cannot go now is a draft.
    */
   #sendFromPage(tab: string, text: string, card?: string): "sent" | "drafted" {
-    if (!this.#pressed()) throw new BoardRefused("no_press");
     if (!this.#sendBoard(fromBoard(text, tab, card))) { this.#draftFromPage(text); return "drafted"; }
     // An answer sent from a card leaves the board open where it lies over the chat (18 A); any other message closes it, so it is seen.
     if (card === undefined && this.#column.over && !this.#column.full) this.#column.set(false);
@@ -3536,7 +3403,7 @@ export class App {
     }
     // The opening is read once the stream has said whether a turn runs: a box heard asleep runs none; an awake one says so in its first turn frame.
     const visit = this.#visit;
-    if (this.#featureAsked || !(visit.box === "asleep" || (visit.box === "awake" && visit.stream.turn !== undefined))) return;
+    if (this.#featureAsked || !(visit.computer === "off" || (visit.link === "awake" && visit.stream.turn !== undefined))) return;
     this.#featureAsked = true;
     // A member is shown no feature card, the whole card: its install and update are the organization admin's, and its last page's sentences and the link to the plugin page go with them.
     if (visit.running || isMember(this.#me?.kind === "signed_in" ? this.#me : undefined)) return;
@@ -3562,23 +3429,18 @@ export class App {
     this.#drawControl();
   }
 
-  /**
-   * A choice is shown at the click and goes to the platform, which gives it to a running box or keeps it for the next message; its
-   * answer only corrects the line. Picks go one at a time and the last stands: one made while another is on its way replaces any not yet sent.
-   */
+  /** A choice goes to the running computer as one call; the row is pi's answer, read again once pi took it. */
   #choose(provider: string, modelId: string, platform?: boolean, series?: SeriesPick): void {
     void this.#picks.choose(provider, modelId, platform, series);
     this.#drawComposer();
   }
 
-  #shownModels(models: Models, pending: Choice | undefined): Shown | undefined {
-    return shownModels(models, { awake: this.#visit.awake, picked: this.#picks.held, pending, stream: this.#visit.stream, heard: this.#visit.answered, taken: this.#glance?.taken });
-  }
-
   #drawModel(): void {
     const glance = this.#glance;
-    const shown = glance === undefined ? undefined : this.#shownModels(glance.models, glance.pending);
-    const view = glance === undefined || shown === undefined ? NO_VIEW : cardView(shown, glance.providers ?? [], glance.accounts, this.#makers, glance.ticked, this.#picks.byName, glance.offer);
+    // Off, starting or closing, nothing can be changed: the rows name what the computer last had, and a press or a pointer says why
+    // nothing opens. On and not answering, the rows are drawn as ever, and a press that does not get through is read again.
+    const off = this.#visit.off;
+    const view = glance === undefined ? NO_VIEW : { ...cardView(glance.models, glance.providers ?? [], glance.accounts, this.#makers, glance.ticked, this.#picks.byName, glance.offer), ...(off ? { off: true as const } : {}) };
     this.#card.update(view, this.language);
     this.#aiNote.textContent = this.#say("composer.aiNote");
     this.#ccModelName.textContent = this.#say("model.title");
@@ -3588,16 +3450,13 @@ export class App {
     this.#pickSaid.hidden = said === undefined;
     const current = view.current;
     const inUse = current === undefined ? undefined : view.slots.flatMap((slot) => slot.models).find((model) => model.provider === current.provider && model.id === current.id);
-    // The model the box will run on, as the card names it, the platform's default where it names none: pi's levels on it are its record's.
-    const named = shown?.current ?? shown?.default;
-    const levels = named === undefined ? undefined : [...(shown?.available ?? []), ...(glance?.offer?.models ?? [])].find((model) => model.provider === named.provider && model.id === named.id)?.thinkingLevels;
-    const drawn = this.#thinkingDrawn(levels, named);
-    this.#thinkingCard.update({ thinking: drawn?.thinking, way: inUse?.source === "account" ? "signedIn" : "paid" }, this.language);
+    const thinking = this.#thinkingDrawn();
+    this.#thinkingCard.update({ thinking, way: inUse?.source === "account" ? "signedIn" : "paid", ...(off ? { off: true as const } : {}) }, this.language);
     // A model with one level has no 思考强度 row: no control chooses nothing.
     const selector = this.#thinkingCard.element;
     if (selector.hidden) selector.remove(); else if (selector.parentElement !== this.#ccLevel) this.#ccLevel.append(selector);
     keep(this.#ccLevel, "hidden", selector.hidden);
-    const kept = drawn?.kept === true ? this.#say("thinking.kept", { level: drawn.thinking.level }) : undefined;
+    const kept = this.#thinkingKept && !off && thinking !== undefined ? this.#say("thinking.kept", { level: thinking.level }) : undefined;
     this.#thinkingSaid.textContent = kept ?? "";
     this.#thinkingSaid.hidden = kept === undefined;
   }
@@ -3618,7 +3477,7 @@ export function current(entry: string, hash: string): "page" | undefined {
 /** The conversation's last word is an answer that ended on a model call the balance could not cover, as the page words it. */
 function balanceStopped(items: readonly Item[]): boolean {
   const last = items.findLast((item) => item.kind === "assistant" || item.kind === "user");
-  return last?.kind === "assistant" && last.stopReason === "error" && failureWords(last.errorMessage, false) === "cx.say.balance";
+  return last?.kind === "assistant" && last.stopReason === "error" && failureWords(last.errorMessage, last.model?.provider) === "cx.say.balance";
 }
 
 /** Where a page's quote was, as its card draws it: a file's tab by the file's name, a board's by `boardSource`'s rule. */

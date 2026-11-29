@@ -8,11 +8,11 @@
  */
 
 export const GAP = 8;
-export const BUB = 4;
+const BUB = 4;
 export const EDGE = 8;
-export const REACH = 56;
+const REACH = 56;
 /** What a press or a word weighs, per px² cx covers, against 1 for a surface's ground. */
-export const WORD = 100;
+const WORD = 100;
 /** The least of the page a band leaves: one that would leave less is not tried. */
 export const ROOM = 160;
 /** How near a band is shrunk to the smallest that still makes room. */

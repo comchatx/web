@@ -17,16 +17,16 @@ describe("the door a page asks through", () => {
   it("waits over the chat until the message box holds no words, and a seller who opens or shuts the column first lets it go", () => {
     const door = new BoardDoor();
     expect(door.ask("待办", "6", { ...closed, beside: false, empty: false })).toBe("wait");
-    expect([door.waiting, door.typed({ open: false, beside: false, empty: false })]).toEqual(["待办", undefined]);
+    expect(door.typed({ open: false, beside: false, empty: false })).toBeUndefined();
     expect(door.typed({ open: false, beside: false, empty: true })).toBe("待办");
-    expect(door.waiting).toBeUndefined();
+    expect(door.typed({ open: false, beside: false, empty: true })).toBeUndefined();
     // Over the chat with an empty box it opens at once, as a sheet.
     expect(door.ask("补货", "1", { ...closed, beside: false })).toBe("open");
     for (const seller of [(one: BoardDoor) => one.opened("其他"), (one: BoardDoor) => one.closed()]) {
       const other = new BoardDoor();
       other.ask("待办", "6", { ...closed, beside: false, empty: false });
       seller(other);
-      expect([other.waiting, other.typed({ open: false, beside: true, empty: true })]).toEqual([undefined, undefined]);
+      expect(other.typed({ open: false, beside: true, empty: true })).toBeUndefined();
     }
   });
 
@@ -44,17 +44,17 @@ describe("the door a page asks through", () => {
     const door = new BoardDoor();
     door.ask("补货", "1", closed);
     door.closed();
-    expect([door.shut("补货"), door.ask("补货", "2", closed)]).toEqual([true, "refused"]);
+    expect(door.ask("补货", "2", closed)).toBe("refused");
     door.chose("补货");
-    expect([door.shut("补货"), door.ask("补货", "3", closed)]).toEqual([false, "open"]);
+    expect(door.ask("补货", "3", closed)).toBe("open");
     // Left for another board with no press: shut; a press first, and leaving it shuts nothing.
     door.chose("Notes");
-    expect(door.shut("补货")).toBe(true);
+    expect(door.ask("补货", "3b", closed)).toBe("refused");
     door.opened("补货");
     expect(door.ask("补货", "4", closed)).toBe("open");
     door.pressed("补货");
     door.closed();
-    expect(door.shut("补货")).toBe(false);
+    expect(door.ask("补货", "5", closed)).toBe("open");
     // A waiting opening for a board whose door is shut opens nothing.
     door.ask("Helpers", "1", closed);
     door.closed();

@@ -104,8 +104,6 @@ export class BoardColumn {
   #width: number | undefined;
   /** The seller left the column over the chat; a column left beside it stays beside it on a narrower window. */
   #wantedOver: boolean;
-  /** How far the column lies over the chat beside the sidebar, in px. */
-  #overChat = 0;
   #drag: { readonly pointer: number; readonly from: number; readonly width: number; readonly wanted: number | undefined; readonly wantedOver: boolean; readonly full: boolean; moved: boolean } | undefined;
   /** The width the pull gives the column during a drag, past its most, until the drag ends. */
   #pulled: number | undefined;
@@ -170,8 +168,6 @@ export class BoardColumn {
   get beside(): boolean { return this.#beside.matches; }
   /** Over the chat, the column is the one thing to reach until it is closed. */
   get over(): boolean { return this.#open && !this.#beside.matches && this.ports.windowed !== true; }
-  /** Beside the sidebar, the seller dragged the column past the chat's least and it lies over part of the chat, the rest still in reach. */
-  get overChat(): boolean { return this.#overChat > 0; }
   /** Whether the column, opened now, would lie over the chat: on a window with no room beside it, or at a width the seller dragged over it. */
   get covers(): boolean { return this.ports.windowed !== true && !this.#beside.matches || (this.#width !== undefined && this.#wantedOver); }
   get dragging(): boolean { return this.#drag !== undefined; }
@@ -295,7 +291,6 @@ export class BoardColumn {
     const over = drawn ? Math.max(0, Math.round(chat - left)) : 0;
     this.divider.style.marginLeft = over > 0 ? `${-over}px` : "";
     this.ports.chat.style.minWidth = drawn ? `${left + over}px` : "";
-    this.#overChat = over;
     root.classList.toggle("board-over", over > 0);
     this.divider.setAttribute("aria-label", this.ports.say("board.resize"));
     this.divider.setAttribute("aria-valuemin", String(least));

@@ -171,7 +171,8 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     pressed = false;
     if (place.kind === "card") place.pressing(false);
     if (answer.state === "refused" || answer.state === "open") uncover?.();
-    if (answer.state === "refused") { bad = true; draw(other ? "card-box" : "card-which:saved"); return; }
+    // The provider's own message where it gave one, in the page's language as it has it; ours where it gave none.
+    if (answer.state === "refused") { bad = true; declined.textContent = answer.message ?? say("sw.cardDeclined"); draw(other ? "card-box" : "card-which:saved"); return; }
     // A form in a card is left as it stands: the page it is on moves on.
     if (!step) draw();
     shut(() => ask.done(answer.state));

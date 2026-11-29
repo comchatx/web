@@ -88,7 +88,7 @@ const view: CardView = {
     { id: "openai", name: "OpenAI", source: "account", onCard: true, models: [{ provider: "openai", id: "sol", name: "GPT-6 Sol", via: "account", source: "account" }] },
     { id: "minimax", name: "MiniMax", source: "platform", onCard: true, models: [platform("minimax/m3", "MiniMax: MiniMax M3")] },
   ],
-  current: { provider: "anthropic", id: "opus", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Anthropic", served: true, chosen: false },
+  current: { provider: "anthropic", id: "opus", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Anthropic", served: true },
   default: { provider: "openrouter", id: "minimax/m3" },
 };
 let chosen: [string, string][];
@@ -159,26 +159,21 @@ it("still opens where the record ticks no vendor, on Default and the way to add 
   expect(element().textContent).toBe("");
 });
 
-it("opens on the ticked row, on the level that holds it, and says a pick pi has not taken yet as chosen in words there, with no tooltip", () => {
+it("opens on the ticked row, on the level that holds it, with no tooltip on its tick", () => {
   card.open();
   expect(card.level).toEqual({ vendor: "anthropic" });
   expect(doc.activeElement).toBe(rowsOf()[1]);
   expect(texts()[1]).toBe("✓Claude Opus 5.5card.key");
-  card.close();
-  card.update({ ...view, current: { ...view.current!, chosen: true } }, "en");
-  card.open();
-  expect(texts()[1]).toBe("✓Claude Opus 5.5card.chosenTagcard.key");
   expect(rowsOf()[1]!.querySelectorAll("span.mp-tick")[0]!.title).toBe("");
-  // A pick pi has not taken yet ticks its vendor on the vendors too, Default left bare.
   card.show("vendors");
   expect([texts()[0], texts()[1], rowsOf()[1]!.getAttribute("aria-current")]).toEqual(["card.defaultcard.bestValuecard.platform›", "✓Anthropiccard.key›", "true"]);
   card.close();
   // The default in use is ticked on the vendors, which is where the card opens for it.
-  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true, chosen: true } }, "en");
+  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true } }, "en");
   card.open();
   expect(card.level).toBe("vendors");
   expect(doc.activeElement).toBe(rowsOf()[0]);
-  expect(texts()[0]).toBe("✓card.defaultcard.chosenTagcard.platform›");
+  expect(texts()[0]).toBe("✓card.defaultcard.bestValuecard.platform›");
 });
 
 it("opens a vendor's level in its own rows — back, its models in the order listed, the one in use ticked, others", () => {
@@ -223,14 +218,14 @@ it("names no model for the default: the platform's pick, its platform tag in the
   expect(row.querySelectorAll("span.mp-spacer").map((spacer) => spacer.getAttribute("aria-hidden"))).toEqual(["true"]);
   expect(row.textContent).not.toContain("MiniMax");
   card.close();
-  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true, chosen: false } }, "en");
+  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true } }, "en");
   expect(trigger().textContent).toBe("card.default · MiniMax M3");
   expect(trigger().getAttribute("aria-label")).toBe('model.spoken{"model":"card.default · MiniMax M3"}');
   // With no model known the line is the action, and it is spoken once, not doubled.
   card.update({ ...view, current: undefined }, "en");
   expect(trigger().textContent).toBe("model.choose");
   expect(trigger().getAttribute("aria-label")).toBe("model.choose");
-  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true, chosen: false } }, "en");
+  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true } }, "en");
   card.show("vendors");
   expect(rowsOf()[0]!.classList.contains("mp-in-use")).toBe(true);
   expect(texts()[0]).toBe("✓card.defaultcard.bestValuecard.platform›");
@@ -356,7 +351,7 @@ it("draws the rows again only for a view or a language that changed, keeps the l
   const inChinese = rowsOf()[0];
   expect(inChinese).not.toBe(before);
   expect(card.level).toEqual({ vendor: "anthropic" });
-  const unserved: CardView = { ...view, current: { provider: "anthropic", id: "gone", name: "Gone", vendor: "anthropic", vendorName: "Anthropic", served: false, chosen: false } };
+  const unserved: CardView = { ...view, current: { provider: "anthropic", id: "gone", name: "Gone", vendor: "anthropic", vendorName: "Anthropic", served: false } };
   card.update(unserved, "zh");
   expect(rowsOf()[0]).not.toBe(inChinese);
   expect(card.level).toEqual({ vendor: "anthropic" });
@@ -367,6 +362,20 @@ it("draws the rows again only for a view or a language that changed, keeps the l
   card.close();
   expect([trigger().getAttribute("title"), tipOf(trigger())]).toEqual([null, "card.notServed"]);
   expect(rowsOf().filter((row) => row.classList.contains("mp-in-use"))).toHaveLength(0);
+});
+
+it("while the computer is off names the model it last had, opens nothing, and says why to a press or a pointer, drawn again whole once it is on", () => {
+  card.update({ ...view, off: true }, "en");
+  expect(trigger().textContent).toBe("Anthropic · Claude Opus 5.5");
+  expect(tipOf(trigger())).toBe("model.offChange");
+  (trigger() as unknown as { click(): void }).click();
+  expect(card.opened).toBe(false);
+  card.open();
+  expect(card.opened).toBe(false);
+  card.update(view, "en");
+  expect(tipOf(trigger())).toBe("model.choose");
+  card.open();
+  expect(card.opened).toBe(true);
 });
 
 it("draws the default row as an empty one while the platform named no default, and says choose on the line while no model is in use", () => {
@@ -397,7 +406,7 @@ it("draws a model two credentials reach as two rows, each tagged with the way it
       { provider: "openrouter", id: "anthropic/claude-opus-5.5", name: "Anthropic: Claude Opus 5.5", aggregator: true, via: "OpenRouter", source: "key", through: "OpenRouter" },
       { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", via: "Anthropic", source: "key" },
     ] }],
-    current: { provider: "openrouter", id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Anthropic", served: true, chosen: false },
+    current: { provider: "openrouter", id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Anthropic", served: true },
     default: undefined,
   };
   card.update(twice, "en");
@@ -414,15 +423,15 @@ it("draws a model two credentials reach as two rows, each tagged with the way it
 it("says beside the model's name on the line who pays where the person's key or subscription does, in the card's word, and nothing for the balance", () => {
   card.update({ ...view, current: { ...view.current!, source: "key" } }, "en");
   expect([trigger().textContent, trigger().getAttribute("aria-label")]).toEqual(["Anthropic · Claude Opus 5.5card.key", 'model.spoken{"model":"Anthropic · Claude Opus 5.5 · card.key"}']);
-  card.update({ ...view, current: { provider: "openai", id: "sol", name: "GPT-6 Sol", vendor: "openai", vendorName: "OpenAI", served: true, chosen: false, source: "account" } }, "en");
+  card.update({ ...view, current: { provider: "openai", id: "sol", name: "GPT-6 Sol", vendor: "openai", vendorName: "OpenAI", served: true, source: "account" } }, "en");
   expect(trigger().textContent).toBe("OpenAI · GPT-6 Solcard.account");
-  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true, chosen: false, source: "platform" }, byName: { provider: "openrouter", id: "minimax/m3" } }, "en");
+  card.update({ ...view, current: { provider: "openrouter", id: "minimax/m3", name: "MiniMax M3", vendor: "minimax", vendorName: "MiniMax", served: true, source: "platform" }, byName: { provider: "openrouter", id: "minimax/m3" } }, "en");
   expect([trigger().textContent, trigger().getAttribute("aria-label")]).toEqual(["MiniMax · MiniMax M3", 'model.spoken{"model":"MiniMax · MiniMax M3"}']);
 });
 
 it("is not drawn with no model on offer: the line is the model in use by the name the card's button would give it, or nothing, and no card opens", () => {
   card.show("vendors");
-  card.update({ slots: [], current: { provider: "openrouter", id: "gone", name: "Gone", vendor: "openrouter", vendorName: "openrouter", served: false, chosen: false }, default: undefined }, "en");
+  card.update({ slots: [], current: { provider: "openrouter", id: "gone", name: "Gone", vendor: "openrouter", vendorName: "openrouter", served: false }, default: undefined }, "en");
   expect(card.opened).toBe(false);
   expect(doc.listening("pointerdown")).toBe(0);
   const [words, ...rest] = element().children as Node[];
@@ -431,7 +440,7 @@ it("is not drawn with no model on offer: the line is the model in use by the nam
   expect(words!.classList.contains("model-label")).toBe(true);
   expect(words!.textContent).toBe("openrouter · Gone");
   expect([words!.getAttribute("title"), tipOf(words)]).toEqual([null, "model.title"]);
-  card.update({ slots: [], current: { provider: "openrouter", id: "gone", name: "Gone", vendor: "openrouter", vendorName: "openrouter", served: false, chosen: false }, default: { provider: "openrouter", id: "gone", unlisted: true } }, "en");
+  card.update({ slots: [], current: { provider: "openrouter", id: "gone", name: "Gone", vendor: "openrouter", vendorName: "openrouter", served: false }, default: { provider: "openrouter", id: "gone", unlisted: true } }, "en");
   expect((element().children as Node[])[0]!.textContent).toBe("card.default · Gone");
   card.show("vendors");
   card.show({ vendor: "anthropic" });

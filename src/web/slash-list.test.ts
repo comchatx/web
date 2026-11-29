@@ -35,7 +35,7 @@ describe("the / list's names", () => {
     const info = (source: unknown): unknown => ({ path: "/home/cx/SKILL.md", source, scope: "project", origin: "package" });
     const own = { path: STEWARD_EXTENSION, source: "local", scope: "temporary", origin: "top-level" };
     const answer = { type: "response", success: true, data: { commands: [
-      { name: RELOAD_COMMAND, source: "extension", sourceInfo: own }, { name: "cx-way-moved", description: "Record that cx moved this chat to the next way", source: "extension", sourceInfo: own }, { name: "skill:keepa", description: " for the model ", source: "skill", sourceInfo: info("npm:cx-keepa") },
+      { name: RELOAD_COMMAND, source: "extension", sourceInfo: own }, { name: "cx-another", description: "Another of the steward's own commands", source: "extension", sourceInfo: own }, { name: "skill:keepa", description: " for the model ", source: "skill", sourceInfo: info("npm:cx-keepa") },
       { name: "skill:bare", description: "  ", source: "skill" }, { name: "skill:odd", source: "skill", sourceInfo: info(7) }, { name: 7 }, { name: "" }, null,
     ] } };
     expect(readCommands(answer)).toEqual([{ name: "skill:keepa", description: "for the model", source: "npm:cx-keepa" }, { name: "skill:bare" }, { name: "skill:odd" }]);

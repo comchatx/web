@@ -352,6 +352,19 @@ it("draws a confirm pi waits on as the same card where it was asked, and folds i
   expect(rows(page.element)).toEqual([["Overwrite notes.md?", "No"]]);
 });
 
+it("keeps a confirm pi waits on going while its answer goes when the view draws it anew: neither button takes a press", () => {
+  const sent: DialogAnswer[] = [];
+  const page = new StreamView(ports({ answer: (_, answer) => { sent.push(answer); return new Promise<boolean>(() => undefined); } })); document.body.replaceChildren(page.element);
+  const held = state({ event: "life", data: { kind: "life", epoch: E } }, said(1, "save it"), confirmAsked("d-1"));
+  page.update(held);
+  const press = (which: "yes" | "no"): HTMLButtonElement => page.element.querySelector<HTMLButtonElement>(`[data-dialog='d-1'] [data-answer="${which}"]`)!;
+  press("yes").click();
+  page.redraw();
+  page.update(held);
+  press("no").click();
+  expect([press("yes").getAttribute("aria-disabled"), press("no").getAttribute("aria-disabled"), sent]).toEqual(["true", "true", [{ confirmed: true }]]);
+});
+
 
 it("takes a pager's tip away when the card draws itself again, as a pick draws it, so no tip stands over a pager that has gone", () => {
   const two = card(form(SHIP, HOUSE));

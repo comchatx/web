@@ -1,7 +1,8 @@
-import { CARD_PLACES, PICK_HEADER, RULE_SEEN, readCardChoices, readPendingPick, readPickOutcome, type CardChoices, type PendingPick, type PickOutcome, type Way } from "../shared/card-choices.js";
+import { CARD_PLACES, RULE_SEEN, readCardChoices, type CardChoices, type PendingPick, type Way } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
-import { inWayOrder, waysOf } from "../shared/next-ways.js";
-import { type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type RowThinking, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanId, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type SeriesByVendor, type Returned, type Series, type Version, type ChatOffer, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { waysOf } from "../shared/next-ways.js";
+import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
+import { type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanId, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type SeriesByVendor, type Returned, type Series, type Version, type ChatOffer, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { keyProvidersOf, platformPaysFor } from "../shared/provider-packages.js";
@@ -13,7 +14,7 @@ import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark } from "../shared/drawn-mark.js";
 import { catalogueWith, sourceWords, type Catalogue } from "./catalogue.js";
 import type { CardWords } from "../shared/maker-words.js";
-import { isThinkingLevel, readWaitingEntry, sendableSource } from "../shared/package-request.js";
+import { readWaitingEntry, sendableSource } from "../shared/package-request.js";
 import { BOARD_TAB, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, type BoardFileRow, type OpenedFile } from "../shared/board.js";
 import { base64 } from "./file-uploads.js";
 import type { DialogAnswer } from "../shared/dialog.js";
@@ -36,8 +37,10 @@ export type PlatformPorts = {
   readonly clientId: string;
   /** Leaves the pages for an address. */
   readonly go: (url: string) => void;
-  /** A mark that outlives the round trip a sign-out takes to renew the session: set before it leaves, taken when the pages are back. */
-  /** The mark a sign-out leaves across the session's renewal: `everywhere` where it ends every session of the account. */
+  /**
+   * A mark that outlives the round trip a sign-out takes to renew the session: set before it leaves, taken when the pages are back.
+   * The mark a sign-out leaves across the session's renewal: `everywhere` where it ends every session of the account.
+   */
   readonly leaving: { readonly set: (everywhere?: true) => void; readonly take: () => boolean | "everywhere" };
   /** What the composer held when a 401 found the person signed out and the page went to its door; taken once, when the pages are loaded. */
   readonly renewing: { readonly set: (carried: string) => void; readonly take: () => string | undefined };
@@ -46,6 +49,8 @@ export type PlatformPorts = {
    * one, and writes the session cookie the request then carries. One that throws or answers nothing leaves the request as it was.
    */
   readonly token?: () => Promise<unknown> | undefined;
+  /** A token minted anew rather than the cached one: the claims it carries are the account's as written now. */
+  readonly renew?: () => Promise<unknown> | undefined;
   /** Whether the vendor's SDK still holds a session: after a fresh token, a 401 where it holds none is a sign-out. */
   readonly session?: () => boolean;
   /** The person's photo as the vendor's SDK holds it, setting it, and word of a change, through the page's port; none where it is not there. */
@@ -552,17 +557,12 @@ const rowOf = (value: unknown): readonly Click[] | undefined => (Array.isArray(v
   ? value.flatMap((one): Click[] => { const entry = readWaitingEntry(one); return entry === undefined || entry.op === "model" || entry.op === "board" || entry.op === "thinking" || entry.op === "awake" || entry.op === "reread" ? [] : [entry]; }) : undefined);
 
 /** The card choices' answer: the choices, the pick waiting, and what the account's list says of the thinking level. */
-type ChoicesRecord = { readonly choices: CardChoices | undefined; readonly pending: PendingPick | undefined; readonly thinking: RowThinking; readonly awake: Awake | undefined; readonly said?: SaidModel };
+type ChoicesRecord = { readonly choices: CardChoices | undefined; readonly awake: Awake | undefined; readonly said?: SaidModel };
 /** The model and the level the box last answered in use, as the platform keeps them. */
 type SaidModel = { readonly provider: string; readonly id: string; readonly name?: string; readonly level?: string };
 const readSaidModel = (said: unknown): SaidModel | undefined => !record(said) || typeof said["provider"] !== "string" || typeof said["id"] !== "string" ? undefined : {
   provider: said["provider"], id: said["id"], ...(typeof said["name"] === "string" ? { name: said["name"] } : {}), ...(typeof said["level"] === "string" ? { level: said["level"] } : {}),
 };
-/** The thinking level's entry and end as the platform says them; a part that does not read is none. */
-const readRowThinking = (waiting: unknown, end: unknown): RowThinking => ({
-  ...(record(waiting) && waiting["op"] === "thinking" && typeof waiting["id"] === "string" && isThinkingLevel(waiting["level"]) ? { waiting: { id: waiting["id"], level: waiting["level"] } } : {}),
-  ...(record(end) && isThinkingLevel(end["level"]) && typeof end["ok"] === "boolean" ? { end: { level: end["level"], ok: end["ok"], ...(typeof end["reason"] === "string" ? { reason: end["reason"] } : {}) } } : {}),
-});
 /** 保持开机 as a list answer gives it: the computer's last word, the switch still waiting and the last one refused. */
 const awakeWaiting = (row: unknown): boolean | undefined => (Array.isArray(row) ? row.flatMap((one) => { const entry = readWaitingEntry(one); return entry?.op === "awake" ? [entry.on] : []; }).at(-1) : undefined);
 /** The account's idle minutes as the platform says them: a whole number in the range a seller may type, else none. */
@@ -703,15 +703,8 @@ export class PlatformBackend implements Backend {
   #modelsReading: Promise<Models> | undefined;
   #recordReading: Promise<ChoicesRecord> | undefined;
   #writing: Promise<void> = Promise.resolve();
-  /**
-   * The one ordering rule for every read of the card's state: a write of the record, a pick, and a pick's outcome said on a command's
-   * answer each move this on, and a read that began before it moved is read again, so no answer older than a change the page made is drawn.
-   */
-  #generation = 0;
-  #moved(): void { this.#generation += 1; this.#modelsReading = this.#modelsFresh = this.#recordReading = this.#recordFresh = undefined; }
-  async #fresh<T>(read: () => Promise<T>): Promise<T> {
-    for (;;) { const at = this.#generation; const value = await read(); if (at === this.#generation) return value; }
-  }
+  /** A write of the record, a pick or a level: a read asked after it is a read of its own, never one already out before it. */
+  #moved(): void { this.#modelsReading = this.#recordReading = undefined; }
   constructor(readonly ports: PlatformPorts) {
     const carried = ports.renewing.take();
     this.#now = ports.now ?? Date.now;
@@ -749,14 +742,8 @@ export class PlatformBackend implements Backend {
     return gone();
   }
   async #post(body: Readonly<Record<string, unknown>>, carrying?: () => string | undefined, signal?: AbortSignal): Promise<Response> {
-    const answer = await this.#call("/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_id: this.ports.clientId, ...body }), ...(signal === undefined ? {} : { signal }) }, true, carrying);
-    // The platform says on the answer to a command that runs the model what became of a pick no answer said before it.
-    const outcome = readPickOutcome(answer.headers.get(PICK_HEADER));
-    if (outcome !== undefined) { this.#moved(); this.#pickOutcome?.(outcome); }
-    return answer;
+    return this.#call("/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_id: this.ports.clientId, ...body }), ...(signal === undefined ? {} : { signal }) }, true, carrying);
   }
-  #pickOutcome: ((outcome: PickOutcome) => void) | undefined;
-  onPickOutcome(listener: (outcome: PickOutcome) => void): void { this.#pickOutcome = listener; }
   /** A pi command and pi's own answer to it. */
   async #ask(command: Readonly<Record<string, unknown>>, hold?: string): Promise<unknown> {
     const answer = await this.#post({ command, ...(hold === undefined ? {} : { hold_id: hold }) });
@@ -886,7 +873,7 @@ export class PlatformBackend implements Backend {
       source.addEventListener(name, (event) => {
         if (over) return;
         // A new life's pi is another pi: a models read shared from before it answers for the last one, so the next caller asks anew.
-        if (name === "life") this.#modelsReading = this.#modelsFresh = undefined;
+        if (name === "life") this.#modelsReading = undefined;
         // The browser keeps the last id it was sent for every later event; only an entry's own id, or a batch's, is a place to resume from.
         listener({ event: name, data: parse(event.data), ...((name === "entry" || name === "entries") && event.lastEventId !== "" ? { id: event.lastEventId } : {}) });
       });
@@ -904,17 +891,10 @@ export class PlatformBackend implements Backend {
    * The box is the one source of the model in use and of the models pi offers. When it does not answer it names no model in use, and
    * what can be chosen is what the platform itself knows: the models it serves, and at each vendor the person holds a key for, the models
    * its catalogue lists there — read afresh, so a key removed takes its models with it. The page keeps no offer of its own.
-   * Only pi's currently available models are offered: new providers enter pi's catalog on the next session open. The served models stay
-   * on the platform's key; every other offered model needs a held provider key. The page never moves a session's model behind the person:
+   * Awake, what is offered is pi's list as pi answers it, which the platform already narrows to the account's offer. The page never moves a session's model behind the person:
    * a model that can no longer be served stays the current one, drawn as it is, and the call on it is refused with its reason.
    */
   models(): Promise<Models> {
-    if (this.#modelsFresh !== undefined) return this.#modelsFresh;
-    const fresh: Promise<Models> = this.#fresh(() => this.#modelsOnce()).finally(() => { if (this.#modelsFresh === fresh) this.#modelsFresh = undefined; });
-    return this.#modelsFresh = fresh;
-  }
-  #modelsFresh: Promise<Models> | undefined;
-  #modelsOnce(): Promise<Models> {
     if (this.#modelsReading !== undefined) return this.#modelsReading;
     const reading: Promise<Models> = this.#readModels().finally(() => { if (this.#modelsReading === reading) this.#modelsReading = undefined; });
     return this.#modelsReading = reading;
@@ -938,28 +918,31 @@ export class PlatformBackend implements Backend {
     const served = this.#served ?? [];
     const fallback = this.#default === undefined ? {} : { default: this.#default };
     if (models === undefined) {
-      const platformOwn = served.map((one) => ({ ...one, name: one.name ?? one.id }));
+      const platformOwn = served.map((one) => ({ ...one, name: one.name ?? one.id, own: "platform" as const }));
       const brought = (providers ?? []).filter((one) => one.own_key || one.signed_in).flatMap((one) => one.models.map((model) => ({ ...model, via: one.name, own: heldAs(one) })));
-      const available = [...brought.filter((model) => !platformOwn.some((one) => one.provider === model.provider && one.id === model.id)), ...platformOwn];
-      // What the box last answered in use, kept by the platform, names the model and the level while it does not answer.
-      const said = (await this.#record().catch(() => undefined))?.said;
+      // With no pi to list them, the page offers what the platform would let pi list: the one rule, `offer()`'s.
+      const kept = await this.#record().catch(() => undefined);
+      const inputs = { record: kept?.choices, held: Object.fromEntries((providers ?? []).filter((one) => one.own_key || one.signed_in).map((one) => [one.id, heldAs(one)])) };
+      const fixed = { provider: this.#default?.provider ?? "", model: this.#default?.id ?? "" };
+      const available = [...brought.filter((model) => ownRefusal(inputs, model.provider) === undefined && !platformOwn.some((one) => one.provider === model.provider && one.id === model.id)),
+        ...platformOwn.filter((model) => balanceRefusal(inputs, model.provider, model.id, fixed) === undefined)];
+      // What the computer last had in use, kept by the platform, names the model and the level while it does not answer, the level with no levels
+      // to choose where the catalogue lists none for it. The list is the Plugins page's; the chat's row opens nothing while the computer is off.
+      const said = kept?.said;
       const levels = said === undefined ? undefined : available.find((one) => one.provider === said.provider && one.id === said.id)?.thinkingLevels;
       return {
         current: said === undefined ? undefined : { provider: said.provider, id: said.id, ...(said.name === undefined ? {} : { name: said.name }) }, available, ...fallback,
-        ...(said?.level === undefined || levels === undefined ? {} : { thinkingLevel: said.level, thinkingLevels: levels }),
+        ...(said?.level === undefined ? {} : { thinkingLevel: said.level, thinkingLevels: levels ?? [] }),
       };
     }
-    // A served model is named and priced as `/me` names it, whether pi listed it or not: one name, the box awake or asleep.
-    const platform = served.map((one) => { const listed = models.available.find((model) => one.provider === model.provider && one.id === model.id); return { ...listed, ...one, name: one.name ?? listed?.name ?? one.id }; });
+    // The menu is pi's list as pi answers it: a model the platform serves named and priced as `/me` names it, one of the person's own as their credential.
     const thinking = { ...(models.thinkingLevel === undefined ? {} : { thinkingLevel: models.thinkingLevel }), ...(models.thinkingLevels === undefined ? {} : { thinkingLevels: models.thinkingLevels }) };
-    if (providers === undefined) return { current: models.current, available: platform, ...fallback, ...thinking };
-    const availableModels = models.available.flatMap((model) => {
+    const available = models.available.map((model) => {
       const serving = served.find((one) => one.provider === model.provider && one.id === model.id);
-      if (serving !== undefined) return [{ ...model, ...serving, name: serving.name ?? model.name }];
-      const own = providers.find((one) => one.id === model.provider && (one.own_key || one.signed_in));
-      return own === undefined ? [] : [{ ...model, via: own.name, own: heldAs(own) }];
+      if (serving !== undefined) return { ...model, ...serving, name: serving.name ?? model.name, own: "platform" as const };
+      const own = providers?.find((one) => one.id === model.provider && (one.own_key || one.signed_in));
+      return own === undefined ? model : { ...model, via: own.name, own: heldAs(own) };
     });
-    const available = [...availableModels, ...platform.filter((one) => !availableModels.some((model) => model.provider === one.provider && model.id === one.id))];
     return { current: models.current, available, ...fallback, ...thinking };
   }
 
@@ -1005,7 +988,8 @@ export class PlatformBackend implements Backend {
     if (answer.status === 400) {
       const body = await answer.json().catch(() => undefined) as unknown;
       const code = record(body) ? body["error"] : undefined;
-      throw new Error(code === "invalid_api_key" || code === "unknown_provider" || code === "malformed" ? code : "key_change_failed");
+      if (code === "invalid_api_key") throw new KeyRefused(record(body) && typeof body["message"] === "string" && body["message"] !== "" ? body["message"] : undefined);
+      throw new Error(code === "unknown_provider" || code === "malformed" ? code : "key_change_failed");
     }
     await answer.body?.cancel();
     if (!answer.ok) throw new Error(`key change answered ${answer.status}`);
@@ -1328,7 +1312,10 @@ export class PlatformBackend implements Backend {
         try { frame = JSON.parse(data); } catch { continue; }
         const read = readSignInFrame(frame);
         if (read === undefined) continue;
-        if ("step" in read) steps?.heard(read.step); else end = read.end;
+        if ("step" in read) { steps?.heard(read.step); continue; }
+        // The end is the sign-in's: what the platform does after it on the same answer is not the person's to wait for.
+        end = read.end;
+        break;
       }
     } catch { /* A stream that broke ended unsaid. */ } finally { this.#presence = undefined; }
     if (end?.state === "signed_in") return;
@@ -1348,17 +1335,10 @@ export class PlatformBackend implements Backend {
   }
   showModel(): Promise<void> { return offered(); }
   /**
-   * The person's card choices, kept at the gate, and the pick and the thinking level waiting in the account's list: one answer of the
-   * platform's, read once for the reads made together.
+   * The person's card choices, kept at the gate, with `awake` and `said_model`: one answer of the platform's, read once for the reads made
+   * together.
    */
   #record(): Promise<ChoicesRecord> {
-    if (this.#recordFresh !== undefined) return this.#recordFresh;
-    const fresh: Promise<ChoicesRecord> =
-      this.#fresh(() => this.#recordOnce()).finally(() => { if (this.#recordFresh === fresh) this.#recordFresh = undefined; });
-    return this.#recordFresh = fresh;
-  }
-  #recordFresh: Promise<ChoicesRecord> | undefined;
-  #recordOnce(): Promise<ChoicesRecord> {
     if (this.#recordReading !== undefined) return this.#recordReading;
     const reading: Promise<ChoicesRecord> =
       this.#readRecord().finally(() => { if (this.#recordReading === reading) this.#recordReading = undefined; });
@@ -1368,33 +1348,25 @@ export class PlatformBackend implements Backend {
     const answer = await this.#call("/card-choices");
     if (!answer.ok) { await drop(answer); throw new Error(`card choices answered ${answer.status}`); }
     const body = await answer.json().catch(() => undefined) as unknown;
-    if (!record(body) || !("choices" in body) || !("pending" in body)) throw new Error("card choices unreadable");
+    if (!record(body) || !("choices" in body)) throw new Error("card choices unreadable");
     const choices = body["choices"] === null ? undefined : readCardChoices(body["choices"]);
-    const pending = body["pending"] === null ? undefined : readPendingPick(body["pending"]);
-    if ((body["choices"] !== null && choices === undefined) || (body["pending"] !== null && pending === undefined)) throw new Error("card choices unreadable");
+    if (body["choices"] !== null && choices === undefined) throw new Error("card choices unreadable");
     const said = readSaidModel(body["said_model"]);
-    return { choices, pending, thinking: readRowThinking(body["thinking"], body["thinking_end"]), awake: record(body["awake"]) ? awakeOf(body["awake"]).awake ?? {} : undefined, ...(said === undefined ? {} : { said }) };
+    return { choices, awake: record(body["awake"]) ? awakeOf(body["awake"]).awake ?? {} : undefined, ...(said === undefined ? {} : { said }) };
   }
   async #choices(): Promise<CardChoices | undefined> { return (await this.#record()).choices; }
   async vendors(): Promise<readonly string[] | undefined> { return (await this.#choices())?.vendors; }
-  async pendingPick(): Promise<PendingPick | undefined> { return (await this.#record()).pending; }
-  async pendingThinking(): Promise<RowThinking> { return (await this.#record()).thinking; }
   async keptAwake(): Promise<Awake | undefined> { return (await this.#record()).awake; }
-  async chooseThinking(level: string): Promise<{ readonly id: string; readonly level: string }> {
+  chooseThinking(level: string): Promise<Handed> { return this.#hand("/thinking-level", { level }, "thinking_refused"); }
+  pick(pick: PendingPick): Promise<Handed> { return this.#hand("/model-pick", pick, "model_refused"); }
+  /** A pick or a level handed to the running computer, answered with what pi did; a refusal and the computer being off reject with their codes. */
+  async #hand(path: string, body: object, refused: string): Promise<Handed> {
     this.#moved();
-    const answer = await this.#call("/thinking-level", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ level }) }).finally(() => this.#moved());
-    const body = await answer.json().catch(() => undefined) as unknown;
-    const waiting = answer.ok && record(body) ? readRowThinking(body["waiting"], null).waiting : undefined;
-    if (waiting === undefined) throw new Error(`thinking level answered ${answer.status}`);
-    return waiting;
-  }
-  async pick(pick: PendingPick): Promise<"taken" | "pending"> {
-    this.#moved();
-    const answer = await this.#call("/model-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(pick) }).finally(() => this.#moved());
-    const body = await answer.json().catch(() => undefined) as unknown;
-    if (answer.ok && record(body) && (body["state"] === "taken" || body["state"] === "pending")) return body["state"];
-    const code = record(body) ? body["error"] : undefined;
-    throw new Error(code === "model_not_allowed" || code === "model_refused" ? code : `pick answered ${answer.status}`);
+    const answer = await this.#call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).finally(() => this.#moved());
+    const said = await answer.json().catch(() => undefined) as unknown;
+    if (answer.ok && record(said) && (said["state"] === "taken" || said["state"] === "handed")) return said["state"];
+    const code = record(said) ? said["error"] : undefined;
+    throw new Error(code === refused || code === "computer_off" ? code : `${path} answered ${answer.status}`);
   }
   /** The record is one: the vendors are written beside everything else it already holds. */
   async setVendors(vendors: readonly string[]): Promise<void> {
@@ -1406,7 +1378,8 @@ export class PlatformBackend implements Backend {
   }
   /**
    * Every write of the record, one after another: each reads the record as the last write left it, changes it, and puts it whole, with the
-   * providers whose keys and sign-ins go in the same write. A read that began before a write is never answered with what it read.
+   * providers whose keys and sign-ins go in the same write. A read asked after a write is a read of its own; one already out when the write
+   * began answers what it found, and is not read again.
    */
   #change(change: (held: CardChoices) => CardChoices, forget: readonly string[] = []): Promise<void> {
     const write = this.#writing.catch(() => undefined).then(async () => {
@@ -1576,7 +1549,11 @@ export class PlatformBackend implements Backend {
    */
   async series(): Promise<SeriesByVendor> {
     const [models, choices, { words }, providers] = await Promise.all([this.models(), this.#choices(), this.catalogue(), this.#providerPresence()]);
-    const reached = this.#grouped(models.available, choices, words);
+    // What a card not installed sells is the shop's: the balance's models of its maker as `/me` serves them, computer on or off. What can be
+    // picked now stays the offer.
+    const sold = (this.#served ?? []).filter((one) => { const card = makerOf(one.provider, one.id); return card !== undefined && choices?.plugins?.[card] === undefined; })
+      .filter((one) => !models.available.some((model) => model.provider === one.provider && model.id === one.id)).map((one) => ({ ...one, name: one.name ?? one.id, own: "platform" as const }));
+    const reached = this.#grouped([...models.available, ...sold], choices, words);
     // A vendor no way of the person's reaches lists the catalogue its provider names, every series of it shut until a key or a sign-in opens
     // it: looked at, not reached, so grouped apart from the ways an install keeps, and shown wherever what is reached lists nothing.
     const unreached = (providers ?? []).filter((one) => !one.own_key && !one.signed_in)
@@ -1598,8 +1575,14 @@ export class PlatformBackend implements Backend {
   /** What the card offers: the record's ticked series, each as the version it is on now and reached by the plugin's first way to it. */
   async chatOffer(): Promise<ChatOffer> {
     const [models, choices, { words }] = await Promise.all([this.models(), this.#choices(), this.catalogue()]);
-    const card = chatCard(choices, Object.fromEntries(this.#grouped(models.available, choices, words)));
-    return { vendors: card.vendors, models: card.rows.map((row) => { const { ways: _, ...model } = row.version; return { ...model, series: row.series.name, seriesId: row.series.id, ...(pinOf(choices, row.card, row.series.id) === row.version.id ? { pinned: true as const } : {}) }; }), places: card.places };
+    const grouped = this.#grouped(models.available, choices, words);
+    const card = chatCard(choices, Object.fromEntries(grouped));
+    const ticked = card.rows.map((row) => { const { ways: _, ...model } = row.version; return { ...model, series: row.series.name, seriesId: row.series.id, ...(pinOf(choices, row.card, row.series.id) === row.version.id ? { pinned: true as const } : {}) }; });
+    // The rest of a vendor on the card is what its ways reach, read by the same grouping its ticked series are; each is its own version,
+    // named and pressed as itself, never as its series.
+    const rest = card.vendors.flatMap((vendor) => (grouped.find(([one]) => one === vendor)?.[1] ?? []).flatMap((series) => series.versions.map(({ ways: _, ...model }) => model)))
+      .filter((model) => !ticked.some((one) => one.provider === model.provider && one.id === model.id));
+    return { vendors: card.vendors, models: ticked, rest, places: card.places };
   }
   /** A version's name where any way still lists it, else its id: a pin's version that left may be listed nowhere. */
   #nameOf(available: readonly Model[], id: string): string {
@@ -1616,14 +1599,18 @@ export class PlatformBackend implements Backend {
     const byCard = new Map<string, Model[]>();
     for (const model of available) { const card = makerOf(model.provider, model.id); if (card !== undefined) (byCard.get(card) ?? byCard.set(card, []).get(card)!).push(model); }
     return [...byCard].map(([card, models]) => {
-      const wayOf = (model: Model): Way => (model.via === undefined ? "platform" : model.own ?? "key");
+      // A way is what a read said pays; a model no read placed is reached by no way the page can name.
+      const wayOf = (model: Model): Way | undefined => model.own ?? (model.via === undefined ? undefined : "key");
       const merged: { model: Model; members: Model[]; ways: Way[]; name: string; own: boolean; price: Model["price"] }[] = [];
-      for (const model of inWayOrder(models, waysOf(choices, card), wayOf)) {
+      // The ways kept give the order; pi's list already holds only what they reach.
+      const order = waysOf(choices, card), rank = (model: Model): number => { const paid = wayOf(model), at = paid === undefined ? -1 : order.indexOf(paid); return at < 0 ? order.length : at; };
+      for (const model of [...models].sort((one, other) => rank(one) - rank(other))) {
         const own = model.via !== undefined;
         const found = merged.find((one) => one.members.every((member) => member.provider !== model.provider) && one.members.some((member) => sameModel(member, model)));
         const entry = found ?? merged[merged.push({ model, members: [], ways: [], name: plainName(modelName(model)), own, price: undefined }) - 1]!;
         entry.members.push(model);
-        if (!entry.ways.includes(wayOf(model))) entry.ways.push(wayOf(model));
+        const paid = wayOf(model);
+        if (paid !== undefined && !entry.ways.includes(paid)) entry.ways.push(paid);
         if (own && !entry.own) { entry.name = plainName(modelName(model)); entry.own = true; }
         if (!own && model.price !== undefined) entry.price = model.price;
       }
@@ -1696,14 +1683,14 @@ export class PlatformBackend implements Backend {
   async seatsPrice(seats: number): Promise<SeatsPrice> {
     const answer = await this.#call(`/billing/seats/price?seats=${seats}`);
     const body: unknown = await answer.json().catch(() => undefined);
-    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string);
+    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string, word(body["message"]));
     if (!answer.ok || !record(body) || !count(body["due"]) || (body["next"] !== undefined && !count(body["next"])) || !count(body["at"])) throw new Error(`/billing/seats/price answered ${answer.status}`);
     return body["next"] === undefined ? { due: body["due"], at: body["at"] } : { due: body["due"], next: body["next"] as number, at: body["at"] };
   }
   async setSeats(seats: number, at?: number): Promise<SeatsSet> {
     const answer = await this.#call("/billing/seats", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(at === undefined ? { seats } : { seats, at }) });
     const body: unknown = await answer.json().catch(() => undefined);
-    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string);
+    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string, word(body["message"]));
     if (!answer.ok || !record(body) || !count(body["seats"]) || (body["next"] !== undefined && !count(body["next"]))) throw new Error(`/billing/seats answered ${answer.status}`);
     return body["next"] === undefined ? { seats: body["seats"] } : { seats: body["seats"], next: body["next"] as number };
   }
@@ -1712,7 +1699,7 @@ export class PlatformBackend implements Backend {
   async invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy): Promise<InviteAnswer> {
     const answer = await this.#call("/organization/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(buy === undefined ? { emails, role } : { emails, role, seats: buy.seats, at: buy.at }) });
     const body: unknown = await answer.json().catch(() => undefined);
-    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string);
+    if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string, word(body["message"]));
     if (answer.status === 429) throw new InvitationsLimited();
     const list = (key: string): readonly string[] | undefined => (record(body) && Array.isArray(body[key]) && body[key].every((one) => typeof one === "string") ? body[key] as string[] : undefined);
     const [sent, refused, full, known] = [list("sent"), list("refused"), list("full"), list("known")];
@@ -1737,7 +1724,14 @@ export class PlatformBackend implements Backend {
   /** The road's 创建账户: the terms agreed to, and whether the person takes the promotional email. */
   acceptTerms(news: boolean): Promise<void> { return this.#write("/account/terms", { news }); }
   /** What the person asked to be called, which the identity provider keeps as their name. */
-  setName(name: string): Promise<void> { return this.#write("/account/name", { name }); }
+  /**
+   * The session token carries the name from its next minting, and the chat page the road opens next reads the account at its load: a token
+   * minted now, once the name is written, is what that read carries, so cx greets the person by it.
+   */
+  async setName(name: string): Promise<void> {
+    await this.#write("/account/name", { name });
+    await asked(this.ports.renew);
+  }
   closeGuide(): Promise<void> { return this.#write("/account/guide", {}); }
   devices(): Promise<readonly Device[]> { return this.#read("/account/sessions", readDevices); }
   endDevice(id: string): Promise<void> { return this.#write("/account/sessions/end", { id }); }

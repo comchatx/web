@@ -44,7 +44,7 @@ export class ComputerSection {
   #refused = false;
   /** The platform answered that the computer has never started: held until the next opening. */
   #never = false;
-  /** The platform refused a change because the computer is on: the row says so until the next opening. */
+  /** The platform refused a change because the computer is on: the row says so until the page sees it on, or the next opening. */
   #on = false;
   #done: string | undefined;
   constructor(readonly ports: ComputerPorts) {}
@@ -163,8 +163,9 @@ export class ComputerSection {
   #sizeRow(me: SignedIn, sizes: readonly Offered[], w: Writer): HTMLElement {
     const say = this.ports.say;
     const power = this.ports.power();
-    const never = this.#never || me.box === "pending" || (power === "off" && me.machine === undefined);
+    const never = this.#never || me.box === "pending";
     const held = this.#held?.size ?? me.size;
+    if (power !== "off") this.#on = false;
     const on = power !== "off" || this.#on;
     const shut = on || never || this.#saving;
     const hourly = (units: number): string => new Intl.NumberFormat("en", { style: "currency", currency: me.money.currency, minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(units / me.money.unitsPerMinor / 100);

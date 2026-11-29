@@ -99,7 +99,7 @@ export const ROAD_WORDS = Object.freeze({
   "door.emailMissed": { zh: "请输入邮箱。", en: "Enter your email." },
   "door.emailBad": { zh: "请输入正确的邮箱地址。", en: "Enter a valid email address." },
 } as const);
-export type RoadKey = keyof typeof ROAD_WORDS;
+type RoadKey = keyof typeof ROAD_WORDS;
 type DoorKey = "note.invited" | "legal.terms" | "legal.privacy" | "legal.newTab";
 type BuildKey = Extract<StringKey, "pl.toastNotDone" | "status.unreachable" | "status.reconnecting" | "road.payChecking" | "road.payUnread" | "road.payOnce"
   | "hive.seats.count" | "hive.seats.fewer" | "hive.seats.more" | "hive.seats.each" | "hive.seats.brings" | "hive.seats.pay" | "seats.most" | "sw.g.method" | "sw.cardWait" | "sw.cardProcessing" | "sw.cardDeclined" | "sw.cardFields">;

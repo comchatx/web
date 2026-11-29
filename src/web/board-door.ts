@@ -52,9 +52,6 @@ export class BoardDoor {
     return state.open ? "go" : "open";
   }
 
-  /** The board an opening waits on, if any. */
-  get waiting(): string | undefined { return this.#waits; }
-
   /** The message box or the window changed: the board to open now, where an opening waited and has its room or an empty box. */
   typed(state: Pick<DoorState, "open" | "beside" | "empty">): string | undefined {
     const board = this.#waits;
@@ -87,7 +84,4 @@ export class BoardDoor {
     if (this.#asked !== undefined) this.#shut.add(this.#asked);
     this.#asked = undefined;
   }
-
-  /** Whether a board's door is shut. */
-  shut(board: string): boolean { return this.#shut.has(board); }
 }

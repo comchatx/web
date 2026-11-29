@@ -1,6 +1,7 @@
 import { DIALOG_ENDED, isOptionCard, readDialogAnswer, readUiRequest, type Dialog, type DialogAnswer, type Notice } from "../shared/dialog.js";
 import { readOptionRecord, type AskForm } from "../shared/option-form.js";
-import { readWayUsedUp } from "../shared/way-moves.js";
+import { isBalanceRefusal } from "../shared/balance-refusal.js";
+import { BALANCE_PROVIDER } from "../shared/next-ways.js";
 import { isGuideLine, type GuideLine } from "./guide-lines.js";
 
 /** One event of `GET /stream` as the platform sends it: the event's name, its parsed data, and an entry's id, `<epoch>:<seq>`. */
@@ -119,13 +120,6 @@ export type StreamState = {
   readonly from: number | undefined;
   /** Stored entries lie before the first the view holds. */
   readonly earlier: boolean;
-  /**
-   * pi's last record of a model change in the life up to the newest part's first chunk, as the platform named it with that part: what the
-   * record says when the part the view holds has no record of its own.
-   */
-  readonly model: { readonly provider: string; readonly id: string } | undefined;
-  /** Why the platform ended the stream, when it has. */
-  readonly ended: string | undefined;
   readonly sent: number;
   /** Whether pi is at work, in the box's own words: unknown until the box has said it on this connection. */
   readonly turn: boolean | undefined;
@@ -151,7 +145,7 @@ export type StreamState = {
 /** cx's title on the person's message that began a piece of work: pi's id for that message, and the title; none when it was cleared. */
 export type Title = { readonly target: string; readonly title: string | undefined };
 
-export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, model: undefined, ended: undefined, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), dialogs: Object.freeze([]), answering: Object.freeze([]), notices: Object.freeze([]) });
+export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), dialogs: Object.freeze([]), answering: Object.freeze([]), notices: Object.freeze([]) });
 
 /** The cursor of a page with no place in any life: the newest part of the one the platform names. */
 export const NEWEST = "newest";
@@ -464,7 +458,6 @@ function step(state: StreamState, incoming: StreamEvent): StreamState {
     const epoch = data["epoch"];
     return typeof epoch === "string" && EPOCH.test(epoch) ? inLife(state, epoch) : state;
   }
-  if (incoming.event === "end") return { ...state, ended: word(data["reason"]) };
   if (incoming.event !== "delta" || !record(data["body"])) return state;
   const body = data["body"];
   if (body["form"] === "message_delta") return messageDelta(state, body);
@@ -599,9 +592,7 @@ function batch(state: StreamState, data: Record<string, unknown>): StreamState {
   const entered = inLife(state, epoch);
   const withCharges = (held: StreamState): StreamState => (Array.isArray(data["charges"]) ? charged(held, data["charges"], false) : held);
   if (!place(data["from"])) return withCharges(folded(entered, epoch, entries));
-  const named = record(data["model"]) ? data["model"] : {};
-  const model = typeof named["provider"] === "string" && named["provider"] !== "" && typeof named["modelId"] === "string" && named["modelId"] !== "" ? { provider: named["provider"], id: named["modelId"] } : undefined;
-  return withCharges(folded({ ...entered, from: data["from"], earlier: data["earlier"] === true, model }, epoch, entries));
+  return withCharges(folded({ ...entered, from: data["from"], earlier: data["earlier"] === true }, epoch, entries));
 }
 
 /**
@@ -685,7 +676,7 @@ const seqOfKey = (key: string): number => { const seq = Number(key.slice(key.las
  */
 export function reconnected(state: StreamState): StreamState {
   const items = state.items.map((item) => (item.kind === "assistant" && item.draft ? { ...item, kept: true as const, blocks: item.blocks.map((block) => (block.kind === "other" ? block : { ...block, cut: true as const })) } : item));
-  return { ...state, ended: undefined, tidying: false, breaks: state.breaks + 1, items };
+  return { ...state, tidying: false, breaks: state.breaks + 1, items };
 }
 
 /** A draft kept across a reconnect whose message has not come, once no turn runs: pi will not write it. */
@@ -702,11 +693,6 @@ export function readPlace(kept: string | null, account: string): string | undefi
   if (!record(value) || value["account"] !== account || account === "") return undefined;
   const epoch = value["epoch"];
   return typeof epoch === "string" && EPOCH.test(epoch) ? epoch : undefined;
-}
-
-/** A page that kept its place across a reload: nothing held yet, and the newest part of the life asked for. */
-export function resumedAt(epoch: string): StreamState {
-  return { ...EMPTY, epoch, cursor: `${epoch}:${NEWEST}` };
 }
 
 /** A message this page sent, shown at once: pi's record of it arrives only when the turn it began ends. */
@@ -782,35 +768,16 @@ export function stepStopped(call: Extract<Block, { kind: "tool_call" }>): boolea
 
 /**
  * What a failed model call is called on the page. The proxy's refusals reach the page only inside pi's error text, by their codes: a model
- * the platform's key does not serve, a call the balance cannot cover, read as the balance that cannot pay in the words the page already has
- * for it, a call on the balance for a model whose card the seller turned the balance off for, and a way the seller pays by that has run out. A provider can write a refusal's words too, so a way ran out only where the
- * steward recorded the move it made on the platform's vouched refusal (`moved`); anything else is the plain failure.
+ * the platform's key does not serve; and, on the balance's road alone — the entry's own provider — a call the balance cannot cover, by the
+ * proxy's own sentence, and a call on the balance for a model whose card the seller turned the balance off for. On a seller's own key or
+ * sign-in the text is the vendor's, whatever it says, and is the plain failure with its words, as is anything else.
  */
-export const failureWords = (errorMessage: string | undefined, moved: boolean): "stream.modelNotServed" | "stream.balanceOff" | "stream.wayUsedUp" | "cx.say.balance" | "stream.error" =>
+export const failureWords = (errorMessage: string | undefined, provider: string | undefined): "stream.modelNotServed" | "stream.balanceOff" | "cx.say.balance" | "stream.error" =>
   errorMessage === undefined ? "stream.error"
     : errorMessage.includes("model_not_served") ? "stream.modelNotServed"
+    : provider !== BALANCE_PROVIDER ? "stream.error"
     : errorMessage.includes("balance_off") ? "stream.balanceOff"
-    : /weight_exceeds_budget|in_flight_budget_exhausted/.test(errorMessage) ? "cx.say.balance"
-    : moved && readWayUsedUp(errorMessage) !== undefined ? "stream.wayUsedUp" : "stream.error";
-
-/**
- * The model pi last recorded in the conversation: its own record of a model change, read while the box sleeps — in the part the page
- * holds, or else as the platform named it with the newest part, so the answer does not depend on how much is loaded.
- */
-export function lastModel(state: StreamState): { readonly provider: string; readonly id: string } | undefined {
-  return lastModelRecord(state.items) ?? state.model;
-}
-
-/** The model pi last recorded among `items`. */
-export function lastModelRecord(items: readonly Item[]): { readonly provider: string; readonly id: string } | undefined {
-  for (let at = items.length - 1; at >= 0; at--) {
-    const item = items[at]!;
-    if (item.kind !== "record" || item.form !== "model_change") continue;
-    const provider = item.body["provider"], id = item.body["modelId"];
-    if (typeof provider === "string" && typeof id === "string" && provider !== "" && id !== "") return { provider, id };
-  }
-  return undefined;
-}
+    : isBalanceRefusal(errorMessage) ? "cx.say.balance" : "stream.error";
 
 /**
  * The page's word that cx says a tutorial line, grows it or ends it: never a frame of the platform's, so nothing the box sends draws one.

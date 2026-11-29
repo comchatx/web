@@ -168,6 +168,18 @@ describe("a board's page in a frame", () => {
     expect([note(), ports.read.mock.calls.length]).toEqual([undefined, 2]);
   });
 
+  it("leaves a page that did not load as it is at each read of the board: Try again reads it", async () => {
+    const { frame, ports } = framed(async () => { throw new Error("/board/page answered 404"); });
+    frame.show("Helpers", { kind: "cx" });
+    await settle();
+    for (let read = 0; read < 3; read++) frame.keep(new Map([["Helpers", { kind: "cx" } as const]]));
+    await settle();
+    expect([note(), ports.read.mock.calls.length]).toEqual(["This page did not load.", 1]);
+    document.querySelector<HTMLButtonElement>(".frame-note > button")!.click();
+    await settle();
+    expect(ports.read.mock.calls.length).toBe(2);
+  });
+
   it("shows a blank page as its caption and Reload, nothing more", async () => {
     vi.useFakeTimers();
     const { frame } = framed(async () => ({ html: "", by: { kind: "cx" } }));
@@ -224,14 +236,14 @@ describe("a page's frame, named", () => {
 
 describe("a tab that holds a page, on the board", () => {
   const card = (file: string): BoardEntry => ({ file, place: "todo", modified: 1, readable: false, title: file, body: "" });
-  function board(options: { readonly frame?: boolean; readonly pages?: BoardRead["pages"]; readonly off?: () => Off | undefined; readonly failPage?: boolean } = {}) {
+  function board(options: { readonly frame?: boolean; readonly pages?: BoardRead["pages"]; readonly off?: () => Off | undefined; readonly failPage?: boolean | (() => boolean) } = {}) {
     const backend = {
       board: vi.fn(async (_before?: string, tab?: string): Promise<BoardRead> => ({
         shown: true, tab: tab ?? TASKS_TAB, tabs: ["Helpers", "Reports", TASKS_TAB].sort(), entries: [card(`${tab ?? TASKS_TAB}.md`)],
         pages: options.pages ?? [{ tab: "Helpers", by: { kind: "cx" } }],
       })),
     };
-    const read = vi.fn(async (): Promise<BoardPageRead> => { if (options.failPage === true) throw new Error("box_not_running"); return { html: "<p>page</p>", by: { kind: "cx" } }; });
+    const read = vi.fn(async (): Promise<BoardPageRead> => { if (options.failPage === true || (typeof options.failPage === "function" && options.failPage())) throw new Error("box_not_running"); return { html: "<p>page</p>", by: { kind: "cx" } }; });
     const view = new BoardView({ backend, say, now: () => 1, time: String, clock: String, day: String, changed: () => {}, ...(options.frame === false ? {} : { frame: { origin: PAGES, appOrigin: APP, read } }),
       ...(options.off === undefined ? {} : { computer: { off: options.off, wake: () => {}, help: "mailto:help@example.com", floor: () => [] } }) }, () => "en");
     document.body.append(view.head, view.page);
@@ -253,6 +265,23 @@ describe("a tab that holds a page, on the board", () => {
     computer.off = undefined;
     view.draw();
     expect([pane("board-frame"), frame.inert, frame.hasAttribute("aria-hidden"), shownFrame(), read.mock.calls.length]).toEqual([true, false, false, page, loads]);
+  });
+
+  it("reads a page that did not load while cx's computer was off once more as it comes on, and not at the board's reads after", async () => {
+    const computer = { off: "off" as Off | undefined };
+    const { view, read } = board({ off: () => computer.off, failPage: () => computer.off !== undefined });
+    await view.read();
+    view.showTab("Helpers");
+    await settle();
+    expect(read.mock.calls.length).toBe(1);
+    computer.off = undefined;
+    view.draw();
+    await settle();
+    expect([note(), read.mock.calls.length, shownFrame() !== null]).toEqual([undefined, 2, true]);
+    await view.read();
+    view.draw();
+    await settle();
+    expect(read.mock.calls.length).toBe(2);
   });
 
   it("lays the board's shape under the glass for a page that did not come, as on a cold open with the computer off", async () => {

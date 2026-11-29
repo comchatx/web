@@ -10,7 +10,7 @@ import { cardWord, PROVIDERS } from "../shared/model-makers.js";
 import { failedInstalls, linkedBy, sharedEnds,
   PER_SHELF, SHELVES, cardOf, href, holds, inYours, installed, installsOf, isBundle, matches, membersOf, mine, modelOf, offered,
   needsOf, readsOn, shown, sourceFor, sourceOf, type Filter, type Held, type ChatRoute, type HomeRoute, type Item, type Route, bannerOf, cameWith, route,
-  skillsFrom, skillWordsIn, standingSources, connectedWays, drawnCatalogue, openingWays, wayWord, type PlatformModel, type Standing, oursNewest,
+  skillsFrom, skillWordsIn, standingSources, vendorConnected, drawnCatalogue, openingWays, wayWord, type PlatformModel, type Standing, oursNewest,
   servedVendors, soughtOf, THIRD, YOURS_SHELVES, asAsked, filesMissing, isThird, madeByUs, type Third, type YoursShelf, inOrder, ofKind, type Shelf,
 } from "./plugins-model.js";
 import { packageProvider, PLUGIN_PROVIDERS } from "../shared/provider-packages.js";
@@ -1963,7 +1963,7 @@ const recordIn = (records: Held["catalogue"], kind: "source" | "vendor", id?: st
 /** What the page says of a plugin beside its name where the person does not have it working: removed, off, or a model with no way connected. */
 const stateOf = (held: Held, plugin: Plugin, say: (key: StringKey) => string): string | undefined =>
   !installed(held, plugin) ? say("pl.mp.removed") : !readsOn(held, plugin) ? say("pl.off")
-    : plugin.model !== undefined && connectedWays(held, plugin).length === 0 ? say("pl.mp.notConnected") : undefined;
+    : plugin.model !== undefined && !vendorConnected(held, plugin) ? say("pl.mp.notConnected") : undefined;
 
 /**
  * Whether Discover's bar ends clear of the board button: once the page has scrolled and the bar's top stands within the band of the icon

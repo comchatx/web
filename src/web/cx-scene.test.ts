@@ -12,10 +12,10 @@ const at = (items: readonly Item[], turn: boolean | undefined = true): StreamSta
 const turnIn = (stream: StreamState) => turnOf(stream, stream.turn === true);
 const NOW = 1_000_000;
 const awake: SceneInput = {
-  pending: false, box: "awake", closing: false, stream: at([], false), atWork: false, refusal: undefined, floor: false, unreachable: false, asking: false, low: false,
+  pending: false, computer: "on", stream: at([], false), atWork: false, refusal: undefined, floor: false, unreachable: false, asking: false, low: false,
   typing: false, draft: 0, sleepDueAt: undefined, now: NOW,
 };
-const asleep: SceneInput = { ...awake, box: "asleep" };
+const asleep: SceneInput = { ...awake, computer: "off" };
 const working = (items: readonly Item[]): SceneInput => ({ ...awake, stream: at(items), atWork: true });
 const refused = (reason: string): Blocked => ({ kind: "refused", reason });
 const failed = (status: number | undefined, reason?: string, step: "box" | "session" = "box"): Blocked => ({ kind: "failed", step, status, reason });
@@ -53,14 +53,16 @@ describe("what the answer is doing, from the stream's last block", () => {
 
 describe("which of its kinds the corner is in", () => {
   it("is under the floor for an account without a computer, a start while one is asked, and unknown for a box not read, whatever else is known", () => {
-    for (const box of ["unknown", "asleep", "waking", "awake"] as const) expect(kindOf({ ...awake, box, pending: true })).toBe("balance");
-    expect(kindOf({ ...asleep, box: "waking", refusal: refused("global_limit"), floor: true, unreachable: true })).toBe("starting");
-    // Asleep is never drawn for a box the page has not read: not under the floor, not out of reach, not after a refusal.
-    expect(kindOf({ ...asleep, box: "unknown", refusal: refused("balance"), floor: true, unreachable: true })).toBe("unknown");
+    for (const computer of ["unknown", "off", "starting", "on", "closing"] as const) expect(kindOf({ ...awake, computer, pending: true })).toBe("balance");
+    expect(kindOf({ ...asleep, computer: "starting", refusal: refused("global_limit"), floor: true, unreachable: true })).toBe("starting");
+    // Off is never drawn for a computer the account has not named: not under the floor, not out of reach, not after a refusal.
+    expect(kindOf({ ...asleep, computer: "unknown", refusal: refused("balance"), floor: true, unreachable: true })).toBe("unknown");
   });
 
-  it("is on or working for a box heard awake, off for one asleep or going to sleep, and out of reach by what was last heard", () => {
-    expect([kindOf(awake), kindOf(working([user("hi")])), kindOf(asleep), kindOf({ ...awake, closing: true })]).toEqual(["on", "working", "off", "off"]);
+  it("is on or working for a box heard awake, off for one asleep, closing wherever the account says so, and out of reach by what was last heard", () => {
+    expect([kindOf(awake), kindOf(working([user("hi")])), kindOf(asleep), kindOf({ ...awake, computer: "closing" }), kindOf({ ...asleep, computer: "closing" })]).toEqual(["on", "working", "off", "closing", "closing"]);
+    // A tab that pressed nothing draws the account's close as the switch-off it is: 正在关机, nothing to press.
+    expect(scene({ ...awake, computer: "closing" }).cards.computer).toEqual({ title: { key: "cx.computer.closing" }, acts: [] });
     expect([kindOf({ ...awake, unreachable: true }), kindOf({ ...working([user("hi")]), unreachable: true }), kindOf({ ...asleep, unreachable: true })]).toEqual(["unreachable", "unreachable", "unreachableAsleep"]);
   });
 
@@ -78,7 +80,7 @@ describe("which of its kinds the corner is in", () => {
     expect([kindOf({ ...asleep, refusal: failed(503, "indeterminate") }), kindOf({ ...asleep, refusal: failed(500, "box is closing", "session") })]).toEqual(["failed", "failed"]);
     expect(kindOf({ ...asleep, refusal: failed(undefined) })).toBe("unreachableAsleep");
     expect(kindOf({ ...asleep, floor: true, refusal: refused("global_limit") })).toBe("balance");
-    // What an open came to is about a sleeping box: one heard awake since is on.
+    // What an open came to is about a computer off: one the account says is on since is on.
     expect(kindOf({ ...awake, refusal: refused("global_limit"), floor: true })).toBe("on");
   });
 });
@@ -88,7 +90,7 @@ describe("the two cards", () => {
 
   it("answer in every kind with one line of what each is doing now", () => {
     const inputs: readonly SceneInput[] = [
-      { ...asleep, box: "unknown" }, asleep, { ...asleep, box: "waking" }, awake, working([user("hi")]), { ...asleep, refusal: refused("global_limit") },
+      { ...asleep, computer: "unknown" }, asleep, { ...asleep, computer: "starting" }, awake, working([user("hi")]), { ...asleep, refusal: refused("global_limit") },
       { ...asleep, refusal: failed(502) }, { ...asleep, floor: true }, { ...awake, unreachable: true }, { ...asleep, unreachable: true },
     ];
     expect(inputs.map((input) => scene(input).kind)).toEqual(KINDS);
@@ -107,7 +109,7 @@ describe("the two cards", () => {
   });
 
   it("say a start with nothing to press, and draw an account without a computer as under the floor", () => {
-    expect(cards({ ...asleep, box: "waking" })).toEqual({ cx: ["cx 唤醒中"], computer: ["cx 的电脑正在开机"] });
+    expect(cards({ ...asleep, computer: "starting" })).toEqual({ cx: ["cx 唤醒中"], computer: ["cx 的电脑正在开机"] });
     expect(cards({ ...awake, pending: true })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机"] });
     expect(cards({ ...asleep, refusal: failed(409, "box_pending") })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机"] });
   });
@@ -125,7 +127,7 @@ describe("the two cards", () => {
   });
 
   it("say only that the page is reconnecting where it cannot know more, and that cx is asleep where that was last heard", () => {
-    for (const input of [{ ...asleep, box: "unknown" as const }, { ...awake, unreachable: true }]) expect(cards(input)).toEqual({ cx: ["正在重新连接"], computer: ["正在重新连接"] });
+    for (const input of [{ ...asleep, computer: "unknown" as const }, { ...awake, unreachable: true }]) expect(cards(input)).toEqual({ cx: ["正在重新连接"], computer: ["正在重新连接"] });
     expect(cards({ ...asleep, unreachable: true })).toEqual({ cx: ["cx 休眠中"], computer: ["正在重新连接"] });
     expect(cards({ ...asleep, refusal: failed(undefined) }, "en")).toEqual({ cx: ["cx is asleep"], computer: ["Reconnecting"] });
   });
@@ -159,8 +161,8 @@ describe("the two cards", () => {
   });
 
   it("say a switch-off on both until it answers, whatever the box says on the way: the computer switching off, cx asleep, nothing offered, its power light a start's", () => {
-    for (const closing of [false, true]) {
-      expect([cards({ ...awake, closing, asking: true, switchingOff: true }), cards({ ...awake, closing, asking: true, switchingOff: true }, "en")]).toEqual([
+    for (const computer of ["on", "closing"] as const) {
+      expect([cards({ ...awake, computer, asking: true, switchingOff: true }), cards({ ...awake, computer, asking: true, switchingOff: true }, "en")]).toEqual([
         { cx: ["cx 休眠中"], computer: ["cx 的电脑正在关机"] }, { cx: ["cx is asleep"], computer: ["cx's computer is switching off"] },
       ]);
     }
@@ -203,16 +205,16 @@ describe("what cx says as a kind begins", () => {
 describe("cx at its computer", () => {
   it("draws the computer asleep, coming on and on, with its light", () => {
     expect(scene(asleep)).toMatchObject({ kind: "off", state: "sleeping", signals: { dot: "asleep", reason: undefined, heard: false }, mark: false });
-    expect(scene({ ...asleep, box: "waking" })).toMatchObject({ kind: "starting", state: "waking", signals: { dot: "starting", reason: undefined } });
+    expect(scene({ ...asleep, computer: "starting" })).toMatchObject({ kind: "starting", state: "waking", signals: { dot: "starting", reason: undefined } });
     expect(scene(awake)).toMatchObject({ kind: "on", state: "ready", signals: { dot: "ready", heard: false }, out: false, mark: false });
     expect(scene({ ...awake, pending: true })).toMatchObject({ kind: "balance", state: "sleeping", signals: { dot: "asleep", reason: "balance" } });
   });
 
   it("draws a box not read yet as a dark screen with cx at rest and the hollow light, never asleep and with no glyph", () => {
-    const unread = scene({ ...asleep, box: "unknown", floor: true, refusal: refused("balance"), unreachable: true, low: false });
+    const unread = scene({ ...asleep, computer: "unknown", floor: true, refusal: refused("balance"), unreachable: true, low: false });
     expect(unread).toMatchObject({ kind: "unknown", state: "ready", signals: { dot: "heard", heard: true, reason: undefined }, out: false, mark: false });
     // Out of reach before it was ever heard, it is drawn so and speaks as a break does after: 「正在重新连接」.
-    expect([unread.speaks, scene({ ...asleep, box: "unknown", low: false }).speaks]).toEqual(["unreachable", "unknown"]);
+    expect([unread.speaks, scene({ ...asleep, computer: "unknown", low: false }).speaks]).toEqual(["unreachable", "unknown"]);
   });
 
   it("draws a start that did not happen by its glyph: the coin, the seats, the bang, and no signal", () => {
@@ -251,7 +253,7 @@ describe("cx at its computer", () => {
     expect(scene(working([...writing, queued]))).toMatchObject({ state: "writing", signals: { text: 4, reading: false }, out: true });
     expect(turnIn(at([...writing, queued]))).toBe("writing");
     // Asleep or switching on, cx is at its desk however the message was sent.
-    expect(scene({ ...working([user("hi")]), box: "waking" }).out).toBe(false);
+    expect(scene({ ...working([user("hi")]), computer: "starting" }).out).toBe(false);
   });
 
   it("does not draw cx writing beside a finished answer while a compaction runs after it, and keeps it writing into the turn's end otherwise", () => {

@@ -47,11 +47,10 @@ export const THEME_VALUES: readonly string[] = Object.freeze([
  * a press in it, or the keyboard going into it. A text drawn as cx's answers are is the frame's own to answer.
  */
 export type FrameAsks = {
-  /** Puts the sentence in the message box; throws `BoardRefused("no_press")` where the seller did not press. */
+  /** Puts the sentence in the message box. */
   readonly draft: (tab: string, text: string) => void;
   /**
-   * Sends the sentence as the seller's message; `drafted` where, at a press, it could not go now and was put in the message box instead;
-   * throws `BoardRefused("no_press")` where the seller did not press.
+   * Sends the sentence as the seller's message; `drafted` where, at a press, it could not go now and was put in the message box instead.
    */
   readonly send: (tab: string, text: string, card?: string) => "sent" | "drafted";
   readonly files: (tab: string) => Promise<readonly BoardFileRow[]>;
@@ -60,17 +59,18 @@ export type FrameAsks = {
   readonly count: (tab: string, n: number, words: string | undefined) => void;
   readonly show: (tab: string, name: string) => void;
   /**
-   * Saves a file to the seller's computer under `name`: words the page gives, or one of its own tab's files; throws `BoardRefused("no_press")`
-   * where the seller did not press, and `"too_large"` over `BOARD_READ_MAX_BYTES`.
+   * Saves a file to the seller's computer under `name`: words the page gives, or one of its own tab's files; throws `BoardRefused("too_large")`
+   * over `BOARD_READ_MAX_BYTES`.
    */
   readonly save: (tab: string, name: string, from: { readonly text: string } | { readonly file: string }) => Promise<"saved">;
   readonly pressed: (tab: string) => void;
-  /** Shows a file of the tenant tree on its own tab of the board, at a press the proxy held it to; absent, a page's open is refused. */
-  /** `file` where the page named a file of its own tab: the row the tab's listing gave, so the board knows the card is that tab's. */
+  /**
+   * Shows a file of the tenant tree on its own tab of the board, at a press the proxy held it to; absent, a page's open is refused.
+   * `file` where the page named a file of its own tab: the row the tab's listing gave, so the board knows the card is that tab's.
+   */
   readonly open?: (tab: string, path: string, file?: string) => void;
   /**
-   * Puts words the page shows over the message box as a quote, with where they were: the card's file and title, or the whole card; throws
-   * `BoardRefused("no_press")` where the seller did not press. Absent where no chat stands beside the board, as in a window of its own.
+   * Puts words the page shows over the message box as a quote, with where they were: the card's file and title, or the whole card. Absent where no chat stands beside the board, as in a window of its own.
    */
   readonly quote?: (tab: string, given: Quoted) => void;
 };
@@ -158,6 +158,8 @@ export class BoardFrame {
 
   /** The tabs whose pages live now, shown or out of sight. */
   get living(): readonly string[] { return [...this.#lives.keys()]; }
+  /** The tabs whose page did not load. */
+  get failed(): readonly string[] { return [...this.#lives.values()].flatMap((live) => (live.state === "failed" ? [live.tab] : [])); }
 
   /**
    * Shows a tab's page, captioned by its maker; a page already living is shown as it stands. One not living is loaded, and where
@@ -187,16 +189,15 @@ export class BoardFrame {
 
   /**
    * The tabs that hold a page, as the board read them: a page that lives and is no longer among them goes, and each one not living is
-   * loaded out of sight, the shown first then in the order given, until `MOST_PAGES` live. A page that did not load is loaded again.
+   * loaded out of sight, the shown first then in the order given, until `MOST_PAGES` live. A page that did not load stays so until Try
+   * again, or the computer comes back on.
    */
   keep(pages: ReadonlyMap<string, PageMaker>): void {
     for (const [tab, maker] of pages) this.#makers.set(tab, maker);
     for (const [tab, live] of [...this.#lives]) if (!pages.has(tab)) { live.stop(); this.#lives.delete(tab); }
     for (const tab of [...this.#shownAt.keys()]) if (!pages.has(tab)) this.#shownAt.delete(tab);
     for (const tab of pages.keys()) {
-      const live = this.#lives.get(tab);
-      if (live?.state === "failed") this.#load(tab);
-      else if (live === undefined && this.#lives.size < MOST_PAGES) this.#load(tab).frame.hidden = true;
+      if (!this.#lives.has(tab) && this.#lives.size < MOST_PAGES) this.#load(tab).frame.hidden = true;
     }
     if (this.#tab !== undefined && !pages.has(this.#tab)) this.hide();
   }

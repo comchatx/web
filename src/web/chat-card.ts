@@ -30,21 +30,20 @@ export function pinGone(choices: CardChoices | undefined, card: string, series: 
 }
 
 /**
- * The card as the record draws it, on every backend. Its vendors are the installed plugins that are on with a series ticked, in the order
- * their first series was ticked; a turned-off one keeps its place and its ticks in the record and puts nothing in chat. Each ticked series
+ * The card as the record draws it, on every backend. Its vendors are the installed plugins with a series ticked, in the order their
+ * first series was ticked; a turned-off one serves nothing, since the list it is read from holds none of its models. Each ticked series
  * is one row, as the version it is on now, reached as `series` reaches it; a ticked series serving nothing today puts no row, and its
  * vendor keeps its place. Nothing ticked is Default alone.
  */
 export function chatCard<V extends Versioned>(choices: CardChoices | undefined, series: Readonly<Record<string, readonly ChatSeries<V>[]>>): ChatCard<V> {
   if (choices === undefined) return { vendors: [], rows: [], places: [] };
   const held = places(choices);
-  const vendors = held.filter((card) => choices.plugins?.[card]?.on === true);
-  const rows = vendors.flatMap((card) => ticks(choices, card).flatMap((id): CardRow<V>[] => {
+  const rows = held.flatMap((card) => ticks(choices, card).flatMap((id): CardRow<V>[] => {
     const one = series[card]?.find((each) => each.id === id);
     const version = one === undefined ? undefined : versionOf(choices, card, one);
     return one === undefined || version === undefined ? [] : [{ card, series: one, version }];
   }));
-  return { vendors, rows, places: held };
+  return { vendors: held, rows, places: held };
 }
 
 /**

@@ -14,7 +14,7 @@ export type DoorWindow = Window & typeof globalThis & { readonly Clerk?: Vendor 
 
 /** What the door shows only once the product has it: the fine print, with the terms and privacy pages in each language. */
 export type DoorPages = SitePages;
-export type DoorFeatures = { readonly legal?: Readonly<Record<DoorLanguage, DoorPages>> };
+type DoorFeatures = { readonly legal?: Readonly<Record<DoorLanguage, DoorPages>> };
 export const FEATURES: DoorFeatures = Object.freeze({ legal: SITE_PAGES });
 
 /**
@@ -35,7 +35,7 @@ export const screenOf = (hash: string): DoorScreen => {
 };
 
 /** The code screen of an account being made, which the vendor gives no way to its help screen, as it gives the returning one. */
-export const codeOfNew = (hash: string): boolean => /^#\/?create\/verify-email-address(?:[/?]|$)/.test(hash);
+const codeOfNew = (hash: string): boolean => /^#\/?create\/verify-email-address(?:[/?]|$)/.test(hash);
 
 const record = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 
@@ -48,7 +48,7 @@ export const readInvitation = (body: unknown): DoorInvitation | undefined => {
 /** `GET /terms`'s direct trial, as the door says it. */
 export type DoorTrial = { readonly direct: string; readonly days: number };
 
-export const readTrial = (body: unknown): DoorTrial | undefined => {
+const readTrial = (body: unknown): DoorTrial | undefined => {
   if (!record(body) || !record(body.trial) || typeof body.units_per_dollar !== "number") return undefined;
   const { direct, days } = body.trial;
   if (typeof direct !== "number" || typeof days !== "number") return undefined;

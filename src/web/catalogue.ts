@@ -5,7 +5,6 @@ import { cardPackage, packageProvider, PLUGIN_PROVIDERS, providerPackage } from 
 import { makesKey, runsSignIn, subscribes } from "../shared/sign-in.js";
 import { LANGUAGES, text, type Language, type StringKey } from "./strings.js";
 import { WAYS, type Way } from "../shared/card-choices.js";
-import type { Door } from "../shared/way-moves.js";
 import { isOurs } from "../shared/package-names.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark, type DrawnMark } from "../shared/drawn-mark.js";
@@ -186,15 +185,6 @@ const OFFICIAL_AUTHOR = "ComChatX";
 type Say = (key: StringKey, values: Readonly<Record<string, string>>) => string;
 /** A subscription's plans as a sentence names them: one alone, more joined by "or" in the language `say` speaks. */
 export const plansSaid = (plans: readonly string[], say: Say): string => plans.reduce((joined, plan) => say("pl.or", { a: joined, b: plan }));
-
-/** The name a way's door is said under in the line a move draws: a sign-in by its subscription's plans, a key by its maker's or its host's. */
-export function doorName(door: Door, say: Say, made: CardWords): string {
-  const row = PROVIDERS[door.provider];
-  const words = row?.card === undefined ? undefined : made[row.card]?.card;
-  const plans = row?.card === undefined ? undefined : made[row.card]?.plans;
-  if (door.way === "account") return (plans === undefined ? undefined : plansSaid(plans, say)) ?? words?.vendor ?? row?.name ?? door.provider;
-  return (row?.host === true ? row.name : words?.vendor ?? row?.name) ?? door.provider;
-}
 
 /** A model plugin's maker as the page's language names it, else the plugin's own name. */
 export const vendorIn = (plugin: { readonly name: string; readonly nameZh?: string | undefined; readonly model?: { readonly vendor: string; readonly vendorZh?: string } | undefined }, language: Language): string =>

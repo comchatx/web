@@ -2,11 +2,17 @@ import type { Balance, Opened } from "./backend.js";
 import type { StringKey } from "./strings.js";
 
 /**
- * What the page knows of the person's computer. `awake` is the box heard on the page's connection; `waking` is an open the person asked
- * for, in flight or done and not yet heard; `asleep` is a connection that found the box gone, or an open that did not bring it up; `unknown`
- * is a page that has not yet heard either way.
+ * What the page draws of the person's computer: the account's last answer that names it, or the seller's press between that press and
+ * the next such answer; `unknown` before any answer.
  */
-export type Box = "unknown" | "asleep" | "waking" | "awake";
+export type Computer = "unknown" | "off" | "starting" | "on" | "closing";
+
+/**
+ * Whether the page's connection reaches the box, which decides where a message goes and nothing that is drawn. `awake` is the box heard
+ * on it; `opened` an open that answered whose box is not heard yet; `waking` an open in flight; `asleep` a connection that found the
+ * box gone, or an open that did not bring it up; `unknown` a page that has not yet heard either way.
+ */
+export type Link = "unknown" | "asleep" | "waking" | "opened" | "awake";
 
 /** cx's five states, as `cx.js` draws them. */
 export type CxState = "sleeping" | "waking" | "ready" | "analysing" | "writing";

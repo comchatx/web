@@ -1,6 +1,11 @@
 import { DEFAULT_WAYS, type CardChoices, type Way } from "./card-choices.js";
 import { balanceReaches, cardProviders } from "./model-makers.js";
-import { BALANCE_PROVIDER, type Door } from "./way-moves.js";
+
+/** The pi provider the box reaches the platform's balance by: the balance way's one door. */
+export const BALANCE_PROVIDER = "balance";
+
+/** One way of a card as the box reaches it: the way, and the pi provider that serves it. */
+export type Door = { readonly way: Way; readonly provider: string };
 
 /** How the seller holds a provider: an API key there, or a sign-in. */
 export type Held = Readonly<Record<string, "key" | "account">>;
@@ -22,10 +27,4 @@ export function doorsOf(card: string, order: readonly Way[], held: Held, balance
     ...cardProviders(card).flatMap((provider): readonly Door[] => { const way = held[provider]; return way === undefined ? [] : [{ way, provider }]; }),
   ];
   return inWayOrder(doors, order, (door) => door.way);
-}
-
-/** The doors after the one a call came by; none when that door is not among the seller's. */
-export function doorsAfter(doors: readonly Door[], from: Door): readonly Door[] {
-  const at = doors.findIndex((door) => door.way === from.way && door.provider === from.provider);
-  return at < 0 ? [] : doors.slice(at + 1);
 }

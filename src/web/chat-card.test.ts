@@ -42,10 +42,12 @@ describe("the card as the record draws it", () => {
     expect(rows(out)).toEqual(["openai:gpt-1.1"]);
   });
 
-  it("keeps a turned-off vendor's place and ticks in the record and puts none of its models in chat", () => {
+  it("keeps a turned-off vendor's place and ticks in the record, and puts none of its models in chat since the list read holds none", () => {
     const both = tick(tick(EMPTY, "anthropic", "opus"), "openai", "gpt-1");
     const off = { ...both, plugins: { ...both.plugins, anthropic: { on: false, ways: ["platform" as const] } } };
-    expect(chatCard(off, SERIES)).toEqual({ vendors: ["openai"], rows: [{ card: "openai", series: SERIES["openai"]![0], version: { id: "gpt-1.1" } }], places: ["anthropic", "openai"] });
+    // pi's list holds no model of a plugin that is off: the series the card is read from carry none of its versions.
+    const listed = { ...SERIES, anthropic: SERIES["anthropic"]!.map((one) => ({ ...one, versions: [] })) };
+    expect(chatCard(off, listed)).toEqual({ vendors: ["anthropic", "openai"], rows: [{ card: "openai", series: SERIES["openai"]![0], version: { id: "gpt-1.1" } }], places: ["anthropic", "openai"] });
     expect(off.vendors).toEqual(["anthropic", "openai"]);
     expect(chatFull(off, "qwen")).toBe(false);
   });
@@ -109,7 +111,7 @@ describe("the card as the record draws it", () => {
     const qwen = tick(listed, "qwen", "qwen");
     expect([qwen.vendors, places(qwen)]).toEqual([["qwen"], ["qwen"]]);
     const off = { ...tick(EMPTY, "moonshotai", "gone-series"), plugins: { ...EMPTY.plugins, moonshotai: { on: false, ways: ["platform" as const] } } };
-    expect([places(off), chatCard(off, SERIES).vendors]).toEqual([["moonshotai"], []]);
+    expect([places(off), chatCard(off, SERIES).vendors, chatCard(off, SERIES).rows]).toEqual([["moonshotai"], ["moonshotai"], []]);
   });
 
   it("takes a vendor out by clearing every tick of its series, one no way reaches today included, and keeps its pins", () => {

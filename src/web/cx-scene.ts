@@ -1,4 +1,4 @@
-import type { Blocked, Box, CxState } from "./box-state.js";
+import type { Blocked, Computer, CxState } from "./box-state.js";
 import type { CxDot, CxReason, CxSignals } from "./cx.js";
 import { lastSaid, queuedAtRest, type StreamState } from "./stream-model.js";
 import type { StringKey } from "./strings.js";
@@ -31,7 +31,7 @@ export function turnOf(stream: StreamState, atWork: boolean): Turn {
  * What the corner knows of cx and its computer, one at a time; each decides the drawing, both cards and what cx says as it begins.
  * `unknown` is a computer the page has not read yet; out of reach is two, by what was last heard.
  */
-export type Kind = "unknown" | "off" | "starting" | "on" | "working" | "refused" | "failed" | "balance" | "unreachable" | "unreachableAsleep";
+export type Kind = "unknown" | "off" | "starting" | "on" | "working" | "closing" | "refused" | "failed" | "balance" | "unreachable" | "unreachableAsleep";
 
 /** What a card can offer. An action that cannot run now is not in the card. */
 export type Act = "on" | "off" | "stopOff" | "retry" | "stop" | "compact" | "help";
@@ -51,8 +51,8 @@ export type SceneInput = {
   readonly switchingOff?: boolean;
   /** `/me` says the account has no computer: it reached the page only by 跳过 on the road's plans after its trial. */
   readonly pending: boolean;
-  readonly box: Box;
-  readonly closing: boolean;
+  /** The account's last answer about the computer, or the seller's press until the next one. */
+  readonly computer: Computer;
   readonly stream: StreamState;
   /** pi at work for the person: from a message sent until its turn ends, and while any turn runs. */
   readonly atWork: boolean;
@@ -90,15 +90,13 @@ export type Scene = {
 };
 
 /**
- * Which of its kinds the corner is in. A box not read yet is `unknown` whatever else is known, so asleep is never drawn for it; a start
- * is a start for as long as the open is asked; what an open came to is read only while the box sleeps. A box going to sleep is asleep
- * already. An account without a computer is drawn as a trial that ended under the floor is, beside the same line by the message box.
+ * Which of its kinds the corner is in: what the computer is, as the account last named it or the seller's press until its next answer,
+ * the same in every tab. pi at work and a platform out of reach colour an on; what an open came to is read only while the computer is off. An account without a computer is drawn as a trial that ended under the floor is, beside the same line by the message box.
  */
-export function kindOf(input: Pick<SceneInput, "pending" | "box" | "closing" | "atWork" | "refusal" | "floor" | "unreachable">): Kind {
+export function kindOf(input: Pick<SceneInput, "pending" | "computer" | "atWork" | "refusal" | "floor" | "unreachable">): Kind {
   if (input.pending) return "balance";
-  if (input.box === "waking") return "starting";
-  if (input.box === "unknown") return "unknown";
-  if (input.box === "awake" && !input.closing) return input.unreachable ? "unreachable" : input.atWork ? "working" : "on";
+  if (input.computer === "closing" || input.computer === "starting" || input.computer === "unknown") return input.computer;
+  if (input.computer === "on") return input.unreachable ? "unreachable" : input.atWork ? "working" : "on";
   if (input.unreachable) return "unreachableAsleep";
   if (input.floor) return "balance";
   const refusal = input.refusal;
@@ -139,6 +137,7 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
     case "off": return { title: { key: "cx.computer.off" }, acts: ["on"] };
     case "balance": return { title: { key: "cx.computer.off" }, acts: [] };
     case "starting": return { title: { key: "cx.computer.starting" }, acts: [] };
+    case "closing": return SWITCHING_OFF.computer;
     case "working": return { title: { key: "cx.computer.working" }, acts: ["stopOff"] };
     case "refused": return { title: { key: "cx.computer.refused" }, acts: AGAIN };
     case "failed": return { title: { key: "cx.computer.failed" }, acts: AGAIN };
@@ -163,7 +162,7 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
 function cxCard(kind: Kind, asking: boolean): Card {
   switch (kind) {
     case "unknown": case "unreachable": return RECONNECTING;
-    case "off": case "balance": case "unreachableAsleep": case "refused": case "failed": return { title: { key: "cx.asleep" }, acts: [] };
+    case "off": case "closing": case "balance": case "unreachableAsleep": case "refused": case "failed": return { title: { key: "cx.asleep" }, acts: [] };
     case "starting": return { title: { key: "cx.waking" }, acts: [] };
     case "working": return { title: { key: "cx.working" }, acts: ["stop"] };
     case "on": return { title: { key: "cx.ready" }, acts: asking ? [] : ["compact"] };
@@ -173,6 +172,11 @@ function cxCard(kind: Kind, asking: boolean): Card {
 const SLEEPING: ReadonlySet<Kind> = new Set(["off", "refused", "failed", "balance", "unreachableAsleep"]);
 const REASONS: Partial<Record<Kind, CxReason>> = { balance: "balance", refused: "seats", failed: "failed", unreachableAsleep: "unreachable" };
 
+/** A restart, as the computer's window says it: the computer 正在重启…, cx waking, as at a start. */
+const RESTARTING = { computer: { title: { key: "sw.restarting" }, acts: [] }, cx: { title: { key: "cx.waking" }, acts: [] } } as const satisfies Scene["cards"];
+/** A switch-off, as the computer's window says it: the computer 正在关机, cx asleep already. */
+const SWITCHING_OFF = { computer: { title: { key: "cx.computer.closing" }, acts: [] }, cx: { title: { key: "cx.asleep" }, acts: [] } } as const satisfies Scene["cards"];
+
 /**
  * cx at its computer, from signals the page already has (the design ruled 2026-09-24): the computer is the box — dark asleep, coming on
  * while it opens, lit awake, a glyph for a start that did not happen — and its power light the box's reading; cx types while the person
@@ -180,14 +184,9 @@ const REASONS: Partial<Record<Kind, CxReason>> = { balance: "balance", refused: 
  * a box not heard since the page was hidden is drawn as it was, and one the page has never read is a dark screen with cx at rest. A
  * click on either of the two only ever opens its card, in every kind.
  */
-/** A restart, as the computer's window says it: the computer 正在重启…, cx waking, as at a start. */
-const RESTARTING = { computer: { title: { key: "sw.restarting" }, acts: [] }, cx: { title: { key: "cx.waking" }, acts: [] } } as const satisfies Scene["cards"];
-/** A switch-off, as the computer's window says it: the computer 正在关机, cx asleep already. */
-const SWITCHING_OFF = { computer: { title: { key: "cx.computer.closing" }, acts: [] }, cx: { title: { key: "cx.asleep" }, acts: [] } } as const satisfies Scene["cards"];
-
 export function scene(input: SceneInput): Scene {
   const kind = kindOf(input);
-  if (input.switchingOff === true && input.restarting !== true) return switchingOff(kind, input);
+  if ((input.switchingOff === true || kind === "closing") && input.restarting !== true) return switchingOff(kind, input);
   // Out of reach, the turn is not known to go on: cx is drawn at rest at its desk, whatever it was doing when the platform was last heard.
   const turn = kind === "on" || kind === "working" ? turnOf(input.stream, input.atWork) : "none";
   const state: CxState = kind === "starting" ? "waking" : SLEEPING.has(kind) ? "sleeping"

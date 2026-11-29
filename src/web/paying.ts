@@ -150,13 +150,13 @@ export class Paying {
     if (this.#held?.how === "credited" && this.#held.amount !== undefined) this.#keep(undefined);
   }
 
-  /** A payment the ledger has yet to credit: while its answer stands, the page asks for no more money and warns of nothing. */
   /** The last read of a payment's answer failed: nothing is known of it. */
   get unread(): boolean { return this.#unread; }
   /** A payment is held for this tab, or the seller came back from one: an opening reads its answer, whichever section it opens on. */
   get holding(): boolean { this.#restore(); return this.#held !== undefined || this.#returning; }
   /** A payment the provider or the ledger has called paid, credited or not. */
   get paid(): boolean { return this.#held !== undefined && this.#held.how !== "asked"; }
+  /** A payment the ledger has yet to credit: while its answer stands, the page asks for no more money and warns of nothing. */
   get waiting(): boolean { return this.#held !== undefined && this.#held.how === "paid"; }
   /** A membership paid for and yet to start. */
   get starting(): boolean { return this.waiting && this.#held?.what === "plan"; }

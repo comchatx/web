@@ -13,7 +13,8 @@ const settle = async (): Promise<void> => { for (let round = 0; round < 10; roun
 function card(dialog: Dialog) {
   const sent: DialogAnswer[] = [];
   const taken: ((taken: boolean) => void)[] = [];
-  const element = dialogCard(dialog, { say, answer: (id, answer) => { expect(id).toBe(dialog.id); sent.push(answer); return new Promise((done) => { taken.push(done); }); } });
+  let element!: HTMLElement;
+  element = dialogCard(dialog, { say, answer: (id, answer) => { expect(id).toBe(dialog.id); sent.push(answer); return new Promise((done) => { taken.push(done); }); }, waits: new Waits(() => element) });
   // A form outside the document is not submitted by its button.
   document.body.replaceChildren(element);
   const buttons = (): HTMLButtonElement[] => [...element.querySelectorAll("button")];

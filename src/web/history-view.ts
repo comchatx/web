@@ -525,7 +525,7 @@ const ofLife = (epoch: string) => <T extends { readonly epoch: string }>(part: T
 const saidKeys = (live: StreamState): string => live.items.filter((item) => item.kind === "user" && !item.pending).map((item) => item.key).join(" ");
 
 /** A line with the searched words marked where they stand, case aside, its spaces read as one as the platform reads them. */
-export function marked(line: string, words: string): readonly Child[] {
+function marked(line: string, words: string): readonly Child[] {
   const needle = words.replace(/\s+/g, " ").toLowerCase();
   const at = needle === "" ? -1 : line.toLowerCase().indexOf(needle);
   return at < 0 ? [line] : [line.slice(0, at), h("mark", {}, line.slice(at, at + needle.length)), line.slice(at + needle.length)];

@@ -99,6 +99,7 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
   let confirm = false, waiting = false;
   let price: SeatsPrice | undefined;
   let bad: "declined" | "failed" | undefined;
+  let declinedWith: string | undefined;
   const stepped = seatCount({ least, most, from: ask.from ?? (bare ? least : now), say,
     field: { class: "st-num", "data-key": "count", "aria-labelledby": "st-count", "aria-describedby": "st-each st-least st-notes" },
     button: (which) => ({ class: "f-btn", "data-key": which }),
@@ -136,6 +137,8 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
     } catch (error) {
       waiting = false;
       bad = error instanceof SeatsRefused && error.reason === "declined" ? "declined" : "failed";
+      // The provider's own message for a declined charge where it gave one; ours where it gave none.
+      declinedWith = error instanceof SeatsRefused ? error.words : undefined;
       paint("yes");
     }
   };
@@ -147,7 +150,7 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
     notes.replaceChildren(...(bound === "taken" ? [h("p", {}, say("seats.taken"))] : bound === "most" ? [h("p", {}, say("seats.most", { n: String(most) }))] : []));
     const raise = to > held;
     const help = !confirm ? undefined : raise ? (price === undefined || ask.lastDay === undefined ? undefined : say("seats.addHelp", { amount: w.money(price.due), day: w.dayName(ask.lastDay) })) : say("seats.dropHelp");
-    const declined: Child = bad === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.cardDeclined"), " ",
+    const declined: Child = bad === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, declinedWith ?? say("sw.cardDeclined"), " ",
       h("a", { href: "#", class: "f-link", "data-key": "to-card", onclick: (event: Event) => { event.preventDefault(); box.close(); ask.toCard(); } }, say("sw.updateCard")));
     const failed: Child = bad === "failed" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.moveFailed"));
     body.replaceChildren(...[

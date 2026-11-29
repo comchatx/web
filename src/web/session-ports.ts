@@ -3,6 +3,7 @@ import type { Spaces } from "./backend.js";
 
 type SessionPorts = {
   readonly token?: () => Promise<unknown> | undefined;
+  readonly renew?: () => Promise<unknown> | undefined;
   readonly session?: () => boolean;
   readonly spaces?: () => Promise<Spaces | undefined>;
   readonly use?: (organization: string | null) => Promise<unknown>;
@@ -12,6 +13,8 @@ type SessionPorts = {
 };
 export type PagePorts = {
   readonly token: () => Promise<unknown> | undefined;
+  /** A token the SDK mints anew, not its cached one, which writes the session cookie with the claims the account holds now. */
+  readonly renew: () => Promise<unknown> | undefined;
   readonly session: () => boolean;
   readonly spaces: () => Promise<Spaces | undefined>;
   readonly use: (organization: string | null) => Promise<unknown>;
@@ -45,6 +48,7 @@ export function sessionPorts(scope: object = globalThis): PagePorts {
   };
   return {
     token: () => ports()?.token?.(),
+    renew: () => ports()?.renew?.(),
     session: () => ports()?.session?.() === true,
     spaces: async () => await (await published())?.spaces?.(),
     use: async (organization) => await (await published())?.use?.(organization),

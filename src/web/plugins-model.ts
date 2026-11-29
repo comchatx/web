@@ -355,19 +355,31 @@ export function chatOn(held: Held, plugin: Plugin): boolean {
 }
 
 /**
- * The ways a vendor's plugin holds that pay today, in cx's order: the balance as stored; a subscription only where the account reads
+ * The ways a vendor's plugin holds that pay today, in cx's order as stored: the balance; a subscription only where the account reads
  * signed in, a key only where the provider reads holding the person's own. A way waiting for sign-in is offered, not counted. Where a read
- * did not answer, the stored way stands: the page states nothing it could not read.
+ * did not answer, the stored way stands: the page states nothing it could not read. A credential the order does not name is no way of it.
  */
 export function connectedWays(held: Held, plugin: Plugin): readonly Way[] {
   const model = modelOf(held, plugin);
   if (plugin.model === undefined || model === undefined) return [];
-  // pi holds one credential a provider, and the gate reads a key ahead of a sign-in there: a sign-in where a key is saved is not used.
-  const keyed = (id: string): boolean => held.providers?.some((one) => one.id === id && one.ownKey) === true;
   return model.ways.filter((way) => way === "platform"
-    || (way === "account" ? held.accounts === undefined || held.accounts.some((one) => plugin.model!.accounts.includes(one.id) && one.signedIn && !keyed(one.id))
-      : held.providers === undefined || held.providers.some((one) => plugin.model!.keys.includes(one.id) && one.ownKey)));
+    || (way === "account" ? held.accounts === undefined || holdsOwn(held, plugin, way) : held.providers === undefined || holdsOwn(held, plugin, way)));
 }
+
+/**
+ * Whether the account holds a key or a sign-in of the vendor's own, as `/model-providers` says: a key at a provider the record names, or a
+ * sign-in there where no key is saved, since pi and the gate read a key ahead of a sign-in at one provider.
+ */
+export function holdsOwn(held: Held, plugin: Plugin, way: "key" | "account"): boolean {
+  if (plugin.model === undefined) return false;
+  const keyed = (id: string): boolean => held.providers?.some((one) => one.id === id && one.ownKey) === true;
+  return way === "account" ? held.accounts?.some((one) => plugin.model!.accounts.includes(one.id) && one.signedIn && !keyed(one.id)) === true
+    : held.providers?.some((one) => plugin.model!.keys.includes(one.id) && one.ownKey) === true;
+}
+
+/** Whether a vendor is connected: a way of its stored order pays, or the account holds a key or a sign-in of its own the order does not name yet. */
+export const vendorConnected = (held: Held, plugin: Plugin): boolean =>
+  connectedWays(held, plugin).length > 0 || (modelOf(held, plugin) !== undefined && (["key", "account"] as const).some((way) => plugin.model!.ways.includes(way) && holdsOwn(held, plugin, way)));
 
 /**
  * The connected ways that open a vendor's models on the account, in cx's order: every one for a member; for a trial, the balance only
@@ -415,7 +427,7 @@ export function byWay<S extends Pick<Series, "versions" | "pinned">>(held: Held,
 
 /**
  * Whether a version's row shows the balance's price: where the balance serves it first (ruled 2026-10-27), since under a
- * subscription or a key the balance pays only once that way runs out; where no way opens the vendor on the account, wherever the balance
+ * subscription or a key the balance pays only where the seller picks it; where no way opens the vendor on the account, wherever the balance
  * lists it, as what a member would pay.
  */
 export const pricedFirst = (held: Held, plugin: Plugin, version: Pick<Version, "ways">): boolean => {
@@ -456,7 +468,7 @@ export function servedVendors(catalogue: Catalogue, served: Models | undefined, 
     if (plugin.model === undefined || (!chatless && models.length === 0 && !signsIn(plugin, accounts))) return [];
     const key = providers?.some((one) => plugin.model!.keys.includes(one.id) && one.ownKey) === true;
     const account = accounts?.some((one) => plugin.model!.accounts.includes(one.id) && one.signedIn) === true;
-    const platform = chatless ? plugin.model.ways.includes("platform") : models.some((model) => model.via === undefined);
+    const platform = chatless ? plugin.model.ways.includes("platform") : models.some((model) => model.own === "platform");
     // The proxy pays from the person's key ahead of their subscription.
     return [{ id: plugin.id, enabled: true, ways: [...(platform ? ["platform" as const] : []), ...(key ? ["key" as const] : []), ...(account ? ["account" as const] : [])] }];
   });
@@ -831,7 +843,7 @@ export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = 
 export type Needs = { readonly kind: "connect" } | { readonly kind: "gone" | "off"; readonly root: Plugin };
 export function needsOf(held: Held, plugin: Plugin): readonly Needs[] {
   if (!installed(held, plugin) || !isOn(held, plugin)) return [];
-  if (plugin.model !== undefined) return connectedWays(held, plugin).length === 0 ? [{ kind: "connect" }] : [];
+  if (plugin.model !== undefined) return vendorConnected(held, plugin) ? [] : [{ kind: "connect" }];
   const lacking = lackingOf(held, plugin).map((root): Needs => ({ kind: installed(held, root) ? "off" : "gone", root }));
   return sourceOf(held, plugin)?.connections?.length === 0 ? [...lacking, { kind: "connect" }] : lacking;
 }

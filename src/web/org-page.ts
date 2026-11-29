@@ -37,7 +37,6 @@ export type OrgPorts = {
 /** An organization's name: one to fifty characters once trimmed, as the platform takes it. */
 export const NAME_MOST = 50;
 
-/** Whether the seats hold the organization: while they renew, or a failed charge is tried again, it is not deleted. */
 /** 删除组织 is pressed only once the seats' renewal is cancelled or no seat is held: a seat state not read holds it as the renewing ones do. */
 const holding = (seats: Seats | undefined): boolean => seats?.state !== "cancelling" && seats?.state !== "none";
 

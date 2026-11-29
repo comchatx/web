@@ -120,16 +120,8 @@ export function readPendingPick(value: unknown): PendingPick | undefined {
 }
 
 /**
- * The platform's word, on the answer to a command that ran the model, of what became of the pick that waited, handed to the box first: `taken`, or
- * the refusal's code. It is on that answer whatever the answer is, an error one included.
- */
-export const PICK_HEADER = "x-cmx-pick";
-export type PickOutcome = "taken" | "model_not_allowed" | "model_refused";
-export const readPickOutcome = (value: string | null): PickOutcome | undefined =>
-  value === "taken" || value === "model_not_allowed" || value === "model_refused" ? value : undefined;
-/**
  * How long the platform waits on one call to the gate for a pick, how long a pick's own reply waits for its hand — which goes on behind
- * the tenant's turn after the reply, so this bounds the reply and not the hand — and how long a message waits on the page's picks.
+ * the tenant's turn after the reply, so this bounds the reply and not the hand.
  */
 export const PICK_BOUND_MS = 10_000;
 /**

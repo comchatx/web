@@ -7,7 +7,7 @@ import { cardRow, rowIcon, rowMark, type TipAt } from "./plugins-row.js";
 import type { RowHead } from "./plugins-queue.js";
 import { thirdMark } from "./plugins-npm.js";
 import { busyMark } from "./waiting.js";
-import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, quietInstall, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
+import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, holdsOwn, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, quietInstall, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
 import type { StringKey } from "./strings.js";
 import { factWords, failureWords, sentences, type About, type Doing, type Fact, type Failed } from "./plugins-doing.js";
 
@@ -331,7 +331,7 @@ function removeSays(context: CardContext, item: Item): readonly HTMLElement[] {
   return [
     isBase(held, item) && say("pl.c.baseStops"),
     chatOn(held, item) && say("pl.c.chatNone"),
-    item.model !== undefined && connectedWays(held, item).some((way) => way !== "platform") && say("pl.c.stopModel", { vendor: vendorIn(item, context.language) }),
+    item.model !== undefined && (connectedWays(held, item).some((way) => way !== "platform") || holdsOwn(held, item, "key") || holdsOwn(held, item, "account")) && say("pl.c.stopModel", { vendor: vendorIn(item, context.language) }),
     item.source !== undefined && keyHeld(held, item) && say("pl.c.stopKey"),
     connected(held, item) && say("pl.c.connectionsStay"),
     // Nothing offers a plugin the person installed themselves, so its card says how it comes back.

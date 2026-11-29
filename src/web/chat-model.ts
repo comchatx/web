@@ -11,7 +11,6 @@ import { fileName } from "./board-files.js";
 import { BOARD_ROOT, BOARD_TAB, boardFilePath, PERSON } from "../shared/board.js";
 import { markdownText } from "../shared/markdown.js";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
-import { readWayMoved, WAY_MOVED_ENTRY, type Door } from "../shared/way-moves.js";
 import { MODEL_GONE_ENTRY, readModelGone, type ModelRef } from "../shared/model-gone.js";
 
 /** The page's words by key, or the session's own words as they came; `quiet` ones are drawn in the quiet colour, not their place's. */
@@ -86,12 +85,10 @@ export type Piece = { readonly kind: "text" | "thinking"; readonly markdown: str
 export type Answer = { readonly pieces: readonly Piece[]; readonly stop: readonly Words[]; readonly stopped: boolean; readonly tools: readonly ToolCard[]; /** Whether the stop is the conversation's length, which the page says in its words, the vendor's folded under them. */ readonly tooLong: boolean };
 
 /**
- * A record pi draws: a summary card, an extension's message, the person's own command; and the page's own line where the chat moved off
- * a used-up way to the seller's next, or stopped there with no next way its card keeps; and the page's own line where the model the
+ * A record pi draws: a summary card, an extension's message, the person's own command; and the page's own line where the model the
  * seller chose was gone at a start, with the version the chat moved to or none. Every other record is drawn by nobody.
  */
 export type Note =
-  | { readonly kind: "moved"; readonly from: Door; readonly to?: Door }
   | { readonly kind: "gone"; readonly from: ModelRef; readonly to?: ModelRef }
   | { readonly kind: "summary"; readonly title: StringKey; readonly markdown: string }
   | { readonly kind: "message"; readonly head: string; readonly markdown: string }
@@ -369,24 +366,23 @@ export function pieces(blocks: readonly Block[]): readonly Piece[] {
 }
 
 /** A message the person stopped: cut short while it was written, or the empty one pi writes after the steps a Stop cut short. */
-export const stoppedMessage = (item: Extract<Item, { kind: "assistant" }>): boolean =>
+const stoppedMessage = (item: Extract<Item, { kind: "assistant" }>): boolean =>
   item.stopReason === "aborted" || (item.stopReason === "error" && item.blocks.length === 0 && plainStop(item.errorMessage));
 
 /**
  * Where a message stopped, in the error colour: cut short, or — with no tool call to carry it — stopped or failed. A stop is said in the
  * page's words alone, whatever text pi's stack gave with it; a failure says its own text after them.
  */
-export function stop(item: Extract<Item, { kind: "assistant" }>, moved = false, tooLong?: string): readonly Words[] {
+export function stop(item: Extract<Item, { kind: "assistant" }>, tooLong?: string): readonly Words[] {
   if (item.stopReason === "length") return [{ key: "stream.truncated" }];
   if (item.blocks.some((block) => block.kind === "tool_call")) return [];
   // A Stop, and the empty message an earlier pi wrote as an error after the steps a Stop cut short, end the turn in Stopped, never in pi's text.
   if (stoppedMessage(item)) return [{ key: "stream.cancelled" }];
   if (item.stopReason === "error") {
     if (tooLong !== undefined) return [{ key: "stream.tooLong", values: { model: tooLong } }];
-    const key = failureWords(item.errorMessage, moved);
-    // A used-up way's refusal, a balance-off one, the balance's own and a model the platform does not serve are the proxy's machine text:
-    // the page's words say it, and for a used-up way the line after the answer names the ways.
-    return key === "stream.wayUsedUp" || key === "stream.balanceOff" || key === "cx.say.balance" || key === "stream.modelNotServed" ? [{ key }] : [{ key }, ...(item.errorMessage ? [{ text: item.errorMessage }] : [])];
+    const key = failureWords(item.errorMessage, item.model?.provider);
+    // A balance-off refusal, the balance's own and a model the platform does not serve are the proxy's machine text: the page's words say it.
+    return key === "stream.balanceOff" || key === "cx.say.balance" || key === "stream.modelNotServed" ? [{ key }] : [{ key }, ...(item.errorMessage ? [{ text: item.errorMessage }] : [])];
   }
   return [];
 }
@@ -414,7 +410,7 @@ function readTogether(card: ToolCard, next: ToolCard): ToolCard {
   };
 }
 
-export function answer(item: Extract<Item, { kind: "assistant" }>, moved = false, tooLong?: string): Answer {
+export function answer(item: Extract<Item, { kind: "assistant" }>, tooLong?: string): Answer {
   const stopped = { reason: item.stopReason, error: item.errorMessage };
   // A failure that left several steps unrun is said once, on the first of them; the others are drawn failed and say nothing more.
   let told = false;
@@ -426,7 +422,7 @@ export function answer(item: Extract<Item, { kind: "assistant" }>, moved = false
     const before = cards.at(-1);
     return block.name === "quoted" && before !== undefined && quotedCount(before) > 0 ? [...cards.slice(0, -1), readTogether(before, card)] : [...cards, card];
   }, []);
-  const stops = stop(item, moved, tooLong);
+  const stops = stop(item, tooLong);
   return { pieces: pieces(item.blocks), stop: stops, stopped: stoppedMessage(item), tools, tooLong: stops.some((words) => "key" in words && words.key === "stream.tooLong") };
 }
 
@@ -453,11 +449,6 @@ export function note(form: string, body: Readonly<Record<string, unknown>>): Not
     const markdown = words(body["content"]);
     return { kind: "message", head: markdownText(markdown).split("\n")[0]!, markdown };
   }
-  if (form === "custom" && body["customType"] === WAY_MOVED_ENTRY) {
-    const move = readWayMoved(body["data"]);
-    // The balance is one door: a move from it to itself is no move. The balance stops no turn as a used-up way: the proxy refuses it otherwise.
-    return move === undefined || (move.from.way === "platform" && (move.to === undefined || move.to.way === "platform")) ? undefined : { kind: "moved", ...move };
-  }
   if (form === "custom" && body["customType"] === MODEL_GONE_ENTRY) {
     const gone = readModelGone(body["data"]);
     return gone === undefined ? undefined : { kind: "gone", ...gone };
@@ -473,13 +464,6 @@ export function note(form: string, body: Readonly<Record<string, unknown>>): Not
   }
   return undefined;
 }
-
-/**
- * The messages a turn ended on where the steward then recorded the move it made off a used-up way: each the last answer before a move's
- * line, past the model change and any other record between them. Only these say the way ran out; the steward moves only on the
- * platform's vouched refusal, so a provider's error that copies its words says what it said.
- */
-export const movedAnswers = (items: readonly Item[]): ReadonlySet<string> => answersBefore(items, (form, body) => note(form, body)?.kind === "moved");
 
 /** The messages pi gave up on after a vendor refused them for their length: each the last answer before the steward's record of it. */
 export const tooLongAnswers = (items: readonly Item[]): ReadonlySet<string> => answersBefore(items, (form, body) => form === "custom" && body["customType"] === TOO_LONG_ENTRY);

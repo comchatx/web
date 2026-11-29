@@ -1,13 +1,12 @@
-import { CARD_PLACES, PICK_BOUND_MS, type PickOutcome } from "../shared/card-choices.js";
+import { CARD_PLACES } from "../shared/card-choices.js";
 import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { plainName } from "../shared/model-series.js";
-import { isDefault, type Account, type ChatOffer, type Model, type Models, type PendingPick, type Provider } from "./backend.js";
+import { isDefault, type Account, type ChatOffer, type Handed, type Model, type Models, type PendingPick, type Provider } from "./backend.js";
 import { pluginName } from "./catalogue.js";
 import type { CardWords } from "../shared/maker-words.js";
 import { h, svg } from "./dom.js";
 import { giveBack, hideTip, hideTipWithin, tip } from "./forms.js";
 import type { Say } from "./stream-view.js";
-import { lastModel, type StreamState } from "./stream-model.js";
 
 /**
  * The model card: a view of the models the box offers and of the person's vendor slots, drawn under the composer's right edge. Seven
@@ -25,7 +24,8 @@ type Named = { readonly provider: string; readonly id: string };
  * A model as its vendor's level lists it: the record the box reports, where it is paid, and — when it reaches the vendor through another
  * provider, an aggregator — that provider's name.
  */
-export type SlotModel = Model & { readonly source: Source; readonly through?: string };
+/** `source` is who pays as a read said it; absent where none did, and then no row names a payer. */
+export type SlotModel = Model & { readonly source?: Source; readonly through?: string };
 /**
  * A vendor as the card shows it: every model of it the box reports, and the person's own way to it when they brought one,
  * else the platform's; `onCard` says it takes one of the card's places.
@@ -34,11 +34,14 @@ export type SlotModel = Model & { readonly source: Source; readonly through?: st
  * `unavailable`: a vendor the person ticked with nothing on offer now; it keeps its place in the record and is drawn there, to be unticked.
  * `waiting`: a vendor the person holds a key for whose models only the box can list, while it has not answered.
  */
-export type Slot = { readonly id: string; readonly name: string; readonly source: Source; readonly models: readonly SlotModel[]; readonly onCard: boolean; readonly unavailable?: true; readonly waiting?: true };
-export type Current = Named & { readonly name: string; readonly vendor: string; readonly vendorName: string; /** Among the models offered; one that is not stays the current one, said so. */ readonly served: boolean; /** A pick the page holds that pi has not taken yet. */ readonly chosen: boolean; /** Who pays for it, where a card's row says: the person's key or subscription, or the balance. */ readonly source?: Source };
+export type Slot = { readonly id: string; readonly name: string; readonly source?: Source; readonly models: readonly SlotModel[]; readonly onCard: boolean; readonly unavailable?: true; readonly waiting?: true };
+export type Current = Named & { readonly name: string; readonly vendor: string; readonly vendorName: string; /** Among the models offered; one that is not stays the current one, said so. */ readonly served: boolean; /** Who pays for it, where a card's row says: the person's key or subscription, or the balance. */ readonly source?: Source };
 /** `default` is the platform's pick as it names it, which the page never names; `unlisted` marks one the box does not offer yet, which no row can choose. */
-/** `byRecord`: the slots are the record's ticks, so a card with none is Default alone and still opens, on Default and the way to add vendors. */
-export type CardView = { readonly slots: readonly Slot[]; readonly current: Current | undefined; readonly default: (Named & { readonly unlisted?: true }) | undefined; readonly byName?: Named; readonly byRecord?: true };
+/**
+ * `byRecord`: the slots are the record's ticks, so a card with none is Default alone and still opens, on Default and the way to add vendors.
+ * `off`: the computer is off, so nothing can be changed: the line names the model it last had and opens nothing.
+ */
+export type CardView = { readonly slots: readonly Slot[]; readonly current: Current | undefined; readonly default: (Named & { readonly unlisted?: true }) | undefined; readonly byName?: Named; readonly byRecord?: true; readonly off?: true };
 /** The card before the box has answered: no vendor, no model in use, no default. */
 export const NO_VIEW: CardView = Object.freeze({ slots: Object.freeze([]), current: undefined, default: undefined });
 export type Level = "vendors" | { readonly vendor: string };
@@ -95,9 +98,9 @@ export function vendorOf(model: Pick<Model, "provider" | "id" | "name" | "aggreg
  * The platform's, or — where `via` names a credential of the person's — the one the model's record says it is, else their key ahead of
  * their account, as the proxy reads them.
  */
-export function sourceOf(model: Model, providers: readonly Provider[], accounts: readonly Account[]): Source {
-  if (model.via === undefined) return "platform";
+export function sourceOf(model: Model, providers: readonly Provider[], accounts: readonly Account[]): Source | undefined {
   if (model.own !== undefined) return model.own;
+  if (model.via === undefined) return undefined;
   if (providers.some((provider) => provider.id === model.provider && provider.ownKey)) return "key";
   return accounts.some((account) => account.id === model.provider && account.signedIn) ? "account" : "key";
 }
@@ -119,14 +122,14 @@ const modelNamed = (model: Model): string => vendorOf(model, () => undefined, {}
  */
 export function vendorSlots(models: Models, providers: readonly Provider[], accounts: readonly Account[], made: CardWords, ticked?: readonly string[]): readonly Slot[] {
   const providerName = providerNameOf(providers, accounts);
-  const slots = new Map<string, { readonly name: string; source: Source; readonly models: SlotModel[]; readonly waiting?: true }>();
+  const slots = new Map<string, { readonly name: string; source: Source | undefined; readonly models: SlotModel[]; readonly waiting?: true }>();
   for (const model of models.available) {
     const vendor = vendorOf(model, providerName, made);
     const source = sourceOf(model, providers, accounts);
     const through = vendor.id === model.provider.toLowerCase() || PROVIDERS[model.provider]?.card === vendor.id ? undefined : providerName(model.provider) ?? model.provider;
     const slot = slots.get(vendor.id) ?? { name: vendor.name, source, models: [] };
-    if (RANK[source] < RANK[slot.source]) slot.source = source;
-    slot.models.push({ ...model, source, ...(through === undefined ? {} : { through }) });
+    if (source !== undefined && (slot.source === undefined || RANK[source] < RANK[slot.source])) slot.source = source;
+    slot.models.push({ ...model, ...(source === undefined ? {} : { source }), ...(through === undefined ? {} : { through }) });
     slots.set(vendor.id, slot);
   }
   // The platform knows the vendors the person holds a key for, whether or not it can list their models before the box answers.
@@ -136,25 +139,25 @@ export function vendorSlots(models: Models, providers: readonly Provider[], acco
       slots.set(card, { name: makerName(card, made) ?? provider.name, source: "key", models: [], waiting: true });
     }
   }
-  const all = [...slots].map(([id, slot]) => ({ id, name: slot.name, source: slot.source, models: slot.models, ...(slot.waiting === true ? { waiting: true as const } : {}) }));
+  const all = [...slots].map(([id, slot]) => ({ id, name: slot.name, ...(slot.source === undefined ? {} : { source: slot.source }), models: slot.models, ...(slot.waiting === true ? { waiting: true as const } : {}) }));
   const listed = [...all.filter((slot) => slot.source !== "platform"), ...all.filter((slot) => slot.source === "platform")];
   if (ticked === undefined) return listed.map((slot, at) => ({ ...slot, onCard: at < SLOTS }));
   // The record as it is recorded: every tick holds its place, whether or not its vendor has anything on offer now.
   const places = ticked.filter((id, at) => ticked.indexOf(id) === at).slice(0, SLOTS);
   return [
     ...places.map((id): Slot => listed.find((slot) => slot.id === id) === undefined
-      ? { id, name: makerName(id, made) ?? providerName(id) ?? id, source: "platform", models: [], onCard: true, unavailable: true }
+      ? { id, name: makerName(id, made) ?? providerName(id) ?? id, models: [], onCard: true, unavailable: true }
       : { ...listed.find((slot) => slot.id === id)!, onCard: true }),
     ...listed.filter((slot) => !places.includes(slot.id)).map((slot) => ({ ...slot, onCard: false })),
   ];
 }
 
 /** How a model is paid, as the rows' tags tell it apart: the platform, else the aggregator the person's credential reaches it through, else their key or account at the vendor. */
-const way = (model: Pick<SlotModel, "source" | "through">): string => (model.source === "platform" || model.through === undefined ? model.source : `through\u0000${model.through}`);
+const way = (model: Pick<SlotModel, "source" | "through">): string => (model.source === "platform" || model.through === undefined ? model.source ?? "" : `through\u0000${model.through}`);
 /** Whether a vendor's models are paid more than one way; then each of its rows names its own, which is what says which key pays. */
 export const paidManyWays = (slot: Pick<Slot, "models">): boolean => new Set(slot.models.map(way)).size > 1;
 /** A model row's tag: the platform, the aggregator the person's credential reaches the model through, or the person's key or account. */
-export const paidBy = (model: Pick<SlotModel, "source" | "through">, say: Say): string => (model.source === "platform" || model.through === undefined ? say(`card.${model.source}`) : model.through);
+export const paidBy = (model: Pick<SlotModel, "source" | "through">, say: Say): string | undefined => (model.source === undefined ? undefined : model.source === "platform" || model.through === undefined ? say(`card.${model.source}`) : model.through);
 
 /**
  * The ticked vendors after the person ticks or unticks one, from the ticks recorded — or, with none, the card's places as they stand. A
@@ -190,20 +193,22 @@ export const shownOnCard = (slot: Pick<Slot, "models" | "onCard">): number => (s
 
 /**
  * What the card draws, from the models the box offers and the records of what the person brought. Where the record keeps series, its
- * offer is what the card lists, vendors and models both; the model in use is still known by every model on offer.
+ * places are the card's vendors, each listing its ticked series' versions first and then what else its ways reach, five shown; the
+ * model in use is still known by every model on offer.
  */
-export function cardView(models: Shown, providers: readonly Provider[], accounts: readonly Account[], made: CardWords, ticked?: readonly string[], byName?: Named, offer?: ChatOffer): CardView {
+export function cardView(models: Models, providers: readonly Provider[], accounts: readonly Account[], made: CardWords, ticked?: readonly string[], byName?: Named, offer?: ChatOffer): CardView {
   const providerName = providerNameOf(providers, accounts);
   const listed = (named: Named): Model | undefined => models.available.find((model) => same(model, named));
   const current = models.current;
   const known = current === undefined ? undefined : listed(current);
   const vendor = current === undefined ? undefined : vendorOf(known ?? { provider: current.provider, id: current.id, name: current.name ?? current.id }, providerName, made);
   const fallback = models.default;
-  const slots = offer === undefined ? vendorSlots(models, providers, accounts, made, ticked) : vendorSlots({ ...models, available: offer.models }, providers, accounts, made, offer.vendors);
+  // A placed vendor lists its ticked series' versions first as the record holds them, then the rest its ways reach.
+  const slots = offer === undefined ? vendorSlots(models, providers, accounts, made, ticked) : vendorSlots({ ...models, available: [...offer.models, ...offer.rest ?? []] }, providers, accounts, made, offer.vendors);
   const source = current === undefined ? undefined : slots.flatMap((slot) => slot.models).find((model) => same(model, current))?.source;
   return {
     slots,
-    current: current === undefined || vendor === undefined ? undefined : { provider: current.provider, id: current.id, name: vendor.model, vendor: vendor.id, vendorName: vendor.name, served: known !== undefined, chosen: models.chosen === true, ...(source === undefined ? {} : { source }) },
+    current: current === undefined || vendor === undefined ? undefined : { provider: current.provider, id: current.id, name: vendor.model, vendor: vendor.id, vendorName: vendor.name, served: known !== undefined, ...(source === undefined ? {} : { source }) },
     default: fallback === undefined ? undefined : { provider: fallback.provider, id: fallback.id, ...(listed(fallback) === undefined ? { unlisted: true as const } : {}) },
     ...(byName === undefined ? {} : { byName }),
     ...(offer === undefined ? {} : { byRecord: true as const }),
@@ -214,12 +219,12 @@ export function cardView(models: Shown, providers: readonly Provider[], accounts
 const platformLine = (current: { readonly id: string; readonly name: string }, say: Say): string =>
   current.name === current.id ? say("card.default") : `${say("card.default")} · ${current.name}`;
 
-/** The one line the collapsed card is: the vendor and the version in use by its own full name, or Default with today's model while the Default row's pick is; a pick pi has not taken yet is said as chosen. */
+/** The one line the collapsed card is: the vendor and the version in use by its own full name, or Default with today's model while the Default row's pick is */
 export const label = (view: CardView, say: Say): string => {
   const current = view.current;
   if (current === undefined) return say("model.choose");
   const named = isPlatform(view) ? platformLine(current, say) : `${current.vendorName} · ${current.name}`;
-  return current.chosen ? say("card.chosenLine", { model: named }) : named;
+  return named;
 };
 
 /**
@@ -330,6 +335,8 @@ export class ModelCard {
   readonly #rows = h("div", { class: "mp-rows" });
   readonly #card: HTMLElement;
   readonly #trigger: HTMLButtonElement;
+  /** The line while the computer is off: a press or a pointer on it says why nothing opens, and the words go with the pointer. */
+  readonly #offLine = tip(h("button", { type: "button", class: "mp-trigger mp-off" }), () => [this.ports.say("model.offChange")], { says: true });
   /** The row's name, where the control is a row whole: it stands at the press's left, the model at its right. */
   #lead: HTMLElement | undefined;
   readonly #outside = (event: Event): void => { if (!(event.target instanceof Node && this.element.contains(event.target))) this.close(); };
@@ -379,6 +386,16 @@ export class ModelCard {
   /** Draws again in the language of the moment. */
   redraw(): void {
     const say = this.ports.say;
+    if (this.#view.off === true) {
+      this.close();
+      hideTipWithin(this.element);
+      const words = label(this.#view, say);
+      this.#offLine.replaceChildren(...(this.#lead === undefined ? lineParts(words) : [this.#lead, h("span", { class: "cc-chosen" }, ...lineParts(words))]));
+      this.#offLine.setAttribute("aria-label", this.#view.current === undefined ? words : say("model.spoken", { model: words }));
+      this.element.replaceChildren(this.#offLine);
+      this.#plain = true;
+      return;
+    }
     if (this.#view.slots.length === 0 && this.#view.byRecord !== true) {
       this.close();
       const current = this.#view.current;
@@ -427,7 +444,6 @@ export class ModelCard {
     // A row's marks are drawn and not read: its checked state, its menu and its words say what they show.
     const tick = (): HTMLElement => h("span", { class: "mp-tick", "aria-hidden": "true" }, "✓");
     // A pick pi has not taken yet says so in words, quiet, beside its tick.
-    const chosen = (inUse: boolean): readonly Node[] => (inUse && this.#view.current?.chosen === true ? [h("span", { class: "mp-hint" }, say("card.chosenTag"))] : []);
     const slot = (...children: readonly (Node | string)[]): HTMLElement => h("span", { class: "mp-slot" }, ...children);
     // The words shrink to an ellipsis ahead of anything beside them, so a long name never clips the tag that follows it.
     const name = (words: string, ...beside: readonly Node[]): HTMLElement => h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, words), ...beside);
@@ -442,17 +458,17 @@ export class ModelCard {
         if (fallback === undefined || fallback.unlisted === true) return h("div", { class: "mp-row mp-empty", "aria-hidden": "true" });
         // What Default does is said whole: under the name where it does not fit beside it.
         return h("button", { type: "button", class: `mp-row mp-default${row.inUse ? " mp-in-use" : ""}`, role: "menuitemradio", "aria-checked": String(row.inUse), onclick: () => { this.ports.choose(fallback.provider, fallback.id, true); this.close(); } },
-          slot(row.inUse ? tick() : ""), h("span", { class: "mp-named" }, name(say("card.default")), ...(chosen(row.inUse).length > 0 ? chosen(row.inUse) : [h("span", { class: "mp-hint" }, say("card.bestValue"))])), tag(say("card.platform")),
+          slot(row.inUse ? tick() : ""), h("span", { class: "mp-named" }, name(say("card.default")), h("span", { class: "mp-hint" }, say("card.bestValue"))), tag(say("card.platform")),
           // The platform's pick is billed by the platform, which its tag says; a hidden chevron keeps that tag in the vendors' column.
           h("span", { class: "mp-more mp-spacer", "aria-hidden": "true" }, "›"));
       }
-      // The vendor of the model in use, chosen or taken, is ticked as the row in use on every level is, the tick in its mark's place.
+      // The vendor of the model in use is ticked as the row in use on every level is, the tick in its mark's place.
       case "vendor": return h("button", { type: "button", class: `mp-row${row.inUse ? " mp-in-use" : ""}`, role: "menuitem", "aria-haspopup": "menu", "aria-current": row.inUse ? "true" : undefined, onclick: () => this.show({ vendor: row.slot.id }) },
-        slot(row.inUse ? tick() : glyph(row.slot)), name(row.slot.name), tag(say(`card.${row.slot.source}`)), h("span", { class: "mp-more", "aria-hidden": "true" }, "›"));
+        slot(row.inUse ? tick() : glyph(row.slot)), name(row.slot.name), ...(row.slot.source === undefined ? [] : [tag(say(`card.${row.slot.source}`))]), h("span", { class: "mp-more", "aria-hidden": "true" }, "›"));
       case "back": return h("button", { type: "button", class: "mp-row mp-title", role: "menuitem", "aria-label": say("card.backTo", { vendor: row.slot.name }), onclick: () => this.show("vendors") },
-        slot("‹"), name(row.slot.name, tag(say(`card.${row.slot.source}`))));
+        slot("‹"), name(row.slot.name, ...(row.slot.source === undefined ? [] : [tag(say(`card.${row.slot.source}`))])));
       case "model": return h("button", { type: "button", class: `mp-row${row.inUse ? " mp-in-use" : ""}`, role: "menuitemradio", "aria-checked": String(row.inUse), onclick: () => { this.ports.choose(row.model.provider, row.model.id, false, row.model.seriesId === undefined ? undefined : { id: row.model.seriesId, pinned: row.model.pinned === true }); this.close(); } },
-        slot(row.inUse ? tick() : ""), name(row.model.series ?? modelNamed(row.model), ...member(row.model), ...chosen(row.inUse)), ...(row.tagged ? [tag(paidBy(row.model, say))] : []));
+        slot(row.inUse ? tick() : ""), name(row.model.series ?? modelNamed(row.model), ...member(row.model)), ...(row.tagged && paidBy(row.model, say) !== undefined ? [tag(paidBy(row.model, say)!)] : []));
       case "others": return this.ports.member?.() === true ? h("p", { class: "quiet mp-ask", "data-key": "org.askForModels" }, say("org.askForModels")) : h("button", { type: "button", class: "mp-row", role: "menuitem", onclick: () => { this.close(); this.ports.others(row.vendor); } },
         slot(h("span", { "aria-hidden": "true" }, "…")), name(say("card.others")), h("span", { class: "mp-more", "aria-hidden": "true" }, "↗"));
     }
@@ -499,64 +515,6 @@ export class ModelCard {
   }
 }
 
-/** The models as the card draws them: a pick the platform keeps for the next message is shown as chosen, not in use. */
-export type Shown = Models & { readonly chosen?: true };
-
-/**
- * What the card offers and ticks. The person's pick not yet answered is shown as its answer will show it: in use while the box is awake,
- * chosen while it sleeps. A pick the platform keeps for the next message is drawn as chosen, awake or asleep, since pi takes it only then.
- * Otherwise, while the box answers, pi says the model in use; while it does not, it is pi's last record of a model change in the
- * conversation, whichever parts of it are loaded — the platform's default where the stream answered that the box has no life yet — and
- * nothing at all until the stream has answered, since the page says no model it has not read. The models on offer are the backend's. The page keeps nothing of the model.
- */
-export function shownModels(models: Models, box: {
-  readonly awake: boolean;
-  readonly picked?: Choice | undefined;
-  readonly pending: Choice | undefined;
-  readonly stream: StreamState;
-  readonly heard: boolean;
-  /** The last pick the platform said a running box took: while the page cannot count the box awake, it outranks the record. */
-  readonly taken?: Choice | undefined;
-}): Shown | undefined {
-  if (box.picked !== undefined) {
-    const current = { provider: box.picked.provider, id: box.picked.modelId };
-    return box.awake ? { ...models, current } : { ...models, current, chosen: true };
-  }
-  if (box.pending !== undefined) return { ...models, current: { provider: box.pending.provider, id: box.pending.modelId }, chosen: true };
-  // Awake, pi says what it runs on (its `get_state`). A read made while the box slept names none: until one made since it woke answers,
-  // the line keeps the model the stream last said, so it does not flash Choose a model as the box wakes.
-  if (box.awake && models.current !== undefined) return models;
-  if (box.taken !== undefined) return { ...models, current: { provider: box.taken.provider, id: box.taken.modelId } };
-  if (!box.heard) return undefined;
-  const last = lastModel(box.stream);
-  // A stream that answered naming no life is a box that never ran a session: no pick of the person's was ever taken, and the first
-  // session starts on the platform's default, which the line says from then, so a new account is not asked to choose before it sends.
-  if (last === undefined && box.stream.epoch === undefined && models.default !== undefined) return { ...models, current: { provider: models.default.provider, id: models.default.id } };
-  // A stream that names no model leaves the one the box last answered, which the platform keeps while the box is not there.
-  return { ...models, current: last ?? models.current };
-}
-
-/** What the page holds of the model: the models on offer and the one in use, and a pick the platform keeps for the next message. */
-type HeldModels = { readonly models: Models; readonly pending: Choice | undefined; readonly taken?: Choice | undefined };
-
-/**
- * A read of the models begun before the person's newest pick, or before its answer, keeps what the page holds of them: the pick and its
- * answer outrank it. No read carries what the platform said it took; the page keeps that until a later answer replaces it.
- */
-export function afterRead<G extends HeldModels>(held: G | undefined, read: G, stale: boolean): G {
-  const taken = held?.taken;
-  return stale && held !== undefined ? { ...read, models: held.models, pending: held.pending, taken } : { ...read, taken };
-}
-
-/**
- * The platform's answer to the person's last pick, written into what the page holds: a running box took it, or the platform keeps it for
- * the next message. A refusal or a failure leaves it as it was.
- */
-export function afterPick<G extends HeldModels>(held: G, pick: Choice, answer: PickAnswer): G {
-  if (answer === "taken") return { ...held, models: { ...held.models, current: { provider: pick.provider, id: pick.modelId } }, pending: undefined, taken: pick };
-  if (answer === "pending") return { ...held, pending: pick };
-  return held;
-}
 
 /** A row of a series as chosen: the series' id, and whether the version it is on is the one the person pinned. */
 export type SeriesPick = { readonly id: string; readonly pinned: boolean };
@@ -572,108 +530,35 @@ export const sentPick = (choice: Choice): PendingPick => (choice.series === unde
   ? { provider: choice.provider, modelId: choice.modelId }
   : { provider: choice.provider, series: choice.series, ...(choice.pinned === true ? { modelId: choice.modelId } : {}) });
 
-/**
- * A pick the platform keeps, as the page draws it: its version where it names one, else the version the card offers its series on now
- * through its provider; nothing where the card offers that series no longer.
- */
-export function drawnPick(pick: PendingPick | undefined, offer: ChatOffer | undefined): Choice | undefined {
-  if (pick === undefined) return undefined;
-  const series = pick.series === undefined ? {} : { series: pick.series };
-  if (pick.modelId !== undefined) return { provider: pick.provider, modelId: pick.modelId, ...series, ...(pick.series === undefined ? {} : { pinned: true as const }) };
-  const offered = offer?.models.find((model) => model.provider === pick.provider && model.seriesId === pick.series);
-  return offered === undefined ? undefined : { provider: pick.provider, modelId: offered.id, ...series };
-}
-
-/** What the line under the model says of the person's choice of model: the last pick's failure, or a pending pick refused when a message applied it. */
-export type PickWords = "model.notAllowed" | "model.pickRefused" | "model.pickFailed";
-
-/** What the platform said of a pick: `undefined` when it failed or refused it, which `failed` words. */
-export type PickAnswer = "taken" | "pending" | undefined;
-
-/** Resolves when what is being sent has gone, or at the bound, whichever is first. */
-export function within(sending: Promise<void> | undefined, boundMs: number): Promise<void> {
-  if (sending === undefined) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, boundMs);
-    void sending.then(() => { clearTimeout(timer); resolve(); });
-  });
-}
+/** What the line under the model says of the person's last pick: pi refused it, the model kept. */
+export type PickWords = "model.pickRefused";
 
 /**
- * Sends the person's picks one at a time, the latest replacing any not yet sent, so the last pick is the one that stands. The newest pick
- * is held from the click until its answer, and every answer is given to `answered` in order; `made` counts the picks, so a
- * read that began before one knows its answer is older than the person's choice.
+ * Hands the person's pick to the running computer, one call each, and keeps nothing of it: pi's answer is the word on it, and a pick it
+ * took is read again from pi, where the model in use lives.
  */
 export class Picks {
-  #next: Choice | undefined;
-  #held: Choice | undefined;
-  #made = 0;
-  #answers = 0;
-  #sending: Promise<void> | undefined;
   #failed: PickWords | undefined;
   #byName: Named | undefined;
-  constructor(
-    readonly send: (pick: PendingPick) => Promise<"taken" | "pending">,
-    readonly answered: (pick: Choice, answer: PickAnswer) => void,
-    readonly boundMs: number = PICK_BOUND_MS,
-  ) {}
+  /** `answered`: pi took or holds the pick (`known`), or its outcome is unknown, which the account and pi are read again for. */
+  constructor(readonly send: (pick: PendingPick) => Promise<Handed>, readonly answered: (pick: Choice, known: boolean) => void) {}
   /** The last word on the person's choice, until the next pick or a reload. */
   get failed(): PickWords | undefined { return this.#failed; }
   /** The model last picked by name on this page; a pick of the Default row clears it. */
   get byName(): Named | undefined { return this.#byName; }
-  /** The newest pick, from the click until its answer. */
-  get held(): Choice | undefined { return this.#held; }
-  /** How many picks the person has made on this page. */
-  get made(): number { return this.#made; }
-  /** Changes with every pick and every answer: a read that began at another mark is older than one of them. */
-  get mark(): string { return `${this.#made}:${this.#answers}`; }
-  /** Resolves once this pick and any made after it have been answered. */
-  choose(provider: string, modelId: string, platform = false, series?: SeriesPick): Promise<void> {
+  async choose(provider: string, modelId: string, platform = false, series?: SeriesPick): Promise<void> {
     this.#byName = platform ? undefined : { provider, id: modelId };
-    this.#next = { provider, modelId, ...(series === undefined ? {} : { series: series.id, ...(series.pinned ? { pinned: true as const } : {}) }) };
-    this.#held = this.#next;
-    this.#made += 1;
     this.#failed = undefined;
-    return this.#sending ??= this.#drain();
-  }
-  /**
-   * Resolves once every pick the person has made has reached the platform, or at the platform's call bound, whichever is first: a message
-   * waits on it so it runs on their last choice, and never waits longer, since the platform hands the box whatever waits before it.
-   */
-  idle(): Promise<void> {
-    return within(this.#sending, this.boundMs);
-  }
-  /**
-   * What became of a pending pick a message applied, said on that message's answer; says whether the words changed, so a repeat of the same
-   * refusal is ignored. Nothing is read again for it.
-   */
-  heard(outcome: PickOutcome): boolean {
-    const said = outcome === "taken" ? undefined : words(outcome);
-    if (said === this.#failed) return false;
-    this.#failed = said;
-    return true;
-  }
-  async #drain(): Promise<void> {
-    for (let pick = this.#next; pick !== undefined; pick = this.#next) {
-      this.#next = undefined;
-      const answer = await this.send(sentPick(pick)).then(
-        (state) => ({ state, code: undefined }),
-        (error: unknown) => ({ state: undefined, code: error instanceof Error ? error.message : "" }),
-      );
-      this.#answers += 1;
-      // Every answer is applied in order, so the page knows the model the computer runs; only the newest pick's answer is the person's last word.
-      if (this.#next === undefined) {
-        this.#held = undefined;
-        this.#failed = answer.code === undefined ? undefined : words(answer.code);
-      }
-      this.answered(pick, answer.state);
-    }
-    this.#sending = undefined;
+    const pick: Choice = { provider, modelId, ...(series === undefined ? {} : { series: series.id, ...(series.pinned ? { pinned: true as const } : {}) }) };
+    const code = await this.send(sentPick(pick)).then(() => undefined, (error: unknown) => (error instanceof Error ? error.message : ""));
+    // pi's refusal is said, the model kept; a computer gone off says nothing, the row turning to its off line at the visit's next read.
+    // Any other failure leaves the outcome unknown: the account and pi are read again, and nothing is said of what was kept.
+    this.#failed = code === "model_refused" ? "model.pickRefused" : undefined;
+    if (code !== "model_refused" && code !== "computer_off") this.answered(pick, code === undefined);
   }
 }
 
 /** The line under the model line: a refused or failed pick said where the person looks, naming the model the computer kept; nothing otherwise. */
 export const pickLine = (failed: PickWords | undefined, view: CardView, say: Say): string | undefined =>
-  failed === undefined ? undefined : failed !== "model.notAllowed" ? say(failed, { model: label({ ...view, current: view.current === undefined ? undefined : { ...view.current, chosen: false } }, say) }) : say(failed);
+  failed === undefined ? undefined : say(failed, { model: label(view, say) });
 
-const words = (code: string): PickWords => (code === "model_not_allowed" ? "model.notAllowed" : code === "model_refused" ? "model.pickRefused" : "model.pickFailed");

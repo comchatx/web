@@ -11,6 +11,7 @@ import { PluginsPage } from "./plugins-page.js";
 import { appRegion, listOf } from "./plugins-test-kit.js";
 import { signInCard, type SignInCard, type SignInCardPorts } from "./sign-in-card.js";
 import { text, type StringKey } from "./strings.js";
+import { Waits } from "./waiting.js";
 
 const say = (key: StringKey, values?: Readonly<Record<string, string | number>>): string => text("en", key, values);
 const MARKUP = '<img src=x onerror="alert(1)"><b>WXYZ</b>';
@@ -27,7 +28,7 @@ function drawn(card: Partial<SignInCard>) {
   const calls: string[] = [];
   const ports: SignInCardPorts = {
     say, typed: (value) => calls.push(`typed ${value}`), submit: () => calls.push("submit"), cancel: () => calls.push("cancel"),
-    dialog: { say, answer: async (id: string, answer: DialogAnswer) => { calls.push(`answer ${id} ${JSON.stringify(answer)}`); return true; } },
+    dialog: { say, answer: async (id: string, answer: DialogAnswer) => { calls.push(`answer ${id} ${JSON.stringify(answer)}`); return true; }, waits: new Waits(() => document) },
   };
   const element = signInCard({ name: "ChatGPT", typed: "", sending: false, ...card }, ports);
   document.body.replaceChildren(element);
@@ -62,7 +63,7 @@ it("draws a sign-in that takes its address back as one card from its opening, wi
   expect(element.getAttribute("aria-label")).toBe("Sign in to ChatGPT");
   // pi's own words on the way are not drawn: the card says the step.
   expect(element.textContent).not.toContain("redirect URL");
-  const zh = signInCard({ name: "ChatGPT", typed: "", sending: false, link: ADDRESS, ask: ASK_ADDRESS }, { say: (key, values) => text("zh", key, values), typed: () => {}, submit: () => {}, cancel: () => {}, dialog: { say, answer: async () => true } });
+  const zh = signInCard({ name: "ChatGPT", typed: "", sending: false, link: ADDRESS, ask: ASK_ADDRESS }, { say: (key, values) => text("zh", key, values), typed: () => {}, submit: () => {}, cancel: () => {}, dialog: { say, answer: async () => true, waits: new Waits(() => document) } });
   expect([...zh.querySelectorAll("li > p")].map((one) => one.textContent)).toEqual(["登录后，浏览器会停在一个无法打开的页面，这表示登录已成功。", "复制地址栏里的完整网址，回到这里粘贴。"]);
 });
 
@@ -112,7 +113,7 @@ it.each([
   ["declares a step in one language", { signIn: { steps: [{ kind: "link" }, { kind: "address", words: { en: "Only English." } }] } }, "en", ["After you sign in, the browser stops on a page that won't open. That means the sign-in worked.", "Copy the whole address from the address bar, then come back and paste it here."]],
 ] as const)("draws ChatGPT's card from the package of a vendor that %s", (_, comchatx, language, lines) => {
   const gpt = makerRecords(cardWords([{ name: "@comchatx/openai", comchatx }])).find((one) => one.id === "openai")!;
-  const card = signInCard({ name: "ChatGPT", typed: "", sending: false, link: ADDRESS, ask: ASK_ADDRESS, steps: stepsIn(gpt, language) }, { say: (key, values) => text(language, key, values), typed: () => {}, submit: () => {}, cancel: () => {}, dialog: { say, answer: async () => true } });
+  const card = signInCard({ name: "ChatGPT", typed: "", sending: false, link: ADDRESS, ask: ASK_ADDRESS, steps: stepsIn(gpt, language) }, { say: (key, values) => text(language, key, values), typed: () => {}, submit: () => {}, cancel: () => {}, dialog: { say, answer: async () => true, waits: new Waits(() => document) } });
   expect([[...card.querySelectorAll("li > p")].map((one) => one.textContent), card.querySelectorAll("li").length, card.querySelector("li:nth-child(2) .sign-in-stop") !== null]).toEqual([lines, 3, true]);
 });
 

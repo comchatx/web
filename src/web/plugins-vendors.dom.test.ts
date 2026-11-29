@@ -12,9 +12,10 @@ import { text, type StringKey } from "./strings.js";
 /** The page where a model maker is not a plugin: the vendors the platform serves, drawn held, with no switch, ways stored or series. */
 const SERVED_ONLY: Features = Object.freeze({ ...FIRST_RELEASE, modelPlugins: false });
 const signedIn = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } } as unknown as Extract<Me, { kind: "signed_in" }>;
-const sol = { provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol" };
+// The platform's models as `/me` serves them: the platform pays.
+const sol = { provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", own: "platform" } as const;
 const luna = { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna", via: "OpenAI" };
-const m3 = { provider: "minimax", id: "minimax-m3", name: "MiniMax M3" };
+const m3 = { provider: "minimax", id: "minimax-m3", name: "MiniMax M3", own: "platform" } as const;
 
 /** A platform that serves OpenAI and MiniMax, and answers every read a vendor's page could make, so nothing is left out for want of an answer. */
 function world(over: { chatOn?: string; series?: Record<string, unknown>; features?: Features; ownKey?: boolean; balance?: number; ways?: readonly string[]; signedIn?: boolean; enabled?: boolean; month?: number; language?: "en" | "zh"; catalogue?: Catalogue; account?: "member" | "trial" | "free"; modelMoney?: number; platformServed?: readonly { provider: string; id: string }[] | "unread"; packagesUnread?: boolean; follows?: boolean; held?: boolean; available?: readonly object[]; signsInTo?: readonly object[]; hostKey?: boolean; full?: true | "many"; placed?: readonly string[]; ticked?: readonly string[]; signIn?: Backend["signIn"]; answerSignIn?: Backend["answerSignIn"]; waysGate?: Promise<void>; providers?: readonly object[] } = {}) {
@@ -237,9 +238,9 @@ it("saves and forgets a person's own key from the vendor's Settings, on the key'
   expect(shown.mock.contexts.at(-1)).toBe(view.element.querySelector("#way-key"));
   expect(shown).toHaveBeenLastCalledWith({ block: "nearest" });
   shown.mockRestore(); place.mockRestore();
-  expect(view.element.querySelector("#way-key")!.textContent).toContain("Key saved.");
-  // The keyboard Save had is on the word that the key is saved, not on Remove key: the same key pressed twice removes nothing.
-  expect([document.activeElement?.tagName, document.activeElement?.textContent]).toEqual(["SPAN", "Key saved."]);
+  expect([view.element.querySelector(".pl-said")?.textContent, view.element.querySelector("#way-key .pl-way-act")!.textContent]).toEqual(["Key saved.", "ConnectedRemove key"]);
+  // The keyboard Save had is on the row's word, not on Remove key: the same key pressed twice removes nothing.
+  expect([document.activeElement?.tagName, document.activeElement?.textContent]).toEqual(["SPAN", "Connected"]);
   (document.activeElement as HTMLElement).click();
   await settle();
   expect(calls).toEqual(['saveOwnKey("openai","sk-test")']);
@@ -255,7 +256,7 @@ it("saves and forgets a person's own key from the vendor's Settings, on the key'
   expect(document.activeElement).toBe(view.element.querySelector("#way-key input"));
 });
 
-it("works a key row from the keyboard as the signed page does: Enter saves, the row's word is the one word, and Remove key goes back to the field", async () => {
+it("works a key row from the keyboard as the signed page does: Enter saves, the save's sentence is said once and the keyboard is on the row's word, and Remove key goes back to the field", async () => {
   for (const row of ["way-key"]) {
     const { view, calls } = world({ features: EVERYTHING, hostKey: false });
     await opened(view, "settings");
@@ -277,9 +278,9 @@ it("works a key row from the keyboard as the signed page does: Enter saves, the 
     await settle(); await settle();
     const keyed = (): readonly string[] => calls.filter((call) => call.includes("OwnKey"));
     expect(keyed()).toEqual([`saveOwnKey("${provider}","sk-typed")`]);
-    expect([document.activeElement?.tagName, document.activeElement?.textContent]).toEqual(["SPAN", "Key saved."]);
-    // Nothing above the tabs says it again: the row's word is the one word.
-    expect(view.element.querySelector(".pl-said")).toBeNull();
+    expect([document.activeElement?.tagName, document.activeElement?.textContent]).toEqual(["SPAN", "Connected"]);
+    // The press's sentence is said once, above the tabs; the row says what is held.
+    expect(view.element.querySelector(".pl-said")?.textContent).toBe("Key saved.");
     expect(view.element.textContent!.split("Key saved.").length - 1).toBe(1);
     view.element.querySelector<HTMLButtonElement>(`[data-focus=${row === "way-key" ? "way-forget" : `${row}-forget`}]`)!.click();
     await settle(); await settle();
@@ -565,7 +566,7 @@ it("offers a way that is not connected with the page's one filled button, and sa
 
 it("keeps the line that a model with no way is not connected on its own Settings, as round 27 keeps it on every plugin's Settings but SP-API's", async () => {
   for (const language of ["en", "zh"] as const) {
-    const { view } = world({ features: EVERYTHING, ways: [], language });
+    const { view } = world({ features: EVERYTHING, ways: [], language, signedIn: false });
     await opened(view, "settings");
     expect(view.element.querySelector(".pl-needs span")?.textContent).toBe(text(language, "pl.need.connect"));
     document.body.replaceChildren();

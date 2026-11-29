@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
-import { WAY_MOVED_ENTRY, wayUsedUpMessage } from "../shared/way-moves.js";
 import { MODEL_GONE_ENTRY } from "../shared/model-gone.js";
 import { cxSays, EMPTY, reduce, type StreamEvent, type StreamState } from "./stream-model.js";
 import { droppedName } from "./model-card.js";
@@ -21,54 +20,17 @@ const view = (): StreamView => {
   document.body.append(page.element);
   return page;
 };
-const refusal = `403 ${JSON.stringify({ error: { code: "way_used_up", message: wayUsedUpMessage({ way: "key", provider: "openai" }, [{ way: "platform", provider: "balance" }], "openai") } })}`;
 const failed = (errorMessage: string): StreamEvent => entry(1, { form: "message", role: "assistant", content: [], stopReason: "error", errorMessage });
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
-it("draws a provider's error that copies a refusal's words as that provider's error, its own text whole", () => {
+it("draws a vendor's used-up refusal on the seller's own key as that vendor's error, its words whole", () => {
   vi.useFakeTimers();
-  const raw = `403 ${JSON.stringify({ error: { message: `Original vendor detail: ${wayUsedUpMessage({ way: "key", provider: "openai" }, [{ way: "platform", provider: "balance" }], "openai")}` } })}`;
+  const raw = `429 ${JSON.stringify({ error: { code: "insufficient_quota", message: "You exceeded your current quota, please check your plan and billing details." } })}`;
   const page = view();
-  page.update(state(failed(raw)));
+  page.update(state(failed(raw), entry(2, { form: "model_change", provider: "balance", modelId: "openai/gpt-6-luna" })));
   expect(page.element.textContent).toContain(raw);
-  expect(page.element.textContent).not.toContain(text("en", "stream.wayUsedUp"));
-});
-
-it("says the way ran out once the steward's line records the move it made, past the model change, and drops the proxy's text then", () => {
-  vi.useFakeTimers();
-  const page = view();
-  const before = [failed(refusal)];
-  page.update(state(...before));
-  expect(page.element.textContent).toContain(refusal);
-  page.update(state(...before, entry(2, { form: "model_change", provider: "openrouter", modelId: "openai/gpt-6-luna" }),
-    entry(3, { form: "custom", customType: WAY_MOVED_ENTRY, data: { from: { way: "key", provider: "openai" }, to: { way: "platform", provider: "balance" } } })));
-  expect(page.element.textContent).toContain(text("en", "stream.wayUsedUp"));
-  expect(page.element.textContent).not.toContain(refusal);
-  expect([...page.element.querySelectorAll(".moved")].map((line) => line.textContent)).toEqual(["Your OpenAI API key has run out of credit. Your next message uses your balance."]);
-});
-
-it("ties no move back across the seller's own message: the error before it keeps its own text", () => {
-  vi.useFakeTimers();
-  const page = view();
-  page.update(state(failed(refusal), entry(2, { form: "message", role: "user", content: [{ type: "text", text: "Try again" }] }),
-    entry(3, { form: "custom", customType: WAY_MOVED_ENTRY, data: { from: { way: "key", provider: "openai" }, to: { way: "platform", provider: "balance" } } })));
-  expect(page.element.textContent).toContain("Try again");
-  expect(page.element.textContent).toContain(refusal);
-  expect(page.element.textContent).not.toContain(text("en", "stream.wayUsedUp"));
-});
-
-it("says the way ran out and the chat stopped once the steward's line records that the seller's card keeps no next way, in either language", () => {
-  vi.useFakeTimers();
-  const stopped = [failed(refusal), entry(2, { form: "custom", customType: WAY_MOVED_ENTRY, data: { from: { way: "key", provider: "openai" } } })];
-  const page = view();
-  page.update(state(...stopped));
-  expect(page.element.textContent).toContain(text("en", "stream.wayUsedUp"));
-  expect(page.element.textContent).not.toContain(refusal);
-  expect([...page.element.querySelectorAll(".moved")].map((line) => line.textContent)).toEqual(["Your OpenAI API key has run out of credit, and no other way you keep for this model is left."]);
-  const zh = new StreamView({ say: (key, values) => text("zh", key, values), now: () => 0, day: () => "今天" });
-  zh.update(state(...stopped));
-  expect([...zh.element.querySelectorAll(".moved")].map((line) => line.textContent)).toEqual(["你的 OpenAI API Key 额度用完了，这个模型没有其他可用的接入方式。"]);
+  expect(page.element.querySelectorAll(".moved")).toHaveLength(0);
 });
 
 it("says a turn pi gave up on for its length in the page's words, offers the model card, and folds the vendor's text; any other failure stays as built", () => {
@@ -369,4 +331,23 @@ it("says in the chat the model the seller chose was gone at a start, the gone on
   const from = held;
   expect(lines("en", from)).toEqual([text("en", "pl.c.chatNone")]);
   expect(lines("zh", from)).toEqual([text("zh", "pl.c.chatNone")]);
+});
+
+it("holds one mark at a time for its whole moment: a second landing marks for as long, and the first item's mark goes with it", () => {
+  vi.useFakeTimers();
+  const page = view();
+  page.update(state(entry(1, { form: "message", role: "user", content: [{ type: "text", text: "first" }] }), entry(2, { form: "message", role: "user", content: [{ type: "text", text: "second" }] })));
+  const keys = [...page.element.querySelectorAll<HTMLElement>(".item[data-key]")].map((one) => one.dataset["key"]!);
+  const marked = (): boolean[] => keys.map((key) => page.element.querySelector(`.item[data-key="${key}"]`)!.classList.contains("revealed"));
+  expect(page.reveal(keys[0]!)).toBe(true);
+  vi.advanceTimersByTime(1_000);
+  page.reveal(keys[0]!);
+  vi.advanceTimersByTime(1_000);
+  expect(marked()).toEqual([true, false]);
+  page.reveal(keys[1]!);
+  expect(marked()).toEqual([false, true]);
+  vi.advanceTimersByTime(1_599);
+  expect(marked()).toEqual([false, true]);
+  vi.advanceTimersByTime(1);
+  expect(marked()).toEqual([false, false]);
 });

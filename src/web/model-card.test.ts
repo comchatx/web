@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Account, Model, Models, Provider } from "./backend.js";
-import { NO_VIEW, Picks, afterPick, afterRead, drawnPick, sentPick, SLOTS, cardView, droppedName, glyphSpec, label, modelRows, openingLevel, pickLine, paidBy, paidManyWays, rows, shownModels, shownOnCard, sourceOf, tickedWith, toggled, vendorOf, vendorSlots, type ModelRow, type Row, type Slot, type Shown, type SlotModel, type Source } from "./model-card.js";
-import { EMPTY, reduce } from "./stream-model.js";
+import { NO_VIEW, Picks, sentPick, SLOTS, cardView, droppedName, glyphSpec, label, modelRows, openingLevel, pickLine, paidBy, paidManyWays, rows, shownOnCard, sourceOf, tickedWith, toggled, vendorOf, vendorSlots, type ModelRow, type Row, type Slot, type SlotModel, type Source } from "./model-card.js";
 import { WORDS } from "./canned-catalogue.js";
 
 const say = (key: string, values?: Readonly<Record<string, string | number>>): string => `${key}${values === undefined ? "" : JSON.stringify(values)}`;
@@ -12,10 +11,11 @@ const offer = (one: Model, source: Source = "platform"): SlotModel => ({ ...one,
 const modelsOf = (level: readonly Row[]): readonly ModelRow[] => level.filter((row): row is ModelRow => row.kind === "model");
 
 /** The platform's aggregator serving two vendors, and the person's own key at one of those vendors and an account at a third. */
+// The platform's models as a read that answered names them: `/me` serves them, so the platform pays.
 const platform = [
-  model("balance", "minimax/minimax-m3", "MiniMax: MiniMax M3", { aggregator: true }),
-  model("balance", "anthropic/claude-sonnet-5", "Anthropic: Claude Sonnet 5", { aggregator: true }),
-  model("balance", "anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", { aggregator: true }),
+  model("balance", "minimax/minimax-m3", "MiniMax: MiniMax M3", { aggregator: true, own: "platform" }),
+  model("balance", "anthropic/claude-sonnet-5", "Anthropic: Claude Sonnet 5", { aggregator: true, own: "platform" }),
+  model("balance", "anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", { aggregator: true, own: "platform" }),
 ];
 const own = [
   model("anthropic", "claude-opus-5.5", "Claude Opus 5.5", { via: "own key" }),
@@ -58,8 +58,9 @@ describe("a model's vendor", () => {
 });
 
 describe("where a model comes from", () => {
-  it("is the platform's without a credential of the person's, their key ahead of their account with one", () => {
+  it("is the platform's where a read says the platform pays, their key ahead of their account with a credential, and no one's where no read said", () => {
     expect(sourceOf(platform[0]!, providers, accounts)).toBe("platform");
+    expect(sourceOf({ provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol" }, [], [])).toBeUndefined();
     expect(sourceOf(own[0]!, providers, accounts)).toBe("key");
     expect(sourceOf(own[2]!, providers, accounts)).toBe("account");
     expect(sourceOf(own[2]!, providers, [])).toBe("key");
@@ -67,7 +68,7 @@ describe("where a model comes from", () => {
   it("is the credential a model's record names, where it names one, whatever the provider's own records hold", () => {
     expect(sourceOf({ ...own[0]!, own: "account" }, providers, accounts)).toBe("account");
     expect(sourceOf({ ...own[2]!, own: "key" }, [], accounts)).toBe("key");
-    expect(sourceOf({ ...platform[0]!, own: "key" }, providers, accounts)).toBe("platform");
+    expect(sourceOf({ ...platform[0]!, own: "key" }, providers, accounts)).toBe("key");
   });
 });
 
@@ -220,11 +221,11 @@ describe("the dropped default's name", () => {
 });
 
 describe("the card's view", () => {
-  it("lists the record's offer where it keeps series, its vendors in their order, and knows the model in use by everything on offer", () => {
+  it("places the record's vendors in their order, each listing its ticked series' versions first and then the rest of the offer, and knows the model in use by everything on offer", () => {
     const opus = { ...own[0]!, series: "Claude Opus" };
-    const offer = { vendors: ["anthropic"], models: [opus], places: ["anthropic"] };
+    const offer = { vendors: ["anthropic"], models: [opus], rest: [{ ...own[1]!, series: "Claude Haiku" }], places: ["anthropic"] };
     const view = cardView(models({ provider: "openai", id: "gpt-6-sol" }), providers, accounts, WORDS, ["openai", "anthropic"], undefined, offer);
-    expect(view.slots.map((slot) => [slot.id, slot.name, slot.onCard, slot.models.map((one) => one.id)])).toEqual([["anthropic", "Claude", true, ["claude-opus-5.5"]]]);
+    expect(view.slots.map((slot) => [slot.id, slot.name, slot.onCard, slot.models.map((one) => one.id)])).toEqual([["anthropic", "Claude", true, ["claude-opus-5.5", own[1]!.id]]]);
     expect(view.current).toMatchObject({ vendor: "openai", vendorName: "GPT", served: true });
     expect(view.byRecord).toBe(true);
     expect(cardView(models(undefined), providers, accounts, WORDS, undefined, undefined, { vendors: [], models: [], places: [] }).slots.filter((slot) => slot.onCard)).toEqual([]);
@@ -233,13 +234,13 @@ describe("the card's view", () => {
 
   it("names the model in use with its vendor, and holds the default the card returns to by provider and id alone", () => {
     const view = cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }), providers, accounts, WORDS);
-    expect(view.current).toEqual({ provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Claude", served: true, chosen: false, source: "key" });
+    expect(view.current).toEqual({ provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Claude", served: true, source: "key" });
     expect(view.default).toEqual({ provider: "balance", id: "minimax/minimax-m3" });
     expect(label(view, say)).toBe("Claude · Claude Opus 5.5");
   });
   it("keeps a session's model that is no longer offered as the one in use, said as not served, under the name the box gave it", () => {
     const view = cardView(models({ provider: "anthropic", id: "removed", name: "Removed" }), providers, accounts, WORDS);
-    expect(view.current).toEqual({ provider: "anthropic", id: "removed", name: "Removed", vendor: "anthropic", vendorName: "Claude", served: false, chosen: false });
+    expect(view.current).toEqual({ provider: "anthropic", id: "removed", name: "Removed", vendor: "anthropic", vendorName: "Claude", served: false });
     expect(cardView(models({ provider: "elsewhere", id: "gone" }), [], [], WORDS).current).toMatchObject({ name: "gone", vendor: "elsewhere", vendorName: "elsewhere", served: false });
   });
   it("has no vendor, no model in use and no default with nothing on offer, and says choose while models are offered and none is in use", () => {
@@ -324,154 +325,28 @@ describe("a vendor's glyph", () => {
   });
 });
 
-describe("the model the card shows while the box sleeps", () => {
-  const change = (provider: string, modelId: string) => ({ kind: "record" as const, key: `${provider}/${modelId}`, form: "model_change", body: { provider, modelId } });
-  const platform = { provider: "balance", id: "minimax/minimax-m3", name: "minimax/minimax-m3" };
-  const heardModel = { provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5" };
-  const asked = { current: undefined, available: [platform], default: { provider: "balance", id: "minimax/minimax-m3" } };
-  const shown = (...args: Parameters<typeof shownModels>): Shown => shownModels(...args)!;
-  it("is pi's last record while the box sleeps, over the models the backend offers; a pick the platform keeps for the next message is shown as chosen", () => {
-    const items = [change("balance", "minimax/minimax-m3"), change("anthropic", "claude-opus-5.5")];
-    expect(shownModels(asked, { awake: false, pending: undefined, stream: { ...EMPTY, items }, heard: true })).toEqual({ ...asked, current: { provider: "anthropic", id: "claude-opus-5.5" } });
-    expect(shownModels(asked, { awake: false, pending: { provider: "balance", modelId: "minimax/minimax-m3" }, stream: { ...EMPTY, items }, heard: true }))
-      .toEqual({ ...asked, current: { provider: "balance", id: "minimax/minimax-m3" }, chosen: true });
-    // A life the page holds no record of names no model: the person's pick may be in a part not loaded.
-    expect(shown(asked, { awake: false, pending: undefined, stream: { ...EMPTY, epoch: "e1", items: [] }, heard: true }).current).toBeUndefined();
-  });
-  it("is the model the box last answered, as the platform keeps it, where the stream names none; pi's record and a waiting pick outrank it, and an account with none kept whose box never answered is on the default", () => {
-    const kept = { ...asked, current: { provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5" } };
-    const life = { ...EMPTY, epoch: "e1", items: [] };
-    expect(shown(kept, { awake: false, pending: undefined, stream: life, heard: true }).current).toEqual(kept.current);
-    expect(shown(kept, { awake: false, pending: undefined, stream: { ...life, items: [change("balance", "minimax/minimax-m3")] }, heard: true }).current).toEqual({ provider: "balance", id: "minimax/minimax-m3" });
-    expect(shown(kept, { awake: false, pending: { provider: "balance", modelId: "minimax/minimax-m3" }, stream: life, heard: true })).toMatchObject({ current: { provider: "balance", id: "minimax/minimax-m3" }, chosen: true });
-    const fresh = cardView(shown(asked, { awake: false, pending: undefined, stream: EMPTY, heard: true }), [], [], WORDS);
-    expect(label(fresh, (key: string) => key)).toBe("card.default");
-  });
-  it("is the platform's default, the Default row in use, where the stream answered that the box has never had a life: a new account sends on it unpressed", () => {
-    const say = (key: string): string => key;
-    const fresh = shown(asked, { awake: false, pending: undefined, stream: EMPTY, heard: true });
-    expect(fresh.current).toEqual({ provider: "balance", id: "minimax/minimax-m3" });
-    const view = cardView(fresh, [], [], WORDS);
-    // The default named only by its id is Default alone, as the line says it before the box lists it.
-    expect(label(view, say)).toBe("card.default");
-    expect(rows(view, "vendors")[0]).toEqual({ kind: "default", inUse: true });
-    // A pick the person made still outranks it, and a platform that names no default leaves the line to say Choose a model.
-    expect(shown(asked, { awake: false, pending: { provider: "anthropic", modelId: "claude-opus-5.5" }, stream: EMPTY, heard: true }).current).toEqual({ provider: "anthropic", id: "claude-opus-5.5" });
-    expect(shown({ current: undefined, available: [platform] }, { awake: false, pending: undefined, stream: EMPTY, heard: true }).current).toBeUndefined();
-  });
-  it("is pi's last record of the whole conversation, whichever parts are loaded: one in an earlier part is read as the platform named it with the newest", () => {
-    const newest = { ...EMPTY, items: [], from: 24, earlier: true, model: { provider: "anthropic", id: "claude-opus-5.5" } };
-    expect(shown(asked, { awake: false, pending: undefined, stream: newest, heard: true }).current).toEqual({ provider: "anthropic", id: "claude-opus-5.5" });
-    // A record in the part the page holds is later than any before it.
-    expect(shown(asked, { awake: false, pending: undefined, stream: { ...newest, items: [change("balance", "minimax/minimax-m3")] }, heard: true }).current).toEqual({ provider: "balance", id: "minimax/minimax-m3" });
-  });
-  it("says nothing asleep until the stream has answered, since the page says no model it has not read", () => {
-    expect(shownModels(asked, { awake: false, pending: undefined, stream: EMPTY, heard: false })).toBeUndefined();
-    expect(shown(asked, { awake: false, pending: { provider: "balance", modelId: "minimax/minimax-m3" }, stream: EMPTY, heard: false }).chosen).toBe(true);
-  });
-  it("is what pi says while the box answers and nothing is pending", () => {
-    const awake = { current: heardModel, available: [heardModel, platform] };
-    expect(shownModels(awake, { awake: true, pending: undefined, stream: { ...EMPTY, items: [change("balance", "x")] }, heard: true })).toBe(awake);
-  });
-  it("keeps, as the box wakes, the model the stream last said until a read made since it woke names one", () => {
-    const slept = { current: undefined, available: [heardModel, platform] };
-    expect(shownModels(slept, { awake: true, pending: undefined, stream: { ...EMPTY, items: [change("balance", "x")] }, heard: true })).toEqual({ ...slept, current: { provider: "balance", id: "x" } });
-    expect(shownModels(slept, { awake: true, pending: undefined, stream: EMPTY, heard: false })).toBeUndefined();
-  });
-  it("keeps the model it named asleep while the box wakes and pi has not yet said what it runs on, so the line says one name and never Choose a model", () => {
-    const items = [change("anthropic", "claude-opus-5.5")];
-    const waking = { current: undefined, available: [heardModel, platform] };
-    const say = (key: string): string => key;
-    const asleep = label(cardView(shown(waking, { awake: false, pending: undefined, stream: { ...EMPTY, items }, heard: true }), [], [], WORDS), say);
-    const woken = label(cardView(shown(waking, { awake: true, pending: undefined, stream: { ...EMPTY, items }, heard: true }), [], [], WORDS), say);
-    expect([asleep, woken]).toEqual(["Claude · Claude Opus 5.5", "Claude · Claude Opus 5.5"]);
-    expect(shown(waking, { awake: true, pending: undefined, stream: EMPTY, heard: false, taken: { provider: "anthropic", modelId: "claude-opus-5.5" } }).current).toEqual({ provider: "anthropic", id: "claude-opus-5.5" });
-  });
-  it("item 1: draws a pending pick as chosen awake or asleep, since pi has not taken it yet, and pi's model once none waits", () => {
-    const awake = { current: heardModel, available: [heardModel, platform] };
-    const pending = { provider: "balance", modelId: "minimax/minimax-m3" };
-    const say = (key: string, values?: Readonly<Record<string, string | number>>) => key === "card.chosenLine" ? `${values?.["model"]} (chosen)` : key;
-    expect(label(cardView(shown(asked, { awake: false, pending, stream: { ...EMPTY, items: [] }, heard: true }), [], [], WORDS), say)).toBe("card.default (chosen)");
-    // A pending pick the box has not listed has only its id: Default alone, said as chosen.
-    expect(shownModels(awake, { awake: true, pending, stream: { ...EMPTY, items: [] }, heard: true })).toEqual({ ...awake, current: { provider: "balance", id: "minimax/minimax-m3" }, chosen: true });
-    expect(label(cardView(shown(awake, { awake: true, pending, stream: { ...EMPTY, items: [] }, heard: true }), [], [], WORDS), say)).toBe("MiniMax · minimax/minimax-m3 (chosen)");
-    expect(label(cardView(shown(awake, { awake: true, pending: undefined, stream: { ...EMPTY, items: [] }, heard: true }), [], [], WORDS), say)).toBe("Claude · Claude Opus 5.5");
-  });
-  it("item 1: draws the person's pick at the click as its answer will: in use while the box is awake, chosen while it sleeps, over any pending pick and any record", () => {
-    const awake = { current: heardModel, available: [heardModel, platform] };
-    const picked = { provider: "anthropic", modelId: "claude-opus-5.5" };
-    const pending = { provider: "balance", modelId: "minimax/minimax-m3" };
-    const say = (key: string, values?: Readonly<Record<string, string | number>>) => key === "card.chosenLine" ? `${values?.["model"]} (chosen)` : key;
-    expect(label(cardView(shown({ ...awake, current: platform }, { awake: true, picked, pending: undefined, stream: EMPTY, heard: true }), [], [], WORDS), say)).toBe("Claude · Claude Opus 5.5");
-    expect(label(cardView(shown(asked, { awake: false, picked, pending, stream: { ...EMPTY, items: [change("balance", "x")] }, heard: true }), [], [], WORDS), say)).toBe("Claude · claude-opus-5.5 (chosen)");
-    // Before the stream answers the page names no model of the record's, but the person's own pick it does.
-    expect(shown(asked, { awake: false, picked, pending: undefined, stream: EMPTY, heard: false }).current).toEqual({ provider: "anthropic", id: "claude-opus-5.5" });
-  });
-  it("draws the card on a sleeping box, the default ticked on the default's record", () => {
-    const view = cardView(shown(asked, { awake: false, pending: undefined, stream: { ...EMPTY, items: [change("balance", "minimax/minimax-m3")] }, heard: true }), [], [], WORDS, undefined);
-    expect(view.current).toMatchObject({ provider: "balance", id: "minimax/minimax-m3" });
-    expect(view.default).toBeDefined();
-  });
-});
-
 describe("the person's picks", () => {
-  it("go one at a time: five quick picks send the first and then the fifth, which stands", async () => {
+  it("go one call each, pi's answer the word on them: a pick pi took or holds, or one whose outcome is unknown, is read again and claims nothing; pi's refusal is said until the next pick; a computer gone off says nothing", async () => {
     const sent: string[] = [];
-    let release: () => void = () => undefined;
-    const settled = vi.fn();
-    const picks = new Picks(({ provider, modelId }) => {
-      sent.push(`${provider}/${modelId}`);
-      return sent.length === 1 ? new Promise<"taken">((resolve) => { release = () => resolve("taken"); }) : Promise.resolve("taken" as const);
-    }, settled);
-    const done = picks.choose("p", "m1");
-    for (const n of [2, 3, 4, 5]) void picks.choose("p", `m${n}`);
-    let idle = false;
-    void picks.idle().then(() => { idle = true; });
-    await Promise.resolve();
-    expect(idle).toBe(false);
-    expect(sent).toEqual(["p/m1"]);
-    release();
-    await done;
-    expect(sent).toEqual(["p/m1", "p/m5"]);
-    await picks.idle();
-    // Both answers are given, in order: the first says where the computer went, the fifth where it stands.
-    expect(settled.mock.calls).toEqual([[{ provider: "p", modelId: "m1" }, "taken"], [{ provider: "p", modelId: "m5" }, "taken"]]);
-    expect(picks.failed).toBeUndefined();
-  });
-
-  it("name the model an earlier pick moved the computer to when a later pick is refused", async () => {
-    let glance = { models: models({ provider: "openai", id: "gpt-6-sol" }), pending: undefined };
-    let release: () => void = () => undefined;
-    const picks = new Picks(({ modelId }) => modelId === "claude-opus-5.5"
-      ? new Promise<"taken">((resolve) => { release = () => resolve("taken"); })
-      : Promise.reject(new Error("model_refused")), (pick, answer) => { glance = afterPick(glance, pick, answer); });
-    const done = picks.choose("anthropic", "claude-opus-5.5");
-    void picks.choose("openai", "gpt-6-luna");
-    expect(picks.held).toEqual({ provider: "openai", modelId: "gpt-6-luna" });
-    release();
-    await done;
-    expect(picks.failed).toBe("model.pickRefused");
-    expect(pickLine(picks.failed, cardView(glance.models, providers, accounts, WORDS), say)).toBe('model.pickRefused{"model":"Claude · Claude Opus 5.5"}');
-  });
-
-  it("item 1: hold the newest pick from the click until its answer, and count every pick, so a read begun before one knows it is older", async () => {
-    let answer: (state: "pending") => void = () => undefined;
     const answered = vi.fn();
-    const picks = new Picks(() => new Promise<"pending">((resolve) => { answer = resolve; }), answered);
-    expect(picks.held).toBeUndefined();
-    const done = picks.choose("p", "m1");
-    expect(picks.held).toEqual({ provider: "p", modelId: "m1" });
-    expect(picks.made).toBe(1);
-    answer("pending");
-    await done;
-    expect(picks.held).toBeUndefined();
-    expect(answered).toHaveBeenCalledWith({ provider: "p", modelId: "m1" }, "pending");
-    const failing = new Picks(async () => { throw new Error("model_refused"); }, answered);
-    await failing.choose("p", "m2");
-    // A refusal lets go of the pick, so the line goes back to what the record says, in the refusal's words.
-    expect(failing.held).toBeUndefined();
-    expect(answered).toHaveBeenLastCalledWith({ provider: "p", modelId: "m2" }, undefined);
-    expect(failing.failed).toBe("model.pickRefused");
+    const picks = new Picks(async ({ modelId }) => {
+      sent.push(modelId!);
+      if (modelId === "taken" || modelId === "handed") return modelId;
+      throw new Error(modelId);
+    }, answered);
+    await Promise.all([picks.choose("p", "taken"), picks.choose("p", "handed")]);
+    expect(sent).toEqual(["taken", "handed"]);
+    expect(answered.mock.calls).toEqual([[{ provider: "p", modelId: "taken" }, true], [{ provider: "p", modelId: "handed" }, true]]);
+    expect(picks.failed).toBeUndefined();
+    for (const [code, words] of [["model_refused", "model.pickRefused"], ["box_unreachable", undefined], ["/model-pick answered 500", undefined], ["computer_off", undefined]] as const) {
+      await picks.choose("p", code);
+      expect(picks.failed, code).toBe(words);
+    }
+    // The two whose outcome is unknown are read again, the account first; the refusal and the computer off are not.
+    expect(answered.mock.calls.slice(2)).toEqual([[{ provider: "p", modelId: "box_unreachable" }, false], [{ provider: "p", modelId: "/model-pick answered 500" }, false]]);
+    await picks.choose("p", "model_refused");
+    void picks.choose("p", "taken");
+    expect(picks.failed).toBeUndefined();
   });
 
   it("remember the model last picked by name, and forget it at a pick of the Default row", async () => {
@@ -482,110 +357,11 @@ describe("the person's picks", () => {
     expect(picks.byName).toBeUndefined();
   });
 
-  it("say the last pick's failure by its code, and a refusal the platform said on a command's answer, until the next pick", async () => {
-    const picks = new Picks(async ({ modelId }) => { throw new Error(modelId); }, () => undefined);
-    for (const [code, words] of [["model_refused", "model.pickRefused"], ["box_unreachable", "model.pickFailed"], ["model_not_allowed", "model.notAllowed"]] as const) {
-      await picks.choose("p", code);
-      expect(picks.failed).toBe(words);
-    }
-    // A refusal said on a message's answer stands until the next pick, which clears it.
-    expect(picks.heard("model_refused")).toBe(true);
-    expect(picks.failed).toBe("model.pickRefused");
-    void picks.choose("p", "again");
-    expect(picks.failed).toBeUndefined();
-  });
-
-  it("say a refused pick under the model's row, naming the model the computer kept, and the refusal with words of its own in those words", () => {
+  it("say a refused pick under the model's row, naming the model the computer kept", () => {
     const view = cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }), providers, accounts, WORDS);
     expect(pickLine(undefined, view, say)).toBeUndefined();
-    expect(pickLine("model.pickFailed", view, say)).toBe('model.pickFailed{"model":"Claude · Claude Opus 5.5"}');
-    // The model kept is named plainly, never as a pick still to be taken.
-    expect(pickLine("model.pickFailed", { ...view, current: { ...view.current!, chosen: true } }, say)).toBe('model.pickFailed{"model":"Claude · Claude Opus 5.5"}');
-    // pi's refusal asks for another model; a pick that never reached the computer asks to try again.
+    // pi's refusal asks for another model.
     expect(pickLine("model.pickRefused", view, say)).toBe('model.pickRefused{"model":"Claude · Claude Opus 5.5"}');
-    expect(pickLine("model.notAllowed", view, say)).toBe("model.notAllowed");
-  });
-
-  it("item 3: say a refusal once, with nothing read again: the same refusal heard twice changes nothing, and a pick pi took clears it", () => {
-    const settled = vi.fn();
-    const picks = new Picks(async () => "taken" as const, settled);
-    expect(picks.heard("model_not_allowed")).toBe(true);
-    expect(picks.heard("model_not_allowed")).toBe(false);
-    expect(picks.failed).toBe("model.notAllowed");
-    expect(picks.heard("taken")).toBe(true);
-    expect(picks.failed).toBeUndefined();
-    expect(settled).not.toHaveBeenCalled();
-  });
-
-  it("item 1: the newest pick outranks a read begun before it, and its answer is written into what the page holds", () => {
-    const before = { current: { provider: "openrouter", id: "old" }, available: [] };
-    const held = { models: { current: { provider: "anthropic", id: "new" }, available: [] }, pending: undefined, sources: 1 };
-    const read = { models: before, pending: undefined, sources: 2 };
-    // The read's other figures land; what it says of the model does not, since the person picked while it was on its way.
-    expect(afterRead(held, read, true)).toEqual({ ...read, models: held.models, taken: undefined });
-    expect(afterRead(held, read, false)).toEqual({ ...read, taken: undefined });
-    const pick = { provider: "anthropic", modelId: "claude-opus-5.5" };
-    expect(afterPick(read, pick, "taken")).toEqual({ ...read, models: { ...before, current: { provider: "anthropic", id: "claude-opus-5.5" } }, taken: pick });
-    expect(afterPick(read, pick, "pending")).toEqual({ ...read, pending: pick });
-    expect(afterPick(read, pick, undefined)).toBe(read);
-  });
-
-  describe("correction 3 item 1: a taken pick stands until a later answer, whatever the page has heard of the box", () => {
-    const recorded = { provider: "google", modelId: "gemini-3.6-flash" };
-    const models = { current: { provider: "google", id: "gemini-3.6-flash" }, available: [] };
-    // The record's last model is the old one: a page back from a hidden tab has not heard the box, so it does not count it awake.
-    const stream = reduce(EMPTY, { event: "entries", data: { kind: "entries", epoch: "e".repeat(32), entries: [{ epoch: "e".repeat(32), seq: 1, entryId: "m1", body: { form: "model_change", provider: recorded.provider, modelId: recorded.modelId } }] } });
-    const unheard = { awake: false, pending: undefined, stream, heard: true };
-    type Held = { readonly models: Models; readonly pending: undefined; readonly taken?: { readonly provider: string; readonly modelId: string } | undefined };
-    const start: Held = { models, pending: undefined };
-
-    it("shows the taken model, not the record's last, on a page that does not count the box awake", () => {
-      const pick = { provider: "google", modelId: "gemini-3.1-pro-preview" };
-      const held = afterPick(start, pick, "taken");
-      expect(shownModels(held.models, { ...unheard, taken: held.taken })?.current).toEqual({ provider: "google", id: "gemini-3.1-pro-preview" });
-      // Without what the platform said it took, the record's last model is drawn: the fault the designer saw.
-      expect(shownModels(held.models, unheard)?.current).toEqual(models.current);
-    });
-
-    it("keeps it through a read shown after the hidden tab, begun before or after the answer", async () => {
-      const pick = { provider: "google", modelId: "gemini-3.1-pro-preview" };
-      let answered: (answer: "taken") => void = () => undefined;
-      const picks = new Picks(() => new Promise((resolve) => { answered = resolve; }), () => undefined);
-      const markBefore = picks.mark;
-      void picks.choose(pick.provider, pick.modelId);
-      const markClick = picks.mark;
-      answered("taken");
-      await Promise.resolve(); await Promise.resolve();
-      expect([markBefore !== picks.mark, markClick !== picks.mark]).toEqual([true, true]);
-      const held = afterPick(start, pick, "taken");
-      // A read begun between the click and the answer brings the old model: it is older than the answer, so it does not land.
-      const early = afterRead(held, start, markClick !== picks.mark);
-      expect([early.models.current, early.taken]).toEqual([{ provider: "google", id: "gemini-3.1-pro-preview" }, pick]);
-      // One begun after it lands its figures, and the taken pick still outranks the record while the box is unheard.
-      const late = afterRead(held, start, false);
-      expect(shownModels(late.models, { ...unheard, taken: late.taken })?.current).toEqual({ provider: "google", id: "gemini-3.1-pro-preview" });
-    });
-
-    it("ends on the second of two picks in a row", () => {
-      const first = { provider: "google", modelId: "gemini-3.8-flash" };
-      const second = { provider: "google", modelId: "gemini-3.1-pro-preview" };
-      const held = afterPick(afterPick(start, first, "taken"), second, "taken");
-      expect(shownModels(held.models, { ...unheard, taken: held.taken })?.current).toEqual({ provider: "google", id: "gemini-3.1-pro-preview" });
-    });
-  });
-
-  it("item 4: let a message go at the call bound while a pick has stalled on its way to the platform", async () => {
-    vi.useFakeTimers();
-    try {
-      const picks = new Picks(() => new Promise<never>(() => undefined), () => undefined, 10_000);
-      void picks.choose("p", "stalled");
-      let gone = false;
-      void picks.idle().then(() => { gone = true; });
-      await vi.advanceTimersByTimeAsync(9_999);
-      expect(gone).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(gone).toBe(true);
-    } finally { vi.useRealTimers(); }
   });
 });
 
@@ -593,18 +369,12 @@ describe("a pick of a series", () => {
   const opus = "~anthropic/claude-opus-latest";
   it("goes to the platform as its series, with the version only where the person pinned it, and a row of no series as its model", async () => {
     const sent: unknown[] = [];
-    const picks = new Picks(async (pick) => { sent.push(pick); return "pending" as const; }, () => undefined);
+    const picks = new Picks(async (pick) => { sent.push(pick); return "taken" as const; }, () => undefined);
     await picks.choose("anthropic", "claude-opus-5.5", false, { id: opus, pinned: false });
     await picks.choose("anthropic", "claude-opus-5", false, { id: opus, pinned: true });
     await picks.choose("balance", "minimax/minimax-m3", true);
     expect(sent).toEqual([{ provider: "anthropic", series: opus }, { provider: "anthropic", series: opus, modelId: "claude-opus-5" }, { provider: "balance", modelId: "minimax/minimax-m3" }]);
     expect(sentPick({ provider: "anthropic", modelId: "claude-opus-5.5", series: opus })).toEqual({ provider: "anthropic", series: opus });
   });
-  it("is drawn as the version it names, else as the version the card offers its series on through its provider, else not at all", () => {
-    const offer = { vendors: ["anthropic"], places: ["anthropic"], models: [{ provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5", series: "Claude Opus", seriesId: opus }] };
-    expect(drawnPick({ provider: "anthropic", series: opus }, offer)).toEqual({ provider: "anthropic", modelId: "claude-opus-5.5", series: opus });
-    expect(drawnPick({ provider: "anthropic", series: opus, modelId: "claude-opus-5" }, offer)).toEqual({ provider: "anthropic", modelId: "claude-opus-5", series: opus, pinned: true });
-    expect(drawnPick({ provider: "openrouter", series: opus }, offer)).toBeUndefined();
-    expect(drawnPick({ provider: "balance", modelId: "minimax/minimax-m3" }, undefined)).toEqual({ provider: "balance", modelId: "minimax/minimax-m3" });
-  });
+
 });

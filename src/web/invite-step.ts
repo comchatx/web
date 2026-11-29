@@ -25,7 +25,7 @@ export const addressesIn = (typed: string): readonly string[] =>
 export const addressesOf = (file: string): readonly string[] => [...new Set((file.match(/[^\s,;"'<>()]+@[^\s,;"'<>()]+/g) ?? []).map((one) => one.toLowerCase()))];
 
 /** The step inside a card of a page, as the card that follows an organisation's making holds it: no title of its own, and the card's way on beside its press. */
-export type InvitePlace = { readonly host: HTMLElement; readonly skip: HTMLElement };
+type InvitePlace = { readonly host: HTMLElement; readonly skip: HTMLElement };
 
 type Run = undefined | "wait" | "declined" | "failed" | "limit" | "refused";
 
@@ -42,6 +42,7 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
   const { say, w } = ask;
   let run: Run;
   let refused: readonly string[] = [];
+  let declinedWith: string | undefined;
   let role: MemberRole = "member";
   let left = ask.left, held = ask.held;
   const known = new Set(ask.known.map((one) => one.toLowerCase()));
@@ -107,7 +108,7 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
         read?.next !== undefined && [say("seats.next"), say("seats.nextSum", { amount: w.money(read.next) })]]),
       buy && read !== undefined && ask.lastDay !== undefined && h("p", { class: "quiet st-help" }, say("seats.addHelp", { amount: w.money(read.due), day: w.dayName(ask.lastDay) })),
       buy && price === "failed" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.moveFailed")),
-      buy && run === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.cardDeclined"), " ",
+      buy && run === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, declinedWith ?? say("sw.cardDeclined"), " ",
         h("a", { href: "#", class: "f-link", "data-key": "to-card", onclick: (event: Event) => { event.preventDefault(); close(); ask.toCard(); } }, say("sw.updateCard"))),
     ].filter((one): one is HTMLElement => one instanceof HTMLElement));
     const words = waiting ? say("sw.cardWait") : buy ? say("seats.confirm") : say("members.invite");
@@ -152,6 +153,8 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
       paint("addresses");
     } catch (error) {
       run = error instanceof SeatsRefused ? (error.reason === "declined" ? "declined" : "failed") : error instanceof InvitationsLimited ? "limit" : "failed";
+      // The provider's own message for a declined charge where it gave one; ours where it gave none.
+      declinedWith = error instanceof SeatsRefused ? error.words : undefined;
       paint(run === "declined" ? "yes" : "addresses");
     }
   };
