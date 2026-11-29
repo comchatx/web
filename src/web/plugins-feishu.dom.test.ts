@@ -90,6 +90,12 @@ it("asks for the bot's address where none is saved, says what is wrong with one 
     expect([note(w.view), focused(), (at(w.view, "feishu") as HTMLInputElement).value]).toEqual(["That is not a Feishu bot's webhook address.", "feishu", wrong]);
   }
   type(w.view, `  ${HOOK} `);
+  // Safari's Enter as a composition ends says key code 229, not composing: it is the input method's too, and saves nothing.
+  const kept = w.hook();
+  const ime = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); Object.defineProperty(ime, "keyCode", { value: 229 });
+  (at(w.view, "feishu") as HTMLInputElement).dispatchEvent(ime);
+  await settle();
+  expect(w.hook()).toBe(kept);
   (at(w.view, "feishu") as HTMLInputElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   await settle();
   expect([w.hook(), toast(w.view), focused()]).toEqual([HOOK, "Saved.", "feishu-saved"]);

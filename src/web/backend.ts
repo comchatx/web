@@ -116,8 +116,7 @@ export const isMember = (me: { readonly organization?: Organization } | undefine
 export type HeldMessage = { readonly id: string; readonly message: string; readonly at: number; readonly refused?: string };
 
 export type Opened =
-  /** `dropped` names, as `<provider>/<model>`, a default of the person's the box took out because pi no longer finds that model. */
-  | { readonly kind: "open"; readonly dropped?: string }
+  | { readonly kind: "open" }
   /** The box's session is being opened by another ask: not open yet, and the start goes on. */
   | { readonly kind: "opening" }
   | { readonly kind: "refused"; readonly reason: string }
@@ -146,8 +145,8 @@ export class SeatsRefused extends Error {
 export type InvitedTo = { readonly id: string; readonly organization: { readonly id: string; readonly name: string }; readonly role: MemberRole; readonly inviter?: string };
 /** An organization's two roles, as its admin sends an invitation with one. */
 export type MemberRole = "admin" | "member";
-/** A member of the organization, as the identity provider holds them: a name where they gave one, their address, their role. */
-export type Member = { readonly name?: string; readonly email?: string; readonly role: MemberRole };
+/** A member of the organization, as the identity provider holds them: their id there, a name where they gave one, their address, their role; `you`, the asker's own row. */
+export type Member = { readonly id: string; readonly name?: string; readonly email?: string; readonly role: MemberRole; readonly you?: true };
 /** An invitation not yet answered: its address, the role it was sent with, who sent it, when it lapses (ms), and its link, read by the admin alone. */
 export type WaitingInvitation = { readonly id: string; readonly email: string; readonly role: MemberRole; readonly inviter?: string; readonly expires: number; readonly url?: string };
 export type Members = { readonly members: readonly Member[]; readonly invitations: readonly WaitingInvitation[] };
@@ -802,8 +801,11 @@ export interface Backend {
    * the platform's word or the status.
    */
   packages(): Promise<PackageList>;
-  /** The plugins and bundles offered: the repository's catalogue, and in the preview its examples beside it. */
-  catalogue(): Promise<Catalogue>;
+  /**
+   * The plugins and bundles offered: the repository's catalogue, and in the preview its examples beside it. `again` lets go of the answer
+   * a page keeps, so ours are asked for at their newest; the Plugins page asks so as the seller comes to it from another page.
+   */
+  catalogue(again?: boolean): Promise<Catalogue>;
   /** Hands cx's computer a package of the person's own to check and install, and answers the name cx's computer lists it by. */
   uploadPlugin(upload: Upload): Promise<string>;
   /**
@@ -898,8 +900,8 @@ export interface Backend {
   use(organization: string | null, landing?: string): Promise<void>;
   /** Whether these pages were started by a switch of account; asking spends it. */
   switched(): boolean;
-  /** Whether the pages are back from renewing the session only to sign out again; asking spends it. */
-  leaving(): boolean;
+  /** Whether the pages are back from renewing the session only to sign out again, `everywhere` for every device; asking spends it. */
+  leaving(): boolean | "everywhere";
   /** Names what the composer holds, for the backend to carry through a round trip that renews the session. */
   hold(draft: () => string): void;
   /** What the composer held when the page last left to renew the session; asking spends it. */
@@ -925,8 +927,8 @@ export interface Backend {
   /** The account's invitation link and the sign-ups its coupons brought; rejects where they could not be read. */
   invitations(): Promise<Invitations>;
   /**
-   * 保持开机 set, with the idle minutes beside it where a time is chosen: written down for cx's computer, which writes it into the tenant's
-   * settings file now or at its next start; rejects where it was not written down.
+   * 保持开机 set, with the idle minutes beside it where a time is chosen: kept by the platform, which holds the switch and the deadline
+   * (`parts/settings-files.md` §5), the box writing nothing for it; rejects where it was not written down.
    */
   setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined>;
   /**
@@ -949,6 +951,8 @@ export interface Backend {
   resendInvitation(id: string): Promise<boolean>;
   /** Takes a waiting invitation back; rejects where it was not. */
   revokeInvitation(id: string): Promise<void>;
+  /** Takes a member out of the organization, as the admin, which frees their seat; rejects where it was not. */
+  removeMember(id: string): Promise<void>;
   /** The invited person's 接受邀请, by the identity provider's own call: joined, the organization full, or the invitation gone. */
   acceptInvitation(id: string): Promise<"accepted" | "full" | "gone">;
   /** The invited person's 拒绝邀请: the invitation is taken off, and its seat is free; rejects where it was not. */

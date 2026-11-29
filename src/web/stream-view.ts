@@ -3,9 +3,9 @@ import { boardIcon } from "./board-column.js";
 import type { CardAnswered, CardAsked, CardRow, CardState } from "../shared/board.js";
 import type { Dialog, Notice } from "../shared/dialog.js";
 import { askedRecord, dialogCard, noticeLine, type DialogPorts } from "./dialog-card.js";
-import { confirmCard, confirmRows, formRows, optionCard, optionRows, recordRows } from "./option-card.js";
+import { confirmCard, confirmRows, formRows, optionCard, optionRows, pluginsCard, recordRows, type Heard } from "./option-card.js";
 import { isOptionCard } from "../shared/dialog.js";
-import { CONFIRM_FORM, OPTION_FORM, readOptionRecord } from "../shared/option-form.js";
+import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readOptionRecord } from "../shared/option-form.js";
 import { carried, fill, h, svg } from "./dom.js";
 import { hideTipWithin } from "./forms.js";
 import { bar, block, skeleton, Waits } from "./waiting.js";
@@ -43,7 +43,8 @@ export type StreamViewPorts = {
   /** Shows the board at a card. */
   readonly openCard?: (card: BoardCard) => void;
   /** A model's name as the page says it; absent, its id. */
-  readonly modelName?: (model: { readonly provider: string; readonly id: string }) => string;
+  /** `name` is the one pi's registry held for a model its line names, where the line carries one. */
+  readonly modelName?: (model: { readonly provider: string; readonly id: string; readonly name?: string }) => string;
   /** Each card's words, by which a move's line names a way's door (`doorName`). Absent, a door is named from the registry alone. */
   readonly makers?: () => CardWords;
   /** The headings packages give their notices, by type: a notice of a type headed is headed in the page's language, else by its first line. */
@@ -54,6 +55,8 @@ export type StreamViewPorts = {
   readonly openFile?: (path: string) => void;
   /** The asker is the organization's member: a stop whose mending is the admin's says whom to ask after its words. */
   readonly member?: () => boolean;
+  /** The Plugins page's rows for the names a plugin card asks of, which tell `heard` what is pressed. Absent, no plugin card is drawn. */
+  readonly pluginRows?: (names: readonly string[], heard: Heard) => HTMLElement;
   /** The files the board lists, a new value each time the list changes: a file cx names is drawn as the file box only where it is one of them. */
   readonly names?: () => FileNames;
   /** The page's clock: a command the page saw start is timed on it. */
@@ -564,10 +567,14 @@ export class StreamView {
     const asks = new Set(state.dialogs.filter(isOptionCard).map((one) => one.form.ask));
     for (const ask of this.#going) if (!asks.has(ask)) this.#going.delete(ask);
     // The option cards stand under the newest output, in the order asked, and what a package said in passing after them.
-    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard);
+    // A plugin card is drawn with the Plugins page's own rows; without them, it is not drawn. A member's is the rows alone, and answers nothing.
+    const cards = this.ports.pluginRows;
+    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || cards !== undefined);
     [...options, ...state.notices].forEach((one, at) => {
       const told = (words: string): void => { this.#told.textContent = words; };
-      const element = this.#asked.get(one) ?? (one.method === "notify" ? noticeLine(one, NOTICE_MS)
+      const element = this.#asked.get(one) ?? (one.method === "notify" ? noticeLine(one, NOTICE_MS, this.ports.language?.() ?? "zh")
+        : one.form.form === PLUGINS_FORM ? pluginsCard(one.title, (heard) => cards!(one.form.form === PLUGINS_FORM ? one.form.packages : [], heard),
+          this.ports.member?.() === true ? undefined : { id: one.id, ask: one.form.ask, ports: { say: this.ports.say, answer: answer!, going: this.#going, told } })
         : one.form.form === CONFIRM_FORM ? confirmCard({ id: one.id, title: one.form.title, ask: one.form.ask, ...(one.form.message === undefined ? {} : { message: one.form.message }) }, { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC })
         : optionCard(one as Parameters<typeof optionCard>[0], { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC, account: () => this.ports.account?.() }));
       this.#asked.set(one, element);
@@ -641,6 +648,13 @@ export class StreamView {
 
   #say(words: Words): string { return "key" in words ? this.ports.say(words.key, words.values) : words.text; }
 
+  /** A plugin card an Install answered stands as it was, with the page's rows and no ×; one put away, or answered with none, leaves nothing. */
+  #leftPlugins(key: string, title: string, names: readonly string[], added: string | null | undefined): HTMLElement | undefined {
+    const cards = this.ports.pluginRows;
+    if (cards === undefined || typeof added !== "string") return undefined;
+    return h("article", { class: "item asked", "data-key": key }, pluginsCard(title, (heard) => cards(names, heard)));
+  }
+
   /** An item's drawing, or an empty place where pi draws nothing, so every item keeps its place in the stream. */
   #draw(item: Item, waits = false, now = false, cancel = true, moved = false, tooLong?: string): HTMLElement { return this.#item(item, waits, now, cancel, moved, tooLong) ?? h("div", { class: "item", hidden: true }); }
 
@@ -650,13 +664,14 @@ export class StreamView {
     if (item.kind === "tool_result") return undefined;
     if (item.kind === "assistant") return this.#answer(item, moved, tooLong);
     if (item.kind === "guide") return this.#guide(item);
-    if (item.kind === "asked" && item.form !== undefined) return h("article", { class: "item asked", "data-key": item.key }, formRows(item.form, item.answer, this.ports.say, this.#joiner()));
+    if (item.kind === "asked" && item.form !== undefined) return item.form.form === PLUGINS_FORM ? this.#leftPlugins(item.key, item.title, item.form.packages, "value" in item.answer ? readAddedValue(item.answer.value) : undefined) : h("article", { class: "item asked", "data-key": item.key }, formRows(item.form, item.answer, this.ports.say, this.#joiner()));
     if (item.kind === "asked" && item.method === "confirm") return h("article", { class: "item asked", "data-key": item.key }, confirmRows(item.title, item.answer, this.ports.say));
     if (item.kind === "asked") return h("article", { class: "item asked", "data-key": item.key }, askedRecord(item, this.ports.say));
     // A question pi waits on is drawn at its place by its card, which `update` puts there.
     if (item.kind === "asking") return undefined;
     // An answered option card's record, as its package wrote it: the rows the card left.
     const options = item.form === "custom_message" ? readOptionRecord(item.body["options"]) : undefined;
+    if (options?.form === PLUGINS_FORM) return this.#leftPlugins(item.key, options.title, options.packages, options.added);
     if (options !== undefined) return h("article", { class: "item asked", "data-key": item.key }, recordRows(options, this.ports.say, this.#joiner()));
     const drawn = note(item.form, item.body);
     if (drawn === undefined) return undefined;
@@ -669,6 +684,11 @@ export class StreamView {
       const key = drawn.to === undefined ? `stream.stopped.${drawn.from.way}` as Exclude<`stream.stopped.${Way}`, "stream.stopped.platform">
         : `stream.moved.${drawn.from.way}.${drawn.to.way}` as Exclude<`stream.moved.${Way}.${Way}`, "stream.moved.platform.platform">;
       return h("article", { class: "item" }, h("p", { class: "quiet moved" }, this.ports.say(key, { from: doorName(drawn.from, this.ports.say, this.ports.makers?.() ?? {}), to: drawn.to === undefined ? "" : doorName(drawn.to, this.ports.say, this.ports.makers?.() ?? {}) })));
+    }
+    if (drawn.kind === "gone") {
+      const name = (model: { readonly provider: string; readonly id: string; readonly name?: string }): string => this.ports.modelName?.(model) ?? model.id;
+      const line = drawn.to === undefined ? this.ports.say("pl.c.chatNone") : this.ports.say("card.defaultDropped", { legacyModel: name(drawn.from), defaultModel: name(drawn.to) });
+      return h("article", { class: "item" }, h("p", { class: "quiet moved" }, line));
     }
     // The person's own command, which pi runs outside the model's turn: ruled above and below, its last lines, how it ended.
     const shell = h("div", { class: "shell" });
@@ -844,8 +864,8 @@ export class StreamView {
 
   /**
    * A step's card: its ground is its state; its header names the step in the page's words with the call's own values and settings, and
-   * says when it buys or failed; then its command, whole, and what it returned, shut to pi's preview until opened. Only a step that
-   * succeeded links the files it names.
+   * says when it buys or failed; then its command, whole, and what it returned, shut to pi's preview until opened. The files it names
+   * are words; a file box elsewhere in the answer is what opens a file.
    */
   #card(card: ToolCard): HTMLElement {
     // A card cx wrote on a board is drawn as the card's row, once read: its title and where it stands, a press that shows it there.

@@ -664,6 +664,34 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .oc-keys { display: inline-flex; gap: var(--space-1); margin-inline-start: var(--space-4); }
 .oc-keys > kbd { min-width: 1.5em; padding: 0 var(--space-2); border: 1px solid currentColor; border-radius: var(--radius-small); font: inherit; font-size: var(--size-caption); line-height: var(--leading-small); text-align: center; }
 .oc > .dialog-unsent { padding: 0 var(--space-6) var(--space-5); }
+/* The plugin card, drawn after Claude's own: one compact card on the chat's ground, a title band over a rule, and a row a plugin of a
+   chevron, its mark, its name and one grey line cut short, with a small pill at its end. Opened, a row says what Discover's card says. */
+.pc { width: 100%; max-width: var(--ask-width); margin-inline: 0 auto; border: 1px solid var(--line); border-radius: var(--radius-large); }
+.stream > :not(.stream-dialogs):not(.stream-tail) + .stream-dialogs:has(> .pc:first-child), .stream > .item.asked:has(> .pc) { margin-top: var(--space-7); }
+.pc-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5); border-bottom: 1px solid var(--line); color: var(--quiet); }
+.pc-plug, .pc-chevron { flex: none; display: inline-grid; place-items: center; }
+.pc-plug > .icon { width: 0.875rem; height: 0.875rem; }
+.pc-title { flex: 1 1 auto; min-width: 0; margin: 0; padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.pc-close { flex: none; margin-left: auto; }
+.pc-rows { display: flex; flex-direction: column; padding: var(--space-2) 0; }
+.pc-line { display: flex; align-items: center; gap: var(--space-4); min-height: 2rem; padding: 0 var(--space-4) 0 var(--space-3); }
+.pc-line > :not(.pc-open) { flex: none; }
+.pc-open { flex: 1 1 auto; display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.pc-open:hover { background: var(--float-hover); }
+.pc-chevron { color: var(--quiet); }
+.pc-chevron > .icon { width: 0.75rem; height: 0.75rem; }
+.pc-open[aria-expanded="true"] .pc-chevron { transform: rotate(90deg); }
+.pc-open > .tile { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-small); font-size: var(--size-small); }
+.pc-name, .pc-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-name { flex: 0 1 auto; max-width: 60%; }
+.pc-about { flex: 1 1 0; min-width: 0; color: var(--quiet); font-size: var(--size-small); }
+.pc-line > .pl-done-mark, .pc-line > .pl-act-doing, .pc-line > .pl-queued { position: static; width: 1.25rem; height: 1.25rem; }
+.pc-add { display: inline-grid; place-items: center; height: 1.25rem; padding: 0 var(--space-3); border: none; border-radius: var(--radius); background: var(--line); color: var(--ink); font: inherit; font-size: var(--size-small); line-height: var(--leading-glyph); cursor: pointer; }
+.pc-more { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-5) var(--space-4) calc(var(--space-3) + var(--space-2) + 0.75rem + var(--space-3)); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+.pc-more[hidden] { display: none; }
+.pc-whole { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.pc-more > .pl-meta, .pc-more > .pl-links { margin: 0; }
+.pc > .dialog-unsent { margin: 0; padding: 0 var(--space-5) var(--space-4); }
 /* The confirm card is the option card's frame, band, foot and keys: what is proposed on the band, what will happen under it. */
 .oc-confirm > .dialog-message { padding: var(--space-5) var(--space-6) 0; }
 .oc-confirm .oc-foot { padding-top: var(--space-5); }
@@ -1315,29 +1343,13 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 .pl-page .back a:hover { color: var(--ink); }
 .pl-icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); margin-bottom: var(--space-6); }
-.pl-views { display: flex; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--hover); }
-.pl-view { padding: var(--space-2) var(--space-5); border-radius: var(--radius); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-decoration: none; }
-.pl-view[aria-selected="true"] { background: var(--wash); color: var(--ink); font-weight: var(--weight-strong); }
 .pl-sep { width: 1px; height: 1.25rem; background: var(--line); }
-.pl-filters { display: flex; gap: var(--space-1); }
-.pl-filter { padding: var(--space-2) var(--space-4); border-radius: var(--radius); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-decoration: none; }
-/* A view or a filter that is not the one shown answers the pointer in its words. */
-.pl-filter:hover, .pl-view:hover { color: var(--ink); }
-.pl-filter[aria-current="true"] { background: var(--wash); color: var(--ink); }
 .pl-tools { display: flex; align-items: stretch; gap: var(--space-4); margin-left: auto; }
-.pl-searchbox { display: flex; align-items: center; gap: var(--space-3); width: 15rem; padding: var(--space-2) var(--space-4); color: var(--quiet); }
-.pl-search { flex: 1; min-width: 0; padding: 0; border: none; background: none; outline: none; font-size: var(--size-body); line-height: var(--leading-body); color: var(--ink); appearance: none; }
-.pl-search::placeholder { color: var(--quiet); opacity: 1; }
+.pl-tools > .f-search { width: 15rem; }
 .pl-search::-webkit-search-cancel-button { appearance: none; width: 0.65rem; height: 0.65rem; background: var(--ink); clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); cursor: pointer; }
 /* Create keeps its word on one line; on a narrow window the search box is what gives way. */
 .pl-tools > .pl-menu { flex: none; display: flex; }
 .pl-create { display: inline-flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
-.pl-menu-list.pl-create-list { min-width: 14rem; white-space: nowrap; }
-.pl-menu-list.pl-create-list[hidden] { display: none; }
-.pl-create-item { display: flex; align-items: center; gap: var(--space-4); width: 100%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-small); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }
-.pl-create-item .pl-icon { flex: none; }
-/* A row of a menu under the pointer takes the ground cut from the menu's own as the sidebar's is cut from the frame: the wash is a step the eye barely tells from the menu. A row that cannot be pressed does not answer. */
-.pl-create-item:hover:not(:disabled) { background: var(--float-hover); }
 .pl-banner { display: flex; align-items: center; gap: var(--space-7); margin-bottom: var(--space-7); padding: var(--space-6) var(--space-7); border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--wash); }
 .pl-banner-text { flex: 1; min-width: 0; }
 .pl-banner-text h2 { margin: 0 0 var(--space-2); font-size: var(--size-title); line-height: var(--leading-tight); }
@@ -1383,7 +1395,7 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 @media not (min-width: 48rem) { .pl-cards { grid-template-columns: minmax(0, 1fr); } }
 .f-card.pl-card { position: relative; flex-direction: row; gap: var(--space-5); min-height: 6.5rem; }
 .pl-card:hover { border-color: var(--edge); cursor: pointer; }
-@media (max-width: 56rem) { .pl-tools { flex: 1 1 100%; min-width: 0; justify-content: flex-end; margin-left: 0; } .pl-searchbox { flex: 0 1 15rem; min-width: 0; } }
+@media (max-width: 56rem) { .pl-tools { flex: 1 1 100%; min-width: 0; justify-content: flex-end; margin-left: 0; } .pl-tools > .f-search { flex: 0 1 15rem; } }
 .pl-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding-right: var(--space-8); }
 .pl-card-name { color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); text-decoration: none; }
 /* A shelf's card is as tall as its name, its two lines and its last line a step under them. */
@@ -1433,7 +1445,7 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 .pl-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--hover); }
 .pl-list > li + li { border-top: 1px solid var(--line); }
 /* The line of what a row lacks joins its row with no edge between, and its own edge is under it. */
-.pl-list .pl-needs-row { margin: 0; padding-left: calc(2.5rem + 2 * var(--space-5)); border-width: 0 0 1px; border-radius: unset; }
+.pl-list .f-fact.pl-needs-row { margin: 0; padding-left: calc(2.5rem + 2 * var(--space-5)); border-width: 0 0 1px; border-radius: unset; }
 .pl-list > li:last-child > .pl-needs-row:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
 .pl-row { display: flex; align-items: center; gap: var(--space-5); min-height: 3.2rem; padding: var(--space-3) var(--space-5); color: inherit; text-decoration: none; }
 a.pl-row:hover { background: var(--shade); }
@@ -1448,22 +1460,12 @@ a.pl-row:hover { background: var(--shade); }
 .pl-month, .pl-count { flex: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }
 /* What a row says it spent this month is the row's quiet word in the money's face; an amount standing alone at a row's end is money's. */
 .pl-month.money { color: var(--money); }
-.pl-needs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) var(--space-5); margin: 0 0 var(--space-5); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--wash); font-size: var(--size-body); line-height: var(--leading-body); }
+/* 需要… and 有新版本 are the set's fact (forms.css `.f-fact`); here only how each lays out its words and its button. */
+.f-fact.pl-needs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin: 0 0 var(--space-5); }
 /* On a page the line is the page's own sentence with a button of the page's height; under a row or a card it is the row's smaller line, its button a step under the row's words. */
 .pl-needs button { font-size: var(--size-body); line-height: var(--leading-body); }
 .pl-needs > a.button { font-size: var(--size-body); line-height: var(--leading-body); }
-.pl-needs-row { font-size: var(--size-small); line-height: var(--leading-small); }
 .pl-needs-row button { padding: var(--space-1) var(--space-4); font-size: var(--size-caption); line-height: var(--leading-small); }
-.pl-empty { padding: var(--space-6) 0 var(--space-7); }
-.pl-empty p { margin: 0; font-size: var(--size-body); line-height: var(--leading-body); }
-/* That a search found nothing is said in the small step, over the body-size way on. */
-.pl-nomatch p { font-size: var(--size-small); line-height: var(--leading-small); }
-.pl-empty button { margin-top: var(--space-3); font-size: var(--size-body); line-height: var(--leading-body); }
-/* Its words set its width, up to the limit; where they take two lines the lines are even, and Chinese breaks only at a stop or a space. */
-.pl-toast { position: fixed; z-index: 20; left: 1rem; right: 1rem; bottom: var(--space-7); width: fit-content; max-width: min(34rem, calc(100vw - 2rem)); margin: 0 auto; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; padding: var(--space-3) var(--space-5); border-radius: var(--radius); background: var(--ink); color: var(--ground); font-size: var(--size-small); line-height: var(--leading-small); opacity: 0; pointer-events: none; }
-.pl-toast.on { opacity: 1; pointer-events: auto; }
-.pl-toast-act { white-space: nowrap; }
-.pl-toast-first.pl-toast-break { display: block; }
 
 /* Words for a screen reader alone. */
 .unseen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1511,10 +1513,6 @@ a.pl-row:hover { background: var(--shade); }
 .pl-head-tools .pl-state { color: var(--quiet); white-space: nowrap; }
 .pl-head-tools .pl-q-state-bad .pl-failed-mark { margin-inline: calc(-1 * var(--space-1)); color: var(--bad); }
 @container pl-head (max-width: 30rem) { .pl-head-tools:has(> :nth-child(2)) { flex: 1 0 100%; justify-content: flex-end; } }
-.pl-menu { position: relative; }
-.pl-menu-list { position: absolute; z-index: 5; right: 0; top: calc(100% + var(--space-2)); display: flex; flex-direction: column; min-width: 10rem; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--hover); box-shadow: none; }
-.pl-menu-list[hidden] { display: none; }
-.pl-menu-list button { border: none; background: none; text-align: left; }
 .pl-tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--line); overflow-x: auto; }
 .pl-tab { padding: var(--space-3) var(--space-5); white-space: nowrap; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--quiet); text-decoration: none; }
 /* On a phone a vendor's four tabs fit the bar with narrower sides, so Settings is not cut at its edge. */
@@ -1587,7 +1585,6 @@ a.pl-row:hover { background: var(--shade); }
 .pl-version td { background: var(--wash); }
 .pl-version .pl-mname { font-weight: var(--weight-regular); }
 .pl-tick { width: 4.5rem; }
-.pl-tick input { display: block; width: 1rem; height: 1rem; margin: 0; }
 .pl-mname { display: flex; align-items: center; gap: var(--space-3); }
 /* A series' or a version's name with no place to break wraps inside its column rather than push the table and its price past the page. */
 .pl-series .pl-mname, .pl-series .pl-mname strong, .pl-series .pl-msub { overflow-wrap: anywhere; }
@@ -1615,13 +1612,13 @@ a.pl-row:hover { background: var(--shade); }
 .pl-meter:hover .pl-meter-fill, .pl-meter:focus-visible .pl-meter-fill { background: var(--ink); }
 .pl-tip { display: none; position: absolute; bottom: 0.9rem; left: 0; z-index: 3; padding: var(--space-2) var(--space-4); border: 1px solid var(--edge); border-radius: var(--radius-small); background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
 .pl-meter:hover > .pl-tip, .pl-meter:focus-visible > .pl-tip { display: block; }
-.pl-news { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin: var(--space-2) 0 var(--space-5); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--wash); font-size: var(--size-body); line-height: var(--leading-body); }
+.f-fact.pl-news { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin: var(--space-2) 0 var(--space-5); }
 .pl-list .pl-news-row { margin: 0; border-width: 1px 0 0; border-radius: unset; }
 .pl-list > li:last-child > .pl-news-row:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
 .pl-news-acts { display: flex; flex: none; gap: var(--space-3); }
 /* Update's ✓ stands where Update stood, its size, so the line does not move. */
 .pl-news .pl-done-mark { position: static; width: auto; min-width: 1.75rem; height: auto; padding: var(--space-2) var(--space-4); border: 1px solid transparent; background: none; font-size: var(--size-body); line-height: var(--leading-body); }
-.pl-updates { margin: 0 0 var(--space-6); }
+.f-fact.pl-updates { margin: 0 0 var(--space-6); }
 /* The one row of 我的 and the queue (sheet 1, ruled 2026-11-13): one line for its name and one under it, whatever it holds, so it keeps
    one height in every state and at every width; its name is the link and covers the row, and the end stands beside it. */
 .pl-rows > li.pl-row-item { container: pl-row / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
@@ -1676,18 +1673,16 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-spin.pl-beside { margin-inline-start: var(--space-3); vertical-align: middle; }
 /* Update's ring stands still where motion is reduced, as signed; its place and its name still say the press is being written down. */
 @media (prefers-reduced-motion: reduce) { button.pl-hold .pl-spin, .pl-spin.pl-beside { animation: none; } }
-/* The reminder that plugins have a new version: a filled dot after the word it marks. */
-.pl-new { display: inline-block; margin-left: var(--space-2); border-color: var(--ink); background: var(--ink); vertical-align: middle; }
+/* The dot for a new version is the set's (forms.css `.f-dot`); here only its place after the word it marks. */
+.f-dot.pl-new { margin-left: var(--space-2); vertical-align: middle; }
 /* A button takes the size step of the words it sits with: beside the page's own sentences, the body's. */
 .pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create { font-size: var(--size-body); line-height: var(--leading-body); }
 .pl-banner-text a.button { padding-top: var(--space-3); padding-bottom: var(--space-3); border-color: var(--line); }
 /* The banner's link lies on the wash, where the site's fill under the pointer is a step too slight to see: its edge answers. */
 .pl-banner-text a.button:hover { border-color: var(--edge); }
 /* On the Plugins page and in its cards a control is filled with the surface a list and a card are, inside the faint edge: a quiet button, a field and a tick box are darker than the page they lie on and one tone with a row or a card they lie on. Under the pointer a button is the wash, and since the wash is a step the eye barely tells from the surface, its edge goes to a control's, as a shelf card's does. */
-:where(.pl-page) button, :where(.pl-page, .pl-card-dialog) select, :where(.pl-page, .pl-card-dialog) input { border-color: var(--line); background: var(--hover); }
+:where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input { border-color: var(--line); background: var(--hover); }
 :where(.pl-page) button:hover:not(:disabled) { border-color: var(--edge); }
-/* A drop-down is a field: the browser sizes it by its own line, so the field's height is stated. */
-:where(.pl-page, .pl-card-dialog) select { height: calc(1em * var(--leading-body) + 2 * var(--space-2) + 2px); font-size: var(--size-body); }
 .pl-news .pl-quietbtn, .pl-quietbtn { border-color: transparent; background: none; color: var(--quiet); }
 /* A quiet button has no fill to change, so it answers the pointer in its words. */
 .pl-quietbtn:hover:not(:disabled) { border-color: transparent; background: none; color: var(--ink); }
@@ -1855,7 +1850,6 @@ button.pl-busy { display: inline-flex; align-items: center; justify-content: cen
 /* The page's one bar, the kinds and the order for both sections, stays at the window's top while the lists scroll under it; a card the
    keyboard reaches stops under the bar. */
 .pl-npm-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0 0 var(--space-5); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); background: var(--ground); }
-.pl-kinds { flex-wrap: wrap; }
 .pl-sort { margin-left: auto; }
 /*
  * The board's icon floats over the page's top right, where the bar sticks once Discover scrolls: from the moment the two share the window's top
@@ -2131,6 +2125,8 @@ a.sw-line:focus-visible { outline-offset: -2px; }
 /* ---- 账单, 充值 and 订阅 ---- */
 .sw-rule { margin: 0 0 var(--space-4); text-wrap: pretty; }
 .sw-ctl:has(> .sw-said.asks) { flex-wrap: wrap-reverse; row-gap: var(--space-2); }
+/* 在所有设备上退出登录 on its heading line: its refusal stands under the button at every width. */
+.sw-ctl.sw-under:has(> .sw-said.asks) { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
 .sw-amount { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 6rem; max-width: 100%; height: var(--space-8); padding: 0 var(--space-4); font-family: var(--font-mono); font-size: var(--size-small); font-variant-numeric: tabular-nums; }
 .sw-amount input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: none; text-align: right; }
 .sw-said { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }

@@ -276,16 +276,25 @@ export class AccountPages {
       h("div", { class: "sw-ctl" }, word, field));
   }
 
-  /** 在所有设备上退出登录, on the group's heading line: a press asks first, and its 退出登录 turns the button. */
+  #allFailed = false;
+  /** 在所有设备上退出登录 was refused away from this page, after the session was renewed: the page says it as its own press's refusal. */
+  refusedAll(): void { this.#allFailed = true; }
+  /** 在所有设备上退出登录, on the group's heading line: a press asks first, and its 退出登录 turns the button; refused, the line says so under it until the next press. */
   #signOutAll(): HTMLElement {
     const say = this.ports.say;
     const button = this.#waits.ring("sign-out", h("button", { type: "button", class: "f-btn sw-btn", "data-key": "sign-out" }, say("sw.signOutAll")));
     button.addEventListener("click", () => {
       if (this.#waits.has("sign-out")) return;
+      if (this.#allFailed) { this.#allFailed = false; button.parentElement?.querySelector(".sw-said")?.remove(); }
       confirmStep(this.ports.home(), say, { ask: say("sw.allAsk"), yes: say("sw.signOut"), history: this.ports.history(), back: () => this.#giveBack("sign-out"),
-        then: () => { this.#giveBack("sign-out"); void this.#waits.run("sign-out", () => this.ports.signOutEverywhere(), this.#control("sign-out")); } });
+        then: () => {
+          this.#giveBack("sign-out");
+          let failed = false;
+          void this.#waits.run("sign-out", () => this.ports.signOutEverywhere().then(undefined, () => { this.#allFailed = true; failed = true; }), this.#control("sign-out"))
+            .then(() => { if (failed) this.ports.redraw("sign-out"); });
+        } });
     });
-    return button;
+    return h("div", { class: "sw-ctl sw-under" }, button, this.#allFailed && h("span", { class: "sw-said asks f-line bad", role: "alert" }, say("sw.allFailed")));
   }
 
   #devices: readonly Device[] | "unread" | undefined;

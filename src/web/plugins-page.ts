@@ -1,5 +1,5 @@
 import { linked, OFFER } from "./box-words.js";
-import { ComputerPending, MONEY_AS, isMember, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmOrder, type NpmPackage, type PackageList, type Provider, type Words } from "./backend.js";
+import { ComputerPending, MONEY_AS, isMember, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmPackage, type PackageList, type Provider, type Words } from "./backend.js";
 import type { Money } from "../shared/money.js";
 import { isOurs } from "../shared/package-names.js";
 import { declaredBy, nameIn, vendorIn, type Bundle, type Catalogue, type Plugin } from "./catalogue.js";
@@ -16,15 +16,17 @@ import { failedInstalls, linkedBy, sharedEnds,
 import { packageProvider, PLUGIN_PROVIDERS } from "../shared/provider-packages.js";
 import { factsLine, isPiPackage, linksLine, namesMaker, piMark } from "./plugins-card.js";
 import { Doing, doingName, endSaid, failureToast, type About, type Told } from "./plugins-doing.js";
-import { hideTipWithin, switchButton, toastStay, type Menu } from "./forms.js";
+import { choice, hideTipWithin, menu, menuRow, searchBox, select, switchButton, tip, toast, type Menu } from "./forms.js";
 import { iconAct, moreMenu, rowMark, rowShell } from "./plugins-row.js";
 import type { Band } from "./guide-band.js";
+import type { Heard } from "./option-card.js";
 import { newDot, offered as updatesOffered, rowUpdate, sendUpdates, updatesLine, type UpdateContext } from "./plugins-update.js";
 import type { FeatureWorld } from "./feature-card.js";
-import { cancelPlace, installRow, queued, queueOf, queueRow, queueSection, retryPlace, runningRow, updateHeld, type Power, type QueueContext, type RowHead, type QueueRow } from "./plugins-queue.js";
+import { cancelPlace, installRow, queued, queueOf, queueRow, queueSection, retryPlace, runningRow, updateHeld, type Power, type QueueContext, type RowHead, type QueueRow, type Stands } from "./plugins-queue.js";
 import { Clicks, REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
 import { ItemPage, ago, recordShape, cardsFor, here, type FailedRow, type ItemContext, type KeptReads, type Tab } from "./plugins-item.js";
 import { authored, galleryPlugin, npmNameOf, thirdInitial, thirdMark, withGallery, type Declared } from "./plugins-npm.js";
+import { icon } from "./spend-chart.js";
 import { bar, block, busyMark, keepRows, ringed, rowsFor, skeleton, spinner, Waits } from "./waiting.js";
 import { again, cardFor, factLine, failureLine, holdRows, install, remove, seekCard, turnOff, turnOn, type CardContext } from "./plugins-cards.js";
 import type { Say } from "./stream-view.js";
@@ -80,6 +82,8 @@ export type PluginsPagePorts = {
   readonly power?: () => Power;
   /** A list was read: what the line above the message box names may have changed. */
   readonly listRead?: () => void;
+  /** A press was written down: the queue holds what it asked from now, before any list read after it, which a busy computer answers late. */
+  readonly written?: () => void;
 };
 
 /** A line icon from the page's marks, in the text's own colour. */
@@ -102,6 +106,8 @@ export const cardsShape = (word: string, shelves: number): HTMLElement => skelet
 const rowShape = (): HTMLElement => h("li", {}, h("div", { class: "pl-row" }, block(h("span", { class: "tile" })), h("span", { class: "pl-row-text" }, bar(4), bar(9, "small"))));
 /** Yours not read yet: a shelf of as many rows as this browser drew there last. */
 export const rowsShape = (word: string): HTMLElement => skeleton(word, h("section", { class: "pl-shelf" }, shelfHead(), h("ul", { class: "pl-list pl-rows" }, ...Array.from({ length: rowsFor("yours") }, rowShape))));
+
+const CHEVRON = "M6 4l4 4-4 4";
 
 /** A record's mark: its vendor's logo, its line icon or its own drawing, else its initial. */
 export function tile(item: Item, big = false, language: Language = "en"): HTMLElement {
@@ -139,6 +145,7 @@ const LANDED_MS = 2400;
 export const PENDING_AGAIN_MS = 3_000;
 /** The place the list's heading holds, for the keyboard a removal leaves with no card to go to. */
 const HEADING = "heading";
+const CREATE = "create";
 
 /** The place the banner's Install holds, by which the keyboard finds it again. */
 const BANNER_ACT = "banner-act";
@@ -150,6 +157,9 @@ const EMPTY: Held = { catalogue: { plugins: [], bundles: [], words: {} }, packag
  * the same shelves. A card or a row is one link onto its record's page. What the person holds is read from the backend, each read on
  * its own, so one that fails leaves only its own part empty.
  */
+/** Where a row stands with cx's computer on and the row not ended. */
+const ON: readonly Stands[] = ["running", "turn", "after"];
+
 export class PluginsPage {
   readonly element = h("div", { class: "pl-page" });
   #held: Held = EMPTY;
@@ -180,17 +190,18 @@ export class PluginsPage {
   /** The search the address last named: the same address shown again, as when a card over it closes, leaves what was typed since. */
   #named: string | undefined;
   /** Said after an action that has no page of its own to show, such as + installing a model plugin; announced, and gone after a moment. */
-  readonly #toast = h("p", { class: "pl-toast", role: "status" });
+  readonly #toast = toast();
   /** The ⋮ menus of the rows drawn now, by their slot. */
   readonly #menus = new Map<string, Menu>();
-  #toastTimer: ReturnType<typeof setTimeout> | undefined;
-  #toastStay = 0;
-  readonly #toastHeld = new Set<"pointer" | "keyboard">();
+  /** The cards a plugin card in the chat holds, drawn again at each of the page's draws while they stand in the chat. */
+  #inChat: { readonly box: HTMLElement; readonly draw: () => void; was: boolean }[] = [];
   /**
    * Where the keyboard goes once it is drawn: a page reached from another one, or from an address typed in, takes it to its title; a
    * record's tab pressed keeps it on that tab.
    */
   #toFocus: "title" | "tab" | undefined;
+  /** Discover and Yours were switched by a key: the keyboard stays on the view, as on a record's tab. */
+  #viewKeyed = false;
   /** The last thing the person pressed was a key: a title the page moves to then draws the keyboard's ring, after a pointer's press it does not. */
   #keyed = false;
   /** The person said "Don't show again" to the rule cx buys by: read with their card choices, and taken at the press. */
@@ -250,6 +261,7 @@ export class PluginsPage {
     const row = clicks.findLast((click) => click.waiting !== undefined)?.waiting;
     if (row !== undefined) { this.#answered = { waiting: row, at: ++this.#heard }; this.#held = { ...this.#held, packages: asAsked(this.#held.packages, row) }; }
     if (about !== undefined && clicks.length > 0) this.#doing.written(about.item);
+    if (row !== undefined) this.ports.written?.();
     return waits ? this.#clicks.ended(clicks) : Promise.resolve("done");
   };
   /** The series unfolded on a vendor's Models tab, each by its plugin and its name, until the page is loaded anew. */
@@ -270,9 +282,8 @@ export class PluginsPage {
   #chatLand: string | undefined;
   /** The record a removal just took, by its address, until the list it lands on is drawn from a read begun after it: the keyboard goes there. */
   #removed: { readonly at: string; read: boolean } | undefined;
-  /** Create's menu is open, with the listener that closes it on a click elsewhere: a redraw the seller did not ask for keeps both. */
-  #createOpen = false;
-  #createAway: ((event: Event) => void) | undefined;
+  /** The address and route last drawn, its search with it: another closes what this one opened, and a redraw at it keeps it. */
+  #address: string | undefined;
   /** Pi plugins read so far, kept while the seller opens a package from it and comes back. */
   #third: ThirdList | undefined;
   /** The packages made for ComChatX by someone else, read once a load. */
@@ -289,12 +300,7 @@ export class PluginsPage {
     // The control a click replaced is found again by the place it holds, so the keyboard stays where the seller pressed.
     this.#doing.members = (bundle) => membersOf(this.#held, bundle);
     this.#doing.changed = () => { const keep = this.#focused(); this.draw(); if (this.#route.kind === "plugin" || this.#route.kind === "bundle" || this.#route.kind === "chat") this.#page?.page.again(); keep?.(); };
-    // A press on the toast does not take the keyboard: it would stay with no one on it.
-    this.#toast.addEventListener("mousedown", (event) => event.preventDefault());
-    this.#toast.addEventListener("pointerenter", () => this.#hold("pointer", true));
-    this.#toast.addEventListener("pointerleave", () => this.#hold("pointer", false));
-    this.#toast.addEventListener("focus", () => this.#hold("keyboard", true));
-    this.#toast.addEventListener("blur", () => this.#hold("keyboard", false));
+    this.#toast.element.classList.add("pl-toast");
     // A window's width changes how tall a card is, so the size held under a line is measured again.
     globalThis.addEventListener?.("resize", () => { holdRows(this.element); this.#barClear(); this.#stick(); });
   }
@@ -416,7 +422,7 @@ export class PluginsPage {
       // A removal or a switch cx's computer has not done yet is drawn done, as the seller asked: it does it when it wakes.
       const packages = asAsked(list.packages, list.waiting ?? []);
       const providers = provided?.providers;
-      const held: Held = { catalogue: drawnCatalogue(catalogue, this.#features, packages, sources, served, list.onImage, accounts), packages, onImage: list.onImage, sources, models: vendorsOf(providers), newest, ...(served === undefined ? {} : { served }), ...(accounts === undefined ? {} : { accounts }), ...(providers === undefined ? {} : { providers }), ...(series === undefined ? {} : { series }), ...(chat === undefined ? {} : { chat }), ...(account === undefined ? {} : account), ...(bundles === undefined ? {} : { pressed: bundles.held }), ...(list.ends === undefined ? {} : { failedInstalls: failedInstalls(list.ends) }), ...(isMember(this.ports.me()) ? { member: true as const } : {}) };
+      const held: Held = { catalogue: drawnCatalogue(catalogue, this.#features, packages, sources, served, list.onImage, accounts), packages, onImage: list.onImage, sources, models: vendorsOf(providers), newest, ...(served === undefined ? {} : { served }), ...(accounts === undefined ? {} : { accounts }), ...(providers === undefined ? {} : { providers }), ...(series === undefined ? {} : { series }), ...(chat === undefined ? {} : { chat }), ...(account === undefined ? {} : account), ...(bundles === undefined ? {} : { pressed: bundles.held }), ...(list.ends === undefined ? {} : { failedInstalls: failedInstalls(list.ends) }), ...(isMember(this.ports.me()) ? { member: true as const } : {}), ...(list.asleep ? { kept: true as const } : {}) };
       // A computer that is off or not set up yet is no failure: the list is said to wait for it, and a read that failed beside it is offered again.
       return { held, unread: unread || why !== undefined, why: why ?? (unread ? "failed" : undefined), retry: unread || why === "failed", listed: why === undefined, list, provided: provided !== undefined };
     };
@@ -493,7 +499,7 @@ export class PluginsPage {
     // An update already asked for is nothing left to press: its package is not counted.
     const asked = new Set((list.waiting ?? []).filter((click) => click.op === "update").map((click) => click.source));
     const newest = Object.entries(await this.#newest(catalogue, packages)).filter(([name]) => !asked.has(`npm:${name}`));
-    this.#glanced = { ...EMPTY, catalogue: drawnCatalogue(catalogue, this.#features, packages, [], undefined, list.onImage, undefined), packages, onImage: list.onImage, newest: Object.fromEntries(newest) };
+    this.#glanced = { ...EMPTY, catalogue: drawnCatalogue(catalogue, this.#features, packages, [], undefined, list.onImage, undefined), packages, onImage: list.onImage, newest: Object.fromEntries(newest), ...(list.asleep ? { kept: true as const } : {}) };
   }
 
   /**
@@ -606,6 +612,7 @@ export class PluginsPage {
     const last = newest ?? (this.#loaded && !this.#early ? this.#held.newest : held.newest);
     const read: Held = last === undefined ? held : { ...held, newest: last };
     const kept = answered !== undefined && answered.at > (this.#heardAt.get(list) ?? 0) ? { ...read, packages: asAsked(read.packages, answered.waiting) } : read;
+    const flipped = this.#loaded && (this.#held.kept === true) !== (kept.kept === true);
     this.#held = provide === undefined ? kept : provide(kept);
     this.#providing = !provided && provide === undefined;
     whole = true;
@@ -636,16 +643,21 @@ export class PluginsPage {
     const now = rows.map((row) => row.id!);
     const left = listed ? this.#queued.filter((row) => !now.includes(row.id!)) : [];
     if (left.length > 0) void this.ports.changed(left.flatMap((row) => (row.act === "update" && list.ends?.some((end) => end.op === "update" && end.ok && end.source === row.source) ? npmNameOf(row.source) ?? [] : [])), list.packages.length);
-    if (listed && now.join(" ") !== this.#queued.map((row) => row.id).join(" ")) { this.#queued = rows; this.#queuedSince = Date.now(); }
+    if (listed && now.join(" ") !== this.#queued.map((row) => row.id).join(" ")) this.#queuedSince = Date.now();
+    // A list the platform answers from what it kept, as it does while a change runs, says nothing of where a row stands: a row last seen
+    // with the computer on stands so until the computer's own list or the row's end says otherwise, and the page's reads go on for it.
+    if (listed) this.#queued = rows.map((row) => { const seen = this.#queued.find((one) => one.id === row.id); return list.asleep && seen !== undefined && ON.includes(seen.stands) ? { ...row, stands: seen.stands } : row; });
     // cx's computer runs what the queue holds one by one and says each only to a read: on, with something in the queue that has not
     // failed, the list is read again as often as a click of the page's is, until it no longer says so, or until the queue has stood
     // unchanged as long as a click is waited for, when the next opening reads it. Off or starting, nothing runs until it is on, and the
     // start's end reads the list, whether or not anyone looks at the page.
     clearTimeout(this.#queueTimer);
-    const runs = this.#power() !== "off" && this.#rows().some((row) => row.stands !== "failed");
+    const runs = this.#power() !== "off" ? this.#rows().some((row) => row.stands !== "failed") : this.#queued.some((row) => ON.includes(row.stands));
     if (listed && runs && Date.now() - this.#queuedSince < WAIT_BOUND_MS) this.#queueTimer = setTimeout(() => { void this.load(); }, REREAD_MS);
     if (listed) this.ports.listRead?.();
     this.draw();
+    // Whether the list is the computer's or the one the platform kept changes the sidebar's words, which are drawn where the app draws.
+    if (flipped) this.ports.glanced?.();
     // A switch the list took whose end then failed, heard in this read, is told once, as a failure told at once is; a line in view that
     // says it already is the telling.
     for (const about of late) this.#tellAway(this.#say(`pl.fail.${about.act}` as StringKey, { name: this.#name(about.item) }), about, true);
@@ -686,7 +698,7 @@ export class PluginsPage {
     host.style.marginBottom = band?.side === "foot" ? `${band.px}px` : "";
   }
 
-  leave(): void { this.giveWay(null); this.#away = true; this.#page?.page.leave(); this.#sought = ""; this.#named = undefined; this.#removed = undefined; this.#doing.leave(); this.#unland(); this.#lands = true; this.#shutCreate(); this.#listAt = undefined; }
+  leave(): void { this.giveWay(null); this.#away = true; this.#page?.page.leave(); this.#sought = ""; this.#named = undefined; this.#removed = undefined; this.#doing.leave(); this.#unland(); this.#lands = true; this.#menus.get(CREATE)?.close(false); this.#address = undefined; this.#listAt = undefined; }
 
   show(route: Route): void {
     // A member chooses no models: the organization's admin does, so the models page's address opens 我的, where they stand.
@@ -723,9 +735,10 @@ export class PluginsPage {
     const tabbed = moved && !left && (route.kind === "plugin" || route.kind === "bundle") && from.kind === route.kind && route.tab !== from.tab;
     // Each address of the chat's models page is the same page for what is open but a new arrival for the keyboard, as one of another page is.
     const rechat = moved && route.kind === "chat" && from.kind === "chat";
-    this.#toFocus = returned !== undefined ? undefined : this.#away || left || rechat ? "title" : tabbed ? "tab" : moved ? undefined : this.#toFocus;
+    const keyed = this.#viewKeyed && left && route.kind === "home" && from.kind === "home";
+    this.#viewKeyed = false;
+    this.#toFocus = returned !== undefined ? undefined : this.#away || (left && !keyed) || rechat ? "title" : tabbed || keyed ? "tab" : moved ? undefined : this.#toFocus;
     this.#away = false;
-    if (moved) this.#shutCreate();
     if (route.kind === "home" && route.land !== undefined) { if (moved || this.#lands) this.#landed = { shelf: route.land, seen: false }; }
     else this.#unland();
     this.#chatLand = route.kind === "chat" && route.land !== undefined && (moved || this.#lands) ? route.land : moved ? undefined : this.#chatLand;
@@ -771,7 +784,7 @@ export class PluginsPage {
     const to = this.#toFocus;
     if (to === undefined) return;
     if (((this.#route.kind === "home" || this.#route.kind === "chat") && this.#route.land !== undefined) || this.#removed !== undefined) { this.#toFocus = undefined; return; }
-    const target = this.element.querySelector?.<HTMLElement>(to === "title" ? "h1" : `.pl-tab[aria-selected="true"]`);
+    const target = this.element.querySelector?.<HTMLElement>(to === "title" ? "h1" : `.pl-tab[aria-selected="true"], .pl-views [aria-selected="true"]`);
     if (target === null || target === undefined) return;
     this.#toFocus = undefined;
     if (to === "title" && target.getAttribute?.("tabindex") === null) target.setAttribute("tabindex", "-1");
@@ -839,11 +852,90 @@ export class PluginsPage {
     // Who opens a float closes it: a tip on a row and an open ⋮ are closed by the set's own close before their row is drawn again; a ⋮
     // that was open is opened again on its new row, where the list still holds it, as the record's own ⋮ stays open across a redraw.
     hideTipWithin(this.element);
-    const opened = [...this.#menus].find(([slot]) => placed(this.element, slot)?.getAttribute("aria-expanded") === "true")?.[0];
+    // Another address, or the same path searched for something else, closes a menu the last one opened before anything is drawn at it,
+    // with no focus sent back to its opener and none left in it, and opens it nowhere: the app draws a new address before it shows it.
+    const address = `${globalThis.location?.hash ?? ""} ${JSON.stringify(this.#route)}`;
+    const moved = address !== this.#address;
+    this.#address = address;
+    const opened = moved ? undefined : [...this.#menus].find(([slot]) => placed(this.element, slot)?.getAttribute("aria-expanded") === "true")?.[0];
+    if (moved) {
+      const focus = globalThis.document?.activeElement;
+      const held = focus?.closest(".f-menu");
+      for (const open of this.#menus.values()) open.close(false);
+      if (held?.hasAttribute("hidden") === true) (focus as HTMLElement).blur();
+    }
     if (opened !== undefined) this.#menus.get(opened)!.close(true);
     this.#menus.clear();
     this.#drawPage();
     if (opened !== undefined) this.#menus.get(opened)?.open();
+    this.#inChat = this.#inChat.filter((one) => !one.was || one.box.isConnected);
+    for (const one of this.#inChat) if (one.box.isConnected) { one.was = true; one.draw(); }
+  }
+
+  /**
+   * A plugin card's rows in the chat, after Claude's: for each name the page can draw, a row of a chevron, its mark, its name and one grey
+   * line of its description, and at its end the page's own control for it, Install, its ring or ✓; a name it cannot draw is left out. The
+   * chevron opens the row to the description whole, the facts Discover's card prints and the way to its page. The first Install pressed
+   * is `heard.pressed`'s, before the page's own install; with every name read and none drawn, `heard.none` is told.
+   */
+  chatRows(names: readonly string[], heard: Heard): HTMLElement {
+    const box = h("div", { class: "pc-rows" });
+    const open = new Set<string>();
+    const draw = (): void => {
+      const found = names.map((name) => [name, this.#chatPlugin(name)] as const);
+      const shown = found.filter((one): one is readonly [string, Plugin] => typeof one[1] === "object");
+      if (found.some(([, one]) => one === "reading")) { box.setAttribute("aria-busy", "true"); fill(box, ...names.map(() => h("div", { class: "pc-row" }, h("div", { class: "pc-line" }, block(h("span", { class: "tile" })), bar(6))))); return; }
+      box.removeAttribute("aria-busy");
+      if (shown.length === 0) heard.none?.();
+      const focused = globalThis.document?.activeElement;
+      const at = focused instanceof HTMLElement && box.contains(focused) ? focused.dataset["focus"] : undefined;
+      fill(box, ...shown.map(([name, plugin]) => this.#chatRow(name, plugin, open, draw, heard.pressed === undefined ? undefined : () => heard.pressed!(name))));
+      if (at !== undefined) box.querySelector<HTMLElement>(`[data-focus="${CSS.escape(at)}"]`)?.focus();
+    };
+    this.#inChat.push({ box, draw, was: false });
+    if (!this.#asked) void this.load();
+    draw();
+    return box;
+  }
+
+  /** One row of a plugin card: the chevron, mark, name and line as one press that opens it, then the page's control; opened, what Discover's card says of it. */
+  #chatRow(name: string, plugin: Plugin, open: Set<string>, draw: () => void, pressed?: () => void): HTMLElement {
+    const say = this.ports.say;
+    const language = this.ports.language();
+    const about = this.#about(plugin);
+    const opened = open.has(name);
+    const more = `pc-more-${name.replace(/[^a-z0-9-]/g, "-")}`;
+    const third = !madeByUs(plugin) && (plugin.npm !== undefined || plugin.own === true);
+    const words = { say, language, ago: (iso: string) => ago(iso, this.ports.backend.now(), language, say) };
+    return h("div", { class: "pc-row", ...(opened ? { "data-open": "" } : {}) },
+      h("div", { class: "pc-line" },
+        h("button", { type: "button", class: "pc-open", "aria-expanded": String(opened), "aria-controls": more, "data-focus": `pc ${name}`, onclick: () => { if (opened) open.delete(name); else open.add(name); draw(); } },
+          h("span", { class: "pc-chevron", "aria-hidden": "true" }, icon(CHEVRON)), tile(plugin, false, language),
+          h("span", { class: "pc-name" }, this.#name(plugin)), h("span", { class: "pc-about", dir: "auto" }, about)),
+        ...this.#act(plugin, pressed, true)),
+      h("div", { class: "pc-more", id: more, hidden: !opened },
+        h("p", { class: "pc-whole", dir: "auto" }, plugin.description?.[language] || about),
+        factsLine(words, plugin, this.#byOrganization(plugin)),
+        (plugin.onNpm !== undefined || third) && linksLine(say, plugin.onNpm, [third && thirdMark(say)]),
+        h("a", { class: "pc-page", href: href.item(plugin) }, say("fd.details"))));
+  }
+
+  /**
+   * The plugin a name in the chat names as Discover would draw it: one the catalogue offers by its record, another's by npm's own words, as the page
+   * reads them; "reading" while that read is out. A name Discover lists nowhere, or npm does not have, is none.
+   */
+  #chatPlugin(name: string): Plugin | "reading" | undefined {
+    if (!this.#loaded || this.#early) return "reading";
+    const record = this.#held.catalogue.plugins.find((one) => one.own !== true && (one.onNpm?.name === name || one.box?.package === name));
+    if (record !== undefined || isOurs(name)) return record;
+    if (packageProvider(`npm:${name}`) !== undefined) return undefined;
+    const listed = this.#made?.packages.find((one) => one.name === name) ?? this.#third?.packages.find((one) => one.name === name);
+    if (listed !== undefined || this.#held.catalogue.plugins.some((one) => one.npm === name)) return this.#galleryPlugin(name, listed);
+    const said = this.#npmSaid.get(name);
+    if (said === "unknown" || (said === undefined && this.#npmFailed.has(name))) return undefined;
+    if (said !== undefined) return this.#galleryPlugin(name, said);
+    void this.#npmRead(name).then(() => this.draw());
+    return "reading";
   }
 
   #drawPage(): void {
@@ -852,9 +944,9 @@ export class PluginsPage {
     if (route.kind !== "home" && this.#waiting(route)) { const back = this.#back(); fill(this.element, h("div", { class: "pl-item" }, h("p", { class: "back" }, h("a", { href: back.href }, this.#say("pl.pg.back", { name: back.name }))), recordShape(this.#say("stream.loading")))); return; }
     const keep = this.#focused();
     // An address with nothing at it is no list to go back to.
-    if (route.kind === "home" && this.#loaded && !this.#unread && this.#bare(route)) { this.#drop(undefined); this.#list0 = undefined; fill(this.element, ...this.#unknown(), this.#toast); keep?.(); return; }
+    if (route.kind === "home" && this.#loaded && !this.#unread && this.#bare(route)) { this.#drop(undefined); this.#list0 = undefined; fill(this.element, ...this.#unknown(), this.#toast.element); keep?.(); return; }
     // The record page is kept for the way back, but a sign-in lives on its Settings alone: a list ends it.
-    if (route.kind === "home") { this.#page?.page.leave(); this.#home(route); this.element.append(this.#toast); holdRows(this.element); this.#barClear(); this.#stick(); keep?.(); return; }
+    if (route.kind === "home") { this.#page?.page.leave(); this.#home(route); this.element.append(this.#toast.element); holdRows(this.element); this.#barClear(); this.#stick(); keep?.(); return; }
     // A landing puts the keyboard where it lands, over wherever it was.
     if (route.kind === "chat") { if (!this.#chat(route)) keep?.(); return; }
     const held = this.#held;
@@ -864,7 +956,7 @@ export class PluginsPage {
     if (gone !== undefined) {
       this.#drop(undefined);
       const back = h("a", { href: "#/plugins" }, `← ${this.#say("nav.plugins")}`);
-      fill(this.element, h("p", { class: "back" }, back), factLine({ held, say: this.ports.say, language: this.ports.language() }, gone, new Set(["not_listed"])), this.#toast);
+      fill(this.element, h("p", { class: "back" }, back), factLine({ held, say: this.ports.say, language: this.ports.language() }, gone, new Set(["not_listed"])), this.#toast.element);
       keep?.();
       // The switch that was pressed is drawn no longer: the keyboard it had goes to the way back.
       const active = globalThis.document?.activeElement;
@@ -873,10 +965,10 @@ export class PluginsPage {
     }
     // One of ours not read whole has no record to draw yet: its address says ours could not be read, and reads them again.
     if (item === undefined && route.kind === "plugin" && route.npm !== undefined && isOurs(route.npm) && held.catalogue.oursRead !== undefined) {
-      this.#drop(undefined); fill(this.element, this.#unknown()[0]!, this.#oursUnread(true), this.#toast); keep?.(); return;
+      this.#drop(undefined); fill(this.element, this.#unknown()[0]!, this.#oursUnread(true), this.#toast.element); keep?.(); return;
     }
     // Under a failed read a record the catalogue names keeps its page, which says the read failed; only an unknown address is nothing.
-    if (item === undefined || (!isBundle(item) && !this.#unread && !shown(held, item))) { this.#drop(undefined); fill(this.element, ...this.#unknown(), this.#toast); keep?.(); return; }
+    if (item === undefined || (!isBundle(item) && !this.#unread && !shown(held, item))) { this.#drop(undefined); fill(this.element, ...this.#unknown(), this.#toast.element); keep?.(); return; }
     const context = this.#context(item);
     // One record page a route: a redraw the seller did not ask for keeps it whole, typed words, an open menu and focus included, and
     // its reads fire once, when the route is opened; a changed world draws it again from what it already read.
@@ -886,7 +978,7 @@ export class PluginsPage {
     const page = kept?.page ?? new ItemPage(context);
     page.context = context;
     this.#drop({ key, page, held: held, unread: this.#unread, language: context.language, back: context.back.href });
-    if (this.element.firstChild !== page.element) fill(this.element, page.element, this.#toast);
+    if (this.element.firstChild !== page.element) fill(this.element, page.element, this.#toast.element);
     if (kept === undefined) {
       if (isBundle(item)) page.drawBundle(item, tab);
       else void page.plugin(item, tab).then(() => { this.#seek(); this.#title(); }, () => undefined);
@@ -961,7 +1053,7 @@ export class PluginsPage {
     const page = kept?.page ?? new ItemPage(context);
     page.context = context;
     this.#drop({ key, page, held: this.#held, unread: this.#unread, language: context.language, back: context.back.href });
-    if (this.element.firstChild !== page.element) fill(this.element, page.element, this.#toast);
+    if (this.element.firstChild !== page.element) fill(this.element, page.element, this.#toast.element);
     const land = this.#chatLand;
     this.#chatLand = undefined;
     if (land !== undefined) page.land(land);
@@ -997,12 +1089,15 @@ export class PluginsPage {
     const active = globalThis.document?.activeElement;
     if (active === undefined || active === null || !(active instanceof HTMLElement) || !this.element.contains(active)) return undefined;
     // The toast is one element drawn again in place: a redraw lifts it out and the keyboard with it.
-    if (active === this.#toast) return () => { if (globalThis.document.activeElement !== active) active.focus({ preventScroll: true }); };
+    if (active === this.#toast.element) return () => { if (globalThis.document.activeElement !== active) active.focus({ preventScroll: true }); };
     const find = (): HTMLElement | null | undefined => {
       if (active instanceof HTMLInputElement && active.getAttribute("data-focus") === null) return this.element.querySelector<HTMLElement>(`input.${active.className.split(" ")[0] ?? ""}`);
       // A control whose words change with what it did, such as Sign in becoming Sign out, is found by the place it holds.
       const place = active.getAttribute("data-focus");
       if (place !== null) return placed(this.element, place);
+      // A value of the set's choice is named by its key.
+      const key = active.getAttribute("data-key");
+      if (key !== null) return this.element.querySelector<HTMLElement>(`[data-key="${key}"]`);
       const link = active.getAttribute("href"), label = active.getAttribute("aria-label");
       if (link !== null) return [...this.element.querySelectorAll<HTMLElement>("a")].find((one) => one.getAttribute("href") === link && one.className === active.className);
       if (label !== null) return [...this.element.querySelectorAll<HTMLElement>("button")].find((one) => one.getAttribute("aria-label") === label);
@@ -1048,49 +1143,7 @@ export class PluginsPage {
     return failureToast(this.ports.say, this.ports.language(), (names) => this.#list(names), this.#held, about, about === undefined ? undefined : this.#doing.failed(about.item), plain);
   }
   /** Says words in the toast for as long as they take to read; words that report a failure or name an act stay longer. */
-  #tell(words: string, asks = false): void {
-    // The way to try again closes a toast as one piece: no line ends inside it.
-    const act = this.#say("pl.tryAgain"), at = words.length - act.length - 1;
-    const [said, tail] = at > 0 && words.slice(at, -1) === act ? [words.slice(0, at), h("span", { class: "pl-toast-act" }, words.slice(at))] : [words, ""];
-    // Words that take two lines break where the first sentence ends, the money's fact standing alone on the first; one sentence is evened.
-    const end = /^(.+?(?:\.(?= \S)|。(?=\S)))\s*/su.exec(said)?.[1];
-    const first = end === undefined ? undefined : h("span", { class: "pl-toast-first" }, end);
-    fill(this.#toast, ...(first === undefined ? [said] : [first, said.slice(end!.length)]), tail);
-    this.#toast.classList.add("on");
-    if (first !== undefined && this.#lines() > 1) first.classList.add("pl-toast-break");
-    this.#fit();
-    // The keyboard can reach a toast only while it is said.
-    this.#toast.tabIndex = 0;
-    this.#toastStay = toastStay(words, asks);
-    this.#stay();
-  }
-  /** Words on two lines leave their box at its widest, however short the lines: the box is drawn in to the longer one. */
-  #fit(): void {
-    const toast = this.#toast;
-    const lines = this.#lineBoxes();
-    if (lines === undefined || new Set(lines.map((one) => Math.round(one.top))).size < 2) return;
-    const around = toast.getBoundingClientRect().width - toast.clientWidth + ["paddingLeft", "paddingRight"].reduce((sum, side) => sum + (parseFloat(getComputedStyle(toast)[side as "paddingLeft"]) || 0), 0);
-    toast.style.width = `${Math.ceil(Math.max(...lines.map((one) => one.right)) - Math.min(...lines.map((one) => one.left)) + around) + 1}px`;
-  }
-  /** The boxes of the toast's words as drawn at the width their words take; nothing where the page cannot measure them. */
-  #lineBoxes(): readonly DOMRect[] | undefined {
-    const range = globalThis.document?.createRange?.();
-    if (range === undefined || typeof range.getClientRects !== "function") return undefined;
-    this.#toast.style.width = "";
-    range.selectNodeContents(this.#toast);
-    return [...range.getClientRects()].filter((one) => one.width > 0);
-  }
-  #lines(): number { return new Set((this.#lineBoxes() ?? []).map((one) => Math.round(one.top))).size; }
-  /** Counts the toast's stay from now; with the pointer or the keyboard on it, it stays. */
-  #stay(): void {
-    clearTimeout(this.#toastTimer);
-    if (this.#toastHeld.size > 0) return;
-    this.#toastTimer = setTimeout(() => { this.#toast.classList.remove("on"); this.#toast.removeAttribute("tabindex"); this.#toast.textContent = ""; }, this.#toastStay);
-  }
-  #hold(by: "pointer" | "keyboard", on: boolean): void {
-    if (on) this.#toastHeld.add(by); else this.#toastHeld.delete(by);
-    this.#stay();
-  }
+  #tell(words: string, asks = false): void { this.#toast.tell(words, asks); }
 
   /** Where a record's back link goes: the record before it on the trail, named; else the list it was opened from, named as the Plugins page; else Discover. */
   #back(): { readonly href: string; readonly name: string } {
@@ -1114,54 +1167,41 @@ export class PluginsPage {
     const create = this.#held.member === true ? undefined : this.#createMenu();
     fill(this.element,
       h("h1", { tabindex: "-1", "data-focus": HEADING }, this.#say("nav.plugins")),
-      h("div", { class: "pl-bar" },
-        h("nav", { class: "pl-views", role: "tablist" }, ...(["discover", "yours"] as const).map((view) =>
-          h("a", { class: "pl-view", role: "tab", href: href.home(view, route.filter), "aria-selected": String(route.view === view) }, this.#say(view === "discover" ? "pl.discover" : "pl.yours"), ...(view === "yours" ? this.newDot() : [])))),
-        h("div", { class: "pl-tools" }, h("label", { class: "pl-searchbox" }, line("search") ?? "", search), create)),
+      h("div", { class: "pl-bar" }, this.#views(route),
+        h("div", { class: "pl-tools" }, searchBox(search), create)),
       body);
     fill(body, ...this.#shelves(route));
   }
 
   /**
-   * Create and its menu, holding the ways to make a plugin that have a route: uploading one, greyed, and asking cx; the official bundles
-   * are added in code, never here. Opened, the menu takes the keyboard on its first row that takes a press, and the arrows pass the greyed row;
-   * Escape, Tab and a click elsewhere close it, and Escape and Tab give the keyboard back to Create. Whether it is open is the page's, so the menu drawn again is open where the one before it was.
+   * Discover and Yours, the set's choice of two views: a press or a key goes to the other's address. Yours' dot is said in its name, as
+   * the words beside it were.
    */
-  #createMenu(): HTMLElement {
-    const item = (glyph: string, words: StringKey, go: () => void): HTMLButtonElement => h("button", { type: "button", role: "menuitem", class: "pl-create-item", onclick: () => { shut(false); go(); } }, line(glyph) ?? "", this.#say(words));
-    // Uploading is drawn and not yet offered: its row names no card, so an address that names Upload's loses it in place.
-    const greyed = (glyph: string, words: StringKey): HTMLButtonElement => h("button", { type: "button", role: "menuitem", class: "pl-create-item", disabled: true }, line(glyph) ?? "", this.#say(words));
-    const items = [
-      ...(this.#features.uploadPlugin ? [greyed("upload", "pl.createUpload")] : []),
-      item("chat", "pl.createAsk", () => this.ports.ask(this.#say("pl.createDraft"))),
-    ];
-    const panel = h("div", { class: "pl-menu-list pl-create-list", role: "menu", hidden: !this.#createOpen }, ...items);
-    const button = h("button", { type: "button", class: "primary pl-create", "aria-haspopup": "menu", "aria-expanded": String(this.#createOpen), onclick: () => { if (panel.hidden) open(); else shut(true); } },
-      line("plus") ?? "", h("span", {}, this.#say("pl.create")), line("chevron") ?? "");
-    const wrap = h("div", { class: "pl-menu" }, button, panel);
-    const away = (event: Event): void => { if (!(event.target instanceof Node) || !wrap.contains(event.target)) shut(false); };
-    const listen = (): void => { this.#shutCreate(); this.#createOpen = true; this.#createAway = away; globalThis.document?.addEventListener("click", away); };
-    const pressable = items.filter((one) => !one.disabled);
-    const open = (): void => { panel.hidden = false; button.setAttribute("aria-expanded", "true"); listen(); pressable[0]?.focus(); };
-    const shut = (back: boolean): void => { panel.hidden = true; button.setAttribute("aria-expanded", "false"); this.#shutCreate(); if (back) button.focus(); };
-    // The menu before this one was open: this one's own listener takes its place.
-    if (this.#createOpen) listen();
-    // The browser gives a press on a row that cannot be pressed no click, yet takes the keyboard from the menu: it stays where it was.
-    panel.addEventListener("pointerdown", (event) => { if ((event.target as Element | null)?.closest?.("button:disabled")) event.preventDefault(); });
-    panel.addEventListener("keydown", (event) => {
-      const at = pressable.indexOf(globalThis.document?.activeElement as HTMLButtonElement);
-      if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); shut(true); }
-      else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); pressable[(at + (event.key === "ArrowDown" ? 1 : pressable.length - 1)) % pressable.length]?.focus(); }
-      else if (event.key === "Home" || event.key === "End") { event.preventDefault(); pressable[event.key === "Home" ? 0 : pressable.length - 1]?.focus(); }
-    });
-    return wrap;
+  #views(route: HomeRoute): HTMLElement {
+    const views = ["discover", "yours"] as const;
+    const dot = this.newDot();
+    const yours = this.#say("pl.yours");
+    const { element } = choice({ label: this.#say("nav.plugins"), role: "tablist", held: views.indexOf(route.view),
+      values: [{ name: this.#say("pl.discover"), key: "view:discover" }, { name: `${yours}${dot.map((one) => (typeof one === "object" ? one.textContent : "")).join("")}`, shown: h("span", {}, yours, ...dot), key: "view:yours" }],
+      take: (index, by) => { this.#viewKeyed = by === "keys"; location.hash = href.home(views[index]!, route.filter); } });
+    element.classList.add("pl-views");
+    return element;
   }
 
-  /** Create's menu is open no longer, and nothing listens for the click that would close it. */
-  #shutCreate(): void {
-    this.#createOpen = false;
-    if (this.#createAway !== undefined) globalThis.document?.removeEventListener("click", this.#createAway);
-    this.#createAway = undefined;
+  /**
+   * Create and its menu, the set's, holding the ways to make a plugin that have a route: uploading one, greyed, and asking cx; the official
+   * bundles are added in code, never here. Like a row's ⋮, it is the page's to open again on the menu a redraw draws in its place.
+   */
+  #createMenu(): HTMLElement {
+    const label = this.#say("pl.create");
+    // Uploading is drawn and not yet offered: its row names no card, so an address that names Upload's loses it in place.
+    const greyed = (glyph: string, words: StringKey): HTMLButtonElement => { const row = menuRow(this.#say(words), () => undefined, line(glyph)); row.disabled = true; return row; };
+    const list = h("div", { class: "f-menu pl-create-list", role: "menu", "aria-label": label },
+      ...(this.#features.uploadPlugin ? [greyed("upload", "pl.createUpload")] : []),
+      menuRow(this.#say("pl.createAsk"), () => this.ports.ask(this.#say("pl.createDraft")), line("chat")));
+    const button = h("button", { type: "button", class: "primary pl-create", "data-focus": CREATE }, line("plus") ?? "", h("span", {}, label), line("chevron") ?? "");
+    this.#menus.set(CREATE, menu(button, list, { end: true }));
+    return h("div", { class: "pl-menu" }, button, list);
   }
 
   /** While the reads are out, the bar stands and the body draws the shelves' shape: Discover's cards, Yours' rows. */
@@ -1179,7 +1219,7 @@ export class PluginsPage {
     const said = `${this.ports.language()} ${this.#unreadSaid()} ${this.#retry}`;
     if (this.#unreadKept?.said === said) return this.#unreadKept.line;
     // The chat's line for an account without a computer has its way to 订阅, a link as the chat draws it.
-    const line = h("div", { class: "pl-empty pl-unread", role: "status" }, h("p", { class: "quiet" }, ...linked(this.#say(this.#unreadSaid()), OFFER)),
+    const line = h("div", { class: "pl-empty pl-unread", role: "status" }, h("p", { class: "f-empty" }, ...linked(this.#say(this.#unreadSaid()), OFFER)),
       this.#retry && h("button", { type: "button", class: "pl-retry", onclick: this.#waits.press("read-again", () => this.#readAgain()) }, this.#say("pl.tryAgain")));
     this.#unreadKept = { said, line };
     return line;
@@ -1311,7 +1351,7 @@ export class PluginsPage {
   #count(n: number): Child { return !this.#early && this.#held.catalogue.oursRead === undefined && h("span", { class: "count" }, String(n)); }
   /** Where ours could not be read, Discover and Yours say so, with Try again, rather than drawing one of ours as someone else's. */
   #oursUnread(said = this.#held.catalogue.oursRead === "failed"): Child {
-    return said && h("div", { class: "pl-empty", role: "status" }, h("p", { class: "quiet" }, this.#say("pl.npm.unreachable")),
+    return said && h("div", { class: "pl-empty", role: "status" }, h("p", { class: "f-empty" }, this.#say("pl.npm.unreachable")),
       this.#waits.ring("ours-again", h("button", { type: "button", "data-focus": "ours-again", onclick: this.#waits.press("ours-again", () => this.load()) }, this.#say("pl.tryAgain"))));
   }
   #shown(items: readonly Item[]): readonly Item[] { return items.filter((item) => matches(item, this.ports.language(), this.#sought)); }
@@ -1330,7 +1370,7 @@ export class PluginsPage {
   /** That nothing matches is said of the words typed, and only where some were. */
   #nothing(): HTMLElement {
     const sought = this.#sought.trim();
-    return h("div", { class: "pl-empty pl-nomatch" }, h("p", { class: "quiet" }, this.#say("pl.noMatch", { q: sought })),
+    return h("div", { class: "pl-empty pl-nomatch" }, h("p", { class: "f-empty" }, this.#say("pl.noMatch", { q: sought })),
       h("button", { type: "button", onclick: () => this.ports.ask(this.#say("pl.noMatchDraft", { q: sought })) }, this.#say("pl.noMatchAsk")));
   }
 
@@ -1404,13 +1444,16 @@ export class PluginsPage {
    * the window's top while the page scrolls under it; the head, which Discover and Yours share, keeps search.
    */
   #pageBar(bar: Third): HTMLElement {
-    const sort = h("select", { class: "pl-sort", "aria-label": this.#say("pl.npm.sortBy"), "data-focus": "sort", onchange: (event) => { location.hash = href.third({ kind: bar.kind, order: (event.target as HTMLSelectElement).value as NpmOrder }); } },
-      ...NPM_ORDERS.map((order) => h("option", { value: order, selected: order === bar.order }, this.#say(`pl.npm.order.${order}`))));
-    sort.value = bar.order;
-    return h("div", { class: "pl-npm-bar" },
-      h("nav", { class: "pl-filters pl-kinds", "aria-label": this.#say("pl.npm.kinds") }, ...(["all", ...NPM_KINDS] as const).map((kind) =>
-        h("a", { class: "pl-filter", href: href.third({ kind, order: bar.order }), "aria-current": kind === bar.kind ? "true" : undefined }, this.#say(`pl.npm.kind.${kind}`)))),
-      sort);
+    const sort = select({ label: this.#say("pl.npm.sortBy"), values: NPM_ORDERS.map((order) => this.#say(`pl.npm.order.${order}`)), held: NPM_ORDERS.indexOf(bar.order),
+      take: (index) => { location.hash = href.third({ kind: bar.kind, order: NPM_ORDERS[index]! }); } });
+    sort.button.classList.add("pl-sort");
+    sort.button.setAttribute("data-focus", "sort");
+    this.#menus.set("sort", { open: () => sort.button.click(), close: sort.close });
+    const kinds = ["all", ...NPM_KINDS] as const;
+    const kind = choice({ label: this.#say("pl.npm.kinds"), held: kinds.indexOf(bar.kind), values: kinds.map((one) => ({ name: this.#say(`pl.npm.kind.${one}`), key: `kind:${one}` })),
+      take: (index) => { location.hash = href.third({ kind: kinds[index]!, order: bar.order }); } }).element;
+    kind.classList.add("pl-kinds");
+    return h("div", { class: "pl-npm-bar" }, kind, sort.button);
   }
 
   /** The packages made for ComChatX by someone else, every step of them; the page is drawn again once they answer. A read that fails draws none, and is read again at the next visit. */
@@ -1486,7 +1529,7 @@ export class PluginsPage {
   #piSection(third: Third, shown: readonly NpmListed[]): HTMLElement {
     const list = this.#third;
     const left = list === undefined || list.state !== "ready" ? 0 : list.total - list.next;
-    const again = (place: string): HTMLElement => h("div", { class: "pl-empty", role: "status" }, h("p", { class: "quiet" }, this.#say("pl.npm.unreachable")),
+    const again = (place: string): HTMLElement => h("div", { class: "pl-empty", role: "status" }, h("p", { class: "f-empty" }, this.#say("pl.npm.unreachable")),
       this.#waits.ring(`third-again ${place}`, h("button", { type: "button", "data-focus": place, onclick: this.#waits.press(`third-again ${place}`, () => { if (list?.more === undefined) this.#third = undefined; return this.#readThird(third); }) }, this.#say("pl.tryAgain"))));
     return h("section", { class: "pl-section pl-third", "aria-labelledby": "pl-sec-pi" },
       h("h2", { class: "pl-section-title", id: "pl-sec-pi" }, this.#say("pl.section.pi")),
@@ -1546,7 +1589,7 @@ export class PluginsPage {
   /** ✓, named for what is installed; on a card it holds the place its + had, so the keyboard that pressed + stays on it. */
   #done(item: Item, word = false, place?: string): readonly Child[] {
     const name = this.#say("pl.installedName", { name: this.#name(item) });
-    return [h("span", { class: "pl-done-mark", role: "img", "aria-label": name, title: name, ...(place === undefined ? {} : { tabindex: "-1", "data-focus": place }) }, "✓"), word && (this.#held.member === true ? h("span", { class: "pl-done-word", "data-key": "org.installedBy" }, this.#say("org.installedBy")) : h("span", { class: "pl-done-word" }, this.#say("pl.installed")))];
+    return [tip(h("span", { class: "pl-done-mark", role: "img", "aria-label": name, ...(place === undefined ? {} : { tabindex: "-1", "data-focus": place }) }, "✓"), name), word && (this.#held.member === true ? h("span", { class: "pl-done-word", "data-key": "org.installedBy" }, this.#say("org.installedBy")) : h("span", { class: "pl-done-word" }, this.#say("pl.installed")))];
   }
 
   /** npm was asked for a name and has not answered it: the read is still out, or failed since the last load. */
@@ -1638,7 +1681,7 @@ export class PluginsPage {
    * A card's +, ✓ or the click still out, standing where + was, in words; ✓ is drawn once the world read again says it is installed, or
    * at once for an install that waits for cx's computer.
    */
-  #act(item: Item): readonly Child[] {
+  #act(item: Item, pressed?: () => void, pill = false): readonly Child[] {
     const whole = this.#whole(item);
     const busy = this.#doing.busy(item);
     const name = this.#say("pl.installName", { name: this.#name(item) });
@@ -1648,7 +1691,9 @@ export class PluginsPage {
     // turns its ring. An installed plugin keeps ✓ while it updates: Discover says nothing of a new version (ruled 2026-11-13).
     const queued = whole === true ? undefined : this.#inQueue(item);
     const shown = whole === true && busy?.act === "update" ? undefined : busy;
-    return queued !== undefined ? [queued] : shown !== undefined ? [busyMark(this.ports.say, this.ports.language(), item, shown, "card")] : whole === true ? this.#done(item, false, `act ${href.item(item)}`) : whole === false && this.#held.member !== true ? [h("button", { type: "button", class: "pl-act", "aria-label": name, title: name, "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "install", item), onclick: () => { void this.#add(item); } }, "+")] : waiting;
+    const add = (): HTMLElement => h("button", { type: "button", class: pill ? "pc-add" : "pl-act", "aria-label": name, "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "install", item), onclick: () => { pressed?.(); void this.#add(item); } }, pill ? this.#say("pl.install") : "+");
+    // The pill says its own word; + is named by its tip.
+    return queued !== undefined ? [queued] : shown !== undefined ? [busyMark(this.ports.say, this.ports.language(), item, shown, "card")] : whole === true ? this.#done(item, false, `act ${href.item(item)}`) : whole === false && this.#held.member !== true ? [pill ? add() : tip(add(), name)] : waiting;
   }
   /**
    * A card whose install waits in the queue holds a ring that stands still in ✓'s place, named for the queue and going to its row; while
@@ -1665,8 +1710,8 @@ export class PluginsPage {
     if (rows.length === 0) return undefined;
     if (rows.some((row) => row.stands === "running")) return busyMark(this.ports.say, this.ports.language(), item, { act: "install" }, "card");
     const words = this.#say("pl.q.inQueue", { name: this.#name(item) });
-    return h("a", { class: "pl-done-mark pl-queued", href: href.home("yours"), "aria-label": words, title: words, "data-focus": `act ${href.item(item)}`,
-      onclick: () => { this.#toQueue = rows[0]!; } }, h("span", { class: "pl-spin pl-still", "aria-hidden": "true" }));
+    return tip(h("a", { class: "pl-done-mark pl-queued", href: href.home("yours"), "aria-label": words, "data-focus": `act ${href.item(item)}`,
+      onclick: () => { this.#toQueue = rows[0]!; } }, h("span", { class: "pl-spin pl-still", "aria-hidden": "true" })), words);
   }
   /**
    * What a click on a card failed to do or found out, as a line of its own under the card's row: the card and its neighbours keep their
@@ -1769,7 +1814,7 @@ export class PluginsPage {
     const held = this.#withMade(this.#held);
     if (this.#unread && this.#why === "listing") return [rowsShape(this.#say(this.#listing()))];
     if (this.#unread) return [this.#unreadLine()];
-    const none = [h("div", { class: "pl-empty" }, h("p", { class: "quiet" }, this.#say("pl.noneYours")))];
+    const none = [h("div", { class: "pl-empty" }, h("p", { class: "f-empty" }, this.#say("pl.noneYours")))];
     // What waits in the queue is in it, not on a shelf, until it lands; a bundle joins its shelf once nothing it installs is in the queue.
     const rows = this.#rows();
     const queue = this.#sought.trim() === "" && filter === "all" ? queueSection(this.#queueContext(), rows) : undefined;

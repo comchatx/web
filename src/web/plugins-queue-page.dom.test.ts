@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FIRST_RELEASE, type Backend, type Me, type Package } from "./backend.js";
-import { CATALOGUE } from "./canned-catalogue.js";
-import { withRecords } from "./catalogue.js";
+import { CATALOGUE, OFFICIAL, OURS } from "./canned-catalogue.js";
+import { catalogueWith, withRecords } from "./catalogue.js";
+import { PlatformBackend } from "./platform-backend.js";
 import { REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
 import { PluginsPage } from "./plugins-page.js";
 import { clickStub } from "./plugins-test-kit.js";
@@ -218,5 +219,45 @@ describe("around a start, the list is read again as on a computer that was on, w
     await vi.advanceTimersByTimeAsync(REREAD_MS);
     await settle();
     expect(reads.mock.calls.length).toBe(before + 1);
+  });
+});
+
+describe("ours while the queue runs", () => {
+  const newer = OURS.map((one) => ({ ...one, version: "99.0.0" }));
+  /** The live backend's catalogue over a platform whose answers to `/plugins/ours` come in turn, counted. */
+  const live = (answers: readonly (() => Response)[]) => {
+    let asked = 0;
+    const fetch = async (path: string | URL | Request): Promise<Response> => (String(path) === "/plugins/ours" ? answers[asked++]!() : Response.json({ bundles: OFFICIAL }));
+    const backend = new PlatformBackend({ fetch: fetch as typeof globalThis.fetch, eventSource: () => { throw new Error("no stream"); }, clientId: "web-tab", go: vi.fn(), leaving: { set: vi.fn(), take: () => false }, renewing: { set: vi.fn(), take: () => undefined }, now: () => 0, zone: () => "UTC" });
+    return { backend, asked: () => asked };
+  };
+
+  it("asks the platform for ours no second time at the queue's reads: on a whole answer, and after an entry whose read failed or was not whole", async () => {
+    for (const entry of [undefined, () => Response.json({ error: "npm_unreachable" }, { status: 503 }), () => Response.json({ packages: [], whole: false })] as const) {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { box, page, backend } = world();
+      const platform = live([() => Response.json({ packages: OURS }), ...(entry === undefined ? [] : [entry]), () => Response.json({ packages: newer })]);
+      const whole = await platform.backend.catalogue();
+      if (entry !== undefined) expect(await platform.backend.catalogue(true)).toEqual(whole);
+      const asked = platform.asked();
+      // The page's reads go through the live catalogue; the queue's records are this file's.
+      backend.catalogue = async (again?: boolean) => { await platform.backend.catalogue(again); return catalogue; };
+      const list = vi.spyOn(box, "packages");
+      await box.installPackage("npm:kp", true);
+      await page.load();
+      await yours(page);
+      expect(rows(page)).toHaveLength(1);
+      const read = list.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(REREAD_MS);
+      await settle();
+      expect(list.mock.calls.length).toBeGreaterThan(read);
+      expect([platform.asked(), await platform.backend.catalogue()]).toEqual([asked, catalogueWith(OURS, OFFICIAL)]);
+      for (const one of pages.splice(0)) one.leave();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      warn.mockRestore();
+      document.body.replaceChildren();
+    }
   });
 });

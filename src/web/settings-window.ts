@@ -334,6 +334,12 @@ export class SettingsWindow {
    * Closing takes back the step that opening made; a window opened by its address made none, and rewrites its own entry. The sheet
    * opened from a page of the window closes back onto that page, in the entry's place.
    */
+  /** A sign-out of every device refused after the session was renewed: 账户 opens with the refusal under its button. */
+  refusedAll(): void {
+    this.#account.refusedAll();
+    this.open(`${this.#base}/account`);
+  }
+
   shut(): void {
     if (!this.element.open) return;
     if (this.#section === "invite" && this.#sheetBack !== undefined) { const back = this.#sheetBack; this.#sheetBack = undefined; this.#go(back, "pane"); return; }

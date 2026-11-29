@@ -29,9 +29,10 @@ export const unasked = (held: Held, doing: Doing): readonly Plugin[] => updatabl
 export function newDot(say: Say, language: Language, held: Held, doing: Doing, inQueue: (plugin: Plugin) => boolean): readonly Child[] {
   const some = unasked(held, doing).filter((plugin) => !inQueue(plugin));
   if (some.length === 0) return [];
-  const words = some.length === 1 ? say("pl.updateLine", { name: nameIn(some[0]!, language) }) : say("pl.updatesLine", { count: some.length });
+  // A kept list's versions may be behind the computer's: how many is not known, only that one at least is new.
+  const words = some.length === 1 ? say("pl.updateLine", { name: nameIn(some[0]!, language) }) : held.kept ? say("pl.updateHere") : say("pl.updatesLine", { count: some.length });
   // Read after the name it stands by, as its own sentence: a comma before it reads as a stray one in the page's text.
-  return [h("span", { class: "dot pl-new", "aria-hidden": "true" }), h("span", { class: "pl-sr" }, ` ${words}`)];
+  return [h("span", { class: "f-dot pl-new", "aria-hidden": "true" }), h("span", { class: "pl-sr" }, ` ${words}`)];
 }
 
 /**
@@ -53,7 +54,7 @@ function act(context: UpdateContext, plugins: readonly Plugin[], at: string, wor
 export function updateLine(context: UpdateContext, plugin: Plugin): HTMLElement | undefined {
   // By id: the page draws a record anew from the version it shows.
   if (!offered(context).some((one) => one.id === plugin.id)) return undefined;
-  return h("div", { class: "pl-news", role: "status" }, h("span", {}, context.say("pl.updateHere")),
+  return h("div", { class: "pl-news f-fact", role: "status" }, h("span", {}, context.say("pl.updateHere")),
     h("span", { class: "pl-news-acts" }, act(context, [plugin], `update ${plugin.id}`, "pl.update")));
 }
 
@@ -66,11 +67,11 @@ export function rowUpdate(context: UpdateContext, plugin: Plugin): { readonly en
   return { end: h("span", { class: "pl-update-end" }, act(context, [plugin], `update ${plugin.id}`, "pl.update")) };
 }
 
-/** Atop Yours, where two or more plugins have a new version: how many, and Update all. One alone is said on its row. */
+/** Atop Yours, where two or more plugins have a new version: how many, or that some are where the list is a kept one, and Update all. One alone is said on its row. */
 export function updatesLine(context: UpdateContext): HTMLElement | undefined {
   const some = offered(context);
   if (some.length < 2) return undefined;
-  return h("div", { class: "pl-news pl-updates", role: "status" }, h("span", {}, context.say("pl.updatesLine", { count: some.length })),
+  return h("div", { class: "pl-news pl-updates f-fact", role: "status" }, h("span", {}, context.held.kept ? context.say("pl.updateHere") : context.say("pl.updatesLine", { count: some.length })),
     h("span", { class: "pl-news-acts" }, act(context, some, "update-all", "pl.updateAll")));
 }
 

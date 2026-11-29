@@ -11,9 +11,12 @@ const { Element } = vi.hoisted(() => {
   class Element {
     readonly parentElement = null;
     readonly children: (Element | string)[] = [];
+    readonly style = { setProperty: (): void => {} };
     readonly classList = {
       add: (name: string) => { this.props["class"] = `${String(this.props["class"] ?? "")} ${name}`.trim(); },
       remove: (name: string) => { this.props["class"] = String(this.props["class"] ?? "").split(" ").filter((one) => one !== name).join(" "); },
+      // The set's choice marks a pill set down with no slide.
+      toggle: (name: string, on: boolean) => { if (on) this.classList.add(name); else this.classList.remove(name); },
     };
     textContent_: string | undefined;
     innerHTML = "";
@@ -50,6 +53,8 @@ vi.mock("./dom.js", () => ({
 }));
 // A drawn mark is built on a real document (`mark-shapes.dom.test.ts`); here it is its box alone.
 vi.mock("./mark-shapes.js", () => ({ drawMark: () => new Element("svg", { class: "pl-drawn" }) }));
+// The set's choice places its pill at the next frame, which this DOM never draws.
+globalThis.requestAnimationFrame ??= (() => 0) as typeof requestAnimationFrame;
 const { PluginsPage } = await import("./plugins-page.js");
 type Node = InstanceType<typeof Element>;
 const nodes = (node: Node): Node[] => [node, ...node.children.flatMap((child) => (typeof child === "string" ? [] : nodes(child)))];

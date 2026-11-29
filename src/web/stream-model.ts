@@ -139,6 +139,11 @@ export type StreamState = {
   readonly titles: readonly Title[];
   /** The dialogs a package asked that pi may still wait on, in the order asked: no entry records one, and no life or part holds it. */
   readonly dialogs: readonly Dialog[];
+  /**
+   * The dialogs whose answer the page has sent and the box has not yet taken or refused: a turn's end leaves their cards for it, and
+   * `over` says one did.
+   */
+  readonly answering: readonly { readonly id: string; readonly over: boolean }[];
   /** What a package said to the person in passing, until the page lets each go. */
   readonly notices: readonly Notice[];
 };
@@ -146,10 +151,7 @@ export type StreamState = {
 /** cx's title on the person's message that began a piece of work: pi's id for that message, and the title; none when it was cleared. */
 export type Title = { readonly target: string; readonly title: string | undefined };
 
-/** The id of the page's own notice that the box dropped the person's default; pi's notices come by the box's ids, never this one. */
-export const DROPPED_NOTICE = "cx:default-dropped";
-
-export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, model: undefined, ended: undefined, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), dialogs: Object.freeze([]), notices: Object.freeze([]) });
+export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, model: undefined, ended: undefined, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), dialogs: Object.freeze([]), answering: Object.freeze([]), notices: Object.freeze([]) });
 
 /** The cursor of a page with no place in any life: the newest part of the one the platform names. */
 export const NEWEST = "newest";
@@ -407,9 +409,7 @@ function messageDelta(state: StreamState, body: Record<string, unknown>): Stream
 function inLife(state: StreamState, epoch: string): StreamState {
   if (epoch === state.epoch) return state;
   const waiting = state.items.filter((item) => (item.kind === "user" && item.pending) || item.kind === "guide");
-  // The page's word that the box dropped a default is said of the start that brings the new life.
-  const told = state.notices.filter((one) => one.id === DROPPED_NOTICE);
-  return { ...EMPTY, sent: state.sent, turn: state.turn, epoch, cursor: `${epoch}:0`, items: waiting, notices: told };
+  return { ...EMPTY, sent: state.sent, turn: state.turn, epoch, cursor: `${epoch}:0`, items: waiting };
 }
 
 /** Projects canonical entries into chat display fields; hidden metadata still advances the reconnect cursor. */
@@ -430,10 +430,12 @@ function step(state: StreamState, incoming: StreamEvent): StreamState {
     // The box says no turn runs only after the turn's entries, whether a connection reaches it or a turn ends live: nothing more of a
     // kept draft's message comes. A turn that starts after it is another message.
     // A dialog holds its turn open or was left behind by it: the end of a turn heard running takes every one, as the platform's hold does.
-    // An option card does not hold cx: it stays past the turn, for as long as pi waits on it, whatever its answer's way meanwhile.
+    // An option card does not hold cx: it stays past the turn, for as long as pi waits on it, whatever its answer's way meanwhile. A card
+    // whose answer is on its way stays for it, so the answer folds it where it stands.
     const over = !running && state.turn === true;
-    const outlive = over ? state.dialogs.filter(isOptionCard) : state.dialogs;
-    const next = { ...state, turn: running, ...(outlive.length !== state.dialogs.length ? { dialogs: outlive } : {}) };
+    const outlive = over ? state.dialogs.filter((one) => isOptionCard(one) || state.answering.some((sent) => sent.id === one.id)) : state.dialogs;
+    const answering = over && state.answering.length > 0 ? { answering: state.answering.map((sent) => ({ ...sent, over: true })) } : {};
+    const next = { ...state, turn: running, ...answering, ...(outlive.length !== state.dialogs.length ? { dialogs: outlive } : {}) };
     return !running || state.turn === false ? kept(next) : next;
   }
   if (incoming.event === "ui_request") return asked(state, data);
@@ -531,7 +533,21 @@ export function closed(state: StreamState, id: string): StreamState {
  * and its place in the conversation holds it folded, so questions stand in the order asked however they are answered.
  */
 export function letGo(state: StreamState, id: string, answer: DialogAnswer): StreamState {
-  return foldCard(state, id, answer) ?? state;
+  return foldCard(state, id, answer) ?? (state.answering.some((sent) => sent.id === id) ? { ...state, answering: state.answering.filter((sent) => sent.id !== id) } : state);
+}
+
+/** The page has sent the answer to dialog `id`: until the box takes or refuses it, a turn's end leaves the card. */
+export function answering(state: StreamState, id: string): StreamState {
+  return state.dialogs.some((one) => one.id === id) && !state.answering.some((sent) => sent.id === id) ? { ...state, answering: [...state.answering, { id, over: false }] } : state;
+}
+
+/** The box refused the answer to dialog `id`: a card a turn's end left for it goes as that end would have taken it, and none folds. */
+export function unanswered(state: StreamState, id: string): StreamState {
+  const sent = state.answering.find((one) => one.id === id);
+  if (sent === undefined) return state;
+  const rest = { ...state, answering: state.answering.filter((one) => one !== sent) };
+  const left = sent.over && state.dialogs.some((one) => one.id === id && !isOptionCard(one));
+  return left ? placed({ ...rest, dialogs: rest.dialogs.filter((one) => one.id !== id) }) : rest;
 }
 
 /** The card of a dialog pi waits on, folded where it stood by an answer; undefined for a dialog the page does not hold. */
@@ -546,7 +562,7 @@ function foldCard(state: StreamState, id: string, answer: DialogAnswer): StreamS
   const recorded = isOptionCard(dialog) && state.items.some((item) => item.kind === "record" && readOptionRecord(item.body["options"])?.ask === dialog.form.ask);
   const items = recorded ? state.items : at >= 0 ? [...state.items.slice(0, at), fold, ...state.items.slice(at + 1)]
     : state.items.some((item) => item.key === key) ? state.items : [...state.items.slice(0, end), fold, ...state.items.slice(end)];
-  return { ...state, items, dialogs: state.dialogs.filter((one) => one.id !== id) };
+  return { ...state, items, dialogs: state.dialogs.filter((one) => one.id !== id), answering: state.answering.filter((one) => one.id !== id) };
 }
 
 /**

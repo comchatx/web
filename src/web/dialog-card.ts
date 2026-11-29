@@ -2,7 +2,8 @@ import type { Dialog, DialogAnswer, Notice } from "../shared/dialog.js";
 import type { Item } from "./stream-model.js";
 import { h } from "./dom.js";
 import { Waits } from "./waiting.js";
-import type { StringKey } from "./strings.js";
+import { noticeWords } from "../shared/option-form.js";
+import type { Language, StringKey } from "./strings.js";
 
 export type DialogPorts = {
   readonly say: (key: StringKey) => string;
@@ -83,9 +84,12 @@ export function askedRecord(asked: Extract<Item, { kind: "asked" }>, say: (key: 
     said === undefined ? h("span", { class: "board-when" }, say("dialog.unanswered")) : h("span", { class: "board-said", dir: "auto" }, said));
 }
 
-/** A package's word to the person: one line, in the tone the package gave it, fading out as the time it stands for ends. */
-export function noticeLine(notice: Notice, standsMs: number): HTMLElement {
-  const line = h("p", { class: `dialog-notice ${notice.tone}`, role: notice.tone === "error" ? "alert" : "status", "data-notice": notice.id }, notice.message);
+/**
+ * A package's word to the person: one line, in the tone the package gave it, fading out as the time it stands for ends. Its words are as
+ * the package wrote them, or, written in the notice's form, the page's language's.
+ */
+export function noticeLine(notice: Notice, standsMs: number, language: Language = "zh"): HTMLElement {
+  const line = h("p", { class: `dialog-notice ${notice.tone}`, role: notice.tone === "error" ? "alert" : "status", "data-notice": notice.id }, noticeWords(notice.message, language));
   // The pages' content security policy drops a style attribute and leaves the CSSOM alone.
   line.style.animationDuration = `${standsMs}ms`;
   return line;

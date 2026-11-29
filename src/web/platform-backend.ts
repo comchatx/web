@@ -221,8 +221,8 @@ export function readMembers(value: unknown): Members {
   return {
     members: value["members"].map((one: unknown): Member => {
       if (!record(one)) return fail();
-      const name = word(one["name"]), email = word(one["email"]);
-      return { ...(name === undefined ? {} : { name }), ...(email === undefined ? {} : { email }), role: role(one["role"]) };
+      const id = typeof one["id"] === "string" ? one["id"] : fail(), name = word(one["name"]), email = word(one["email"]);
+      return { id, ...(name === undefined ? {} : { name }), ...(email === undefined ? {} : { email }), role: role(one["role"]), ...(one["you"] === true ? { you: true as const } : {}) };
     }),
     invitations: value["invitations"].map((one: unknown): WaitingInvitation => {
       if (!record(one) || word(one["id"]) === undefined || word(one["email"]) === undefined || !count(one["expires"])) return fail();
@@ -822,8 +822,8 @@ export class PlatformBackend implements Backend {
     if (box !== undefined && zone !== "UTC" && box.status === 400 && await refusedZone(box)) { await drop(box); box = await this.#post({ box: "open", tz: "UTC" }, carrying).catch(() => undefined); }
     if (box === undefined) return { kind: "failed", step: "box", status: undefined, reason: undefined };
     if (!box.ok) return unopened(box.status, await answerBody(box));
-    const dropped = word((await answerBody(box))["default_dropped"]);
-    const open: Opened = dropped === undefined ? { kind: "open" } : { kind: "open", dropped };
+    await drop(box);
+    const open: Opened = { kind: "open" };
     const session = await this.#post({ session: "open" }, carrying).catch(() => undefined);
     if (session === undefined) return { kind: "failed", step: "session", status: undefined, reason: undefined };
     if (session.ok) { await drop(session); return open; }
@@ -1210,9 +1210,9 @@ export class PlatformBackend implements Backend {
     throw new Error(`sign-out answered ${answer.status}`);
   }
 
-  leaving(): boolean {
+  leaving(): boolean | "everywhere" {
     this.#renewed = this.ports.leaving.take();
-    return this.#renewed !== false;
+    return this.#renewed;
   }
 
   hold(draft: () => string): void { this.#draft = draft; }
@@ -1421,29 +1421,33 @@ export class PlatformBackend implements Backend {
     this.#writing = write;
     return write;
   }
+  /** What a page keeps of ours: the newest entry's read, which stands for that read's answer or, where it fails, for the one kept before it. */
   #ours: Promise<Catalogue> | undefined;
-  /** The last catalogue the platform answered, which a read that fails after it does not take away. */
+  /** The last answer that was not whole, which a read that fails while no whole answer is kept does not take away. */
   #oursKnown: Catalogue | undefined;
   /**
-   * The catalogue with ours as npm holds them, read once a page while the platform's answer is whole: the platform keeps npm's read, so a
-   * page asks it once. An answer that is not whole is drawn as `partial`, and the next ask reads again. Where it could not be read, the
-   * last answer stands, else none of ours as `failed`; the console says why, and the next ask reads again.
+   * The catalogue with ours as npm holds them, read once a page while the platform's answer is whole, and again when asked `again`: the
+   * platform keeps npm's read, so a page asks it only then. A read that fails or is not whole stands for the whole answer kept before it,
+   * and nothing asks again until the next `again`. With no whole answer kept, one not whole is drawn as `partial`; where it could not be
+   * read, the last answer stands, else none of ours as `failed`; the console says why; and the next ask reads again.
    */
-  catalogue(): Promise<Catalogue> {
-    this.#ours ??= Promise.all([this.#call("/plugins/ours").then(async (answer) => {
+  catalogue(again = false): Promise<Catalogue> {
+    if (!again && this.#ours !== undefined) return this.#ours;
+    const before = this.#ours;
+    const instead = async (own: () => Catalogue): Promise<Catalogue> => {
+      const kept = await before?.catch(() => undefined);
+      if (kept !== undefined && kept.oursRead === undefined) return kept;
+      this.#ours = undefined;
+      return own();
+    };
+    const read = Promise.all([this.#call("/plugins/ours").then(async (answer) => {
       const body = answer.ok ? await answer.json().catch(() => undefined) as unknown : undefined;
       if (!record(body) || !Array.isArray(body["packages"])) throw unreadable("/plugins/ours");
       return { ours: body["packages"].flatMap((one) => readOurs(one) ?? []), whole: body["whole"] !== false };
-    }), this.#official()]).then(([{ ours, whole }, official]) => {
-      const catalogue = catalogueWith(ours, official);
-      if (whole) { this.#oursKnown = catalogue; return catalogue; }
-      this.#ours = undefined;
-      this.#oursKnown = { ...catalogue, oursRead: "partial" };
-      return this.#oursKnown;
-    }).catch((error: unknown) => {
+    }), this.#official()]).then(([{ ours, whole }, official]) => ({ catalogue: catalogueWith(ours, official), whole }));
+    this.#ours = read.then(({ catalogue, whole }) => (whole ? catalogue : instead(() => (this.#oursKnown = { ...catalogue, oursRead: "partial" }))), (error: unknown) => {
       console.warn("Plugins: ours could not be read:", error);
-      this.#ours = undefined;
-      return this.#oursKnown ?? { ...catalogueWith([]), oursRead: "failed" };
+      return instead(() => this.#oursKnown ?? { ...catalogueWith([]), oursRead: "failed" });
     });
     return this.#ours;
   }
@@ -1729,6 +1733,7 @@ export class PlatformBackend implements Backend {
     return body["sent"].length > 0;
   }
   revokeInvitation(id: string): Promise<void> { return this.#write("/organization/invitations/revoke", { id }); }
+  removeMember(id: string): Promise<void> { return this.#write("/organization/members", { id }, "DELETE"); }
   /** The road's 创建账户: the terms agreed to, and whether the person takes the promotional email. */
   acceptTerms(news: boolean): Promise<void> { return this.#write("/account/terms", { news }); }
   /** What the person asked to be called, which the identity provider keeps as their name. */
@@ -1753,8 +1758,8 @@ export class PlatformBackend implements Backend {
     await drop(answer);
     return answer.ok;
   }
-  async #write(path: string, body: Readonly<Record<string, unknown>>): Promise<void> {
-    const answer = await this.#call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  async #write(path: string, body: Readonly<Record<string, unknown>>, method = "POST"): Promise<void> {
+    const answer = await this.#call(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     await drop(answer);
     if (!answer.ok) throw new Error(`${path} answered ${answer.status}`);
   }

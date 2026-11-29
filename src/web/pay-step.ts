@@ -38,6 +38,49 @@ export function confirmStep(home: HTMLElement, say: Say, { ask, what, rules, yes
   return step;
 }
 
+/** What stands on a page whose payment is processed and turns grey: its words a bar for each line, its fields and buttons a box. */
+const WORDS = "h1, h2, h3, h4, p, label, dt, dd";
+const BOXES = "input, select, button, .sw-card-box";
+
+/**
+ * A payment being processed, as Claude draws it: over `page`, a grey shape where each of its words, fields and
+ * buttons stands, the ring at the centre and 正在处理付款 under it, said once to a screen reader as the page's other waits say theirs.
+ * It covers and does not replace: the provider's fields stay mounted beneath, and a step the bank asks for is the provider's, drawn
+ * above the page. Returns what takes it away.
+ */
+export function processing(page: HTMLElement, say: Say): () => void {
+  const at = page.getBoundingClientRect();
+  const taken: HTMLElement[] = [];
+  for (const one of page.querySelectorAll<HTMLElement>(`${WORDS}, ${BOXES}`)) {
+    if (taken.some((outer) => outer.contains(one))) continue;
+    const box = one.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) taken.push(one);
+  }
+  const shape = (box: DOMRect, bar: boolean): HTMLElement => {
+    // A bar stands in a line's middle three fifths, as the picture's bars are thinner than their lines.
+    const height = bar ? box.height * 0.6 : box.height;
+    const one = h("i", { class: bar ? "f-cover-bar" : "f-cover-box" });
+    for (const [name, value] of [["left", box.left - at.left - page.clientLeft], ["top", box.top - at.top - page.clientTop + (box.height - height) / 2], ["width", box.width], ["height", height]] as const) {
+      one.style.setProperty(name, `${Math.round(value)}px`);
+    }
+    return one;
+  };
+  const shapes = taken.flatMap((one) => {
+    if (!one.matches(WORDS)) return [shape(one.getBoundingClientRect(), false)];
+    const range = document.createRange();
+    range.selectNodeContents(one);
+    return [...range.getClientRects()].filter((line) => line.width > 0).map((line) => shape(line, true));
+  });
+  const words = say("sw.cardProcessing");
+  const drawn = skeleton(words, ...shapes, h("div", { class: "f-cover-mid" }, h("span", { class: "f-spin" }), h("p", {}, words)));
+  // A press is answered at once: the cover holds no moment unseen, as a read's shape does.
+  drawn.classList.remove("sk-wait");
+  const cover = h("div", { class: "f-cover" }, drawn);
+  page.classList.add("f-covered");
+  page.append(cover);
+  return () => { cover.remove(); page.classList.remove("f-covered"); };
+}
+
 /** The card's fields not read yet, as the provider lays them: the number across, then the expiry and the code side by side. */
 const fieldsShape = (word: string): HTMLElement => skeleton(word, bar(3, "small"), bar(12, "lead"), bar(5, "small"), bar(12, "lead"));
 
@@ -107,8 +150,9 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     // A form that could not be opened has nothing to pay or save: it says it is unread, and a step offers only 取消.
     yes.hidden = failed;
     yes.disabled = wait || failed;
-    // The button is at rest while the form opens; it turns only for a press, and then says it is being processed.
-    yes.textContent = pressed ? say("sw.cardWait") : !ask.pays ? say("sw.cardSave") : ask.payWord ?? say("sw.cardPay", { amount: form?.total.text ?? ask.amount ?? "" });
+    // The button is at rest while the form opens. A press that saves a card says it is being processed; one that pays stands under the
+    // cover that says it.
+    yes.textContent = pressed && !ask.pays ? say("sw.cardWait") : !ask.pays ? say("sw.cardSave") : ask.payWord ?? say("sw.cardPay", { amount: form?.total.text ?? ask.amount ?? "" });
     if (focus !== undefined) body.querySelector<HTMLElement>(`[data-key='${focus}']`)?.focus();
   };
   const submit = async (): Promise<void> => {
@@ -118,11 +162,15 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     bad = false;
     draw();
     if (place.kind === "card") place.pressing(true);
+    // A payment covers the page it is made on: a step's own dialog, or the road's column a card stands in. Paid, it stays until the
+    // page moves on: a step closes with it, and the road stays covered while it goes on or waits for its organisation to be named.
+    const uncover = ask.pays ? processing(step ? holder : holder.closest<HTMLElement>(".road-column") ?? holder, say) : undefined;
     ask.asking?.(secret);
     const answer: PayAnswer = await form.pay(other ? undefined : ask.saved?.id).catch((): PayAnswer => ({ state: "refused", code: "unavailable" }));
     wait = false;
     pressed = false;
     if (place.kind === "card") place.pressing(false);
+    if (answer.state === "refused" || answer.state === "open") uncover?.();
     if (answer.state === "refused") { bad = true; draw(other ? "card-box" : "card-which:saved"); return; }
     // A form in a card is left as it stands: the page it is on moves on.
     if (!step) draw();

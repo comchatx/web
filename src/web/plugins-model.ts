@@ -42,6 +42,8 @@ export type Held = {
   readonly failedInstalls?: readonly string[];
   /** The asker is the organization's member, not its admin: an install, an update, a switch and a setting are the admin's, so none is offered. */
   readonly member?: true;
+  /** The list is the one cx's computer last answered, kept by the platform while the computer cannot answer: its versions may be behind. */
+  readonly kept?: true;
 };
 
 /** A model the platform's key serves, as `/me` names it. */

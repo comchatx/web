@@ -12,6 +12,7 @@ import { BOARD_ROOT, BOARD_TAB, boardFilePath, PERSON } from "../shared/board.js
 import { markdownText } from "../shared/markdown.js";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
 import { readWayMoved, WAY_MOVED_ENTRY, type Door } from "../shared/way-moves.js";
+import { MODEL_GONE_ENTRY, readModelGone, type ModelRef } from "../shared/model-gone.js";
 
 /** The page's words by key, or the session's own words as they came; `quiet` ones are drawn in the quiet colour, not their place's. */
 export type Words = { readonly key: StringKey; readonly values?: Readonly<Record<string, string | number>> } | { readonly text: string; readonly quiet?: true };
@@ -86,11 +87,12 @@ export type Answer = { readonly pieces: readonly Piece[]; readonly stop: readonl
 
 /**
  * A record pi draws: a summary card, an extension's message, the person's own command; and the page's own line where the chat moved off
- * a used-up way to the seller's next, or stopped there with no next way its card keeps.
- * Every other record is drawn by nobody.
+ * a used-up way to the seller's next, or stopped there with no next way its card keeps; and the page's own line where the model the
+ * seller chose was gone at a start, with the version the chat moved to or none. Every other record is drawn by nobody.
  */
 export type Note =
   | { readonly kind: "moved"; readonly from: Door; readonly to?: Door }
+  | { readonly kind: "gone"; readonly from: ModelRef; readonly to?: ModelRef }
   | { readonly kind: "summary"; readonly title: StringKey; readonly markdown: string }
   | { readonly kind: "message"; readonly head: string; readonly markdown: string }
   | { readonly kind: "shell"; readonly command: readonly string[]; readonly body: Fold | undefined; readonly status: { readonly words: Words; readonly tone: "warning" | "error" } | undefined };
@@ -131,7 +133,7 @@ const str = (value: unknown): string | null => (typeof value === "string" ? valu
 const setting = (value: unknown): string | undefined => (typeof value === "number" || (typeof value === "string" && value !== "") ? String(value) : undefined);
 const named = (key: StringKey, values: Readonly<Record<string, Value>> = {}): Name => ({ key, values });
 const number = (value: number): Value => ({ text: String(value) });
-/** A file the step names by its own name, which the view makes a way to by its whole path. */
+/** A file the step names by its own name, its whole path kept beside it; the step's head draws the name as text, and only a file box opens a file. */
 const fileValue = (path: string, shown = fileName(path)): Value => ({ text: shown, file: path });
 
 /** All of the person's files: where pi searches and lists when no folder is named, the tree it works in. */
@@ -382,9 +384,9 @@ export function stop(item: Extract<Item, { kind: "assistant" }>, moved = false, 
   if (item.stopReason === "error") {
     if (tooLong !== undefined) return [{ key: "stream.tooLong", values: { model: tooLong } }];
     const key = failureWords(item.errorMessage, moved);
-    // A used-up way's refusal, a balance-off one and the balance's own are the proxy's machine text: the page's words say it, and for a
-    // used-up way the line after the answer names the ways.
-    return key === "stream.wayUsedUp" || key === "stream.balanceOff" || key === "cx.say.balance" ? [{ key }] : [{ key }, ...(item.errorMessage ? [{ text: item.errorMessage }] : [])];
+    // A used-up way's refusal, a balance-off one, the balance's own and a model the platform does not serve are the proxy's machine text:
+    // the page's words say it, and for a used-up way the line after the answer names the ways.
+    return key === "stream.wayUsedUp" || key === "stream.balanceOff" || key === "cx.say.balance" || key === "stream.modelNotServed" ? [{ key }] : [{ key }, ...(item.errorMessage ? [{ text: item.errorMessage }] : [])];
   }
   return [];
 }
@@ -455,6 +457,10 @@ export function note(form: string, body: Readonly<Record<string, unknown>>): Not
     const move = readWayMoved(body["data"]);
     // The balance is one door: a move from it to itself is no move. The balance stops no turn as a used-up way: the proxy refuses it otherwise.
     return move === undefined || (move.from.way === "platform" && (move.to === undefined || move.to.way === "platform")) ? undefined : { kind: "moved", ...move };
+  }
+  if (form === "custom" && body["customType"] === MODEL_GONE_ENTRY) {
+    const gone = readModelGone(body["data"]);
+    return gone === undefined ? undefined : { kind: "gone", ...gone };
   }
   if (form === "bash_execution") {
     const output = cleanOutput(words(body["output"]).replace(/\r\n?/g, "\n"));

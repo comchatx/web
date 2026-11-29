@@ -11,6 +11,14 @@ export const OPTION_FORM = "comchatx.options/1";
  * is a `ConfirmRecord`.
  */
 export const CONFIRM_FORM = "comchatx.confirm/1";
+/**
+ * The plugin card's form: one to three npm package names a package puts in front of the seller as the Plugins page's own cards, each with
+ * its +, under the same `ask` and the same rules; cx does not wait on it. It carries the names alone: what each is, the page reads as its
+ * Discover does. The first + pressed comes back as `{ form, added }`, the plugin's name, and a card none of whose names the page can draw
+ * as `{ form, added: null }`; × declines it. A package's record of it is a `PluginsRecord`, whose `added` is null where the card was put
+ * away or none could be shown.
+ */
+export const PLUGINS_FORM = "comchatx.plugins/1";
 
 export type OptionChoice = { readonly name: string; readonly line?: string };
 export type OptionQuestion = {
@@ -35,8 +43,14 @@ export type ConfirmForm = {
   /** What will happen, under the band; absent, the card has the band and its two buttons alone. */
   readonly message?: string;
 };
-/** Either form a package asks without holding cx: the one marker every rule keys on. */
-export type AskForm = OptionForm | ConfirmForm;
+export type PluginsForm = {
+  readonly form: typeof PLUGINS_FORM;
+  readonly ask: string;
+  /** npm names, one to three, in the order the package gave them. */
+  readonly packages: readonly string[];
+};
+/** Any form a package asks without holding cx: the one marker every rule keys on. */
+export type AskForm = OptionForm | ConfirmForm | PluginsForm;
 /** A question's answer: the options chosen, by name, in the card's order, and the seller's own words; null for one passed with Skip. */
 export type OptionAnswer = { readonly chosen: readonly string[]; readonly own?: string } | null;
 /** What 提交 sends as the input's value: an answer a question, in order. A card with nothing answered is declined instead. */
@@ -45,7 +59,9 @@ export type OptionAnswers = { readonly form: typeof OPTION_FORM; readonly answer
 export type OptionRecord = { readonly form: typeof OPTION_FORM; readonly ask: string; readonly questions: readonly { readonly words: string }[]; readonly answers: readonly OptionAnswer[] };
 /** The conversation's record of a proposal answered, as a package writes it. */
 export type ConfirmRecord = { readonly form: typeof CONFIRM_FORM; readonly ask: string; readonly title: string; readonly confirmed: boolean };
-export type AskRecord = OptionRecord | ConfirmRecord;
+/** The conversation's record of a plugin card answered, as a package writes it: the input's title, the plugin pressed, or null where it was put away. */
+export type PluginsRecord = { readonly form: typeof PLUGINS_FORM; readonly ask: string; readonly title: string; readonly packages: readonly string[]; readonly added: string | null };
+export type AskRecord = OptionRecord | ConfirmRecord | PluginsRecord;
 
 const record = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
@@ -66,11 +82,33 @@ function question(value: unknown): OptionQuestion | undefined {
   return { words: value["words"], options: options as OptionChoice[], ...(value["several"] === true ? { several: true } : {}), ...(value["own"] === false ? { own: false } : {}) };
 }
 
-/** An input's placeholder read as either form: one that does not read whole, or carries another mark, is no form, and the input is drawn as it is. */
+/** An npm package's name as npm's own rule shapes it: lower case, an optional scope, at most 214 characters. */
+const npmName = (value: unknown): value is string => typeof value === "string" && value.length <= 214 && /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/.test(value);
+const names = (value: unknown): readonly string[] | undefined =>
+  Array.isArray(value) && value.length >= 1 && value.length <= 3 && value.every(npmName) && new Set(value).size === value.length ? value as string[] : undefined;
+
+/**
+ * The notice's form: a package's word to the seller in both languages, as the JSON of `{ form, en, zh }` in a notice's message, since
+ * the page alone knows the seller's language. `en` is its words where `zh` is missing or the page speaks English.
+ */
+export const NOTICE_FORM = "comchatx.notice/1";
+
+/** A notice's message in the page's language: one that does not read whole as the notice's form is drawn as written. */
+export function noticeWords(message: string, language: "zh" | "en"): string {
+  const form = parsed(message);
+  if (!record(form) || form["form"] !== NOTICE_FORM || !text(form["en"])) return message;
+  return language === "zh" && text(form["zh"]) ? form["zh"] : form["en"];
+}
+
+/** An input's placeholder read as any form: one that does not read whole, or carries another mark, is no form, and the input is drawn as it is. */
 export function readOptionForm(value: unknown): AskForm | undefined {
   const form = parsed(value);
   if (record(form) && form["form"] === CONFIRM_FORM && text(form["ask"]) && text(form["title"])) {
     return { form: CONFIRM_FORM, ask: form["ask"], title: form["title"], ...(text(form["message"]) ? { message: form["message"] } : {}) };
+  }
+  if (record(form) && form["form"] === PLUGINS_FORM && text(form["ask"])) {
+    const packages = names(form["packages"]);
+    return packages === undefined ? undefined : { form: PLUGINS_FORM, ask: form["ask"], packages };
   }
   if (!record(form) || form["form"] !== OPTION_FORM || !text(form["ask"]) || !Array.isArray(form["questions"])) return undefined;
   const questions = form["questions"].map(question);
@@ -84,8 +122,14 @@ function answer(value: unknown): OptionAnswer | undefined {
   return typeof value["own"] === "string" ? { chosen: value["chosen"] as string[], own: value["own"] } : { chosen: value["chosen"] as string[] };
 }
 
-/** A custom message's details read as the record of an answered asking, of either form; anything else is not one. */
+/** A custom message's details read as the record of an answered asking, of any form; anything else is not one. */
 export function readOptionRecord(value: unknown): AskRecord | undefined {
+  if (record(value) && value["form"] === PLUGINS_FORM && text(value["ask"]) && typeof value["title"] === "string") {
+    const packages = names(value["packages"]);
+    const added = value["added"];
+    if (packages === undefined || !(added === null || (typeof added === "string" && packages.includes(added)))) return undefined;
+    return { form: PLUGINS_FORM, ask: value["ask"], title: value["title"], packages, added };
+  }
   if (record(value) && value["form"] === CONFIRM_FORM && text(value["ask"]) && typeof value["title"] === "string" && typeof value["confirmed"] === "boolean") {
     return { form: CONFIRM_FORM, ask: value["ask"], title: value["title"], confirmed: value["confirmed"] };
   }
@@ -114,4 +158,14 @@ export const confirmedValue = (confirmed: boolean): string => JSON.stringify({ f
 export function readConfirmedValue(value: string): boolean | undefined {
   const read = parsed(value);
   return record(read) && read["form"] === CONFIRM_FORM && typeof read["confirmed"] === "boolean" ? read["confirmed"] : undefined;
+}
+
+/** The input's value the first + sends: the plugin pressed, by its npm name; null where none of the card's names could be drawn. */
+export const addedValue = (added: string | null): string => JSON.stringify({ form: PLUGINS_FORM, added });
+
+/** The value + sent read back: the plugin's name, null for none shown, or undefined for a value that is not this form's. */
+export function readAddedValue(value: string): string | null | undefined {
+  const read = parsed(value);
+  if (!record(read) || read["form"] !== PLUGINS_FORM) return undefined;
+  return read["added"] === null ? null : npmName(read["added"]) ? read["added"] : undefined;
 }

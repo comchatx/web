@@ -100,7 +100,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "repository": "https://github.com/comchatx/cx-board",
       "readme": "Reports, findings and drafts cx leaves for later go on a board beside the chat. Have cx add tabs, such as one per store.\n\nSome things you can ask:\n\n- Put this competitor analysis on the board.\n- Add a tab called \"Amazon US\" to the board, and put US reports there from now on.\n- Turn last week's report on the board into a table.\n\n## Files the board opens\n\nA file named in cx's answer opens on a tab of the board. A Word file shows its headings, text, tables and pictures in the type of cx's answers. An Excel file shows each of its sheets as Excel shows its cells, under a switch of their names, with the values the file saved; its hidden sheets are left out. A PDF shows its pages one under another at the tab's width; pictures stored as JBIG2 or JPEG 2000, and Japanese or Korean text in a font the file doesn't carry, don't show. Links in these files show as text and can't be pressed. A Word, Excel or PDF file that is locked or damaged shows “This file can't be read.”\n",
       "readme_cut": false,
@@ -199,9 +199,9 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "repository": "https://github.com/comchatx/cx-board-tasks",
-      "readme": "What cx found or changed waits in your Inbox on the board for you to mark as read, beside proposals and questions to answer. Each answer goes to cx as you send it.\n\nSome things you can ask:\n\n- Put these price proposals in my Inbox, and I'll look later.\n- How many in my Inbox are still unanswered?\n- List what I handled in my Inbox last week.\n\nWhat you've handled stays under Done, and nothing is deleted.\n",
+      "readme": "What cx found or changed waits in your Inbox on the board for you to mark as done, beside proposals and questions to answer. Each answer goes to cx as you send it.\n\nSome things you can ask:\n\n- Put these price proposals in my Inbox, and I'll look later.\n- How many in my Inbox are still unanswered?\n- List what I handled in my Inbox last week.\n\nWhat you've handled stays under Done, and nothing is deleted.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
@@ -245,12 +245,12 @@
         ]
       },
       "shipped": {
-        "readme": "What cx found or changed waits in your Inbox on the board for you to mark as read, beside proposals and questions to answer. Each answer goes to cx as you send it.\n\nSome things you can ask:\n\n- Put these price proposals in my Inbox, and I'll look later.\n- How many in my Inbox are still unanswered?\n- List what I handled in my Inbox last week.\n\nWhat you've handled stays under Done, and nothing is deleted.\n",
-        "readme_zh": "cx 查到的发现、做过的修改放在看板的「收件箱」里，看过点「已读」；要你同意、选择或填写的也在这里，直接回答，cx 接着做。\n\n你可以这样问：\n\n- 把这几条改价建议放进收件箱，我晚点看。\n- 收件箱里还有几条没回答？\n- 把上周处理过的事整理成一份清单。\n\n处理过的都留在「已处理」里，不会删掉。\n",
+        "readme": "What cx found or changed waits in your Inbox on the board for you to mark as done, beside proposals and questions to answer. Each answer goes to cx as you send it.\n\nSome things you can ask:\n\n- Put these price proposals in my Inbox, and I'll look later.\n- How many in my Inbox are still unanswered?\n- List what I handled in my Inbox last week.\n\nWhat you've handled stays under Done, and nothing is deleted.\n",
+        "readme_zh": "cx 查到的发现、做过的修改放在看板的「收件箱」里，看过点「完成」；要你同意、选择或填写的也在这里，直接回答，cx 接着做。\n\n你可以这样问：\n\n- 把这几条改价建议放进收件箱，我晚点看。\n- 收件箱里还有几条没回答？\n- 把上周处理过的事整理成一份清单。\n\n处理过的都留在「已处理」里，不会删掉。\n",
         "skills": [
           {
             "name": "cx-board-tasks",
-            "description": "The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as read or answers. With this plugin the seller reads what you have for them in the Inbox; your answer to what they asked, a small one too, a finding, a change you made, a proposal or a question is a card there, and the chat shows the card by its title and where it stands, with no copy of its words."
+            "description": "The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as done or answers. With this plugin the seller reads what you have for them in the Inbox; your answer to what they asked, a small one too, a finding, a change you made, a proposal or a question is a card there, and the chat shows the card by its title and where it stands, with no copy of its words."
           }
         ],
         "prompts": [],

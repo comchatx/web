@@ -3,9 +3,8 @@ import { linked, OFFER } from "./box-words.js";
 import { FIRST_PAIR, MONEY_AS, SignInEnded, formatShown, formatTotal, refusalOf, type ConnectionCheck, type FieldsCheck, type SourcePair, type Features, type StoreConnection, type GrantAccount, type Words, type Account, type Backend, type Model, type Models, type Provider, type Series, type Source, type Version, versionInUse, type NpmPackage } from "./backend.js";
 import type { Money } from "../shared/money.js";
 import { nameIn, ourShippedBox, vendorIn, type Bundle, type Plugin, type Prompt, type SourceLine, type Way } from "./catalogue.js";
-import { fill, h, placed, refocus, svg, type Child } from "./dom.js";
+import { fill, h, placed, refocus, type Child } from "./dom.js";
 import { byMaker, finds, foundVersions, ofMakers, sought } from "./model-search.js";
-import { LINES } from "./plugin-marks.js";
 import type { TickRefused } from "./chat-card.js";
 import { shapeOf, signInCard, type SignInCard } from "./sign-in-card.js";
 import { badDomain, makesKey, stopsAt, type SignInStep } from "../shared/sign-in.js";
@@ -19,7 +18,7 @@ import { again, cardFor, factLine, failureLine, install, needAgainPlace, needPla
 import { endSaid, switching, type About, type Busy, type Doing, type Failed } from "./plugins-doing.js";
 import { readmeHtml } from "./markdown.js";
 import { rowUpdate } from "./plugins-update.js";
-import { dialog as modal, switchButton, tip, type Menu } from "./forms.js";
+import { dialog as modal, searchBox, switchButton, tip, type Menu } from "./forms.js";
 import { iconAct, moreMenu, rowIcon } from "./plugins-row.js";
 import { cancelPlace, retryPlace, type QueueRow } from "./plugins-queue.js";
 import { authored, downloadsWord, galleryPlugin, langOf, npmFacts, npmPageOf, thirdMark } from "./plugins-npm.js";
@@ -168,6 +167,22 @@ export function tabInView(event: Event): void {
   if (at.left < edge.left) bar.scrollLeft -= edge.left - at.left;
   else if (at.right > edge.right) bar.scrollLeft += at.right - edge.right;
 }
+/**
+ * A record's tabs take the board strip's keys: an arrow alone, Home or End goes to that tab, as a press on it does, the ends meeting; the
+ * bar is one Tab stop, the tab shown.
+ */
+export function tabKeys(press: Event): void {
+  const event = press as KeyboardEvent;
+  if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+  const tabs = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLAnchorElement>("[role=tab]")];
+  const at = tabs.indexOf(event.target as HTMLAnchorElement);
+  const to = ({ ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 } as Readonly<Record<string, number>>)[event.key];
+  if (to === undefined || at === -1) return;
+  event.preventDefault();
+  const tab = tabs[(to + tabs.length) % tabs.length]!;
+  tab.focus();
+  if (tab.getAttribute("aria-selected") !== "true") location.hash = tab.getAttribute("href")!;
+}
 export function tabsOf(plugin: Plugin, held?: Held, features: Pick<Features, "sourceSettings" | "sourceKeys" | "modelPlugins"> = { sourceSettings: true, sourceKeys: true, modelPlugins: true }): readonly Tab[] {
   const tabs: Tab[] = ["overview"];
   // A trial or a free account has a vendor's Models tab only where one of its ways opens the vendor's models (§2.6).
@@ -192,7 +207,6 @@ const DAY = 86_400;
 export const roughly = (n: number): number => { if (n < 100) return Math.floor(n); const scale = 10 ** (Math.floor(Math.log10(n)) - 1); return Math.floor(n / scale) * scale; };
 /** How long the typing in a search over a host's series stops before what it found is said. */
 const FOUND_AFTER_MS = 600;
-const searchMark = (): SVGSVGElement => svg("svg", { viewBox: "0 0 24 24", class: "pl-icon", "aria-hidden": "true" }, svg("path", { d: LINES["search"]! }));
 
 /**
  * A source's price in the unit it sells, as a person reads it: per unit where that is a cent or more, else per thousand of them, a
@@ -632,9 +646,9 @@ export class ItemPage {
       this.#noteLine(),
       ...this.#doingLines(plugin),
       // The bar is the page's form: drawn with one tab too, so every plugin's page reads the same.
-      h("nav", { class: "pl-tabs", role: "tablist", onfocusin: tabInView }, ...tabs.map((one) => {
+      h("nav", { class: "pl-tabs", role: "tablist", onfocusin: tabInView, onkeydown: tabKeys }, ...tabs.map((one) => {
         const count = this.#count(plugin, one);
-        return h("a", { class: "pl-tab", role: "tab", href: `${href.item(plugin)}/${one}`, "aria-selected": String(one === shown), "data-focus": `tab ${one}` }, this.#say(`pl.tab.${one}`), count !== undefined && h("span", { class: "pl-tab-count" }, ` · ${count}`));
+        return h("a", { class: "pl-tab", role: "tab", href: `${href.item(plugin)}/${one}`, "aria-selected": String(one === shown), tabindex: one === shown ? undefined : "-1", "data-focus": `tab ${one}` }, this.#say(`pl.tab.${one}`), count !== undefined && h("span", { class: "pl-tab-count" }, ` · ${count}`));
       })),
       h("div", { class: "pl-tabbody" }, ...this.#tab(plugin, shown)),
     );
@@ -740,7 +754,7 @@ export class ItemPage {
   /** When the held reads failed, the page says so once, with a way to read again, and states nothing about what is held. */
   #unreadLine(): Child {
     const said = this.context.unreadSaid ?? { key: "pl.unread", retry: true };
-    return this.context.unread && h("div", { class: "pl-needs", role: "status" }, h("span", {}, ...linked(this.#say(said.key), OFFER)),
+    return this.context.unread && h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, ...linked(this.#say(said.key), OFFER)),
       said.retry && this.#waits.ring("read-again", h("button", { type: "button", onclick: this.#waits.press("read-again", () => this.context.reload()) }, this.#say("status.retry"))));
   }
 
@@ -779,11 +793,11 @@ export class ItemPage {
       this.#unreadLine(),
       // What a plugin it installed waits on from the seller, as that plugin's own page says it.
       ...(this.context.unread || busy !== undefined ? [] : installsOf(held, bundle).flatMap((plugin) => needsOf(held, plugin).some((needs) => needs.kind === "connect")
-        ? [h("div", { class: "pl-needs", role: "status" }, h("span", {}, this.#say("pl.need.unconnected", { name: this.#name(plugin) })), !this.#member && h("a", { class: "pl-needs-act", href: `${href.item(plugin)}/settings` }, this.#say("pl.need.connectAct", { name: this.#name(plugin) })))] : [])),
+        ? [h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, this.#say("pl.need.unconnected", { name: this.#name(plugin) })), !this.#member && h("a", { class: "pl-needs-act", href: `${href.item(plugin)}/settings` }, this.#say("pl.need.connectAct", { name: this.#name(plugin) })))] : [])),
       this.#noteLine(),
       ...this.#doingLines(bundle),
-      h("nav", { class: "pl-tabs", role: "tablist", onfocusin: tabInView }, ...(["overview", "plugins"] as const).map((one) =>
-        h("a", { class: "pl-tab", role: "tab", href: `${href.item(bundle)}/${one}`, "aria-selected": String(one === shown), "data-focus": `tab ${one}` }, this.#say(`pl.tab.${one}`), one === "plugins" && h("span", { class: "pl-tab-count" }, ` · ${count}`)))),
+      h("nav", { class: "pl-tabs", role: "tablist", onfocusin: tabInView, onkeydown: tabKeys }, ...(["overview", "plugins"] as const).map((one) =>
+        h("a", { class: "pl-tab", role: "tab", href: `${href.item(bundle)}/${one}`, "aria-selected": String(one === shown), tabindex: one === shown ? undefined : "-1", "data-focus": `tab ${one}` }, this.#say(`pl.tab.${one}`), one === "plugins" && h("span", { class: "pl-tab-count" }, ` · ${count}`)))),
       h("div", { class: "pl-tabbody" }, ...(shown === "plugins" ? this.#bundlePlugins(bundle) : this.#overview(bundle, membersOf(held, bundle)))),
     );
   }
@@ -938,8 +952,8 @@ export class ItemPage {
     if (this.#member) {
       if (this.context.unread) return [];
       const name = (one: Plugin): string => nameIn(one, this.context.language);
-      return needsOf(this.context.held, plugin).flatMap((needs) => needs.kind === "connect" ? (tab === "settings" && connects(this.context.held, plugin) ? [] : [h("div", { class: "pl-needs", role: "status" }, h("span", {}, this.#say("pl.need.connect")))])
-        : [h("div", { class: "pl-needs", role: "status" }, h("span", {}, needs.kind === "gone" ? this.#say("pl.need.gone", { plugin: name(plugin), name: name(needs.root) }) : this.#say("pl.need.off", { name: name(needs.root) })))]);
+      return needsOf(this.context.held, plugin).flatMap((needs) => needs.kind === "connect" ? (tab === "settings" && connects(this.context.held, plugin) ? [] : [h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, this.#say("pl.need.connect")))])
+        : [h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, needs.kind === "gone" ? this.#say("pl.need.gone", { plugin: name(plugin), name: name(needs.root) }) : this.#say("pl.need.off", { name: name(needs.root) })))]);
     }
     return needsLine(this.context, plugin, this.context.unread, {
       // A source's own Settings is where its store is connected, so it draws no line sending the seller there, as round 27 does.
@@ -1218,7 +1232,7 @@ export class ItemPage {
       await this.#act(async () => { await backend.saveFeishu(hook); this.#feishu = hook; this.#feishuDraft = ""; this.#feishuNote = undefined; }, () => { this.context.tell?.(this.#say("pl.st.saved")); return undefined; })
         .then((done) => placed(this.element, done ? "feishu-saved" : "feishu")?.focus());
     };
-    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void this.#waits.run("feishu-save", save, placed(this.element, "feishu-save")); } });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#waits.run("feishu-save", save, placed(this.element, "feishu-save")); } });
     return [h("section", { class: "pl-setting" }, title,
       h("p", {}, this.#say("pl.fs.none")),
       h("label", { class: "pl-field pl-label", for: "feishu" }, this.#say("pl.fs.label")),
@@ -1480,7 +1494,7 @@ export class ItemPage {
         oninput: () => { form.values[key] = input.value; } });
       input.value = form.values[key] ?? "";
       // A form of one field connects on Enter, as the page's other one-field forms save.
-      if (asked.length === 1) input.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void this.#connectPaired(plugin, source, form, asked, tokens); } });
+      if (asked.length === 1) input.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#connectPaired(plugin, source, form, asked, tokens); } });
       return h("label", { class: "pl-field" }, h("span", {}, this.#fieldName(plugin, key)), input);
     };
     const help = plugin.source?.help;
@@ -1904,8 +1918,8 @@ export class ItemPage {
       const open = many && (hits !== undefined ? !this.#lists.folded.has(at(key)) : this.context.openSeries.has(key));
       const name = h("span", { class: "pl-mname" }, h("strong", {}, one.name), one.pinned !== undefined && h("span", { class: "pl-chip" }, this.#say("pl.mt.pinnedChip")));
       const gone = one.gone === undefined ? "" : h("span", { class: "quiet pl-msub" }, this.#say("pl.mt.pinGone", { version: one.gone }));
-      const radio = (pin: Version | undefined): HTMLElement => h("td", { class: "pl-tick" }, h("input", { type: "radio", name: at(`v-${key}`), checked: one.pinned === pin?.id ? true : undefined, disabled: locked ? true : undefined,
-        "aria-label": pin?.name ?? this.#say("pl.mt.latest"), "data-focus": at(`pin ${key} ${pin?.id ?? ""}`), onchange: () => void this.#act(() => backend.pinSeries(plugin.id, one.name, pin?.id)).then(() => placed(this.element, at(`pin ${key} ${pin?.id ?? ""}`))?.focus()) }));
+      const radio = (pin: Version | undefined): HTMLElement => h("td", { class: "pl-tick" }, h("label", { class: "f-pick" }, h("input", { type: "radio", name: at(`v-${key}`), checked: one.pinned === pin?.id ? true : undefined, disabled: locked ? true : undefined,
+        "aria-label": pin?.name ?? this.#say("pl.mt.latest"), "data-focus": at(`pin ${key} ${pin?.id ?? ""}`), onchange: () => void this.#act(() => backend.pinSeries(plugin.id, one.name, pin?.id)).then(() => placed(this.element, at(`pin ${key} ${pin?.id ?? ""}`))?.focus()) })));
       const disclose = (): void => {
         this.#refused = undefined;
         const set = hits !== undefined ? this.#lists.folded : this.context.openSeries;
@@ -1917,7 +1931,7 @@ export class ItemPage {
       const refused = this.#refused !== undefined && this.#refused.key === key && this.#refused.place === how.place ? this.#refused.why : undefined;
       return [
         h("tr", {},
-          h("td", { class: "pl-tick" }, h("input", { type: "checkbox", checked: one.inChat ? true : undefined, disabled: locked ? true : undefined, "aria-label": this.#say("chat.named", { act: this.#say("pl.mt.use"), name: one.name }), "data-focus": at(`tick ${key}`),
+          h("td", { class: "pl-tick" }, h("label", { class: "f-pick" }, h("input", { type: "checkbox", checked: one.inChat ? true : undefined, disabled: locked ? true : undefined, "aria-label": this.#say("chat.named", { act: this.#say("pl.mt.use"), name: one.name }), "data-focus": at(`tick ${key}`),
             onchange: (event) => {
               // An untick in the chat's part takes its row away: the keyboard goes to the next series, then the previous, then the line
               // that says none is chosen.
@@ -1925,7 +1939,7 @@ export class ItemPage {
               const n = boxes.indexOf(at(`tick ${key}`));
               const near = [...boxes.slice(n + 1), ...boxes.slice(0, Math.max(n, 0)).reverse(), ...(how.place === undefined ? [] : [at("none")])];
               void this.#act(() => this.#tick(plugin, one.name, (event.target as HTMLInputElement).checked, how.place)).then(() => this.#afterTick(plugin, at(`tick ${key}`), near));
-            } })),
+            } }))),
           h("td", {},
             many ? h("button", { type: "button", class: "pl-disclose", "aria-expanded": String(open), "data-focus": at(`open ${key}`), onclick: disclose },
               name, h("span", { class: "pl-caret", "aria-hidden": "true" }, open ? "▴" : "▾")) : name,
@@ -2036,7 +2050,9 @@ export class ItemPage {
     };
     field.addEventListener("input", (event) => { if (!(event as InputEvent).isComposing) update(); });
     field.addEventListener("compositionend", update);
-    return [h("label", { class: "pl-searchbox or-search" }, searchMark(), field), results];
+    const box = searchBox(field);
+    box.classList.add("or-search");
+    return [box, results];
   }
 
 
@@ -2105,7 +2121,7 @@ export class ItemPage {
       };
       const saving = button(this.#say("pl.ms.save"), save, true);
       // Enter presses Save from where Save stands, so the redraw lands the keyboard on the row's "Key saved." as a press of Save does.
-      field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); saving.focus({ preventScroll: true }); void this.#waits.run(`way ${plugin.id} ${place}`, save, saving); } });
+      field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); saving.focus({ preventScroll: true }); void this.#waits.run(`way ${plugin.id} ${place}`, save, saving); } });
       return [field, saving, keyNote];
     };
     // A key and a sign-in that are one credential at the provider replace each other: each row says so while the other is held.

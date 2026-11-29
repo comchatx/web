@@ -210,7 +210,8 @@ export interface Menu { readonly open: () => void; readonly close: (refocus: boo
  * and return the focus to the button; Tab closes it from the button, so the focus goes on to what follows it; a press outside, the page scrolling or the window changing size closes it.
  */
 export function menu(button: HTMLElement, list: HTMLElement, options: MenuOptions = {}): Menu {
-  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>("[role^=menuitem], [role=option]")].filter((row) => !row.hidden);
+  // A row that cannot be pressed is drawn and read, and the keyboard passes it.
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>("[role^=menuitem], [role=option]")].filter((row) => !row.hidden && !row.matches(":disabled"));
   // A menu whose button has left the document closes at its own next event, and the event goes on as if no menu were open.
   const orphaned = (): boolean => { if (button.isConnected) return false; close(false); return true; };
   const outside = (event: Event): void => { if (!orphaned() && !list.contains(event.target as Node) && !button.contains(event.target as Node)) close(false); };
@@ -248,6 +249,8 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
   button.addEventListener("keydown", (event) => { if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.hidden) { event.preventDefault(); open(); } });
   // A row pressed has done its act by the time its press reaches the list: the menu closes, the focus back on its button.
   list.addEventListener("click", (event) => { if (!orphaned() && (event.target as Element).closest("[role^=menuitem], [role=option]") !== null) close(true); });
+  // A press on a row that cannot be pressed brings no click, and leaves the keyboard where it was.
+  list.addEventListener("pointerdown", (event) => { if ((event.target as Element).closest?.(":disabled") !== null) event.preventDefault(); });
   list.addEventListener("keydown", (event) => {
     if (orphaned()) return;
     const all = rows(), at = all.indexOf(document.activeElement as HTMLElement), last = all.length - 1;

@@ -43,6 +43,6 @@ export function cannedMembers(world: MembersWorld, admin: { readonly name?: stri
     : world === "full" ? [invited("zhao@trading.example", 2), invited("chen@trading.example", 1, "admin")]
     : world === "many" ? Array.from({ length: 30 }, (_, n) => invited(`buyer${n + 1}@trading.example`, n % 20))
     : [];
-  const members = { members: [{ ...admin, role: "admin" as const }, { name: "Li Na", email: "li@trading.example", role: "member" as const }], invitations };
+  const members = { members: [{ id: "user_admin", ...admin, role: "admin" as const, you: true as const }, { id: "user_li", name: "Li Na", email: "li@trading.example", role: "member" as const }], invitations };
   return { members, seats: world === "full" ? 4 : world === "many" ? 32 : 4 };
 }

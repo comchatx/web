@@ -21,8 +21,9 @@ import { PAGE_WORDS } from "../shared/page-words.js";
  *    spoken. Use Chinese word order and idiom and full-width punctuation. Put a
  *    space between Chinese and Latin text. Sellers' own English terms stay as they are in both languages: ASIN, BSR, listing, SKU, FBA,
  *    Buy Box. A vendor's credential names stay English in Chinese too: API Key, and Amazon's Client identifier, Client secret and
- *    Refresh token, since sellers copy these values from vendors' pages that name them so (ruled 2026-11-08). Leave no other English
- *    where Chinese has a word.
+ *    Refresh token, since sellers copy these values from vendors' pages that name them so (ruled 2026-11-08). Three more stay English
+ *    in Chinese, as ruled: the tag beside a model's name, "from OpenAI" (2026-11-06); the thinking levels, pi's own names
+ *    (2026-10-29); and "application", Amazon's word for a seller's SP-API app. Leave no other English where Chinese has a word.
  * 6. Give money and time as a seller would say them. Money is in dollars, with one precision rule across the product. Time is in plain
  *    words ("2 分钟前", "约 15 秒").
  * 7. Call each thing by one name everywhere, in both languages. The glossary sits beside these rules.
@@ -51,6 +52,7 @@ import { PAGE_WORDS } from "../shared/page-words.js";
  * | The grey text before cx acts | thinking | 思考过程 | — | 单独的“思考” |
  * | How hard the model thinks before it answers | thinking level | 思考强度 | — | — |
  * | One card, one thing cx does | step | 步骤（句中说“这一步”“下一步”） | tool call, call, mid-run | 工具调用、运行中 |
+ * | Who does a piece of cx's work in the background | helper | 帮手 | — | — |
  * | What a step runs | command | 命令 | bash, shell | — |
  * | One file | file | 文件 | path, resource | 路径、资源 |
  * | A folder | folder | 文件夹 | directory | 目录 |
@@ -578,7 +580,7 @@ export const STRINGS = Object.freeze({
   "card.account": { en: "Subscription", zh: "订阅" },
   "card.inUse": { en: "in use", zh: "使用中" },
   "card.backTo": { en: "Back: {vendor}", zh: "返回：{vendor}" },
-  "card.defaultDropped": { en: "The model you last chose, {model}, is no longer available, so cx uses Default. Press cx to choose another.", zh: "你上次选的模型 {model} 已不可用，cx 改用默认。可以点开 cx 另选一个。" },
+  "card.defaultDropped": { en: "{legacyModel} is no longer available. New replies will use {defaultModel}.", zh: "{legacyModel} 已不再可用。新的回复将使用 {defaultModel}。" },
   "card.notServed": { en: "Not served: choose another model", zh: "无法使用：请选择其他模型" },
   "card.whenAwake": { en: "Its models show when cx is awake.", zh: "cx 醒着时会列出它的模型。" },
   "card.full": { en: "Chat holds {count} vendors at most. Take one out to add another.", zh: "对话最多放 {count} 个厂商，先移出一个才能加入。" },
@@ -803,7 +805,7 @@ export const STRINGS = Object.freeze({
   "pl.c.stopModel": { en: "cx stops offering {vendor}'s models, and a saved key or sign-in is deleted.", zh: "cx 不再提供 {vendor} 的模型，保存的 API Key 和登录信息会一并删除。" },
   "pl.c.stopKey": { en: "Your saved key is deleted.", zh: "保存的 API Key 会一并删除。" },
   "pl.c.chatNone": { en: "cx can't answer in the chat until you choose another model.", zh: "在你选择其他模型之前，cx 无法在对话里回答。" },
-  "pl.c.stopBox": { en: "cx can no longer use {name}.", zh: "cx 不能再用 {name}。" },
+  "pl.c.stopBox": { en: "cx can't use {name} until you turn it on again.", zh: "重新开启前，cx 无法使用 {name}。" },
   "pl.c.offStops": { en: "cx stops buying from {name} at once.", zh: "cx 会立即停止向 {name} 购买数据。" },
   "pl.c.baseStops": { en: "cx can no longer buy any data.", zh: "cx 将无法再购买任何数据。" },
   "pl.c.rmUses": { en: "Required plugins", zh: "所需插件" },
@@ -885,7 +887,7 @@ export const STRINGS = Object.freeze({
   "pl.unfinished.install": { en: "cx's computer could not finish installing it, so cx cannot use it yet.", zh: "cx 的电脑未能完成安装，cx 暂时无法使用它。" },
   "pl.unfinished.remove": { en: "cx's computer could not finish removing it.", zh: "cx 的电脑未能将其移除。" },
   "pl.unfinished.on": { en: "cx's computer could not finish turning it on, so cx cannot use it yet.", zh: "cx 的电脑未能将其开启，cx 暂时无法使用它。" },
-  "pl.unfinished.off": { en: "cx's computer could not finish turning it off.", zh: "cx 的电脑未能将其关闭。" },
+  "pl.unfinished.off": { en: "But cx's computer couldn't finish turning it off.", zh: "但 cx 的电脑上还没能关闭。" },
   "pl.installRest": { en: "Install the rest", zh: "安装其余插件" },
   "pl.fail.again": { en: "It has now failed {count} times.", zh: "已失败 {count} 次。" },
   "pl.why.failed": { en: "cx's computer could not finish it.", zh: "cx 的电脑未能完成。" },
@@ -894,7 +896,7 @@ export const STRINGS = Object.freeze({
   "pl.gone": { en: "{name} is no longer on cx's computer. To get it back, ask cx to install it again.", zh: "{name} 已不在 cx 的电脑上，可以让 cx 重新安装。" },
   "pl.why.file": { en: "To buy from {name} again, remove it and install it again.", zh: "要再向 {name} 购买数据，移除后重新安装。" },
   "pl.why.fileOnly": { en: "It can only be removed, not turned on or off.", zh: "它只能移除，无法开启或关闭。" },
-  "pl.why.full": { en: "cx's computer is still working through earlier changes.", zh: "cx 的电脑仍在处理之前的更改。" },
+  "pl.why.full": { en: "cx's computer is still working through earlier changes. Try again in a moment.", zh: "cx 的电脑还在处理之前的更改，请稍后重试。" },
   "pl.why.source": { en: "ComChatX could not make the change just now.", zh: "ComChatX 暂时无法完成更改。" },
   "pl.why.unreached": { en: "cx's computer could not be reached.", zh: "无法连接 cx 的电脑。" },
   "pl.own.chip": { en: "Not checked by ComChatX", zh: "未经 ComChatX 检查" },
@@ -1204,6 +1206,10 @@ export const STRINGS = Object.freeze({
   "inv.revokeAsk": { en: "Revoke invite?", zh: "撤销邀请？" },
   "inv.revokeWhat": { en: "The invite sent to {email} will stop working.", zh: "发给 {email} 的邀请将失效。" },
   "inv.revoked": { en: "Invitation for {email} revoked", zh: "已撤销对 {email} 的邀请" },
+  "inv.remove": { en: "Remove member", zh: "移除成员" },
+  "inv.removeAsk": { en: "Remove member?", zh: "移除成员？" },
+  "inv.removeWhat": { en: "Removed members will lose access.", zh: "已移除的成员将失去访问权限。" },
+  "inv.removed": { en: "Member removed", zh: "已移除成员" },
   "inv.noPending": { en: "No pending invites.", zh: "没有待接受的邀请。" },
   "inv.upload": { en: "Upload CSV", zh: "上传 CSV" },
   "inv.hint": { en: "Type or paste in emails separated by commas or new lines", zh: "输入或粘贴邮箱地址，用逗号或换行分隔" },
@@ -1218,8 +1224,8 @@ export const STRINGS = Object.freeze({
   "inv.refused": { en: "{email} can't be invited.", zh: "无法邀请 {email}。" },
   "inv.limit": { en: "Daily invitation limit reached. Try again tomorrow.", zh: "今天的邀请次数已达上限，请明天再试。" },
   "inv.failed": { en: "Couldn't send invites. Try again.", zh: "邀请未能发送，请重试。" },
-  "inv.sent": { en: "{n} invites sent", zh: "已发送 {n} 份邀请" },
-  "inv.sent1": { en: "Invite sent", zh: "已发送邀请" },
+  "inv.sent": { en: "{n} invites sent.", zh: "已发送 {n} 份邀请。" },
+  "inv.sent1": { en: "Invite sent.", zh: "已发送邀请。" },
   "hive.seats.count": { en: "Number of seats", zh: "席位数" },
   "hive.seats.fewer": { en: "One fewer", zh: "减少一个" },
   "hive.seats.more": { en: "One more", zh: "增加一个" },
@@ -1236,6 +1242,7 @@ export const STRINGS = Object.freeze({
   "plan.current": { en: "Current plan", zh: "当前方案" },
   "sw.cardPay": { en: "Pay {amount}", zh: "支付 {amount}" },
   "sw.cardWait": { en: "Processing…", zh: "正在处理…" },
+  "sw.cardProcessing": { en: "Processing payment", zh: "正在处理付款" },
   "sw.cardDeclined": { en: "The card was declined. Check its details or use another card.", zh: "银行卡未通过验证，请核对卡片信息或更换银行卡。" },
   "sw.cardCancel": { en: "Cancel", zh: "取消" },
   "sw.backPaidTopUp": { en: "{amount} paid. Your top-up can take a few minutes to arrive, and your balance updates when it does.", zh: "已支付 {amount}。到账可能需要几分钟，到账后余额会更新。" },
@@ -1335,6 +1342,7 @@ export const STRINGS = Object.freeze({
   "sw.endWhatDevice": { en: "Anyone using it will need to log in again.", zh: "使用这台设备的人需要重新登录。" },
   "sw.endWhatHere": { en: "You're using this device now, so you'll need to log in again.", zh: "你正在使用这台设备，退出后需要重新登录。" },
   "sw.endFailed": { en: "Couldn't sign out that device. Try again.", zh: "这台设备未能退出登录，请重试。" },
+  "sw.allFailed": { en: "Couldn't sign out on every device. Try again.", zh: "无法在所有设备上退出登录，请重试。" },
   "sw.deviceSignedOut": { en: "Signed out on {device}.", zh: "{device} 已退出登录。" },
   "sw.allAsk": { en: "Sign out on every device?", zh: "在所有设备上退出登录？" },
   "sw.g.yourData": { en: "Your data", zh: "你的数据" },

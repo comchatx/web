@@ -44,8 +44,8 @@ if (typeof document !== "undefined") {
   let started = false;
   beforeEach(() => {
     spied();
-    // The example world holds a plugin with a new version, so the feature card would stand at the end of every conversation a test opens
-    // and read the Plugins page's world once: each test begins with it put away today, and the card's own tests take that back.
+    // Each test begins with the feature card's day used, so the day's plugin's page stays off; the card still reads the Plugins page's
+    // world at a load and shows the example world's update. A test about something else that wants no card opens a world with none.
     const now = new Date();
     localStorage.setItem("cx.feature-card.day", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
     if (started) return;

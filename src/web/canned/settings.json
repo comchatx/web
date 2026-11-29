@@ -298,20 +298,20 @@
     },
     {
       "name": "@comchatx/cx-board",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "source": "npm:@comchatx/cx-board",
       "about": {
         "en": "Tells cx where the board is and what an entry holds.",
         "zh": "告诉 cx 看板在哪里、每一条写什么。"
       },
       "description": {
-        "en": "A board beside the chat, where cx leaves what it found, changed, proposes and asks.",
-        "zh": "在对话旁设一块看板，cx 和插件做出的东西都放在上面。"
+        "en": "Keeps cx's reports and drafts on a board beside the chat.",
+        "zh": "cx 的报告和草稿放上看板，不会淹没在对话里。"
       }
     },
     {
       "name": "@comchatx/cx-board-tasks",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "source": "npm:@comchatx/cx-board-tasks",
       "about": {
         "en": "Tells cx what goes in your Inbox and how your answers come back.",
@@ -442,12 +442,12 @@
     {
       "name": "@comchatx/cx-board",
       "source": "npm:@comchatx/cx-board",
-      "version": "0.4.0"
+      "version": "0.5.0"
     },
     {
       "name": "@comchatx/cx-board-tasks",
       "source": "npm:@comchatx/cx-board-tasks",
-      "version": "0.4.1"
+      "version": "0.5.0"
     },
     {
       "name": "cx-sources",

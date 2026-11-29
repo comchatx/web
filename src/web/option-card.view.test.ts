@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from "vitest";
 import type { DialogAnswer } from "../shared/dialog.js";
-import { CONFIRM_FORM, OPTION_FORM, confirmedValue, type OptionForm } from "../shared/option-form.js";
-import { confirmCard, optionCard, type OptionCard, type YesNo } from "./option-card.js";
+import { CONFIRM_FORM, OPTION_FORM, addedValue, confirmedValue, type OptionForm } from "../shared/option-form.js";
+import { confirmCard, optionCard, pluginsCard, type Heard, type OptionCard, type YesNo } from "./option-card.js";
 import { EMPTY, letGo, reduce, type StreamEvent, type StreamState } from "./stream-model.js";
 import { StreamView, type StreamViewPorts } from "./stream-view.js";
 import { hideTip } from "./forms.js";
@@ -363,4 +363,22 @@ it("takes a pager's tip away when the card draws itself again, as a pick draws i
   two.choose("By sea");
   expect([before.isConnected, shown()]).toEqual([false, undefined]);
   hideTip();
+});
+
+it("gives a plugin card back as it was when its answer did not go, × and all, saying so, and lets the next press answer", async () => {
+  const sent: DialogAnswer[] = [];
+  let taken = false;
+  let heard: Heard = {};
+  const card = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-1", ask: "p-1", ports: { say, answer: async (_id, answer) => { sent.push(answer); return taken; }, going: new Set(), told: () => undefined } });
+  document.body.append(card);
+  heard.pressed!("pi-web-access");
+  await settle();
+  const close = card.querySelector<HTMLButtonElement>(".pc-head > button.f-icon")!;
+  expect([close.hidden, card.querySelector(".dialog-unsent")?.textContent]).toEqual([false, "Your answer was not sent."]);
+  taken = true;
+  heard.pressed!("pi-web-access");
+  heard.pressed!("pi-web-access");
+  await settle();
+  expect(sent).toEqual([{ value: addedValue("pi-web-access") }, { value: addedValue("pi-web-access") }]);
+  card.remove();
 });

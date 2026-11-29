@@ -2,7 +2,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
 import { WAY_MOVED_ENTRY, wayUsedUpMessage } from "../shared/way-moves.js";
+import { MODEL_GONE_ENTRY } from "../shared/model-gone.js";
 import { cxSays, EMPTY, reduce, type StreamEvent, type StreamState } from "./stream-model.js";
+import { droppedName } from "./model-card.js";
 import { StreamView } from "./stream-view.js";
 import { catalogueWith } from "./catalogue.js";
 import type { NpmPackage } from "./backend.js";
@@ -348,4 +350,23 @@ it("draws a name in a tutorial line as the characters it is, never a link, a lis
       }
     }
   }
+});
+
+it("says in the chat the model the seller chose was gone at a start, the gone one by the name pi's registry held, the version it moved to by the menu's, or that cx answers nothing until another is chosen, in either language", () => {
+  const held = { provider: "openai", id: "gpt-6-sol", name: "OpenAI: GPT-6 Sol" };
+  // The menu's list as the page holds it: pi no longer offers the gone model, so it is not there.
+  const available = [{ provider: "openai", id: "gpt-6.1-sol", name: "OpenAI: GPT-6.1 Sol" }];
+  const lines = (language: "en" | "zh", from: { provider: string; id: string; name?: string }, to?: { provider: string; id: string }): readonly (string | null)[] => {
+    const page = new StreamView({ say: (key, values) => text(language, key, values), now: () => 0, day: () => "Today", modelName: ({ provider, id, name }) => droppedName(`${provider}/${id}`, available, name) });
+    page.update(state(entry(1, { form: "custom", customType: MODEL_GONE_ENTRY, data: { from, ...(to === undefined ? {} : { to }) } })));
+    return [...page.element.querySelectorAll(".moved")].map((line) => line.textContent);
+  };
+  const to = { provider: "openai", id: "gpt-6.1-sol" };
+  expect(lines("en", held, to)).toEqual(["GPT-6 Sol is no longer available. New replies will use GPT-6.1 Sol."]);
+  expect(lines("zh", held, to)).toEqual(["GPT-6 Sol 已不再可用。新的回复将使用 GPT-6.1 Sol。"]);
+  // A model pi's registry holds no name for stands as its id.
+  expect(lines("en", { provider: "openai", id: "gpt-6-sol" }, to)).toEqual(["gpt-6-sol is no longer available. New replies will use GPT-6.1 Sol."]);
+  const from = held;
+  expect(lines("en", from)).toEqual([text("en", "pl.c.chatNone")]);
+  expect(lines("zh", from)).toEqual([text("zh", "pl.c.chatNone")]);
 });

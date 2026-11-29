@@ -6,7 +6,7 @@
  * is the box. Every value is the theme's.
  */
 input.tab-rename, .dialog input:not([type="radio"], [type="checkbox"]), .dialog textarea,
-.cl-formFieldInput, .cl-otpCodeFieldInput, .road-name input, .composer, .pl-searchbox, .sw-amount,
+.cl-formFieldInput, .cl-otpCodeFieldInput, .road-name input, .composer, .sw-amount,
 .pl-key, .pl-store-field, .pl-fieldrow > input, .pl-field input[type="text"], .sw-name-field, .st-num, .iv-field {
   border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); outline: none; box-shadow: none;
 }
@@ -16,7 +16,7 @@ input.tab-rename, .dialog input:not([type="radio"], [type="checkbox"]), .dialog 
 input.tab-rename:focus-visible,
 .dialog input:not([type="radio"], [type="checkbox"]):focus-visible, .dialog textarea:focus-visible,
 .cl-formFieldInput:focus-visible, .cl-otpCodeFieldInput[data-focus-within="true"], .road-name input:focus-visible,
-.composer:focus-within, .pl-searchbox:focus-within, .sw-amount:has(:focus-visible),
+.composer:focus-within, .sw-amount:has(:focus-visible),
 .pl-key:focus-visible, .pl-store-field:focus-visible, .pl-fieldrow > input:focus-visible, .pl-field input[type="text"]:focus-visible, .sw-name-field:focus-visible, .st-num:focus-visible, .iv-field:focus-visible {
   border-color: var(--act); outline: 2px solid var(--act); outline-offset: -2px;
 }
@@ -24,7 +24,7 @@ input.tab-rename:focus-visible,
 input.tab-rename[aria-invalid="true"],
 .dialog input[aria-invalid="true"], .dialog textarea[aria-invalid="true"],
 .cl-formFieldInput[aria-invalid="true"], .cl-otpCodeFieldInput[data-feedback="error"], .road-name input[aria-invalid="true"],
-.composer:has([aria-invalid="true"]), .pl-searchbox:has([aria-invalid="true"]), .sw-amount:has([aria-invalid="true"]),
+.composer:has([aria-invalid="true"]), .sw-amount:has([aria-invalid="true"]),
 .pl-key[aria-invalid="true"], .pl-store-field[aria-invalid="true"], .pl-fieldrow > input[aria-invalid="true"], .pl-field input[aria-invalid="true"], .sw-name-field[aria-invalid="true"], .st-num[aria-invalid="true"] {
   border-color: var(--bad); outline-color: var(--bad);
 }
@@ -32,7 +32,7 @@ input.tab-rename[aria-invalid="true"],
 input.tab-rename:disabled,
 .dialog input:not([type="radio"], [type="checkbox"]):disabled, .dialog textarea:disabled,
 .cl-formFieldInput:disabled, .road-name input:disabled,
-.composer:has(textarea:disabled), .pl-searchbox:has(:disabled), .sw-amount:has(:disabled),
+.composer:has(textarea:disabled), .sw-amount:has(:disabled),
 .pl-key:disabled, .pl-store-field:disabled, .pl-fieldrow > input:disabled, .pl-field input[type="text"]:disabled, .st-num:disabled {
   border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;
 }
@@ -83,7 +83,8 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 10rem; max-width: calc(100vw - 2 * var(--space-4)); margin: 0; padding: var(--space-2); list-style: none; border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--float-shadow); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }
 .f-menu[hidden] { display: none; }
 .f-menu-row { display: flex; align-items: center; gap: var(--space-4); min-width: 0; height: var(--row); margin: 0; padding: 0 var(--space-4); border: none; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
-.f-menu-row:hover, .f-menu-row:focus-visible { background: var(--float-hover); }
+.f-menu-row:hover:not(:disabled), .f-menu-row:focus-visible { background: var(--float-hover); }
+.f-menu-row:disabled { color: var(--quiet); cursor: default; }
 .f-menu-row:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
 .f-menu-row > .f-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .f-tick { flex: none; width: 1rem; color: var(--ink); }
@@ -200,6 +201,25 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-spin { display: inline-block; flex: none; width: 0.9rem; height: 0.9rem; border: 2px solid var(--live-edge); border-top-color: var(--ink); border-radius: var(--radius-round); animation: f-spin 0.8s linear infinite; }
 @keyframes f-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .f-sk > i, .f-spin { animation: none; } }
+/* A payment being processed (pay-step.ts `processing`): the page it is made on turns to its own grey shapes on its ground, breathing as the
+   loading shape does, the ring at the centre and the words under it; still under reduced motion. A dialog keeps its own place. */
+.f-covered:not(dialog) { position: relative; }
+.f-cover { position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: var(--ground); }
+dialog > .f-cover { background: var(--raised); }
+.f-cover-bar, .f-cover-box { position: absolute; display: block; background: var(--line); animation: f-breathe 1.6s linear infinite; }
+.f-cover-bar { border-radius: var(--radius-small); }
+.f-cover-box { border-radius: var(--radius); }
+.f-cover-mid { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
+  padding: var(--space-5) var(--space-6); border-radius: var(--radius-large); background: var(--ground);
+  color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
+/* A page taller than the window keeps the ring at the window's centre, where the seller is looking; a dialog is the window's already. */
+.f-covered:not(dialog) > .f-cover .f-cover-mid { position: fixed; }
+dialog > .f-cover .f-cover-mid { background: var(--raised); }
+.f-cover-mid > p { margin: 0; }
+/* The words a screen reader hears, kept unseen where the page has no rule of its own for them: the road loads no app.css. */
+.f-cover .unseen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.f-cover-mid > .f-spin { width: 3rem; height: 3rem; border-width: 3px; }
+@media (prefers-reduced-motion: reduce) { .f-cover-bar, .f-cover-box { animation: none; } }
 /* Words of work under way: a light crosses them once each 2 s, from the line's quiet colour up to the ink and back, so nowhere are they
    fainter than at rest; still and plain under reduced motion, the system's text under forced colours. */
 .f-working { color: var(--live); background: linear-gradient(90deg, var(--live) 0 35%, var(--ink) 50%, var(--live) 65% 100%) 100% 0 / 300% 100%;

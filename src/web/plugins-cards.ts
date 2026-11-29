@@ -64,7 +64,7 @@ export type Card = { readonly act: "install" | "remove"; readonly item: Item } |
 /**
  * The card a press opens, by the name the address gives it; undefined where the press asks nothing and is done at once. Every control
  * that opens a card carries this name, so an address opens only the card a press on the page it names would. A bundle that adds a plugin
- * always opens its install card, so a member can be left out (the owner, 2026-11-24).
+ * always opens its install card, so a member can be left out (the owner, 2026-11-23).
  */
 export function cardFor(held: Held, act: Card["act"], item: Item): string | undefined {
   const kind = isBundle(item) ? "b" : "p";
@@ -502,7 +502,7 @@ export const needAgainPlace = (plugin: Plugin, root: Plugin): string => `need-ag
 export function needsLine(context: Pick<CardContext, "held" | "say" | "language"> & { readonly doing: Pick<Doing, "busy"> }, plugin: Plugin, unread: boolean, acts: { readonly install: (root: Plugin) => void; readonly turnOn: (root: Plugin) => void; readonly under?: (root: Plugin, kind: "gone" | "off") => Child; /** Whether the line that it is not connected is drawn. */ readonly connect?: boolean }, row = false): readonly Child[] {
   if (unread) return [];
   const { say } = context;
-  const box = (...children: readonly Child[]): HTMLElement => h("div", { class: row ? "pl-needs pl-needs-row" : "pl-needs", role: "status" }, ...children);
+  const box = (...children: readonly Child[]): HTMLElement => h("div", { class: row ? "pl-needs pl-needs-row f-fact" : "pl-needs f-fact", role: "status" }, ...children);
   return needsOf(context.held, plugin).flatMap((needs): readonly Child[] => {
     if (needs.kind === "connect") return acts.connect === false ? [] : [box(h("span", {}, say("pl.need.connect")), h("a", { class: "pl-needs-act", href: `${href.item(plugin)}/settings` }, say("pl.need.connectAct", { name: nameIn(plugin, context.language) })))];
     const root = needs.root;

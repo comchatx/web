@@ -13,13 +13,14 @@ import "./cx.js";
 import type { CxScene } from "./cx.js";
 import { fit, standAt, tabBeside, teach, type Teach } from "./guide-bubble.js";
 import { ESSENTIALS_ID } from "../shared/bundles.js";
-import { begins as roadBegins, heldOfPartTwo, KEEPA_ID, questionFor, SELLER_ID, skipFrom, stepFor, STORE_ID, WAKE_MS, type At, type Seen, type Step } from "./guide-road.js";
+import { heldOfPartTwo, KEEPA_ID, loadStep, questionFor, SELLER_ID, skipFrom, stepFor, STORE_ID, WAKE_MS, type At, type Seen, type Step } from "./guide-road.js";
 import { giveWay, union, wordsUnder, type Band } from "./guide-band.js";
 import { box as placeBox, deskOf, EDGE, obstacles, placeBeside, type Avoid, type Placed } from "./guide-place.js";
 import { fillParts, fillPlace } from "./guide-fill.js";
 import { ripple } from "./ripple.js";
 import { ACT_WORDS, begins, kindOf, MINUTE_MS, scene, type Act, type Said as Word, type Scene, type Stay } from "./cx-scene.js";
 import { fill, h, keep, keepAttribute, svg, type Child } from "./dom.js";
+import { MODEL_GONE } from "../shared/model-gone.js";
 import { chevron, giveBack, hideTipWithin, menu, tip, tipWouldStand, toast } from "./forms.js";
 import { accountGroup, inUseName, switchable } from "./account-switch.js";
 
@@ -266,8 +267,11 @@ export class App {
   get #menuOpen(): boolean { return !this.#accountList.hidden; }
   #leaveFailed = false;
   #unsent = false;
-  /** pi's own words for the message it refused, drawn after the line that says it was not sent, at most a line's worth. */
-  #unsentWhy: string | undefined;
+  /**
+   * pi's own words for the message it refused, drawn after the line that says it was not sent, at most a line's worth; or the box's word
+   * that the chosen model is gone, which the page says in its own words.
+   */
+  #unsentWhy: string | typeof MODEL_GONE | undefined;
   /** A stretch of the conversation read from a far place, drawn in place of the live view while the reader is there. */
   #away: { readonly state: StreamState; readonly later: boolean } | undefined;
   /** The place a jump waits on, while its stretch is read. */
@@ -602,10 +606,11 @@ export class App {
         stamp: (said) => this.#under(said).map((row) => `${rowKey(row)}:${row.stands}`).join(","),
         draw: (said) => this.#under(said).map((row) => failureUnder(this.#say, this.language, row, isMember(this.#me?.kind === "signed_in" ? this.#me : undefined) ? undefined : () => { void this.#catalogue.retry(row); })),
       },
-      modelName: ({ provider, id }) => droppedName(`${provider}/${id}`, this.#glance?.models.available ?? []),
+      modelName: ({ provider, id, name }) => droppedName(`${provider}/${id}`, this.#glance?.models.available ?? [], name),
       makers: () => this.#makers,
       headings: () => this.#headings,
       chooseModel: () => this.#chooseModel(),
+      pluginRows: (names, heard) => this.#catalogue.chatRows(names, heard),
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string) => this.#openFile(path, "chat"), names: () => this.#names }),
       now: () => Date.now(),
       // The line's seconds are the card's: it is drawn again each time the card's are, from what the card drew.
@@ -682,7 +687,7 @@ export class App {
     // A change to the account's packages can change whether History shows titles, so History is read again with it.
     this.#catalogue = new PluginsPage({ say: this.#say, language: () => this.language, backend, me, changed: (updated, installed) => { void this.#history.reread(); void this.#board.read(); if (updated !== undefined) this.#board.updated(updated); if (installed !== undefined) this.#installed(installed); return this.refresh(false); }, ask, announce: (words) => { this.#announce.textContent = words; }, glanced: () => this.#drawSidebar(),
       starting: () => this.#me?.kind === "signed_in" && this.#me.box !== "pending" && this.#visit.box === "waking",
-      answering: () => this.#visit.running, power: () => (this.#visit.box === "asleep" || (this.#visit.box === "awake" && this.#visit.closing) ? "off" : this.#visit.box === "waking" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") this.#updateStream(); } });
+      answering: () => this.#visit.running, power: () => (this.#visit.box === "asleep" || (this.#visit.box === "awake" && this.#visit.closing) ? "off" : this.#visit.box === "waking" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") { this.#updateStream(); if (this.#feature !== undefined) this.#drawFeature(); } }, written: this.#roadPressed });
     void backend.catalogue().then((catalogue) => {
       this.#makers = catalogue.words;
       this.#drawComposer();
@@ -697,7 +702,7 @@ export class App {
       watch: (on) => { this.#sectionWatched = on; this.#watchLoad(); },
       setLanguage: (language) => this.setLanguage(language),
       appearance: () => globalThis.CmxAppearance?.read() ?? "system", setAppearance: (appearance) => globalThis.CmxAppearance?.choose(appearance),
-      ready: this.#ready, signOutEverywhere: () => this.#leave(true), signOutHere: () => this.#signOut(),
+      ready: this.#ready, signOutEverywhere: () => this.#signOut(true), signOutHere: () => this.#signOut(),
       // A name saved is the corner's at once; the photo the identity provider holds is read again as the corner is drawn.
       changed: (name) => { if (name !== undefined && this.#me?.kind === "signed_in") this.#me = { ...this.#me, name }; this.draw(); },
       // The deleted seller's door says the account is deleted, not that they signed out.
@@ -749,7 +754,6 @@ export class App {
       spoke: () => { void this.#readThinkingRow(); },
       // A message follows the person's last choice of model: it waits until every pick they made has reached the platform.
       beforeSend: () => Promise.all([this.#picks.idle(), within(this.#thinkingSending, this.#picks.boundMs)]).then(() => undefined),
-      droppedLine: (model) => this.#say("card.defaultDropped", { model: droppedName(model, this.#glance?.models.available ?? []) }),
       giveBack: (given, how, why) => {
         // A board's page's message comes back as its words, without the marker naming the board.
         const messages = given.map((message) => readFromBoard(message)?.text ?? message);
@@ -762,7 +766,7 @@ export class App {
         this.#draft.value = [...messages.map((message) => unquoted(message).text).filter((words) => words !== ""), ...(held === "" ? [] : [held])].join("\n\n");
         // One the person took back themselves was not lost: nothing is said of it, and they go on writing it. One that came back
         // because the computer did not start is cx's to say, and the status line says nothing of it.
-        if (how !== "asked") { this.#unsent = this.#visit.blocked === undefined; this.#unsentWhy = this.#unsent ? piWords(why) : undefined; return; }
+        if (how !== "asked") { this.#unsent = this.#visit.blocked === undefined; this.#unsentWhy = !this.#unsent ? undefined : why === MODEL_GONE ? MODEL_GONE : piWords(why); return; }
         this.#toBox();
         this.#draft.setSelectionRange(this.#draft.value.length, this.#draft.value.length);
       },
@@ -827,7 +831,8 @@ export class App {
     ignoreHeld(this.#control);
     this.#sidebar.addEventListener("click", (event) => { if (!this.#wide.matches && event.target instanceof Element && event.target.closest("a") !== null) this.#setSidebar(false); });
     // A window that turns narrow, as a phone does when the page is laid out after it opened, starts the sidebar closed, as a narrow load does.
-    this.#wide.addEventListener("change", () => { this.#sidebarOpen = this.#wide.matches && localStorage.getItem(SIDEBAR_KEY) !== "closed"; this.draw(); });
+    // The browser tells a width's change to the sidebar after the window's resize: the step standing is placed again once the sidebar follows.
+    this.#wide.addEventListener("change", () => { this.#sidebarOpen = this.#wide.matches && localStorage.getItem(SIDEBAR_KEY) !== "closed"; this.draw(); this.#placeStep(); });
     root.append(this.#sidebar, this.#backdrop, this.#page, this.#column.divider, this.#column.backdrop, this.#column.element, this.#bar.flight);
     // Any click is the person acting, and what cx said before it goes as the click begins: what the click itself brings about — a
     // start that fails at once — is said after it and stays.
@@ -930,10 +935,14 @@ export class App {
     this.#showPage();
     // Back from renewing the session only to sign out: that is all this visit does. A sign-out that failed is said, and the person, still
     // signed in, goes on with the visit.
-    if (this.backend.leaving()) {
+    const leaving = this.backend.leaving();
+    if (leaving !== false) {
       // A visit back only to sign out stays here: the road would take the page away before the sign-out ends.
       this.#leavingVisit = true;
-      await this.refresh(); await this.#leave(); if (!this.#leaveFailed) return;
+      await this.refresh();
+      // One for every device that is refused is said where it was asked, under 在所有设备上退出登录, never by the menu, which signs out this device.
+      if (leaving === "everywhere") { try { await this.#signOut(true); return; } catch { this.#window.refusedAll(); } }
+      else { await this.#leave(); if (!this.#leaveFailed) return; }
     }
     this.draw();
     this.#tellGone();
@@ -1925,14 +1934,15 @@ export class App {
   }
 
   /**
-   * The tutorial's first part, for an account it is due to: it begins only where 1.1 stands (the chat, the computer off, nothing
-   * installed), and each draw moves it to the step what the page shows is at. Its end on this page closes nothing: an account that has
-   * pressed cx Core Bundle or switched its computer on does not stand at 1.1 again.
+   * The tutorial, for an account it is due to: a load takes the step the page shows (guide-road.ts `loadStep`), and each draw moves it
+   * to the step what the page shows is at. Whether the seller has spoken is read once the stream has served what the conversation holds,
+   * which it does before it asks the computer anything; the last scene waits for the chat. The lines cx said before the load were the
+   * visit's, and the step a load lands on does not say its own again.
    */
   #followRoad(): void {
     const me = this.#me;
     const at = this.#road;
-    if (me?.kind !== "signed_in" || me.guideClosed === true || at === "closed" || at === "ended" || this.#scene?.kind === "unknown") return;
+    if (me?.kind !== "signed_in" || me.guideClosed === true || at === "closed" || this.#scene?.kind === "unknown") return;
     if (!this.#roadAsked) {
       this.#roadAsked = true;
       void this.backend.packages().then((list) => { this.#roadSome = list.packages.length > 0; this.draw(); }, () => { this.#roadSome = true; });
@@ -1941,11 +1951,17 @@ export class App {
     if (this.#roadSome === undefined) return;
     const seen = this.#seen();
     if (at === undefined) {
-      if (!roadBegins(seen)) { if (seen.some || seen.power !== "off") this.#road = "ended"; return; }
-      this.#road = "1.1";
+      const chat = seen.page === "chat";
+      const stream = this.#visit.stream;
+      if (chat && seen.some && !heldOfPartTwo(seen) && stream.epoch === undefined) return;
+      const step = loadStep(seen, stream.items.some((item) => item.kind === "user"));
+      if (step === "2.8" && !chat) return;
       // The Plugins page opens and closes its cards with no draw of the page's: the road is read again after each press.
       document.addEventListener("click", this.#roadPressed);
-      setTimeout(() => { this.#roadAwake = true; this.draw(); }, WAKE_MS);
+      if (step === "1.1") { this.#road = "1.1"; setTimeout(() => { this.#roadAwake = true; this.draw(); }, WAKE_MS); return; }
+      this.#roadAwake = true;
+      this.#roadSaid.add(step);
+      this.#lead(step);
       return;
     }
     // A changed first question went as the seller's own turn: part two's line waits for its answer.
@@ -2021,9 +2037,9 @@ export class App {
 
   /**
    * A step drawn: what cx says in the conversation as it begins, said once, then its bubble at its key; or no bubble (1.1, cx asleep;
-   * 1.10, cx's card or the wait for the computer; 1.12, the answer playing), or the part's end on this page.
+   * 1.10, cx's card or the wait for the computer; 1.12, the answer playing).
    */
-  #lead(step: Step | "ended"): void {
+  #lead(step: Step): void {
     // Back in the chat with nothing of part two held, part one's end stands as it was left: its line is not said again.
     if (step === "1.13" && this.#roadSaid.has("1.11′")) step = "1.11′";
     this.#road = step;
@@ -2031,23 +2047,28 @@ export class App {
     this.#fill.mark.hidden = true;
     // The last scene is the chat's: a store connected, or 跳过 pressed, on the Plugins page goes there.
     if (step === "2.8" && this.route === "plugins") location.hash = "#/";
-    if (step === "ended") document.removeEventListener("click", this.#roadPressed);
     if (step === "1.11′" && this.#draft.value.trim() === this.#roadOffer) { this.#draft.value = ""; this.#drawControl(); }
-    const says = step === "ended" ? undefined : ROAD_SAYS[step];
-    if (says === undefined || this.#roadSaid.has(step as Step)) {
-      if (step === "2.8") { this.#offer(); this.#lastRead(); } else this.#bubble(step);
+    const says = ROAD_SAYS[step];
+    if (says === undefined || this.#roadSaid.has(step)) {
+      if (step === "2.8") { this.#offer(); this.#lastRead(); return; }
+      if (step === "1.11") this.#offerFirst();
+      this.#bubble(step);
       return;
     }
-    this.#roadSaid.add(step as Step);
+    this.#roadSaid.add(step);
     if (step === "2.8") this.#lastAt = "saying";
     if (this.#teaching !== undefined) this.guide(null);
     void this.#speak(says).then(() => {
       if (this.#road !== step) return;
-      // The first question is offered only into an empty box at the chat: words, a file or a quote the seller has there are theirs, and stay.
-      if (step === "1.11" && this.route === "stream" && !this.#boxHolds()) { this.#roadOffer = this.#say("guide.s1"); this.#intoBox(this.#roadOffer); }
+      if (step === "1.11") this.#offerFirst();
       if (step === "2.8") { this.#lastAt = undefined; this.#offer(); this.#lastRead(); return; }
       this.#bubble(step);
     });
+  }
+
+  /** The first question is offered only into an empty box at the chat: words, a file or a quote the seller has there are theirs, and stay. */
+  #offerFirst(): void {
+    if (this.route === "stream" && !this.#boxHolds()) { this.#roadOffer = this.#say("guide.s1"); this.#intoBox(this.#roadOffer); }
   }
 
   /**
@@ -2091,10 +2112,10 @@ export class App {
     return this.#fill.mirror;
   }
 
-  /** The box changed at the last scene: emptied, the lead is over on this page; else cx stands by what the box holds now. */
+  /** The box changed at the last scene: emptied, the tutorial is over for the account, or a load would offer it again; else cx stands by what the box holds now. */
   #lastTyped(): void {
     if (this.#road !== "2.8" || this.#lastAt === "saying") return;
-    if (this.#draft.value.trim() === "") { this.#lead("ended"); return; }
+    if (this.#draft.value.trim() === "") { this.#closeRoad(); return; }
     this.#lastRead();
   }
 
@@ -2108,9 +2129,9 @@ export class App {
     void this.backend.closeGuide().catch(() => undefined);
   }
 
-  #bubble(step: Step | "ended"): void {
+  #bubble(step: Step): void {
     const fill = step === "2.8" && this.#lastAt === "fill";
-    const n = step === "ended" ? undefined : step === "2.8" ? (fill ? 17 : 9) : ROAD_WORDS[step];
+    const n = step === "2.8" ? (fill ? 17 : 9) : ROAD_WORDS[step];
     if (n === undefined) { if (this.#teaching !== undefined) this.guide(null); return; }
     const say = this.#say;
     const lines = (["line1", "line2"] as const).map((line) => `guide.w${n}.${line}`).filter((key): key is StringKey => key in STRINGS_BY_KEY);
@@ -2163,7 +2184,6 @@ export class App {
     const to = skipFrom(step, heldOfPartTwo(this.#seen()));
     // At the last scene the question stays in the box, the keyboard in it.
     if (to === "closed") { this.#closeRoad(); if (step === "2.8") this.#draft.focus({ preventScroll: true }); return; }
-    if (to === "ended") { this.#lead("ended"); return; }
     if (to === "1.10") { this.#road = to; this.guide(null); return; }
     if (this.route === "plugins") location.hash = "#/";
     // The computer's window the road opened at 1.3 is shut with it, so cx's lines from here stand clear.
@@ -2180,7 +2200,7 @@ export class App {
       case "1.4": return shown(this.#sidebar.querySelector("a.entry[href='#/plugins']"));
       case "1.5": return this.#catalogue.element.querySelector(`[data-focus='act ${ESSENTIALS_HREF}']`);
       case "1.6": return document.querySelector("dialog[open] .pl-card-acts button.primary");
-      case "1.7": return this.#catalogue.element.querySelector("a.pl-view[href^='#/plugins/yours']");
+      case "1.7": return this.#catalogue.element.querySelector(".pl-views [data-key='view:yours']");
       case "1.8": return shown(this.#sidebar.querySelector("a.entry[data-key='chat']"));
       case "1.9": return this.#cxSlot.querySelector("[data-target='cx']");
       case "1.11": return this.#control;
@@ -2416,8 +2436,8 @@ export class App {
   }
 
   /**
-   * Signs out from the account menu, or from every device in the window's 账户; one that did not finish is said under the menu, the
-   * sidebar open so it is seen, and the menu's item is the retry.
+   * Signs out from the account menu; one that did not finish is said under the menu, the sidebar open so it is seen, and the menu's item
+   * is the retry. The window's 在所有设备上退出登录 says its own refusal under its button.
    */
   async #leave(everywhere = false, landing?: DoorReason): Promise<void> {
     try {
@@ -3250,7 +3270,12 @@ export class App {
     if (me.kind === "signed_out") { this.#main.replaceChildren(h("p", { class: "signed-out" }, say("signedOut.notice"), " ", h("a", { href: this.backend.links.signIn }, say("signedOut.link")))); return; }
     if (this.route === "plugins") {
       const page = this.#catalogue;
-      if (page.element.parentElement !== this.#main || page.unasked) { this.#main.replaceChildren(page.element); void page.load().then(() => this.#showPlugins()); }
+      if (page.element.parentElement !== this.#main || page.unasked) {
+        // Come to from another page, the page reads ours at their newest: the catalogue a page keeps is let go here and only here.
+        if (page.element.parentElement !== this.#main && this.#main.firstElementChild !== null) void this.backend.catalogue(true).catch(() => undefined);
+        this.#main.replaceChildren(page.element);
+        void page.load().then(() => this.#showPlugins());
+      }
       page.draw();
       this.#afield(this.#teaching !== undefined);
       return;
@@ -3373,6 +3398,7 @@ export class App {
     const said: StringKey | undefined = visit.connection === "held" ? "status.conflict" : this.#unsent ? "status.unsent" : failed !== undefined ? "cx.failed" : undefined;
     if (said === "status.conflict") fill(this.#statusText, say(said), " ", h("button", { type: "button", onclick: () => this.#visit.retry() }, say("status.retry")));
     else if (said === "cx.failed" && failed !== undefined) fill(this.#statusText, say(said, { action: say(ASKED_WORDS[failed]) }));
+    else if (said === "status.unsent" && this.#unsentWhy === MODEL_GONE) fill(this.#statusText, say(said), this.language === "zh" ? "" : " ", say("pl.c.chatNone"));
     else if (said === "status.unsent" && this.#unsentWhy !== undefined) {
       const [before, words, after] = sayAround(say, "status.piSaid", { words: this.#unsentWhy }, "words");
       // A Chinese sentence ends on its own full stop and takes no space after it.
@@ -3496,8 +3522,9 @@ export class App {
   #toBox(): void { this.#draft.focus({ preventScroll: true }); }
 
   /**
-   * The feature card stands at the end of the conversation from the first opening of it that is not under an answer running, while it
-   * was not put away today; it reads the Plugins page's world once, and after a press each redraw shows how the queue moved.
+   * The feature card is asked once a load, at the first opening of the conversation not under an answer running: that reads the Plugins
+   * page's world once, and the card stands at the end with the pages it has, the day's plugin's only on a day not used; after a press
+   * each redraw shows how the queue moved.
    */
   #drawFeature(): void {
     const card = this.#feature;
@@ -3511,14 +3538,14 @@ export class App {
     const visit = this.#visit;
     if (this.#featureAsked || !(visit.box === "asleep" || (visit.box === "awake" && visit.stream.turn !== undefined))) return;
     this.#featureAsked = true;
-    // Each of the card's presses installs or updates, the organization admin's to make: a member is not shown it.
-    if (visit.running || !featureDue(localStorage) || isMember(this.#me?.kind === "signed_in" ? this.#me : undefined)) return;
+    // A member is shown no feature card, the whole card: its install and update are the organization admin's, and its last page's sentences and the link to the plugin page go with them.
+    if (visit.running || isMember(this.#me?.kind === "signed_in" ? this.#me : undefined)) return;
     void this.#catalogue.load().then(() => {
       const world = this.#catalogue.feature();
       if (world === undefined || this.#visit.running || this.#feature !== undefined) return;
-      const pages = pagesOf(world, lastShown(localStorage));
+      const pages = pagesOf(world, lastShown(localStorage), featureDue(localStorage));
       if (pages.length === 0) return;
-      this.#feature = new FeatureCard({ say: this.#say, language: () => this.language, left: (focused) => { putAway(localStorage); keepShown(localStorage, pages); if (focused) this.#toBox(); } }, world, pages);
+      this.#feature = new FeatureCard({ say: this.#say, language: () => this.language, left: (focused) => { if (pages.at(-1)?.kind === "try") putAway(localStorage); keepShown(localStorage, pages); if (focused) this.#toBox(); } }, world, pages);
       if (this.route === "stream") this.#streamView.feature(this.#feature.element);
     });
   }

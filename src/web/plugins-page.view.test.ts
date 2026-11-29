@@ -12,9 +12,12 @@ const { Element } = vi.hoisted(() => {
   class Element {
     readonly parentElement = null;
     readonly children: (Element | string)[] = [];
+    readonly style = { setProperty: (): void => {} };
     readonly classList = {
       add: (name: string) => { this.props["class"] = `${String(this.props["class"] ?? "")} ${name}`.trim(); },
       remove: (name: string) => { this.props["class"] = String(this.props["class"] ?? "").split(" ").filter((one) => one !== name).join(" "); },
+      // The set's choice marks a pill set down with no slide.
+      toggle: (name: string, on: boolean) => { if (on) this.classList.add(name); else this.classList.remove(name); },
     };
     textContent_: string | undefined;
     innerHTML = "";
@@ -66,6 +69,8 @@ vi.mock("./dom.js", () => ({
 }));
 // A drawn mark is built on a real document (`mark-shapes.dom.test.ts`); here it is its box alone.
 vi.mock("./mark-shapes.js", () => ({ drawMark: () => new Element("svg", { class: "pl-drawn" }) }));
+// The set's choice places its pill at the next frame, which this DOM never draws.
+globalThis.requestAnimationFrame ??= (() => 0) as typeof requestAnimationFrame;
 const { PluginsPage, PENDING_AGAIN_MS } = await import("./plugins-page.js");
 type Node = InstanceType<typeof Element>;
 const nodes = (node: Node): Node[] => [node, ...node.children.flatMap((child) => (typeof child === "string" ? [] : nodes(child)))];
@@ -307,12 +312,13 @@ it("stands its bar at once while the reads are out, with the shelves' shape in t
 
 it("keeps the search's width beside Create on a narrow window, a card's buttons at the body's size, and the wide meters where the table fits", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  expect(css).toMatch(/@media \(max-width: 56rem\) \{ \.pl-tools \{[^}]*justify-content: flex-end;[^}]*\} \.pl-searchbox \{ flex: 0 1 15rem;/);
+  expect(css).toMatch(/@media \(max-width: 56rem\) \{ \.pl-tools \{[^}]*justify-content: flex-end;[^}]*\} \.pl-tools > \.f-search \{ flex: 0 1 15rem; \} \}/);
   // The row of the two may be narrower than what it holds, so the search box gives way and Create ends at the page's margin.
   expect(css).toMatch(/@media \(max-width: 56rem\) \{ \.pl-tools \{ flex: 1 1 100%; min-width: 0;/);
   // A card's buttons are the set's, with no size of the page's own.
   expect(css).not.toMatch(/^\.pl-card-acts button \{/m);
-  expect(css).toMatch(/^\.pl-empty button \{[^}]*font-size: var\(--size-body\)/m);
+  // The lines with nothing to list are the set's (forms.css `.f-empty`), with no rule of the page's own.
+  expect(css).not.toMatch(/^\.pl-empty/m);
   expect(css).toMatch(/@media not \(min-width: 40rem\) \{[^@]*\.pl-table \.pl-meter \{ width: 2\.5rem; \}/);
   expect(css).toMatch(/^\.pl-model-rows \.pl-models tbody td \{ height: 3\.4375rem; \}/m);
 });
@@ -388,7 +394,7 @@ it("lets a series' version rows take their own lines' height, shows a bar's figu
   expect(css).toMatch(/^\.pl-meter:hover > \.pl-tip, \.pl-meter:focus-visible > \.pl-tip \{ display: block; \}/m);
   // The figure stands over the bar, so the bar does not clip it.
   expect(/^\.pl-meter \{[^}]*\}/m.exec(css)![0]).not.toContain("overflow");
-  expect(/^\.pl-news \{[^}]*\}/m.exec(css)![0]).toContain("background: var(--wash)");
+  expect(/^\.f-fact\.pl-news \{[^}]*\}/m.exec(css)![0]).not.toContain("background");
   expect(css).toMatch(/^\.pl-tick \{ width: 4\.5rem; \}/m);
   // Every bar's track is the line's colour, so a bar on a version's row shows on the row's own tint with no rule of its own: the two
   // grounds are never one.
@@ -421,10 +427,9 @@ it("draws the buttons beside the page's own sentences at the body's step, so a r
   const css = sheet();
   const body = /^([^{\n]*) \{ font-size: var\(--size-body\); line-height: var\(--leading-body\); \}$/m.exec(css.slice(css.indexOf(".pl-head-tools button.primary, .pl-news button")))![1]!.split(", ");
   expect(body).toEqual([".pl-head-tools button.primary", ".pl-news button", ".pl-way-act button", ".pl-up", ".pl-tabbody > p > button", ".pl-banner-text button", ".pl-create"]);
-  // The search box beside Create is the same step and the same height: its field has the body's line and no padding of its own.
-  const search = ruleOf(css, ".pl-search");
-  for (const part of ["padding: 0;", "font-size: var(--size-body); line-height: var(--leading-body);"]) expect(search).toContain(part);
-  expect(ruleOf(css, ".pl-searchbox")).toContain("padding: var(--space-2) var(--space-4);");
+  // The search box beside Create is the set's, at its own width: no rule of the page draws it.
+  expect(ruleOf(css, ".pl-tools > .f-search")).toBe(".pl-tools > .f-search { width: 15rem; }");
+  for (const gone of [".pl-search", ".pl-searchbox"]) expect(ruleOf(css, gone)).toBe("");
   // On a narrow window Create keeps its word on one line and the search box gives way.
   expect(ruleOf(css, ".pl-create")).toContain("white-space: nowrap;");
   expect(ruleOf(css, ".pl-tools > .pl-menu")).toContain("flex: none;");
@@ -432,10 +437,9 @@ it("draws the buttons beside the page's own sentences at the body's step, so a r
   expect(ruleOf(css, ".pl-up")).toBe(".pl-up { flex: none; }");
 });
 
-it("draws a new series' line as a filled band inside the faint edge at the body's size, its quiet button without an edge", () => {
+it("draws a new series' line as the set's fact, the page laying out only its words and its button, its quiet button without an edge", () => {
   const css = sheet();
-  const band = ruleOf(css, ".pl-news");
-  for (const part of ["border: 1px solid var(--line);", "background: var(--wash);", "font-size: var(--size-body); line-height: var(--leading-body);"]) expect(band).toContain(part);
+  expect(ruleOf(css, ".f-fact.pl-news")).toBe(".f-fact.pl-news { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin: var(--space-2) 0 var(--space-5); }");
   expect(ruleOf(css, ".pl-news .pl-quietbtn, .pl-quietbtn")).toContain("border-color: transparent; background: none; color: var(--quiet);");
   // The quiet button's rule stands after the one that gives the band's buttons their edge, so it wins on the one that is both.
   expect(css.indexOf(".pl-news .pl-quietbtn, .pl-quietbtn {")).toBeGreaterThan(css.indexOf(".pl-news button, .pl-way-list button"));
@@ -443,7 +447,8 @@ it("draws a new series' line as a filled band inside the faint edge at the body'
 
 it("answers the pointer in its words where a view, a quiet button or a card's link has no fill to change", () => {
   const css = sheet();
-  expect(ruleOf(css, ".pl-filter:hover, .pl-view:hover")).toBe(".pl-filter:hover, .pl-view:hover { color: var(--ink); }");
+  // The views and the kinds are the set's choice, which draws its own pointer.
+  expect(ruleOf(css, ".pl-filter:hover, .pl-view:hover")).toBe("");
   const quiet = ".pl-quietbtn:hover:not(:disabled)";
   expect(ruleOf(css, quiet)).toBe(`${quiet} { border-color: transparent; background: none; color: var(--ink); }`);
   // After the rule that fills every button of these pages under the pointer, and more particular than it.
@@ -459,7 +464,7 @@ it("answers the pointer on a surface where the fill's step is too slight to see:
   // Its ground is every button's, the one under the pointer.
   expect(ruleOf(css, filled)).toBe(`${filled} { border-color: var(--edge); }`);
   // The edge at rest is the faint one a shelf card has, which goes to the same edge under the pointer.
-  expect(ruleOf(css, ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) select, :where(.pl-page, .pl-card-dialog) input")).toContain("border-color: var(--line);");
+  expect(ruleOf(css, ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input")).toContain("border-color: var(--line);");
   expect(ruleOf(css, ".pl-card:hover")).toBe(".pl-card:hover { border-color: var(--edge); cursor: pointer; }");
   // A button with no edge of its own to show, and one that is busy, keep theirs.
   expect(ruleOf(css, ".pl-quietbtn:hover:not(:disabled)")).toContain("border-color: transparent;");
@@ -475,13 +480,12 @@ it("answers the pointer on a surface where the fill's step is too slight to see:
   expect(css).not.toMatch(/\.pl-menu-list button:hover/);
 });
 
-it("gives a row of Create's menu the theme's ground for a row over the page under the pointer, by a rule of its own, and + and Update that ground with no outline, a step deeper under the pointer", () => {
+it("gives + and Update the theme's ground for a row over the page, with no outline, a step deeper under the pointer; Create's menu is the set's", () => {
   const css = sheet();
-  const menu = ".pl-create-item:hover:not(:disabled)";
-  expect(ruleOf(css, menu)).toBe(`${menu} { background: var(--float-hover); }`);
+  expect(css).not.toMatch(/^\.pl-create-item/m);
   // On the Plugins pages + and Update stand on it, with no outline (ruled 2026-11-13); a row that is a link and every other button take the one ground under the pointer.
   const acts = ".pl-act, .pl-news-acts button:not(.primary), .pl-update-end button";
-  expect(css.match(/^.*\.pl-.*var\(--float-hover\).*$/gm)!.map((line) => line.slice(0, line.indexOf(" {")))).toEqual([menu, acts]);
+  expect(css.match(/^.*\.pl-.*var\(--float-hover\).*$/gm)!.map((line) => line.slice(0, line.indexOf(" {")))).toEqual([acts]);
   expect(ruleOf(css, acts)).toBe(`${acts} { border-color: transparent; background: var(--float-hover); }`);
   const pressed = ".pl-act:hover:not(:disabled), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled)";
   expect(ruleOf(css, pressed)).toBe(`${pressed} { border-color: transparent; background: var(--line); }`);
@@ -505,12 +509,11 @@ it("pads the page's sides a step less on a narrow window, as the site's other pa
   expect(css.indexOf("@media not (min-width: 48rem) { .pl-page {")).toBeGreaterThan(css.indexOf(".pl-page { width: 100%;"));
 });
 
-it("draws a drop-down at a field's height, and the search's clear mark small", () => {
+it("draws no drop-down of the browser's, and the search's clear mark small", () => {
   const css = sheet();
-  expect(ruleOf(css, ":where(.pl-page, .pl-card-dialog) select")).toBe(":where(.pl-page, .pl-card-dialog) select { height: calc(1em * var(--leading-body) + 2 * var(--space-2) + 2px); font-size: var(--size-body); }");
-  // The field it matches: the same padding and the same edge, from the rules every field of these pages has.
-  expect(ruleOf(css, "select, input")).toContain("padding: var(--space-2) var(--space-4); border: 1px solid");
-  expect(ruleOf(css, ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) select, :where(.pl-page, .pl-card-dialog) input")).toContain("border-color: var(--line); background: var(--hover);");
+  // The sort is the set's select, a button: no rule of these pages sizes a native one.
+  expect(ruleOf(css, ":where(.pl-page, .pl-card-dialog) select")).toBe("");
+  expect(ruleOf(css, ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input")).toContain("border-color: var(--line); background: var(--hover);");
   expect(ruleOf(css, ".pl-search::-webkit-search-cancel-button")).toContain("width: 0.65rem; height: 0.65rem;");
 });
 
@@ -529,7 +532,7 @@ it("draws a switch that cannot be turned as its track faded, with nothing filled
   expect(sheet()).not.toContain(".pl-switch");
 });
 
-it("fills the side box with the card's surface, gives a mark one share of its tile at every size, and lays the menu flat inside the faint edge", () => {
+it("fills the side box with the card's surface, gives a mark one share of its tile at every size, and leaves Create's menu to the set", () => {
   const css = sheet();
   expect(ruleOf(css, ".pl-side")).toContain("border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--hover);");
   expect(ruleOf(css, ".pl-logo svg")).toBe(".pl-logo svg { width: 56%; height: 56%; }");
@@ -538,10 +541,7 @@ it("fills the side box with the card's surface, gives a mark one share of its ti
   // The header's tile has the corner the side box, the lists and the cards have.
   expect(ruleOf(css, ".pl-tile-big")).toContain("border-radius: var(--radius-large);");
   expect(ruleOf(css, ".pl-tile-big")).toContain("background: var(--hover);");
-  const menu = ruleOf(css, ".pl-menu-list");
-  expect(menu).toContain("border: 1px solid var(--line);");
-  expect(menu).toContain("background: var(--hover);");
-  expect(menu).toContain("box-shadow: none;");
+  expect(css).not.toMatch(/^\.pl-menu(-list)? /m);
 });
 
 it("draws a list, a card, a dialog and every control on them as one surface darker than the page, inside the faint edge, and ends a table's last column on the row's rule", () => {
@@ -550,8 +550,9 @@ it("draws a list, a card, a dialog and every control on them as one surface dark
   expect(ruleOf(css, ".pl-list")).toContain("background: var(--hover);");
   // A shelf card is the set's card, which is that surface; the page keeps only its row of mark and words.
   expect(ruleOf(css, ".f-card.pl-card")).toBe(".f-card.pl-card { position: relative; flex-direction: row; gap: var(--space-5); min-height: 6.5rem; }");
-  // A step short of the wash, which fills the banner over the cards and a new series' band and a needs line inside a list.
-  for (const band of [".pl-banner", ".pl-news", ".pl-needs"]) expect(ruleOf(css, band)).toContain("background: var(--wash);");
+  // A step short of the wash, which fills the banner over the cards; a new series' line and a needs line are the set's fact, with no ground.
+  expect(ruleOf(css, ".pl-banner")).toContain("background: var(--wash);");
+  for (const fact of [".f-fact.pl-news", ".f-fact.pl-needs"]) expect(ruleOf(css, fact)).not.toContain("background");
   expect(css).not.toMatch(/^\.pl-way-list, \.pl-order \{/m);
   // A key's field is never narrower than 18rem, which holds the longest host's name ("Vercel AI Gateway") whole, and as wide as its
   // placeholder asks where a plan's name is longer (its `size`), within its row.
@@ -564,7 +565,7 @@ it("draws a list, a card, a dialog and every control on them as one surface dark
   // A row that is a link darkens once more under the pointer.
   expect(ruleOf(css, "a.pl-row:hover")).toBe("a.pl-row:hover { background: var(--shade); }");
   // Every button, field, tick box and radio of the page, and every field of its cards: the surface, the faint edge, and under the pointer the edge and the one ground.
-  const control = ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) select, :where(.pl-page, .pl-card-dialog) input";
+  const control = ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input";
   expect(ruleOf(css, control)).toBe(`${control} { border-color: var(--line); background: var(--hover); }`);
   const under = ":where(.pl-page) button:hover:not(:disabled)";
   expect(ruleOf(css, under)).toBe(`${under} { border-color: var(--edge); }`);
@@ -604,18 +605,15 @@ it("sets each gap of a card, a row and a line of Settings on a step of the scale
   expect(ruleOf(css, ".pl-way-act")).toContain("gap: var(--space-4);");
   expect(css.match(/^\.pl-way-act \{/gm)).toHaveLength(1);
   // The line that says what is missing: the page's sentence and button on a page, the row's smaller line and smallest button under a row, a step over what follows.
-  const needs = ruleOf(css, ".pl-needs");
+  const needs = ruleOf(css, ".f-fact.pl-needs");
   expect(needs).toContain("margin: 0 0 var(--space-5);");
-  expect(needs).toContain("font-size: var(--size-body); line-height: var(--leading-body);");
+  expect(needs).not.toContain("font-size");
   expect(ruleOf(css, ".pl-needs button")).toContain("font-size: var(--size-body);");
   expect(ruleOf(css, ".pl-needs > a.button")).toContain("font-size: var(--size-body); line-height: var(--leading-body);");
   // No line under a title speaks of the account's state, so no rule draws one.
   expect(css).not.toContain(".pl-account");
-  expect(ruleOf(css, ".pl-needs-row")).toBe(".pl-needs-row { font-size: var(--size-small); line-height: var(--leading-small); }");
+  expect(css).not.toMatch(/^\.pl-needs-row \{/m);
   expect(ruleOf(css, ".pl-needs-row button")).toContain("padding: var(--space-1) var(--space-4); font-size: var(--size-caption);");
-  expect(css.indexOf("\n.pl-needs-row {")).toBeGreaterThan(css.indexOf("\n.pl-needs button {"));
-  // The block that says nothing was found stands a section's distance under the bar.
-  expect(ruleOf(css, ".pl-empty")).toBe(".pl-empty { padding: var(--space-6) 0 var(--space-7); }");
   // Two sentences of an Overview, a table's columns.
   expect(ruleOf(css, ".pl-main p")).toBe(".pl-main p { margin: 0 0 var(--space-2); }");
   expect(ruleOf(css, ".pl-readme p")).toBe(".pl-readme p { margin-bottom: var(--space-3); }");
@@ -639,13 +637,12 @@ it("keeps what stands under a card's head, a listed card, a card's rows, a row's
   expect(ruleOf(css, ".pl-row-item.pl-why .pl-row-line")).toContain("white-space: normal;");
   // A row's name stands on the line under it, and the line of what it lacks has its edge under it.
   expect(ruleOf(css, ".pl-row-text")).toBe(".pl-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }");
-  expect(ruleOf(css, ".pl-list .pl-needs-row")).toContain("border-width: 0 0 1px;");
+  expect(ruleOf(css, ".pl-list .f-fact.pl-needs-row")).toContain("border-width: 0 0 1px;");
   // A letter in the large tile is the title's step in the quiet ink; a mark keeps the ink.
   expect(ruleOf(css, ".pl-tile-big")).toContain("font-size: var(--size-title);");
   expect(ruleOf(css, ".pl-tile-big:not(:has(svg))")).toBe(".pl-tile-big:not(:has(svg)) { color: var(--quiet); }");
-  // That nothing was found is said in the small step; the other states with nothing to list keep the body's.
-  expect(ruleOf(css, ".pl-nomatch p")).toBe(".pl-nomatch p { font-size: var(--size-small); line-height: var(--leading-small); }");
-  expect(css.indexOf("\n.pl-nomatch p {")).toBeGreaterThan(css.indexOf("\n.pl-empty p {"));
+  // That nothing was found is the set's empty line, as every other state with nothing to list is.
+  expect(css).not.toMatch(/^\.pl-nomatch p \{/m);
   // The tab bar scrolls sideways and so clips outside itself: a tab's ring is drawn inside the tab, where it stands whole.
   expect([ruleOf(css, ".pl-tabs"), ruleOf(css, ".pl-tab:focus-visible")]).toEqual([expect.stringContaining("overflow-x: auto;"), ".pl-tab:focus-visible { outline-offset: -2px; }"]);
   // A failed install's or update's state at a queue row's end is the failure's colour, its mark and its word alike.
@@ -716,10 +713,9 @@ it("keeps the shelves, the banner and a card on the steps the signed page's gaps
   expect(ruleOf(css, ".pl-banner-text > .quiet")).toContain("margin-bottom: var(--space-1);");
 });
 
-it("draws the states with nothing to list in one form at the left: a body sentence, and under it the one way on where there is one", async () => {
+it("draws the states with nothing to list in one form at the left: the set's empty line, and under it the one way on where there is one", async () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  expect(css.match(/^\.pl-empty \{[^}]*\}/m)?.[0]).not.toContain("text-align");
-  expect(css).toMatch(/^\.pl-empty p \{[^}]*font-size: var\(--size-body\)/m);
+  expect(css).not.toMatch(/^\.pl-empty/m);
   const form = (root: Node): unknown => { const block = byClass(root, "pl-empty"); return [block.length, block[0]?.tag, nodes(block[0]!).filter((node) => node.tag === "p").map((node) => node.textContent), nodes(block[0]!).filter((node) => node.tag === "button").map((node) => node.textContent)]; };
   const waiting = page();
   void waiting.view.load();
@@ -1091,7 +1087,7 @@ it("draws at first release the official bundles, and every model maker as a plug
   view.show({ kind: "home", view: "discover", filter: "all" });
   expect(byClass(root, "pl-banner")).toHaveLength(0);
   // The one row of filters is the third-party plugins' kinds.
-  expect(byClass(root, "pl-filters").map((one) => one.props["class"])).toEqual(["pl-filters pl-kinds"]);
+  expect(byClass(root, "f-seg").map((one) => one.props["class"])).toEqual(["f-seg pl-views", "f-seg pl-kinds"]);
   expect(byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent).slice(0, 3)).toEqual(["pl.shelf.bundles3", "pl.shelf.data4", "pl.shelf.extensions9"]);
   expect(nodes(root).filter((node) => node.tag === "a").map((one) => one.props["href"])).not.toContain("#/plugins/models");
   // A maker the platform serves no model of is a plugin too; where makers are not plugins, it has no card.
@@ -1126,7 +1122,7 @@ it("answers a list address with nothing at it as any address with nothing there,
   const full = page({ packages: [pack("cx-sources"), pack("cx-keepa")] });
   await full.view.load();
   full.view.show({ kind: "home", view: "yours", filter: "bundles" });
-  expect(byClass(full.root, "pl-filters")).toHaveLength(0);
+  expect(byClass(full.root, "f-seg").map((one) => one.props["class"])).toEqual(["f-seg pl-views"]);
   expect(byClass(full.root, "pl-empty")).toHaveLength(0);
   expect(byClass(full.root, "pl-shelf")).toHaveLength(0);
   expect(full.root.textContent).not.toContain("pl.noneYours");

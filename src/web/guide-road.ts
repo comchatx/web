@@ -32,22 +32,42 @@ export type Seen = {
 export type Step = "1.1" | "1.2" | "1.3" | "1.4" | "1.5" | "1.6" | "1.7" | "1.8" | "1.9" | "1.10" | "1.11" | "1.12" | "1.13" | "1.11′" | PartTwo;
 /** Part two's steps on the Plugins page, and the last scene (2.8), which stands in the chat. */
 export type PartTwo = "2.1" | "2.2" | "2.3" | "2.4" | "2.5" | "2.6" | "2.7" | "2.8";
-/** Where the road is: not begun, at a step, or over on this page (`ended`), or closed for good (`closed`, 跳过 at the opening). */
-export type At = Step | "ended" | "closed" | undefined;
+/** Where the road is: not begun, at a step, or closed for good (`closed`). */
+export type At = Step | "closed" | undefined;
 
 /** How long cx sleeps at its desk at 1.1 before it wakes to lead (the prototype's play, 2.5 s). */
 export const WAKE_MS = 2_500;
 
-/** The road's first step for a due account: only at the state 1.1 draws, the chat with nothing installed and the computer off. */
+/** Where the road begins at 1.1: the chat with nothing installed and the computer off. */
 export function begins(seen: Seen): boolean {
   return seen.page === "chat" && seen.opened === undefined && seen.power === "off" && !seen.some;
 }
 
 /**
+ * The step a load takes for an account whose tutorial is due, read from what the page shows, as every draw reads it; no step is kept.
+ * Where 1.1 stands it begins there; with nothing held, the step the computer or the Plugins page is at; with cx Core Bundle held or
+ * waiting and nothing of part two's, the first question in the chat (`spoke`: the conversation already holds a message of the seller's,
+ * so it is past the first question and W10 stands) or the step the Plugins page is at; with something of part two's, part two's step or
+ * the last scene.
+ */
+export function loadStep(seen: Seen, spoke: boolean): Step {
+  if (begins(seen)) return "1.1";
+  if (!seen.some) return settled("1.4", seen);
+  if (heldOfPartTwo(seen)) return settled("2.1", seen);
+  if (seen.page !== "chat") return settled("1.8", seen);
+  return spoke ? "1.11′" : settled("1.9", seen);
+}
+
+const settled = (from: Step, seen: Seen): Step => {
+  const next = stepFor(from, seen, true);
+  return next === from ? from : settled(next, seen);
+};
+
+/**
  * The step after `at` for what the page shows now; `awake` is whether 1.1's sleep has passed. Each press moves one step on; a step
  * whose press is taken back (a closed window, a cancelled card) goes back to the step that asked for it.
  */
-export function stepFor(at: Step, seen: Seen, awake: boolean): Step | "ended" {
+export function stepFor(at: Step, seen: Seen, awake: boolean): Step {
   const started = seen.power !== "off";
   const chat = seen.page === "chat";
   switch (at) {
@@ -117,14 +137,14 @@ const plugins = (seen: Seen): Step => {
 
 /**
  * Where 跳过 goes from a step: at the opening it closes the tutorial for good; while the computer starts, to cx at its desk, and from there
- * to the wait for the computer (1.10 with its card shut); at the first question, past it (1.11′); after the answer, to the road's end. In
- * part two it goes to the last scene in the chat, for an account that holds (`held`) or waits on something of part two's; with nothing of
- * it held, which only 2.1 and 2.2 can be, and at the last scene itself, it closes the tutorial for good.
+ * to the wait for the computer (1.10 with its card shut); at the first question, past it (1.11′); after the answer it closes the tutorial,
+ * since a load would lead again from what the page shows. In part two it goes to the last scene in the chat, for an account that holds
+ * (`held`) or waits on something of part two's; with nothing of it held, which only 2.1 and 2.2 can be, and at the last scene itself, it
+ * closes the tutorial for good.
  */
-export function skipFrom(at: Step, held = false): "closed" | "1.9" | "1.10" | "1.11′" | "2.8" | "ended" {
-  if (at === "1.1" || at === "1.2" || at === "1.3" || at === "2.8") return "closed";
+export function skipFrom(at: Step, held = false): "closed" | "1.9" | "1.10" | "1.11′" | "2.8" {
+  if (at === "1.1" || at === "1.2" || at === "1.3" || at === "1.12" || at === "1.13" || at === "1.11′" || at === "2.8") return "closed";
   if (at.startsWith("2.")) return held ? "2.8" : "closed";
   if (at === "1.9" || at === "1.10") return "1.10";
-  if (at === "1.11") return "1.11′";
-  return at === "1.12" || at === "1.13" || at === "1.11′" ? "ended" : "1.9";
+  return at === "1.11" ? "1.11′" : "1.9";
 }

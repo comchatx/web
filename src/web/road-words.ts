@@ -102,9 +102,9 @@ export const ROAD_WORDS = Object.freeze({
 export type RoadKey = keyof typeof ROAD_WORDS;
 type DoorKey = "note.invited" | "legal.terms" | "legal.privacy" | "legal.newTab";
 type BuildKey = Extract<StringKey, "pl.toastNotDone" | "status.unreachable" | "status.reconnecting" | "road.payChecking" | "road.payUnread" | "road.payOnce"
-  | "hive.seats.count" | "hive.seats.fewer" | "hive.seats.more" | "hive.seats.each" | "hive.seats.brings" | "hive.seats.pay" | "seats.most" | "sw.g.method" | "sw.cardWait" | "sw.cardDeclined" | "sw.cardFields">;
+  | "hive.seats.count" | "hive.seats.fewer" | "hive.seats.more" | "hive.seats.each" | "hive.seats.brings" | "hive.seats.pay" | "seats.most" | "sw.g.method" | "sw.cardWait" | "sw.cardProcessing" | "sw.cardDeclined" | "sw.cardFields">;
 const BUILD_KEYS: ReadonlySet<string> = new Set<BuildKey>(["pl.toastNotDone", "status.unreachable", "status.reconnecting", "road.payChecking", "road.payUnread", "road.payOnce",
-  "hive.seats.count", "hive.seats.fewer", "hive.seats.more", "hive.seats.each", "hive.seats.brings", "hive.seats.pay", "seats.most", "sw.g.method", "sw.cardWait", "sw.cardDeclined", "sw.cardFields"]);
+  "hive.seats.count", "hive.seats.fewer", "hive.seats.more", "hive.seats.each", "hive.seats.brings", "hive.seats.pay", "seats.most", "sw.g.method", "sw.cardWait", "sw.cardProcessing", "sw.cardDeclined", "sw.cardFields"]);
 export type RoadSay = (key: RoadKey | DoorKey | BuildKey, values?: Readonly<Record<string, string | number>>) => string;
 
 // Words a Chinese line must not turn inside, as the door holds 「使用 ComChatX」 whole.

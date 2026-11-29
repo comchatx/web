@@ -1,11 +1,8 @@
-import { RELOAD_COMMAND } from "../shared/reload-command.js";
+import { STEWARD_EXTENSION } from "../shared/reload-command.js";
 import { fill, h } from "./dom.js";
 import type { StringKey } from "./strings.js";
 
 type Say = (key: StringKey) => string;
-
-/** The commands pi lists that are the platform's own: the list leaves them out by name. */
-export const PLATFORM_COMMANDS: readonly string[] = Object.freeze([RELOAD_COMMAND]);
 
 /** A command as pi's `get_commands` names it: its description is pi's, written for the model, and `source` is the package's as listed. */
 export type Command = { readonly name: string; readonly description?: string; readonly source?: string };
@@ -28,14 +25,14 @@ export type SlashListPorts = {
   readonly picked: () => void;
 };
 
-/** The commands in pi's answer to `get_commands`, in pi's order, less the platform's own; an answer that cannot be read lists none. */
+/** The commands in pi's answer to `get_commands`, in pi's order, less every one the steward's own extension registers; an answer that cannot be read lists none. */
 export function readCommands(answer: unknown): readonly Command[] {
   const data = typeof answer === "object" && answer !== null ? (answer as { readonly data?: { readonly commands?: unknown } }).data : undefined;
   const commands = Array.isArray(data?.commands) ? (data.commands as readonly unknown[]) : [];
   return commands.flatMap((one) => {
     if (typeof one !== "object" || one === null) return [];
-    const { name, description, sourceInfo } = one as { readonly name?: unknown; readonly description?: unknown; readonly sourceInfo?: { readonly source?: unknown } };
-    if (typeof name !== "string" || name === "" || PLATFORM_COMMANDS.includes(name)) return [];
+    const { name, description, sourceInfo } = one as { readonly name?: unknown; readonly description?: unknown; readonly sourceInfo?: { readonly source?: unknown; readonly path?: unknown } };
+    if (typeof name !== "string" || name === "" || sourceInfo?.path === STEWARD_EXTENSION) return [];
     const source = typeof sourceInfo === "object" && sourceInfo !== null ? sourceInfo.source : undefined;
     return [{ name, ...(typeof description === "string" && description.trim() !== "" ? { description: description.trim() } : {}), ...(typeof source === "string" && source !== "" ? { source } : {}) }];
   });

@@ -68,22 +68,25 @@ export function dayPlugin(held: Held, last: string | undefined): Plugin | undefi
   return lap[(at + 1) % Math.max(lap.length, 1)];
 }
 
-/** The card's pages, in its order: each held bundle that gained plugins, the update page, then the day's plugin's page. */
-export function pagesOf(world: Pick<FeatureWorld, "held" | "updates">, last?: string): readonly FeaturePage[] {
+/**
+ * The card's pages, in its order: each held bundle that gained plugins, the update page, then the day's plugin's page. The first two
+ * show whenever there are any; the last only on a day not yet used (`due`), so the card asks the seller to try one plugin at most once a day.
+ */
+export function pagesOf(world: Pick<FeatureWorld, "held" | "updates">, last?: string, due = true): readonly FeaturePage[] {
   const gains = world.held.catalogue.bundles.flatMap((bundle): readonly FeaturePage[] => {
     const gained = gainedOf(world.held, bundle);
     return gained.length === 0 ? [] : [{ kind: "gain", bundle, gained }];
   });
-  const plugin = dayPlugin(world.held, last);
+  const plugin = due ? dayPlugin(world.held, last) : undefined;
   return [...gains, ...(world.updates.length === 0 ? [] : [{ kind: "update", plugins: world.updates } as const]), ...(plugin === undefined ? [] : [{ kind: "try", plugin } as const])];
 }
 
 const ids = (plugins: readonly Plugin[]): string => plugins.map((one) => one.id).join(" ");
 
-/** The day a card was put away, kept in the browser: the whole card shows once a day. */
+/** The day a card with the day's plugin's page on it was put away, kept in the browser: that page shows once a day. */
 export const FEATURE_DAY_KEY = "cx.feature-card.day";
 export const today = (now: Date = new Date()): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-/** The one condition: the card was not put away today. */
+/** The day's plugin's page is due: no card that held it was put away today. */
 export function featureDue(storage: Pick<Storage, "getItem"> | undefined, day: string = today()): boolean {
   try { return storage?.getItem(FEATURE_DAY_KEY) !== day; } catch { return true; }
 }
@@ -145,6 +148,7 @@ export class FeatureCard {
    */
   update(world: FeatureWorld): void {
     const before = this.#moved(this.#world);
+    const source = this.#world.held.kept !== world.held.kept;
     this.#world = world;
     const at = this.#pages.findIndex((page) => page.kind === "update");
     const offered = this.#pages[at];
@@ -164,7 +168,8 @@ export class FeatureCard {
       this.#draw(true, dot === null ? undefined : `fd dot ${kept >= 0 ? kept : this.#at}`);
       return;
     }
-    if (this.#sent.size > 0 && this.#moved(world) !== before) this.#draw(true);
+    // The list turning to or from the one the platform kept changes the update page's title: a count, or none.
+    if ((this.#sent.size > 0 && this.#moved(world) !== before) || (source && !own && offered !== undefined)) this.#draw(true);
   }
 
   /** What a sent row's end reads: the queue's rows, and what is installed at which version. */
@@ -219,7 +224,7 @@ export class FeatureCard {
       ? h("p", { class: "dialog-title fd-title", id: `fd-title-${n}` }, position, h("span", { class: "fd-nameline" }, h("a", { class: "fd-bundle", href: href.item(page.plugin), "data-focus": "fd name", tabindex: current ? undefined : "-1" }, h("strong", {}, this.#world.name(page.plugin))), isThird(page.plugin) && thirdMark(this.ports.say)))
       : page.kind === "gain"
       ? h("p", { class: "dialog-title fd-title", id: `fd-title-${n}` }, position, h("a", { class: "fd-bundle", href: href.item(page.bundle), tabindex: current ? undefined : "-1" }, h("strong", {}, this.#world.name(page.bundle))), h("small", { class: "quiet fd-fresh" }, this.#say("fd.fresh")))
-      : h("p", { class: "dialog-title fd-title", id: `fd-title-${n}` }, position, h("span", { class: "fd-bundle" }, h("strong", {}, page.plugins.length > 1 ? this.#say("pl.updatesLine", { count: page.plugins.length }) : this.#say("pl.updateHere"))));
+      : h("p", { class: "dialog-title fd-title", id: `fd-title-${n}` }, position, h("span", { class: "fd-bundle" }, h("strong", {}, page.plugins.length > 1 && this.#world.held.kept !== true ? this.#say("pl.updatesLine", { count: page.plugins.length }) : this.#say("pl.updateHere"))));
     const cover = page.kind === "try" ? [this.#world.tile(page.plugin)]
       : page.kind === "gain"
       ? [this.#world.tile(page.bundle), h("span", { class: "fd-plus" }, rowIcon("plus")), ...page.gained.slice(0, MOST - 1).map((plugin) => this.#world.tile(plugin))]

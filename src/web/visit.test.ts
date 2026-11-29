@@ -22,7 +22,7 @@ type Pi = { running: boolean; readonly queued: { readonly text: string; readonly
 type Connection = { readonly since: string | undefined; readonly hear: (event: StreamEvent) => void; readonly broken: () => void; closed: boolean };
 
 /** The page's world, with the platform, the clock and the tab in the test's hands: every request the page makes is written down in order. */
-function world(options: { readonly me?: Me; readonly kept?: string; readonly opens?: readonly Opened[]; readonly openAnswered?: Promise<void>; readonly closing?: () => Promise<void>; /** How the box answers a close; unset, it closes. */ readonly closeAnswer?: "closed" | "busy" | "unanswered"; /** How the platform answers a restart; unset, it restarts. */ readonly restartAnswer?: "restarted" | "busy" | "fails"; readonly beforeSend?: () => Promise<void>; readonly hold?: (type: string) => Promise<void> | undefined; readonly glance?: () => void; readonly board?: () => void; readonly history?: (epoch: string, before: number) => Promise<EarlierPart>; readonly handles?: string; /** Messages an installed package takes as its commands once pi rests after a stop, whichever command brings them. */ readonly handledAtRest?: readonly string[]; readonly pi?: Pi; readonly droppedLine?: (model: string) => string } = {}) {
+function world(options: { readonly me?: Me; readonly kept?: string; readonly opens?: readonly Opened[]; readonly openAnswered?: Promise<void>; readonly closing?: () => Promise<void>; /** How the box answers a close; unset, it closes. */ readonly closeAnswer?: "closed" | "busy" | "unanswered"; /** How the platform answers a restart; unset, it restarts. */ readonly restartAnswer?: "restarted" | "busy" | "fails"; readonly beforeSend?: () => Promise<void>; readonly hold?: (type: string) => Promise<void> | undefined; readonly glance?: () => void; readonly board?: () => void; readonly history?: (epoch: string, before: number) => Promise<EarlierPart>; readonly handles?: string; /** Messages an installed package takes as its commands once pi rests after a stop, whichever command brings them. */ readonly handledAtRest?: readonly string[]; readonly pi?: Pi } = {}) {
   const asked: string[] = [];
   const connections: Connection[] = [];
   const timers: { at: number; then: () => void; cancelled: boolean }[] = [];
@@ -147,7 +147,6 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     board: () => { options.board?.(); },
     giveBack: (messages, how, why) => { given.push(...messages); whys.push(why); if (how === "asked") taken.push(...messages); },
     ...(options.beforeSend === undefined ? {} : { beforeSend: options.beforeSend }),
-    ...(options.droppedLine === undefined ? {} : { droppedLine: options.droppedLine }),
   });
   const settle = async (): Promise<void> => { for (let round = 0; round < 20; round++) await Promise.resolve(); };
   /** Time passes: every wait that falls due runs, in order, and what it starts settles. */
@@ -716,24 +715,6 @@ describe("a start that did not happen", () => {
     expect([lagging.visit.canOpen, lagging.visit.blocked]).toEqual([true, { kind: "refused", reason: "balance" }]);
   });
 
-  it("says once the open that dropped the person's default, through the new life that start brings, and lets it go as pi's notices go", async () => {
-    const notices = (page: { readonly visit: Visit }): readonly string[] => page.visit.stream.notices.map((one) => `${one.id} ${one.message}`);
-    const page = await openedAsleep({ opens: [{ kind: "open", dropped: "openrouter/gone/not-served" }, { kind: "open" }], droppedLine: (model) => `dropped ${model}` });
-    const opened = page.visit.wake();
-    await page.settle();
-    await page.hear("life", { kind: "life", epoch: "b".repeat(32) });
-    expect(await opened).toBe(true);
-    expect(notices(page)).toEqual(["cx:default-dropped dropped openrouter/gone/not-served"]);
-    await page.pass(NOTICE_MS);
-    expect(notices(page)).toEqual([]);
-    // Without words for it, the page draws nothing of it.
-    const quiet = await openedAsleep({ opens: [{ kind: "open", dropped: "openrouter/gone/not-served" }] });
-    const woke = quiet.visit.wake();
-    await quiet.settle();
-    await quiet.hear("life", { kind: "life", epoch: EPOCH });
-    await woke;
-    expect(notices(quiet)).toEqual([]);
-  });
 
 });
 
@@ -1707,7 +1688,7 @@ describe("a waiting message taken back", () => {
     await stopping;
     chosen.open();
     await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "clear_queue", "abort", "prompt two steer", "steer four"]);
+    expect(sent(page).slice(before)).toEqual(["clear_queue", "abort", "prompt two steer", "steer four"]);
     expect(page.given).toEqual(["three"]);
   });
   it("is not asked of pi while it tidies mid-run, when its loop holds a message its queue still names: asked once the tidying is over, and one the page still holds goes back at once", async () => {
@@ -1818,7 +1799,7 @@ describe("Stop keeps what the person sent", () => {
     const first = sent(page).length;
     expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
     await stopped(page);
-    expect(sent(page).slice(first)).toEqual(["clear_queue", "abort"]);
+    expect(sent(page).slice(first)).toEqual(["abort"]);
     expect(page.given).toEqual([]);
     expect(said(page)).toEqual(["two", "three"]);
   });
@@ -1859,13 +1840,13 @@ describe("Stop keeps what the person sent", () => {
     await page.settle();
     void page.visit.send("four");
     await page.pass(STOP_WAIT_MS - 1);
-    expect([sent(page), page.visit.handing]).toEqual([["clear_queue", "abort"], true]);
+    expect([sent(page), page.visit.handing]).toEqual([["abort"], true]);
     await page.pass(1);
     await page.pass(10);
-    expect([sent(page), page.visit.handing, page.visit.stoppable]).toEqual([["clear_queue", "abort", "prompt four steer"], false, true]);
+    expect([sent(page), page.visit.handing, page.visit.stoppable]).toEqual([["abort", "prompt four steer"], false, true]);
     void page.visit.stop();
     await page.settle();
-    expect(sent(page).slice(3)).toEqual(["clear_queue", "abort"]);
+    expect(sent(page).slice(2)).toEqual(["clear_queue", "abort"]);
   });
 
   it("sends what pi gave back on as any message goes when the turn is still said to run after the bound: no run is over for a Stop to keep them for", async () => {
@@ -2267,7 +2248,7 @@ describe("Stop keeps what the person sent", () => {
     await page.pass(10);
     await page.pass(10);
     expect(sent(page)).toEqual([
-      "clear_queue", "abort", "prompt /told steer", "prompt three steer", "steer four",
+      "abort", "prompt /told steer", "prompt three steer", "steer four",
     ]);
     expect(page.given).toEqual([]);
   });
@@ -2484,7 +2465,9 @@ describe("a package's dialog is answered from the page", () => {
     expect(held(page)).toEqual(["d-1"]);
   });
 
-  it("Stop lets each waiting question go unanswered and then stops the turn", async () => {
+  const typesOf = (commands: readonly Readonly<Record<string, unknown>>[]): unknown[] => commands.map((command) => command["type"] === "extension_ui_response" ? `${String(command["id"])} ${String(command["cancelled"])}` : command["type"]);
+
+  it("Stop lets each waiting question go unanswered, one after another, and stops the turn beside them", async () => {
     const page = await openedAwake();
     await page.hear("turn", { kind: "turn", running: true });
     await page.hear("ui_request", confirm("d-1")); await page.hear("ui_request", confirm("d-2"));
@@ -2493,10 +2476,118 @@ describe("a package's dialog is answered from the page", () => {
     await page.settle();
     await page.hear("turn", { kind: "turn", running: false });
     await stopping;
-    const types = page.posted.slice(from).map((command) => command["type"] === "extension_ui_response" ? `${String(command["id"])} ${String(command["cancelled"])}` : command["type"]);
-    expect(types.slice(0, 2)).toEqual(["d-1 true", "d-2 true"]);
-    expect(types.indexOf("abort")).toBeGreaterThan(1);
+    expect(typesOf(page.posted.slice(from))).toEqual(["d-1 true", "abort", "d-2 true"]);
     expect(folds(page)).toEqual([["d-1", { cancelled: true }], ["d-2", { cancelled: true }]]);
+  });
+
+  // pi's abort waits for a dialog the question tool holds, which it hands no signal, and takes what is queued in it into the turn after a
+  // step the stop cut short: the stop waits on no question's answer, and only this page's message in pi's queue goes before it.
+  it.each([[false, ["d-1 true", "abort"]], [true, ["d-1 true", "get_state", "clear_queue", "abort"]]] as const)("sends the stop with two questions held before any answer comes back, a message of the page's in pi's queue (%s) asked back first and none left there for pi to take", async (queued, first) => {
+    const pi: Pi = { running: true, queued: [], read: [] };
+    let leftAtStop: string[] | undefined;
+    const page = await openedAwake({ pi, hold: (type) => {
+      if (type === "abort") leftAtStop = pi.queued.map((one) => one.text);
+      return type === "extension_ui_response" ? new Promise<void>(() => {}) : undefined;
+    } });
+    await page.hear("turn", { kind: "turn", running: true });
+    if (queued) { await page.visit.send("two"); await page.pass(10); }
+    expect(pi.queued.map((one) => one.text)).toEqual(queued ? ["two"] : []);
+    await page.hear("ui_request", confirm("d-1")); await page.hear("ui_request", confirm("d-2"));
+    const from = page.posted.length;
+    void page.visit.stop();
+    await page.settle();
+    expect(typesOf(page.posted.slice(from))).toEqual(first);
+    expect(leftAtStop).toEqual([]);
+  });
+
+  // The box takes the Skip a Stop sends before or after the turn's end; either way the fold stands where its card stood, above what
+  // came after it: under a draft its entry replaced, first in a life, or after a row that stays.
+  const OTHER = "b".repeat(32);
+  const later = (seq: number, epoch = EPOCH) => ({ kind: "entries", epoch, entries: [{ epoch, seq, entryId: `e${seq}`, body: { form: "message", role: "assistant", content: [], stopReason: "aborted", timestamp: 0 } }] });
+  const before = {
+    draft: async (page: Awaited<ReturnType<typeof openedAwake>>) => {
+      await page.hear("delta", { kind: "delta", body: { form: "message_delta", event: "text_start", contentIndex: 0 } });
+      await page.hear("delta", { kind: "delta", body: { form: "message_delta", event: "text_delta", contentIndex: 0, delta: "Checking" } });
+    },
+    first: async (page: Awaited<ReturnType<typeof openedAwake>>) => { await page.hear("life", { kind: "life", epoch: OTHER }); await page.hear("turn", { kind: "turn", running: true }); },
+    steady: async (page: Awaited<ReturnType<typeof openedAwake>>) => { await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [said(81, "hello")] }); },
+  } as const;
+  const after = {
+    draft: async (page: Awaited<ReturnType<typeof openedAwake>>) => {
+      await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(81, { form: "message", role: "assistant", content: [{ form: "text", text: "Checking" }], stopReason: "toolUse", timestamp: 0 })] });
+      await page.hear("entries", later(82));
+    },
+    first: async (page: Awaited<ReturnType<typeof openedAwake>>) => { await page.hear("entries", later(1, OTHER)); },
+    steady: async (page: Awaited<ReturnType<typeof openedAwake>>) => { await page.hear("entries", later(82)); },
+  } as const;
+  const rows = {
+    draft: [`${EPOCH}:81`, "asked-d-1", `${EPOCH}:82`],
+    first: ["asked-d-1", `${OTHER}:1`],
+    steady: [`${EPOCH}:81`, "asked-d-1", `${EPOCH}:82`],
+  } as const;
+  it.each([["draft", false], ["draft", true], ["first", false], ["first", true], ["steady", false], ["steady", true]] as const)("folds a question skipped at Stop where its card stood (%s), above the row after it, whether the box takes the Skip after the turn's end (%s) or before", async (where, late) => {
+    let answered!: () => void;
+    const held = new Promise<void>((done) => { answered = done; });
+    const page = await openedAwake({ hold: (type) => (type === "extension_ui_response" ? held : undefined) });
+    await page.hear("turn", { kind: "turn", running: true });
+    await before[where](page);
+    await page.hear("ui_request", confirm("d-1"));
+    const stopping = page.visit.stop();
+    await page.settle();
+    if (!late) { answered(); await page.settle(); }
+    await after[where](page);
+    await page.hear("turn", { kind: "turn", running: false });
+    answered();
+    await stopping;
+    const keys = page.visit.stream.items.map((item) => item.key);
+    const tail = keys.slice(keys.indexOf(rows[where][0]));
+    expect([tail, folds(page), page.visit.stream.dialogs]).toEqual([rows[where], [["d-1", { cancelled: true }]], []]);
+  });
+
+  it("keeps no mark of an answer the box took after the computer was switched off and its card went", async () => {
+    let answered!: () => void;
+    const held = new Promise<void>((done) => { answered = done; });
+    const page = await openedAwake({ hold: (type) => (type === "extension_ui_response" ? held : undefined) });
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("ui_request", confirm("d-1"));
+    const answering = page.visit.answer("d-1", { confirmed: true });
+    await page.settle();
+    expect(page.visit.stream.answering.map((one) => one.id)).toEqual(["d-1"]);
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    answered();
+    await answering;
+    expect([page.visit.stream.answering, page.visit.stream.dialogs, folds(page)]).toEqual([[], [], []]);
+  });
+
+  it("draws no fold for a Skip the box refused after the turn's end, and leaves no card", async () => {
+    let answered!: () => void;
+    const held = new Promise<void>((done) => { answered = done; });
+    const page = await openedAwake({ hold: (type) => (type === "extension_ui_response" ? held : undefined) });
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("ui_request", confirm("d-1"));
+    page.failCommands(["extension_ui_response"]);
+    const stopping = page.visit.stop();
+    await page.settle();
+    await page.hear("turn", { kind: "turn", running: false });
+    answered();
+    await stopping;
+    expect([folds(page), page.visit.stream.dialogs, page.visit.stream.items.filter((item) => item.kind === "asking")]).toEqual([[], [], []]);
+  });
+
+  it("draws nothing in a new life for a Skip the box takes after its life changed", async () => {
+    let answered!: () => void;
+    const held = new Promise<void>((done) => { answered = done; });
+    const page = await openedAwake({ hold: (type) => (type === "extension_ui_response" ? held : undefined) });
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("ui_request", confirm("d-1"));
+    const stopping = page.visit.stop();
+    await page.settle();
+    await page.hear("turn", { kind: "turn", running: false });
+    await page.hear("life", { kind: "life", epoch: OTHER });
+    await page.hear("entries", { kind: "entries", epoch: OTHER, entries: [{ epoch: OTHER, seq: 1, entryId: "e1", body: { form: "message", role: "user", content: "anew", timestamp: 0 } }] });
+    answered();
+    await stopping;
+    expect([page.visit.stream.items.map((item) => item.key), folds(page), page.visit.stream.dialogs]).toEqual([[`${OTHER}:1`], [], []]);
   });
 
   it("counts a dialog's time once, from when the page first held it: heard again or told open again, it goes when it would have", async () => {
@@ -2721,6 +2812,49 @@ describe("the messages a Stop kept reach pi in the order written", () => {
       expect(pi.given()).toEqual([...Array.from({ length: kept }, (_, at) => `kept-${at}`), "after-stop"]);
     });
   }
+});
+
+describe("a Stop while a waking box hands this page's message to pi", () => {
+  const gate = (): { readonly wait: Promise<void>; readonly open: () => void } => { let open!: () => void; const wait = new Promise<void>((done) => { open = done; }); return { wait, open }; };
+  /** A page whose sleeping box the platform opens for its messages, pi already at work, the answer to `late`'s send held until let go. */
+  async function waking(late: string, pi: Pi = { running: true, queued: [], read: [] }) {
+    const abort = gate();
+    const reply = gate();
+    const opened = gate();
+    const page = await openedAsleep({ pi, openAnswered: opened.wait, hold: (type) => (type === "abort" ? abort.wait : undefined) });
+    const command = page.visit.ports.backend.command.bind(page.visit.ports.backend);
+    page.visit.ports.backend.command = async (body, hold) => { const answer = await command(body, hold); if (body["message"] === late) await reply.wait; return answer; };
+    return { page, pi, abort, reply, opened };
+  }
+  const queue = (pi: Pi): string[] => pi.queued.map((one) => one.text);
+
+  // The platform opens the box for both; pi starts a run with the first and queues the second, whose answer is still on its way.
+  it.each([[false, ["first", "second"], []], [true, ["first"], ["second"]]] as const)("asks pi's queue back after the stop once the box answers for a message it took on waking, the first recorded: one Stop (twice: %s) starts the kept run, two hand it back, and neither leaves it in pi", async (twice, read, given) => {
+    const pi: Pi = { running: false, queued: [], read: [] };
+    const { page, abort, reply, opened } = await waking("second", pi);
+    void page.visit.send("first");
+    await page.settle();
+    void page.visit.send("second");
+    await page.settle();
+    // Both are the platform's to hand on while it opens the box, and it hands them in order once it has.
+    opened.open();
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "first", timestamp: 0 }));
+    expect([pi.read, queue(pi)]).toEqual([["first"], ["second"]]);
+    const stopping = page.visit.stop();
+    if (twice) void page.visit.stop();
+    await page.settle();
+    reply.open();
+    await page.settle();
+    abort.open();
+    await page.settle();
+    await page.hear("turn", { kind: "turn", running: false });
+    await stopping;
+    await page.pass(10);
+    expect([pi.read, queue(pi), page.given]).toEqual([read, [], given]);
+  });
 });
 
 describe("pi's queue while it holds another page's message", () => {

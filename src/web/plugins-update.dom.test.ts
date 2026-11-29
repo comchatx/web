@@ -67,7 +67,7 @@ const press = async (page: PluginsPage, at: string): Promise<void> => {
 const ended = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(REREAD_MS); await settle(); await settle(); };
 const toast = (page: PluginsPage): string => page.element.querySelector(".pl-toast")?.textContent ?? "";
 const dot = (page: PluginsPage): string => { const host = document.createElement("span"); host.append(...page.newDot().filter((one): one is Node => one instanceof Node)); return host.querySelector(".pl-new") === null ? "" : host.textContent ?? ""; };
-const tab = (page: PluginsPage): string => [...page.element.querySelectorAll("nav.pl-views a")].at(-1)?.textContent ?? "";
+const tab = (page: PluginsPage): string => [...page.element.querySelectorAll(".pl-views [role=tab]")].at(-1)?.textContent ?? "";
 
 it("names the one plugin left to update on the Chinese page by its Chinese name, in the Yours tab's and the sidebar's spoken words", async () => {
   vi.useFakeTimers();
@@ -157,6 +157,85 @@ for (const language of ["en", "zh"] as const) {
     box.world.list = { ...box.world.list, asleep: false, packages: box.world.list.packages.map((one) => (one.name === "cx-keepa" ? { ...one, version: KEEPA.version! } : one)) };
     await ended();
     expect([page.element.querySelector(".pl-queue"), lines(page), ends(page), dot(page)]).toEqual([null, [], [], ""]);
+  });
+
+  it(`ends an update's row when the computer's list says it ended, though a read between was answered from the kept list, the computer heard off: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language, BEHIND.filter((one) => one.name !== CHANNELS));
+    box.world.hold = true;
+    await page.load();
+    await yours(page);
+    await press(page, "update keepa");
+    expect(queue(page).map((row) => row.slice(0, 2))).toEqual([[NAME.keepa[language], say("pl.q.updating")]]);
+    // While the change runs the platform answers a read from what it kept, and the page hears the computer off.
+    box.world.list = { ...box.world.list, asleep: true };
+    await ended();
+    // The computer's own list then says the update ended: the row leaves at the next read, with no load of the page's own.
+    box.release();
+    box.world.list = { ...box.world.list, asleep: false };
+    await ended();
+    await ended();
+    expect([page.element.querySelector(".pl-queue"), ends(page)]).toEqual([null, []]);
+  });
+
+  it(`says atop Yours that plugins have a new version, and not how many, where the list is the one kept from the computer's last answer, and nothing where it shows none: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language);
+    box.world.list = { ...box.world.list, asleep: true };
+    await page.load();
+    await yours(page);
+    expect([lines(page), ends(page), dot(page)]).toEqual([[`${say("pl.updateHere")}${say("pl.updateAll")}`], [say("pl.update"), say("pl.update")], ` ${say("pl.updateHere")}`]);
+    const current = world(language, BEHIND.map((one) => (one.name === "cx-keepa" ? { ...one, version: KEEPA.version! } : one.name === CHANNELS ? { ...one, version: "0.1.29" } : one)));
+    current.box.world.list = { ...current.box.world.list, asleep: true };
+    await current.page.load();
+    await yours(current.page);
+    expect([lines(current.page), ends(current.page), dot(current.page)]).toEqual([[], [], ""]);
+  });
+
+  it(`draws again on Yours a plugin whose removal failed, from the kept list that says so, while an update ran beside it: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page } = world(language);
+    box.world.hold = true;
+    await page.load();
+    await yours(page);
+    const shelf = (): readonly string[] => [...page.element.querySelectorAll(".pl-shelf:not(.pl-queue) .pl-row-name strong")].map((one) => one.textContent ?? "");
+    await press(page, "update keepa");
+    await box.installPackage(`npm:${CHANNELS}`, false);
+    box.world.list = { ...box.world.list, asleep: true };
+    await ended();
+    expect(shelf()).not.toContain(CHANNELS);
+    // Keepa's update ends well and the removal fails: the kept list still holds Channels, and nothing waits.
+    const [update, remove] = box.world.sent;
+    box.end(update!);
+    box.world.fail = "npm_failed";
+    box.end(remove!);
+    box.world.fail = undefined;
+    await ended();
+    expect([page.element.querySelector(".pl-queue"), shelf().includes(CHANNELS)]).toEqual([null, true]);
+  });
+
+  it(`reads the list again for no row it never saw the computer on for: an update asked while the computer is off waits for it: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language);
+    box.world.hold = true;
+    await page.load();
+    await yours(page);
+    await press(page, "update keepa");
+    // A kept list while Keepa runs, then one that ends it and leaves the queue empty: the reads stop.
+    box.world.list = { ...box.world.list, asleep: true };
+    await ended();
+    box.release();
+    await ended();
+    expect(page.element.querySelector(".pl-queue")).toBeNull();
+    const reads = vi.spyOn(box, "packages");
+    await ended();
+    expect(reads).toHaveBeenCalledTimes(0);
+    // Channels' update asked while the computer is still heard off waits for it to start, and sets off no reads.
+    await press(page, "update " + [...page.element.querySelectorAll<HTMLElement>('[data-focus^="update "]')].map((one) => one.dataset["focus"]!.slice(7))[0]);
+    expect(queue(page).map((row) => row[1])).toEqual([say("pl.updateQueued")]);
+    const after = reads.mock.calls.length;
+    await ended(); await ended();
+    expect(reads.mock.calls.length).toBe(after);
   });
 
   it(`updates what a plugin builds on before the plugin, as installs go, whatever the shelves' order: ${language}`, async () => {

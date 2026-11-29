@@ -828,9 +828,13 @@ describe("the organisation's pages", () => {
     yes.click();
     await flush();
     expect([plain(yes), yes.disabled, at.backend.use.mock.calls]).toEqual(["正在处理…", true, []]);
+    // The payment's cover stands over the page through the wait for the organisation, as it stood while the payment was processed.
+    const cover = (): string | undefined => at.root.querySelector(".road-column > .f-cover [role='status']")?.textContent ?? undefined;
+    expect(cover()).toBe("正在处理付款");
     // Paid, ← asks nothing more: the page is the payment's until the organisation is named.
     at.root.querySelector<HTMLButtonElement>("[data-key='back']")!.click();
     expect([at.root.querySelector<HTMLButtonElement>("[data-key='back']")!.disabled, plain(at.root.querySelector("h1")), at.backend.payIn.mock.calls.length]).toEqual([true, "选择席位数", 1]);
+    expect(cover()).toBe("正在处理付款");
     await vi.advanceTimersByTimeAsync(WAIT_MS);
     await flush();
     expect([at.backend.returned.mock.calls, at.backend.use.mock.calls]).toEqual([[["cs_1"], ["cs_1"]], [["org_9", "/start?created=2"]]]);

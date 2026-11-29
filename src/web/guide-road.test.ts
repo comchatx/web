@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { begins, heldOfPartTwo, partTwo, questionFor, skipFrom, stepFor, type PartTwo, type Seen, type Step } from "./guide-road.js";
+import { begins, heldOfPartTwo, loadStep, partTwo, questionFor, skipFrom, stepFor, type PartTwo, type Seen, type Step } from "./guide-road.js";
 import { STRINGS, type StringKey } from "./strings.js";
 
 const AT_START: Seen = { page: "chat", view: "other", installCard: false, opened: undefined, power: "off", some: false, card: undefined, item: undefined, settings: false, keepa: false, seller: false, store: false };
@@ -12,7 +12,7 @@ describe("the tutorial's first part", () => {
   });
 
   it("walks 1.1 to 1.11 on the seller's presses, a start of the computer taking as long as a first one does", () => {
-    const walk: readonly (readonly [Seen, boolean, Step | "ended"])[] = [
+    const walk: readonly (readonly [Seen, boolean, Step])[] = [
       [AT_START, false, "1.1"],
       [AT_START, true, "1.2"],
       [seen({ opened: "computer" }), true, "1.3"],
@@ -27,9 +27,9 @@ describe("the tutorial's first part", () => {
       [seen({ power: "starting", some: true }), true, "1.10"],
       [seen({ power: "on", some: true }), true, "1.11"],
     ];
-    let at: Step | "ended" = "1.1";
+    let at: Step = "1.1";
     for (const [now, awake, next] of walk) {
-      at = stepFor(at as Step, now, awake);
+      at = stepFor(at, now, awake);
       expect(at).toBe(next);
     }
   });
@@ -60,12 +60,22 @@ describe("the tutorial's first part", () => {
     expect(stepFor("1.4", seen({ power: "starting", some: true }), true)).toBe("1.9");
   });
 
-  it("closes the tutorial for good from 跳过 at the opening, from a later step goes to cx at its desk, from there to the wait for the computer, past the first question, then to the end", () => {
+  it("closes the tutorial for good from 跳过 at the opening, from a later step goes to cx at its desk, from there to the wait for the computer, past the first question, and after the answer closes it", () => {
     expect((["1.1", "1.2", "1.3"] as const).map((at) => skipFrom(at))).toEqual(["closed", "closed", "closed"]);
     expect((["1.4", "1.5", "1.6", "1.7", "1.8"] as const).map((at) => skipFrom(at))).toEqual(["1.9", "1.9", "1.9", "1.9", "1.9"]);
     expect((["1.9", "1.10"] as const).map((at) => skipFrom(at))).toEqual(["1.10", "1.10"]);
     expect(skipFrom("1.11")).toBe("1.11′");
-    expect((["1.12", "1.13", "1.11′"] as const).map((at) => skipFrom(at))).toEqual(["ended", "ended", "ended"]);
+    expect((["1.12", "1.13", "1.11′"] as const).map((at) => skipFrom(at))).toEqual(["closed", "closed", "closed"]);
+  });
+
+  it("takes at a load the step the page shows, as a draw does: 1.1, the computer's or the Plugins page's step, the first question or, once the seller has spoken, the way to 插件; part two's step or the last scene", () => {
+    const at = (over: Partial<Seen>, spoke = false): Step => loadStep(seen(over), spoke);
+    expect([at({}), at({ power: "starting" }), at({ power: "on" }), at({ page: "plugins", power: "on" })]).toEqual(["1.1", "1.4", "1.4", "1.5"]);
+    expect([at({ page: "plugins", power: "on", some: true }), at({ page: "plugins", view: "yours", power: "on", some: true })]).toEqual(["1.7", "1.8"]);
+    expect([at({ power: "starting", some: true }), at({ power: "on", some: true }), at({ power: "off", some: true })]).toEqual(["1.9", "1.11", "1.9"]);
+    expect([at({ power: "on", some: true }, true), at({ power: "off", some: true }, true)]).toEqual(["1.11′", "1.11′"]);
+    expect([at({ power: "on", some: true, keepa: true }), at({ power: "on", some: true, keepa: true }, true), at({ page: "plugins", power: "on", some: true, keepa: true })]).toEqual(["2.8", "2.8", "2.3"]);
+    expect(at({ page: "plugins", power: "on", some: true, keepa: true, seller: true, store: true })).toBe("2.8");
   });
 });
 
@@ -84,9 +94,9 @@ describe("the tutorial's part two, on the Plugins page", () => {
       [two({ keepa: true, seller: true, item: "amazon-sp-api", settings: true }), "2.7"],
       [two({ keepa: true, seller: true, item: "amazon-sp-api", settings: true, store: true }), "2.8"],
     ];
-    let at: Step | "ended" = "2.1";
+    let at: Step = "2.1";
     for (const [now, next] of walk) {
-      at = stepFor(at as Step, now, true);
+      at = stepFor(at, now, true);
       expect(at).toBe(next);
     }
   });
@@ -133,7 +143,7 @@ describe("the tutorial's part two, on the Plugins page", () => {
     expect(STEPS.map((at) => skipFrom(at, false))).toEqual(Array(7).fill("closed"));
     expect([skipFrom("2.8", true), skipFrom("2.8", false)]).toEqual(["closed", "closed"]);
     // Part one's 跳过 is not moved by what is held.
-    expect((["1.3", "1.5", "1.9", "1.11", "1.13"] as const).map((at) => skipFrom(at, true))).toEqual(["closed", "1.9", "1.10", "1.11′", "ended"]);
+    expect((["1.3", "1.5", "1.9", "1.11", "1.13"] as const).map((at) => skipFrom(at, true))).toEqual(["closed", "1.9", "1.10", "1.11′", "closed"]);
   });
 });
 

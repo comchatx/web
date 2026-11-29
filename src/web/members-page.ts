@@ -9,7 +9,7 @@ import type { Say } from "./stream-view.js";
 import { Waits } from "./waiting.js";
 
 /** What 成员 asks of the platform. */
-export type MembersBackend = Pick<Backend, "members" | "membersFile" | "invite" | "resendInvitation" | "revokeInvitation" | "seatsPrice">;
+export type MembersBackend = Pick<Backend, "members" | "membersFile" | "invite" | "resendInvitation" | "revokeInvitation" | "removeMember" | "seatsPrice">;
 export type MembersPorts = {
   readonly backend: MembersBackend; readonly say: Say;
   /** The organization as this opening's read of `/me` holds it: the asker's role and the seats. */
@@ -34,8 +34,9 @@ type Tab = "members" | "pending";
 
 /**
  * 组织设置's 成员, as the members sheet draws it after Claude's members page: 导出 CSV and 添加成员 at its head; the tabs 已加入
- * and 待接受, the role's filter and the search, which narrow the tab in view; the members' table, each name over its address, and the
- * invitations waiting, each with its address, role, sender and lapsing day, and its ⋮ always in sight; a foot that pages by twenty.
+ * and 待接受, the role's filter and the search, which narrow the tab in view; the members' table, each name over its address and each
+ * but the admin's own with its ⋮, and the invitations waiting, each with its address, role, sender and lapsing day, and its ⋮ always in
+ * sight; a foot that pages by twenty.
  */
 export class MembersPage {
   #read: Members | undefined;
@@ -140,11 +141,11 @@ export class MembersPage {
     const heads: readonly (readonly [string, string])[] = pending
       ? [[say("inv.email"), "iv-who"], [say("inv.role"), "iv-role iv-fold"], [say("inv.col.by"), "iv-by iv-fold"], [say("inv.col.expires"), "iv-until iv-fold"]]
       : [[say("inv.col.name"), "iv-who"], [say("inv.role"), "iv-role"]];
-    const body = shown.length > 0 ? shown.map((one) => ("id" in one ? this.#waitingRow(one, w) : this.#memberRow(one)))
-      : [h("tr", {}, h("td", { class: "iv-nothing", colspan: String(pending ? 5 : 2) }, h("p", { class: "f-empty", role: "status" }, this.#nothing())))];
+    const body = shown.length > 0 ? shown.map((one) => ("expires" in one ? this.#waitingRow(one, w) : this.#memberRow(one)))
+      : [h("tr", {}, h("td", { class: "iv-nothing", colspan: String(pending ? 5 : 3) }, h("p", { class: "f-empty", role: "status" }, this.#nothing())))];
     this.#panel.replaceChildren(
       h("table", { class: `pl-table iv-table${pending ? " iv-pending" : ""}` },
-        h("thead", {}, h("tr", {}, ...heads.map(([words, cls]) => h("th", { scope: "col", class: cls }, words)), pending && h("td", { class: "iv-act" }))),
+        h("thead", {}, h("tr", {}, ...heads.map(([words, cls]) => h("th", { scope: "col", class: cls }, words)), h("td", { class: "iv-act" }))),
         h("tbody", {}, ...body)),
       ...(rows.length > 0 ? [this.#foot(first, shown.length, rows.length, pages)] : []));
     if (focus !== undefined) {
@@ -158,7 +159,7 @@ export class MembersPage {
 
   #memberRow(one: Member): HTMLElement {
     return h("tr", {}, h("td", { class: "iv-who" }, h("p", {}, one.name ?? one.email ?? ""), one.name !== undefined && h("p", { class: "quiet" }, one.email ?? "")),
-      h("td", { class: "iv-role" }, this.ports.say(`inv.role.${one.role}`)));
+      h("td", { class: "iv-role" }, this.ports.say(`inv.role.${one.role}`)), h("td", { class: "iv-act" }, one.you === true ? undefined : this.#memberMore(one)));
   }
   /** Where the window is too narrow for the columns, a waiting row says its role and its day on a second line, as Claude's own do. */
   #waitingRow(one: WaitingInvitation, w: Writer): HTMLElement {
@@ -193,6 +194,16 @@ export class MembersPage {
     const opened = menu(button, list, { end: true });
     return button;
   }
+  /** A joined member's ⋮, as a waiting row's: 移除成员 after the question. The admin's own row has none. */
+  #memberMore(one: Member): HTMLElement {
+    const say = this.ports.say, key = `member:${one.id}`, actions = say("inv.actions", { email: who(one) });
+    const button = this.#waits.ring(key, tip(h("button", { type: "button", class: "f-icon sw-more", "data-key": key, "aria-label": actions }, dots()), actions, { at: "above", end: true }));
+    if (this.#waits.has(key)) return button;
+    const list = h("div", { class: "f-menu", role: "menu", "aria-label": actions }, menuRow(say("inv.remove"), () => { opened.close(false); if (!this.#waits.has(key)) this.#askRemove(one); }));
+    const opened = menu(button, list, { end: true });
+    return button;
+  }
+  #drawnMembers(): readonly HTMLElement[] { return [...this.#panel.querySelectorAll<HTMLElement>("[data-key^='member:']")]; }
   #control(key: string): HTMLElement | undefined {
     return [...this.ports.home().querySelectorAll<HTMLElement>("[data-key]")].find((one) => one.dataset["key"] === key);
   }
@@ -239,6 +250,35 @@ export class MembersPage {
     });
   }
 
+  #askRemove(one: Member): void {
+    const say = this.ports.say, key = `member:${one.id}`;
+    confirmStep(this.ports.home(), say, {
+      ask: say("inv.removeAsk"), what: [say("inv.removeWhat")], yes: say("inv.remove"), history: this.ports.history(),
+      back: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); },
+      then: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); this.#remove(one); },
+    });
+  }
+  /** Out of the organization, the row is gone and the seats read again, so the seats line counts the one freed. */
+  #remove(one: Member): void {
+    const key = `member:${one.id}`;
+    // The removed row's place on its page, which the keyboard goes back to on the page drawn after the removal.
+    const page = this.#page, at = Math.max(0, this.#drawnMembers().findIndex((each) => each.dataset["key"] === key));
+    let done: "removed" | "failed" | undefined;
+    void this.#waits.run(key, async () => {
+      try { await this.ports.backend.removeMember(one.id); await this.read(); done = "removed"; } catch { done = "failed"; }
+    }, this.#control(key)).then(async () => {
+      // A press while the removal is out ran nothing, so it says nothing: the one that wrote says what came of it.
+      if (done === undefined) return;
+      if (done === "failed") { this.#drawPanel(key); this.#tell(this.ports.say("sw.moveFailed"), true); return; }
+      await this.ports.reread();
+      this.ports.redraw();
+      // From the ⋮s drawn now: the one at the row's place, else the one before it, the last where its page went; the tab only where none is drawn.
+      const drawn = this.#drawnMembers();
+      (drawn[this.#page < page ? drawn.length - 1 : Math.min(at, drawn.length - 1)] ?? this.#control(`tab:${this.#tab}`))?.focus();
+      this.#tell(this.ports.say("inv.removed"));
+    });
+  }
+
   /** 添加成员, the step over the window; what it sent stands under 待接受, with how many were sent said at the page's head. */
   #invite(): void {
     const read = this.#read, organization = this.ports.organization(), seats = organization?.seats, w = this.#w;
@@ -260,5 +300,8 @@ export class MembersPage {
     });
   }
 }
+
+/** A member as the page names them in a question: the address, which no two share, else the name. */
+const who = (one: Member): string => one.email ?? one.name ?? "";
 
 export type { MemberRole };

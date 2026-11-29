@@ -60,15 +60,15 @@ type InUse = { readonly current: Named | undefined; readonly default?: Named | u
 export const isPlatform = (use: InUse): boolean => isDefault(use.current, use.default) && !(use.byName !== undefined && use.current !== undefined && same(use.byName, use.current));
 
 /**
- * How the notice names a default the box no longer finds, given as `<provider>/<model>`: by its name where the list still holds it, else
- * by the model's own id, since the provider word is the platform's route and no name is left to read.
+ * How a line names a model, given as `<provider>/<model>`: by the menu's name where the list still holds it, else by the name pi's
+ * registry still held for it (`held`), else by the model's own id, since the provider word is the platform's route.
  */
-export function droppedName(word: string, available: readonly Pick<Model, "provider" | "id" | "name">[]): string {
+export function droppedName(word: string, available: readonly Pick<Model, "provider" | "id" | "name">[], held?: string): string {
   const slash = word.indexOf("/");
   if (slash <= 0) return word;
   const [provider, id] = [word.slice(0, slash), word.slice(slash + 1)];
   const found = available.find((model) => model.provider === provider && model.id === id);
-  return found === undefined ? id : plainName(found.name);
+  return found !== undefined ? plainName(found.name) : held !== undefined ? plainName(held) : id;
 }
 
 /** A vendor on the card goes by its plugin's name, as its plugin page does: GPT, Claude, Kimi. */

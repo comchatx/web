@@ -21,7 +21,7 @@ const rules = (css: string): readonly (readonly [string, string])[] =>
 
 const FIELDS = [
   "input.tab-rename", '.dialog input:not([type="radio"], [type="checkbox"])', ".dialog textarea",
-  ".cl-formFieldInput", ".cl-otpCodeFieldInput", ".road-name input", ".composer", ".pl-searchbox", ".sw-amount",
+  ".cl-formFieldInput", ".cl-otpCodeFieldInput", ".road-name input", ".composer", ".sw-amount",
   ".pl-key", ".pl-store-field", ".pl-fieldrow > input", '.pl-field input[type="text"]',
 ];
 const PAGES = ["app.css", "door.css", "road.css", "pay.css"];
@@ -37,7 +37,7 @@ it("draws every field a person types in by one set of rules, which the chat page
   // With the caret in it, the mark lies over the box's own edge and inward, so nothing beside the field is touched.
   const caret = [
     "input.tab-rename:focus-visible", '.cl-otpCodeFieldInput[data-focus-within="true"]', ".road-name input:focus-visible",
-    ".composer:focus-within", ".pl-searchbox:focus-within", ".sw-amount:has(:focus-visible)",
+    ".composer:focus-within", ".sw-amount:has(:focus-visible)",
     ".pl-key:focus-visible", ".pl-store-field:focus-visible", ".pl-fieldrow > input:focus-visible", '.pl-field input[type="text"]:focus-visible',
   ];
   expect(of(caret)).toBe("border-color: var(--act); outline: 2px solid var(--act); outline-offset: -2px;");
@@ -86,7 +86,7 @@ it("draws each control of the set once, under its own name, as the signed set do
 
 it("leaves no page's sheet a box or a ring of its own for a field, and draws a cell of a few values' mark inside the cell", () => {
   // A rule names a field where one of its selectors ends on the field itself, in any state, and not on something inside it.
-  const KEYS = [".tab-rename", ".history-search", ".dialog input", ".dialog textarea", ".cl-formFieldInput", ".cl-otpCodeFieldInput", ".road-name input", ".composer", ".pl-searchbox", ".sw-amount", ".pl-key", ".pl-store-field", ".pl-fieldrow > input", ".pl-field input"];
+  const KEYS = [".tab-rename", ".history-search", ".dialog input", ".dialog textarea", ".cl-formFieldInput", ".cl-otpCodeFieldInput", ".road-name input", ".composer", ".sw-amount", ".pl-key", ".pl-store-field", ".pl-fieldrow > input", ".pl-field input"];
   const named = (selector: string): boolean => each(selector).some((one) => KEYS.some((key) => {
     const at = one.lastIndexOf(key);
     return at >= 0 && (key.includes(" ") ? at === 0 : !/[ >+~]/.test(one.slice(at))) && /^($|[:[.])/.test(one.slice(at + key.length));

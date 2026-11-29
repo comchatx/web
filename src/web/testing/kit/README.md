@@ -1,3 +1,1 @@
-Copied from `kit/` of comchatx/cx-board at c1d91f1ee6a9c496b8677fff029ee446ba12db08, the commit of its 0.4.0 release.
-
-`theme.json` also names `--warn` and `--size-display`, the two values the platform hands from this branch on, ahead of the kit's next release.
+Copied from `kit/` of comchatx/cx-board at 5b4a504baf4e4d1e9eee1fca61f596c68afd3cca, the commit of its 0.5.0 release.

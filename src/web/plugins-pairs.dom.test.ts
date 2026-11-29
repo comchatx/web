@@ -337,6 +337,12 @@ it("connects on Enter in the add form under a Client identifier, its one field, 
   await opened(view);
   await press(at(view, "add first"));
   type(view, "sp-refresh_token", "Atzr|2");
+  // Safari's Enter as a composition ends says key code 229, not composing: it is the input method's too, and saves nothing.
+  const asked = calls.length;
+  const ime = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); Object.defineProperty(ime, "keyCode", { value: 229 });
+  at(view, "sp-refresh_token")!.dispatchEvent(ime);
+  await settle();
+  expect(calls).toHaveLength(asked);
   at(view, "sp-refresh_token")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await settle();
   expect([calls, focused()]).toEqual([['connectUnder("amazon-ads","first",{"refresh_token":"Atzr|2"})'], "row c-00000001"]);

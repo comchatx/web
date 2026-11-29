@@ -1,7 +1,7 @@
 import { Refused, Unopened, type Backend, type HeldMessage, type Me, type Opened } from "./backend.js";
 import { takesMessages, type Blocked, type Box } from "./box-state.js";
 import { afterEnd, type Next } from "./reconnect.js";
-import { closed, CX_SAYS, cxSays, DROPPED_NOTICE, EMPTY, earlier, letGo, NEWEST, NOTICE_MS, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
+import { answering, closed, CX_SAYS, cxSays, EMPTY, earlier, letGo, NEWEST, NOTICE_MS, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
 import { DIALOG_ANSWER, isOptionCard, type Dialog, type DialogAnswer } from "../shared/dialog.js";
 
 /** `idle` holds no stream — the box asleep, or the stream let go until an open answers; `held` waits for the person after the store and the box disagreed. */
@@ -35,8 +35,6 @@ export type VisitPorts = {
   readonly beforeSend?: () => Promise<void>;
   /** Messages that did not reach the session go back where they were written; `asked` when the person took one back themselves. */
   readonly giveBack: (messages: readonly string[], how?: "asked", why?: string) => void;
-  /** The line that says the box dropped the person's default, `<provider>/<model>`, which pi no longer finds. */
-  readonly droppedLine?: (model: string) => string;
 };
 
 /** How often a page asks again while it waits on the platform: unreachable, or the person's computer still being set up. */
@@ -945,7 +943,7 @@ export class Visit {
   }
 
   /**
-   * The person's Stop, as pi documents keeping what was queued: `clear_queue`, then `abort`. Once the box has answered and its stream says
+   * The person's Stop: `abort` first, with `clear_queue` ahead of it only while pi's queue may hold this page's messages. Once the box has answered and its stream says
    * no turn runs, the record holds every entry the stop wrote; the messages the box took that pi's record did not take, and the ones the
    * page had not sent yet, then go before pi in the order written, each in its own bubble, with no new words: the first as a prompt, the
    * rest steered behind it, and the run that was stopped is not taken up again. One pi recorded before the stop keeps its record and gets no answer. A message sent after the
@@ -980,18 +978,23 @@ export class Visit {
   }
 
   async #halt(stops: boolean, off = false): Promise<void> {
-    // pi's abort does not end a dialog's wait: each question waiting is let go first, unanswered, and the turn is stopped after them.
-    await this.#release();
+    // pi's abort does not end a dialog's wait, the question tool handing its dialog no signal: each question waiting is let go,
+    // unanswered, beside the stop, which pi answers once they are.
+    const released = this.#release();
     // A message whose commands are with the box is nobody's until they are answered.
     await this.#going;
     const second = stops && this.#saved.some((key) => this.#waits(key));
     const before = new Set(this.#queue.map((one) => one.key));
     const reach = this.#usable || this.#openedUnheard;
-    let given = reach ? await this.#clear() : undefined;
+    // After a step the stop cut short pi takes what is queued in it into the turn, so a queue that may hold this page's messages is asked
+    // back first: one the box took unanswered, or one a waking box may have taken before it answered. Neither, the stop goes first.
+    const mineQueued = this.#held().length > 0 || this.#holding.size > 0;
+    let given = reach && mineQueued ? await this.#clear() : undefined;
     const aborted = reach && (await this.ports.backend.command({ type: "abort" }).then((body) => !refused(body), () => false));
+    await released;
     let ended = aborted;
     if (aborted) {
-      given ??= await this.#clear();
+      if (mineQueued) given ??= await this.#clear();
       // The box says whether a turn runs as each connection reaches it: until it has said none does, on this one, its records may be on their way.
       if (this.box !== "asleep" && (this.stream.turn !== false || this.#awaitingTurn)) ended = await this.#turnEnds();
     }
@@ -1048,7 +1051,6 @@ export class Visit {
       // A session still opening is a box that answered: pi is up when its life is heard, as after any open.
       if (opened.kind === "open" || opened.kind === "opening") {
         this.#found++;
-        if (opened.kind === "open" && opened.dropped !== undefined && this.ports.droppedLine !== undefined) this.#dropped(this.ports.droppedLine(opened.dropped));
         // A box heard while the open was on its way is the one it opened.
         if (!this.#usable) {
           this.closing = false;
@@ -1077,12 +1079,6 @@ export class Visit {
       this.ports.changed("all");
       return false;
     }
-  }
-
-  #dropped(message: string): void {
-    this.stream = { ...this.stream, notices: [...this.stream.notices.filter((one) => one.id !== DROPPED_NOTICE), { id: DROPPED_NOTICE, method: "notify", message, tone: "info" }] };
-    this.#timeAsked();
-    this.ports.changed("stream");
   }
 
   #starting(): void {
@@ -1250,8 +1246,11 @@ export class Visit {
   async answer(id: string, answer: DialogAnswer): Promise<boolean> {
     const card = this.stream.dialogs.find((one) => one.id === id);
     if (card !== undefined && isOptionCard(card) && this.box !== "awake") return this.#whenAskedAgain(card.form.ask, id, answer);
+    // One question takes one answer: while one is on its way another, a press on its card or the Stop's Skip, is not sent, and is told so.
+    if (this.stream.answering.some((sent) => sent.id === id)) return false;
+    this.stream = answering(this.stream, id);
     const took = await this.ports.backend.command({ type: DIALOG_ANSWER, id, ...answer }).then(() => true, () => false);
-    if (took) this.stream = letGo(this.stream, id, answer);
+    this.stream = took ? letGo(this.stream, id, answer) : unanswered(this.stream, id);
     this.#timeAsked();
     this.ports.changed("stream");
     return took;

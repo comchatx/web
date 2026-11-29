@@ -268,6 +268,11 @@ it("works a key row from the keyboard as the signed page does: Enter saves, the 
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
     await settle();
     expect(calls).toEqual([]);
+    // Safari's Enter as a composition ends says key code 229, not composing: it is the input method's too, and saves nothing.
+    const ime = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); Object.defineProperty(ime, "keyCode", { value: 229 });
+    field.dispatchEvent(ime);
+    await settle();
+    expect(calls).toEqual([]);
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settle(); await settle();
     const keyed = (): readonly string[] => calls.filter((call) => call.includes("OwnKey"));
@@ -339,7 +344,7 @@ it("gives the keyboard to the arriving page's title when a Plugins page is reach
   const title = (): readonly [string | undefined, string | null | undefined] => [document.activeElement?.tagName, document.activeElement?.textContent];
   expect(title()).toEqual(["H1", "Plugins"]);
   // Discover and Yours are two pages: the view pressed hands the keyboard to the title.
-  view.element.querySelector<HTMLElement>(".pl-view[href$='yours/all']")!.focus();
+  view.element.querySelector<HTMLElement>(".pl-views [data-key='view:yours']")!.focus();
   view.show({ kind: "home", view: "yours", filter: "all" });
   await settle();
   expect(title()).toEqual(["H1", "Plugins"]);
@@ -367,6 +372,52 @@ it("gives the keyboard to the arriving page's title when a Plugins page is reach
   view.show({ kind: "plugin", id: "openai", tab: "settings" } as never);
   await settle();
   expect(title()).toEqual(["H1", "GPT"]);
+});
+
+it("moves along a record's tabs by the board strip's keys, the bar one Tab stop, and along Discover and Yours by the set's, the keyboard staying on what a key took", async () => {
+  const { view } = world({ features: EVERYTHING, series: bySeries() });
+  await view.load();
+  view.show({ kind: "plugin", id: "openai" } as never);
+  await settle();
+  const tabs = (): HTMLElement[] => all(view.element, ".pl-tabs [role=tab]") as HTMLElement[];
+  const hrefs = tabs().map((one) => one.getAttribute("href")!);
+  expect(hrefs.length).toBeGreaterThan(2);
+  // One Tab stop: the tab shown; the others are reached by the arrows.
+  expect(tabs().map((one) => one.getAttribute("tabindex"))).toEqual([null, ...hrefs.slice(1).map(() => "-1")]);
+  const key = (on: HTMLElement, name: string, init: KeyboardEventInit = {}): void => { on.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init })); };
+  const go = async (name: string, to: number): Promise<void> => {
+    key(document.activeElement as HTMLElement, name);
+    expect([location.hash, document.activeElement?.getAttribute("href")]).toEqual([hrefs[to], hrefs[to]]);
+    view.show({ kind: "plugin", id: "openai", tab: hrefs[to]!.split("/").at(-1) } as never);
+    await settle();
+    expect([document.activeElement?.getAttribute("href"), document.activeElement?.getAttribute("aria-selected"), document.activeElement?.getAttribute("tabindex")]).toEqual([hrefs[to], "true", null]);
+  };
+  tabs()[0]!.focus();
+  await go("ArrowRight", 1);
+  await go("End", hrefs.length - 1);
+  await go("ArrowRight", 0);
+  await go("ArrowLeft", hrefs.length - 1);
+  await go("Home", 0);
+  // A key with a modifier is not the bar's.
+  const at = location.hash;
+  key(tabs()[0]!, "ArrowRight", { ctrlKey: true });
+  expect([location.hash, document.activeElement?.getAttribute("href")]).toEqual([at, hrefs[0]]);
+  // Discover and Yours: a key moves the view and the keyboard stays on it as the other view draws; a press goes to the title.
+  view.show({ kind: "home", view: "discover", filter: "all" });
+  await settle();
+  const discover = view.element.querySelector<HTMLElement>(".pl-views [data-key='view:discover']")!;
+  expect([discover.getAttribute("tabindex"), view.element.querySelector(".pl-views [data-key='view:yours']")!.getAttribute("tabindex")]).toEqual(["0", "-1"]);
+  discover.focus();
+  key(discover, "ArrowRight");
+  expect(location.hash).toBe("#/plugins/yours/all");
+  view.show({ kind: "home", view: "yours", filter: "all" });
+  await settle();
+  expect([document.activeElement?.getAttribute("data-key"), document.activeElement?.getAttribute("aria-selected")]).toEqual(["view:yours", "true"]);
+  view.element.querySelector<HTMLElement>(".pl-views [data-key='view:discover']")!.click();
+  expect(location.hash).toBe("#/plugins/discover/all");
+  view.show({ kind: "home", view: "discover", filter: "all" });
+  await settle();
+  expect(document.activeElement?.tagName).toBe("H1");
 });
 
 it("keeps the arriving title's focus without the keyboard's ring after a pointer's press, and draws the ring after a key's", async () => {

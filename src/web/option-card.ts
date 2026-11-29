@@ -1,5 +1,5 @@
 import type { Dialog, DialogAnswer } from "../shared/dialog.js";
-import { answersValue, CONFIRM_FORM, confirmedValue, readAnswersValue, readConfirmedValue, type AskForm, type AskRecord, type OptionAnswer, type OptionForm } from "../shared/option-form.js";
+import { addedValue, answersValue, CONFIRM_FORM, confirmedValue, readAnswersValue, readConfirmedValue, type ConfirmForm, type ConfirmRecord, type OptionAnswer, type OptionForm, type OptionRecord } from "../shared/option-form.js";
 import { fill, h } from "./dom.js";
 import { hideTipWithin, tip } from "./forms.js";
 import { icon } from "./spend-chart.js";
@@ -196,6 +196,51 @@ export function optionCard(dialog: OptionCard, ports: OptionPorts): HTMLElement 
   return card;
 }
 
+/** What the Plugins page's cards in a plugin card tell it: the first + pressed, by its npm name, and that none of its names could be drawn. */
+export type Heard = { readonly pressed?: (name: string) => void; readonly none?: () => void };
+/** The asking a plugin card answers, where it is still asked; a member's card and one left after a press answer nothing. */
+export type PluginsAsked = { readonly id: string; readonly ask: string; readonly ports: Pick<OptionPorts, "say" | "answer" | "going" | "told"> };
+
+const CLOSE = "M4 4l8 8M12 4l-8 8";
+const PLUG = "M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0V5zM8 11v3";
+
+/**
+ * The plugin card, drawn after Claude's own: one compact card, its title band the plug mark, the input's title and, asked, × at its end;
+ * under it the Plugins page's row for each plugin it names (`rows`). × puts it away, and the first Install pressed answers it with that
+ * plugin; either answers once, and a card with no plugin the page can draw answers that none could be shown. After a press it stands with
+ * its rows as the page draws them and no ×; their presses are the page's own and answer nothing.
+ */
+export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, asked?: PluginsAsked): HTMLElement {
+  const id = `ask-${asked?.id ?? "left"}`;
+  const card = h("form", { class: "pc", ...(asked === undefined ? {} : { "data-dialog": asked.id, "data-ask": asked.ask }), "aria-labelledby": `${id}-title` });
+  card.addEventListener("submit", (event) => event.preventDefault());
+  const unsent = h("p", { class: "quiet dialog-unsent pc-unsent", role: "status", hidden: true });
+  let close: HTMLElement | undefined;
+  let sent = false;
+  const send = (answer: DialogAnswer): void => {
+    if (asked === undefined || sent || asked.ports.going.has(asked.ask)) return;
+    sent = true;
+    asked.ports.going.add(asked.ask);
+    close?.setAttribute("hidden", "");
+    unsent.hidden = true;
+    void asked.ports.answer(asked.id, answer).then((taken) => {
+      if (taken) { asked.ports.told(asked.ports.say("value" in answer ? "board.handed" : "form.skipped")); return; }
+      sent = false;
+      asked.ports.going.delete(asked.ask);
+      close?.removeAttribute("hidden");
+      unsent.textContent = asked.ports.say("dialog.unsent");
+      unsent.hidden = false;
+    });
+  };
+  if (asked !== undefined) {
+    const word = asked.ports.say("sw.closeSheet");
+    close = tip(h("button", { type: "button", class: "f-icon pc-close", "aria-label": word, onclick: () => send({ cancelled: true }) }, icon(CLOSE)), word);
+  }
+  const heard: Heard = asked === undefined ? {} : { pressed: (name) => send({ value: addedValue(name) }), none: () => send({ value: addedValue(null) }) };
+  fill(card, h("div", { class: "pc-head" }, h("span", { class: "pc-plug", "aria-hidden": "true" }, icon(PLUG)), h("p", { class: "pc-title", id: `${id}-title`, dir: "auto" }, title), close), rows(heard), unsent);
+  return card;
+}
+
 const PREVIOUS = "M10 4l-4 4 4 4";
 const NEXT = "M6 4l4 4-4 4";
 
@@ -219,13 +264,13 @@ const yesNo = (title: string, confirmed: boolean | undefined, say: Say): HTMLEle
   optionRows([{ words: title }], [confirmed === undefined ? null : { chosen: [say(confirmed ? "dialog.yes" : "dialog.no")] }], say, "");
 
 /** The rows a card of either form left, before its package's record arrives: what was sent. */
-export function formRows(form: AskForm, answer: DialogAnswer, say: Say, joiner: string): HTMLElement {
+export function formRows(form: OptionForm | ConfirmForm, answer: DialogAnswer, say: Say, joiner: string): HTMLElement {
   if (form.form === CONFIRM_FORM) return yesNo(form.title, "value" in answer ? readConfirmedValue(answer.value) : undefined, say);
   return optionRows(form.questions, foldedAnswers(form, answer), say, joiner);
 }
 
 /** The rows a package's record of either form is drawn as. */
-export function recordRows(record: AskRecord, say: Say, joiner: string): HTMLElement {
+export function recordRows(record: OptionRecord | ConfirmRecord, say: Say, joiner: string): HTMLElement {
   return record.form === CONFIRM_FORM ? yesNo(record.title, record.confirmed, say) : optionRows(record.questions, record.answers, say, joiner);
 }
 
