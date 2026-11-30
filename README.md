@@ -2,7 +2,7 @@
 
 The page code of [ComChatX](https://www.comchatx.com) and its site, under the MIT license.
 
-This repository is a copy. It is cut from ComChatX's private repository after each release train, and each sync is one commit. This copy is private commit `b8ea52a714ff8f009daeb40befb53fef695ebbba`.
+This repository is a copy. It is cut from ComChatX's private repository after each release train, and each sync is one commit. This copy is private commit `4d49446034079305ebf3ffa8d13f7babeaaa5bf7`.
 
 ## What is here
 
