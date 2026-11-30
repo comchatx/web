@@ -1,5 +1,5 @@
 import type { Power } from "./plugins-queue.js";
-import type { BundleState, Click, HeldBundle, NpmPackage, Package, PackageList, Written } from "./backend.js";
+import type { BundleState, Click, HeldBundle, Model, NpmPackage, Package, PackageList, Written } from "./backend.js";
 import { OURS } from "./canned-catalogue.js";
 
 /** npm's read of a package of ours at a version, as the preview answers it: the one version's files the preview holds stand for any. */
@@ -31,7 +31,7 @@ export const listOf = (packages: readonly Package[], more: Partial<PackageList> 
  */
 export function clickStub(start: readonly Package[] = []) {
   let made = 0;
-  const world: { list: PackageList; hold: boolean; refuse: string | undefined; fail: string | undefined; detail?: string; newest: Readonly<Record<string, string>>; readonly sent: Click[]; pressed: readonly HeldBundle[]; started?: string } = { list: listOf(start), hold: false, refuse: undefined, fail: undefined, newest: {}, sent: [], pressed: [] };
+  const world: { list: PackageList; power?: Power; hold: boolean; refuse: string | undefined; fail: string | undefined; detail?: string; newest: Readonly<Record<string, string>>; readonly sent: Click[]; pressed: readonly HeldBundle[]; started?: string } = { list: listOf(start), hold: false, refuse: undefined, fail: undefined, newest: {}, sent: [], pressed: [] };
   const nothing = { en: "", zh: "" };
   const end = (click: Click): void => {
     const { op, source } = click;
@@ -56,12 +56,10 @@ export function clickStub(start: readonly Package[] = []) {
     if (!world.hold) end(click);
     return { ...click, waiting };
   };
-  // Whether the stub's computer sleeps is its list's word here, which the page hears as cx's card says it; a list the test makes unreadable
-  // leaves the last word that could be read.
-  let sleeps = false;
   return {
     world, end,
-    power: (): Power => { try { sleeps = world.list.asleep; } catch { /* the last word stands */ } return sleeps ? "off" : "on"; },
+    /** cx's computer as cx's card holds it: on, unless the test says otherwise in `world.power`. */
+    power: (): Power => world.power ?? "on",
     /** Ends every click still held, in the order sent. */
     release: (): void => { for (const click of world.list.waiting ?? []) end(click); },
     packages: async (): Promise<PackageList> => world.list,
@@ -129,3 +127,11 @@ export function scrimPresses(box: HTMLDialogElement): readonly boolean[] {
   };
   return [press(120, 120), press(120, 20), press(20, 120), press(20, 20)];
 }
+
+/** A test's series, by card, as what each card sells: every version, the balance's where the balance lists it, priced where it has a price. */
+type TestSeries = { readonly versions: readonly { readonly id: string; readonly name: string; readonly input: number; readonly output: number; readonly ways?: readonly string[] }[] };
+export const sellsOf = (series: Readonly<Record<string, readonly TestSeries[]>> | undefined): Readonly<Record<string, readonly Model[]>> =>
+  Object.fromEntries(Object.entries(series ?? {}).map(([card, listed]) => [card, listed.flatMap((one) => one.versions).map((version): Model => ({
+    provider: "balance", id: version.id, name: version.name, own: version.ways === undefined || version.ways.includes("platform") ? "platform" : (version.ways[0] ?? "key") as NonNullable<Model["own"]>,
+    ...(version.input === 0 && version.output === 0 ? {} : { price: { input: version.input, output: version.output } }),
+  }))]));

@@ -3,11 +3,9 @@ import type { StreamEvent } from "./stream-model.js";
 import type { DoorReason, DoorWork } from "../shared/door.js";
 import type { Language } from "./strings.js";
 import type { PendingPick } from "../shared/card-choices.js";
-import type { Catalogue, Way } from "./catalogue.js";
+import type { Catalogue, WayOn } from "./catalogue.js";
 import type { DialogAnswer } from "../shared/dialog.js";
 import type { SignInStep } from "../shared/sign-in.js";
-import type { TickRefused } from "./chat-card.js";
-import type { Maker } from "../shared/model-series.js";
 import type { Shipped as Files } from "../shared/shipped.js";
 import type { BoardEntry, BoardFileRow, BoardLabel, OpenedFile, PageMaker } from "../shared/board.js";
 
@@ -323,19 +321,13 @@ export type Source = Told & {
   readonly nativeUnit: string;
   /** Platform units per native unit: the source's one conversion. Absent for a source that costs nothing, whose price is not drawn. */
   readonly unitsPerNative?: number;
-  /** What one request of each kind costs, in native units, as the source's manifest declares it. */
-  readonly aspects: readonly { readonly aspect: string; readonly native: number; /** The kind of request in a person's words, where the pages hold them. */ readonly words?: Words }[];
   readonly enabled: boolean;
   /** Platform units this tenant has spent at the source. */
   readonly spent: number;
   /** What was settled at the source this calendar month, from the ledger; absent where the platform could not read it. */
   readonly month?: SourceMonth;
-  /**
-   * What the source's manifest states and `GET /sources` does not carry yet: its version and how old each kind of purchase may be.
-   * Each is drawn only where the answer has it.
-   */
+  /** The source's version, as its manifest states it and `GET /sources` does not carry yet; drawn only where the answer has it. */
   readonly version?: string;
-  readonly freshness?: Readonly<Record<string, string>>;
   /** The most one raw request beyond the declared kinds may cost, in native units, as the manifest bounds it. */
   readonly rawBound?: number;
   /** Paying with the person's own account at the supplier, where the source offers it; whether a key is held. A held key is never read back. */
@@ -415,6 +407,8 @@ export type Model = {
   readonly pinned?: true;
   /** What the balance pays for it per million tokens in and out, in platform units, the platform's margin included; absent where the balance does not serve it. */
   readonly price?: { readonly input: number; readonly output: number };
+  /** pi's own list price for it per million tokens in and out, in dollars, where pi lists one: what a key or a subscription is charged by the vendor. */
+  readonly listPrice?: { readonly input: number; readonly output: number };
   /** The thinking levels pi offers on it, in pi's order, as the platform works them out from the box's catalogue; absent where it lists none. */
   readonly thinkingLevels?: readonly string[];
 };
@@ -447,6 +441,8 @@ export const isDefault = (model: { readonly provider: string; readonly id: strin
  */
 export type Provider = {
   readonly id: string; readonly name: string; readonly platformKey: boolean; readonly ownKey: boolean;
+  /** A held key as the gate shows it, never the key: its type's prefix, three dots and its last four (`sk-ant-...7Q2a`). */
+  readonly tail?: string;
   /** The preview's model checklist; the live page offers only models already in pi's available catalog. */
   readonly models: readonly Served[];
   /** What the platform's key charges per million tokens, in platform units, for each model it serves here; none where it serves none. */
@@ -506,12 +502,14 @@ export type Written = Click & { readonly waiting?: readonly Click[] };
 /** How the last click on a source ended, as the list keeps it until the next click on that source. */
 export type ClickEnd = { readonly op: Click["op"]; readonly source: string; readonly ok: boolean; readonly reason?: string; /** pi's own words on a failure: the end of what it wrote to stderr. */ readonly detail?: string; readonly at: number };
 /**
- * What cx's computer holds, and what the platform holds beside it. `asleep` is a list the platform kept for a computer that is not
- * there. `waiting` and `ends` are absent where the platform could not read what it keeps: such a list says nothing of any click.
+ * What cx's computer holds, and what the platform holds beside it. `asleep` is the list a running computer last answered, which the
+ * platform answers from the account's row while the computer holds a change to the plugins. `waiting` and `ends` are absent where the platform could not read what it keeps: such a list says nothing of any click.
  */
 export type PackageList = {
   readonly packages: readonly Package[]; readonly onImage: readonly OnImage[]; readonly asleep: boolean;
   readonly waiting?: readonly Click[]; readonly ends?: readonly ClickEnd[]; readonly awake?: Awake;
+  /** The platform answered what waits and ended with no list of cx's computer's: what is installed is not known. */
+  readonly unlisted?: true;
 };
 /**
  * 保持开机 as the list says it: `on`, the account's value as the platform holds it, absent where it could not be read; `waiting`, the
@@ -532,6 +530,8 @@ export type HeldBundle = { readonly bundle: string; readonly at: number; readonl
 /** What `/me` says of the account's bundles: the presses it keeps. */
 export type BundleState = { readonly held: readonly HeldBundle[] };
 export const NO_PACKAGES: PackageList = Object.freeze({ packages: [], onImage: [], asleep: false });
+/** The list was not read because cx's computer is off and the platform keeps none of it: read again, it answers the same until the computer is up. */
+export class ComputerOff extends Error { constructor() { super("box_not_running"); } }
 /** The list was not read because cx's computer is not set up yet — the platform holds it for a free place or for the account's money, or sets it up. */
 export class ComputerPending extends Error { constructor() { super("box_pending"); } }
 /** A package's README as the package ships it: the file's name and its text. */
@@ -585,40 +585,18 @@ export const PACKAGE_REFUSALS = ["pi_failed", "timed_out", "not_listed", "single
 export type PackageRefusal = (typeof PACKAGE_REFUSALS)[number];
 export const refusalOf = (error: unknown): PackageRefusal | undefined => PACKAGE_REFUSALS.find((one) => error instanceof Error && error.message === one);
 /**
- * A model plugin the person has: whether it is on, the ways connected in the order cx uses them (the first that can answer answers), and
- * what the month spent through the person's balance on its models, absent where nothing records it.
+ * A model plugin the person holds: whether it is on, the ways that are on, each the balance or a key or sign-in at one provider (`WayOn`),
+ * with no order, and what the month spent through the person's balance on its models, absent where nothing records it. One removed this
+ * month stays in the answer as `installed: false`, so the month keeps what was spent there.
  */
-/** A model plugin the person holds; one removed this month stays in the answer as `installed: false`, so the month keeps what was spent there. */
-export type ModelPlugin = { readonly id: string; readonly enabled: boolean; readonly ways: readonly Way[]; readonly month?: number; readonly installed?: false };
+export type ModelPlugin = { readonly id: string; readonly enabled: boolean; readonly ways: readonly WayOn[]; readonly month?: number; readonly installed?: false };
 /** A package of the person's own handed to cx's computer: a file, a link pi can install from, or both as the card's two fields hold them. */
 export type Upload = { readonly file?: File; readonly link?: string };
 /**
- * One version of a chat series: what the balance pays per million tokens in and out, in platform units, where the balance lists it; and
- * the ways that list it, in the order the person's ways are used, the first serving it. A version naming none is listed by every way.
+ * One row of the chat's model menu: an installed card's way of paying that is on, the provider pi lists it through, and pi's list there,
+ * in pi's order; `models` absent while pi has not listed it, the computer on and the credential held.
  */
-export type Version = { readonly id: string; readonly name: string; readonly input: number; readonly output: number; readonly ways?: readonly Way[] };
-/**
- * A vendor's chat series, which a person follows in place of a version. `versions` are newest first, so the first is the latest;
- * `pinned` is the version's id the person holds the series at, absent while it follows the latest. `inChat` says the chat's model picker
- * offers it.
- * `gone` names the version a pin holds that is no longer offered: the series uses its latest meanwhile, and the pin is kept. `maker` is
- * whose series it is, on a host's card such as OpenRouter's, whose series are many makers'.
- */
-/**
- * A vendor's chat series. `listed` marks one of the vendor's own catalogue that no way of the person's reaches yet: drawn, never ticked,
- * and on no road a model is chosen by.
- */
-export type Series = { readonly name: string; readonly versions: readonly Version[]; readonly inChat: boolean; readonly pinned?: string; readonly gone?: string; readonly maker?: Maker; readonly listed?: true };
-/**
- * What chat offers where the record keeps series: the vendors on the card, in their order, and the models their ticked series are on now,
- * each named by its series; what else each of those vendors' ways reach, which the menu lists after them; and the vendors holding chat's
- * places, the turned-off ones among them.
- */
-export type ChatOffer = { readonly vendors: readonly string[]; readonly models: readonly Model[]; readonly rest?: readonly Model[]; readonly places: readonly string[] };
-/** Every vendor's chat series by the vendor's plugin id, held or not; a vendor with no series is absent. */
-export type SeriesByVendor = Readonly<Record<string, readonly Series[]>>;
-/** The version a series is on now: the one pinned, else the latest; none for a series with no version. */
-export const versionInUse = (series: Pick<Series, "versions" | "pinned">): Version | undefined => series.versions.find((version) => version.id === series.pinned) ?? series.versions[0];
+export type MenuRow = { readonly card: string; readonly way: "platform" | "key" | "account"; readonly provider: string; readonly models?: readonly Model[] };
 /** A run of a life's stored entries as the platform gives it: `from` is its first place, and `earlier` says entries lie before it. */
 /** The part before what a page holds: its entries, where it begins, whether more is stored before it, and the charges of its turns. */
 export type EarlierPart = { readonly epoch: string; readonly entries: readonly unknown[]; readonly from: number; readonly earlier: boolean; readonly charges?: readonly unknown[] };
@@ -781,15 +759,6 @@ export interface Backend {
   /** The person's answer to a step of the sign-in under way at the account; false when it was not taken. */
   answerSignIn(account: string, id: string, answer: DialogAnswer): Promise<boolean>;
   signOut(account: string): Promise<void>;
-  /** Whether the composer offers a model of a provider the person brought, by the way they brought it. */
-  showModel(way: "key" | "account", provider: string, model: string, shown: boolean): Promise<void>;
-  /**
-   * The vendors the person ticked for the model card's places, in the order ticked; none recorded — never ticked, or no record to read —
-   * leaves the card to the first five as they are listed.
-   */
-  vendors(): Promise<readonly string[] | undefined>;
-  /** Records the ticked vendors, at most five, in their order. */
-  setVendors(vendors: readonly string[]): Promise<void>;
   /** Whether the person said "Don't show again" to the rule cx buys by, as their card choices keep it. */
   ruleSeen(): Promise<boolean>;
   /** Keeps in the person's card choices that they need not be told the rule again. */
@@ -854,8 +823,8 @@ export interface Backend {
   modelPlugins(): Promise<readonly ModelPlugin[]>;
   installModel(id: string, installed: boolean): Promise<void>;
   setModel(id: string, enabled: boolean): Promise<void>;
-  /** The ways a model plugin is reached, in cx's order of use. */
-  setModelWays(id: string, ways: readonly Way[]): Promise<void>;
+  /** The ways of a model plugin that are on, written whole. */
+  setModelWays(id: string, ways: readonly WayOn[]): Promise<void>;
   /** The Feishu bot cx posts to, the empty string where the seller has none; the account's row is the record. */
   feishu(): Promise<string>;
   /** Saves the bot's webhook address; a box reads it at its next start. Rejects with the platform's word, `malformed` for no address of a bot. */
@@ -881,17 +850,13 @@ export interface Backend {
   connectUnder(name: string, pair: string, connection: Readonly<Record<string, string>>): Promise<ConnectionCheck>;
   /** At a paired source: a pair removed with every connection under it. */
   removePair(name: string, pair: string): Promise<void>;
-  series(): Promise<SeriesByVendor>;
-  /** What the card offers, from the record's ticks and pins; none where the backend keeps no series, and the card reads vendor ticks. */
-  chatOffer(): Promise<ChatOffer | undefined>;
-  /** Puts a series of a held vendor in the chat's model picker, or takes it out; `full` where five other vendors hold the card's places. */
-  setSeries(id: string, series: string, inChat: boolean): Promise<TickRefused | undefined>;
-  /** Puts a held vendor in chat with these series, by their names, in one write; `full` where five other vendors hold the card's places. */
-  addToChat(id: string, series: readonly string[]): Promise<TickRefused | undefined>;
-  /** Takes a vendor out of chat: every tick of its series is cleared, one its ways no longer reach included; its pins are kept. */
-  takeOut(id: string): Promise<void>;
-  /** Holds a series at one of its versions, by the version's id; none follows the latest again. */
-  pinSeries(id: string, series: string, version: string | undefined): Promise<void>;
+  /** The chat's model menu: a row for each installed card and each of its ways that is on, the seller's own ways first, then the balance. */
+  menu(): Promise<readonly MenuRow[]>;
+  /**
+   * What each card sells, by its plugin id: installed, what its ways that are on reach; not installed, what the balance serves of its
+   * maker. A model the balance pays for carries the balance's price.
+   */
+  sells(): Promise<Readonly<Record<string, readonly Model[]>>>;
   /** The moment the pages count days from: the clock, and in the preview the day its example world stands on. */
   now(): number;
   /** Ends the person's session with the platform, or every session of the account, and leaves the pages, or leaves to renew the session first; rejects when the session may not have ended. */
@@ -1027,10 +992,15 @@ export function formatTotal(units: number, money: Money, language: string, less:
 }
 
 /** What the platform put on a model record from the box's catalogue: its provider's aggregator mark and pi's levels on it, only as they can be read. */
-export function readCatalogued(model: Readonly<Record<string, unknown>>): Pick<Model, "aggregator" | "thinkingLevels"> {
+export function readCatalogued(model: Readonly<Record<string, unknown>>): Pick<Model, "aggregator" | "thinkingLevels" | "listPrice"> {
   const levels = model["thinking_levels"];
   const thinkingLevels = Array.isArray(levels) ? levels.filter((one): one is string => typeof one === "string") : [];
-  return { ...(model["aggregator"] === true ? { aggregator: true as const } : {}), ...(thinkingLevels.length > 0 ? { thinkingLevels } : {}) };
+  // pi's `cost`, dollars per million tokens; a model pi lists at nothing in and out has no list price.
+  const cost = model["cost"] as { readonly input?: unknown; readonly output?: unknown } | null | undefined;
+  const input = cost?.input, output = cost?.output;
+  const dollars = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const listPrice = dollars(input) && dollars(output) && input + output > 0 ? { input, output } : undefined;
+  return { ...(model["aggregator"] === true ? { aggregator: true as const } : {}), ...(thinkingLevels.length > 0 ? { thinkingLevels } : {}), ...(listPrice === undefined ? {} : { listPrice }) };
 }
 
 /** pi's own answers to `get_state` and `get_available_models`, read into the model in use and the models the composer offers. */

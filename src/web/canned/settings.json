@@ -38,16 +38,6 @@
       },
       "nativeUnit": "tokens",
       "unitsPerNative": 793,
-      "aspects": [
-        {
-          "aspect": "amazon/us/<asin>/product",
-          "native": 14
-        },
-        {
-          "aspect": "amazon/jp/<asin>/product",
-          "native": 14
-        }
-      ],
       "enabled": true,
       "spent": 9325680,
       "month": {
@@ -72,7 +62,6 @@
         "zh": "授权后，cx 可以通过亚马逊 SP-API 访问你的店铺，范围以你授权的站点为限。cx 可以读取订单、listing、库存和报告，并在授权范围内进行修改。亚马逊和 ComChatX 均不为此收费。"
       },
       "nativeUnit": "requests",
-      "aspects": [],
       "enabled": false,
       "spent": 0,
       "fields": {
@@ -117,7 +106,6 @@
         "zh": "读取并更新你自己的亚马逊广告。"
       },
       "nativeUnit": "requests",
-      "aspects": [],
       "enabled": false,
       "spent": 0,
       "fields": {
@@ -156,12 +144,6 @@
       },
       "nativeUnit": "tokens",
       "unitsPerNative": 1,
-      "aspects": [
-        {
-          "aspect": "amazon/us/<asin>/rating",
-          "native": 1
-        }
-      ],
       "enabled": false,
       "spent": 0,
       "month": {
@@ -350,7 +332,7 @@
     },
     {
       "name": "cx-sources",
-      "version": "0.1.12",
+      "version": "0.2.1",
       "source": "npm:cx-sources",
       "about": {
         "en": "The cx command: how the session buys and reads data.",
@@ -363,7 +345,7 @@
     },
     {
       "name": "cx-keepa",
-      "version": "0.1.15",
+      "version": "0.2.0",
       "source": "npm:cx-keepa",
       "about": {
         "en": "Tracks and reviews price, BSR and Buy Box, yours and rivals'.",
@@ -452,12 +434,12 @@
     {
       "name": "cx-sources",
       "source": "npm:cx-sources",
-      "version": "0.1.12"
+      "version": "0.2.1"
     },
     {
       "name": "cx-keepa",
       "source": "npm:cx-keepa",
-      "version": "0.1.15"
+      "version": "0.2.0"
     },
     {
       "name": "cx-amazon-sp-api",

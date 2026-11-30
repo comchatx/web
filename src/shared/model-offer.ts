@@ -1,4 +1,4 @@
-import type { CardChoices } from "./card-choices.js";
+import { wayAt, waysOn, type CardChoices, type PluginChoice } from "./card-choices.js";
 import { PROVIDERS } from "./model-makers.js";
 import type { Held } from "./next-ways.js";
 import { paidCard, PLUGIN_PROVIDERS } from "./provider-packages.js";
@@ -29,14 +29,25 @@ export function balanceRefusal(inputs: OfferInputs, provider: string | undefined
   return plugin.ways.includes("platform") ? undefined : "balance_off";
 }
 
-/** Why a call on the account's own key or sign-in at `provider` is not offered, or nothing where it is. */
+/** The card a provider the account holds a credential at is on: a plugin card's own provider, or a maker's. */
+export const ownCard = (provider: string): string | undefined => PLUGIN_PROVIDERS[provider] ?? PROVIDERS[provider]?.card;
+
+/** Whether an installed card that is on has no way on: no balance, and no door the account holds a credential at. */
+const noWayOn = (plugin: PluginChoice, card: string, held: Held): boolean =>
+  plugin.on && !plugin.ways.includes("platform") && !Object.entries(held).some(([provider, way]) => waysOn(plugin, card).includes(wayAt(way, provider)));
+
+/**
+ * Why a call on the account's own key or sign-in at `provider` is not offered, or nothing where it is. A card that is on with no way on
+ * refuses it as the balance kept out, so the chat says the card's sentence: nothing falls to the balance.
+ */
 export function ownRefusal(inputs: OfferInputs, provider: string): Refusal | undefined {
   const way = inputs.held[provider];
-  if (way === undefined) return "model_not_served";
-  const card = PLUGIN_PROVIDERS[provider] ?? PROVIDERS[provider]?.card;
-  if (card === undefined) return undefined;
+  const card = ownCard(provider);
+  if (card === undefined) return way === undefined ? "model_not_served" : undefined;
   const plugin = inputs.record?.plugins?.[card];
-  return plugin !== undefined && plugin.on && plugin.ways.includes(way) ? undefined : "model_not_served";
+  if (plugin === undefined) return "model_not_served";
+  if (noWayOn(plugin, card, inputs.held)) return "balance_off";
+  return way !== undefined && plugin.on && waysOn(plugin, card).includes(wayAt(way, provider)) ? undefined : "model_not_served";
 }
 
 /**

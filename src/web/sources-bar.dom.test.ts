@@ -5,7 +5,7 @@ import { CATALOGUE } from "./canned-catalogue.js";
 import { SourcesBar } from "./sources-bar.js";
 
 const MOTION = { blend: 0.35, wipe: 0.55, hold: 0.5, read: 1.6, hop: { dur: 0.62, rise: 0, perPx: 0, riseMax: 0 }, ease: (u: number) => u };
-const source = (name: string, supplier: string): Source => ({ name, supplier, nativeUnit: "requests", aspects: [], enabled: true, spent: 0 }) as unknown as Source;
+const source = (name: string, supplier: string): Source => ({ name, supplier, nativeUnit: "requests", enabled: true, spent: 0 }) as unknown as Source;
 
 it("names a source's row as the Plugins page does where the catalogue has a plugin for it, and by its supplier where not", () => {
   const bar = new SourcesBar({

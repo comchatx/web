@@ -157,3 +157,32 @@ export function seriesMember(models: readonly { readonly provider: string; reado
   }
   return undefined;
 }
+
+/**
+ * The series a model is a version of, as the card's series group what its provider lists with it: read from its name, so a pick that named
+ * no series moves as one that did. A model gone from the list is read by the name pi last gave it, else by its id after any `vendor/`
+ * word, as ids spell the same words. Nothing where no card is its maker's.
+ */
+export function seriesOfModel(models: readonly { readonly provider: string; readonly id: string; readonly name: string }[], model: { readonly provider: string; readonly id: string; readonly name?: string | undefined }): string | undefined {
+  const card = makerOf(model.provider, model.id);
+  if (card === undefined) return undefined;
+  const members = models.filter((one) => one.provider === model.provider && one.id !== model.id && makerOf(one.provider, one.id) === card);
+  const self = { provider: model.provider, id: model.id, name: model.name ?? model.id.replace(/^~/, "").split("/").pop()! };
+  return cardSeries(card, [...members, self]).find((one) => one.versions.includes(self))?.id;
+}
+
+/** How many of a vendor's series its list shows before 更多模型. */
+export const SHORT_LIST = 5;
+
+/**
+ * A vendor's list as the menu and its card show it: each series at its newest version, the five series whose newest versions are the
+ * newest, dearest first by `dear` (an output price); then the rest of what the vendor lists, every older version and older series, newest
+ * first and dearer first between equals, under 更多模型. A model with no price ranks as the cheapest.
+ */
+export function shortList<M extends { readonly id: string; readonly name: string }>(card: string, models: readonly M[], dear: (model: M) => number | undefined, plans: readonly string[] = []): { readonly short: readonly M[]; readonly rest: readonly M[] } {
+  const cost = (model: M): number => dear(model) ?? -1;
+  const newest = cardSeries(card, models, plans).flatMap((series) => series.versions.slice(0, 1));
+  const short = [...newest].sort((a, b) => newerFirst(a.name, b.name)).slice(0, SHORT_LIST).sort((a, b) => cost(b) - cost(a));
+  const rest = models.filter((model) => answersChat(model) && !short.includes(model)).sort((a, b) => newerFirst(a.name, b.name) || cost(b) - cost(a));
+  return Object.freeze({ short: Object.freeze(short), rest: Object.freeze(rest) });
+}

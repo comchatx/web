@@ -78,12 +78,8 @@
   ],
   "sourceExtras": {
     "keepa": {
-      "version": "0.1.5",
+      "version": "0.2.0",
       "rawBound": 50,
-      "freshness": {
-        "amazon/us/<asin>/product": "1h",
-        "amazon/jp/<asin>/product": "1h"
-      },
       "ownKey": {
         "held": false
       }
@@ -103,12 +99,6 @@
       },
       "nativeUnit": "credits",
       "unitsPerNative": 20000,
-      "aspects": [
-        {
-          "aspect": "amazon/<market>/<asin>/reviews",
-          "native": 2
-        }
-      ],
       "enabled": false,
       "spent": 0,
       "month": {
@@ -116,9 +106,6 @@
         "spent": 0
       },
       "version": "0.1.0",
-      "freshness": {
-        "amazon/<market>/<asin>/reviews": "1d"
-      },
       "ownKey": {
         "held": false
       }

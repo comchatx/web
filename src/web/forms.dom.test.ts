@@ -24,6 +24,20 @@ const rect = (left: number, top: number, width: number, height: number): DOMRect
 const tipBox = (): HTMLElement | null => document.querySelector(".f-tip");
 
 describe("seat", () => {
+  it("stands before a key at a row's end first, and wraps to the room there down to 10rem before it goes over the row above", () => {
+    Object.assign(window, { innerWidth: 400, innerHeight: 300 });
+    const box = sized(h("div"), 100, 20);
+    expect(seat(box, rect(250, 100, 30, 30), ORDER.before)).toMatchObject({ side: "left", left: 250 - GAP - 100 });
+    expect(box.style.maxWidth).toBe("");
+    // Wider than the room before it, it wraps to that room where the room holds 10rem.
+    sized(box, 300, 20);
+    seat(box, rect(250, 100, 30, 30), ORDER.before);
+    expect(box.style.maxWidth).toBe(`${250 - GAP - EDGE}px`);
+    // Where the room before it is narrower than 10rem, it does not wrap there.
+    seat(box, rect(150, 100, 30, 30), ORDER.before);
+    expect(box.style.maxWidth).toBe("");
+  });
+
   it("stands over its target, its left edge with the target's, 6 px clear; under it where over does not fit; inside the window by 8 px", () => {
     Object.assign(window, { innerWidth: 400, innerHeight: 300 });
     const box = sized(h("div"), 100, 20);
@@ -60,6 +74,19 @@ describe("seat", () => {
 });
 
 describe("tip", () => {
+  it("says why its key cannot act at any press, by a pointer, a tap or a key, where it is told so (`pressed`)", () => {
+    const target = tip(h("button", { "aria-disabled": "true" }), "Plugins can't be managed until cx's computer is on.", { pressed: true });
+    document.body.append(target);
+    target.click();
+    expect([tipBox()?.hidden, tipBox()?.textContent]).toEqual([false, "Plugins can't be managed until cx's computer is on."]);
+    // A second press keeps it shown, as a tap does.
+    pointer(target, "pointerdown", "touch");
+    target.click();
+    expect(tipBox()?.hidden).toBe(false);
+    key(target, "Escape");
+    expect(tipBox()?.hidden).toBe(true);
+  });
+
   it("shows on a pointer resting on its target, hidden from a screen reader, and goes when the pointer leaves", () => {
     const target = tip(h("button", { "aria-label": "Add files" }), "Add files");
     document.body.append(target);
@@ -275,6 +302,16 @@ describe("menu", () => {
     const rows = [...list.querySelectorAll<HTMLElement>("[role=menuitem]")];
     return { button, list, rows, opened, picked };
   };
+
+  it("stays open on a press of a row that cannot act now (`aria-disabled`), and closes on any other row's", () => {
+    const { button, list, rows } = made();
+    rows[1]!.setAttribute("aria-disabled", "true");
+    button.click();
+    rows[1]!.click();
+    expect(list.hidden).toBe(false);
+    rows[0]!.click();
+    expect(list.hidden).toBe(true);
+  });
 
   it("opens on its first row; Up and Down wrap, Home and End", () => {
     const { button, list, rows } = made();

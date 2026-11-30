@@ -71,7 +71,6 @@ export const ADS_SOURCE_WORDS = {
       }
     }
   },
-  "aspects": {},
   "regions": {
     "eu": {
       "en": "Europe",
@@ -162,7 +161,6 @@ export const SP_SOURCE_WORDS = {
       }
     }
   },
-  "aspects": {},
   "regions": {
     "eu": {
       "en": "Europe",

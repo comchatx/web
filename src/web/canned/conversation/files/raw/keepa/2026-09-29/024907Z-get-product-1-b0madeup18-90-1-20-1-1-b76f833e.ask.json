@@ -1,0 +1,52 @@
+{
+  "source": "keepa",
+  "origin": "https://api.keepa.com",
+  "method": "GET",
+  "path": "/product",
+  "query": [
+    [
+      "domain",
+      "1"
+    ],
+    [
+      "asin",
+      "B0MADEUP18"
+    ],
+    [
+      "stats",
+      "90"
+    ],
+    [
+      "history",
+      "1"
+    ],
+    [
+      "offers",
+      "20"
+    ],
+    [
+      "buybox",
+      "1"
+    ],
+    [
+      "rating",
+      "1"
+    ]
+  ],
+  "header_names": [],
+  "body": null,
+  "fetched_at": "2026-09-29T02:49:07.193Z",
+  "request_id": "5d0c8e2a-6f1b-4c3e-9a7d-2b4f6e8a0c1d",
+  "raw_record_id": "raw_01K6BQ8M5P7Z3XQW2R4T6Y8V0A",
+  "http_status": 200,
+  "channel": "platform key",
+  "cost": {
+    "status": "settled",
+    "units": 14,
+    "dollars": "$0.000014",
+    "native": 14,
+    "native_unit": "tokens"
+  },
+  "bytes": 1391,
+  "file": "024907Z-get-product-1-b0madeup18-90-1-20-1-1-b76f833e"
+}

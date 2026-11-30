@@ -44,7 +44,6 @@
         "source": {
           "name": "s3-storage",
           "help": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html",
-          "aspects": {},
           "fields": {
             "endpoint": {
               "label": {

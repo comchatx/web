@@ -5,7 +5,7 @@ import { ComputerPending, EVERYTHING, FIRST_RELEASE, type Backend, type Features
 import { CATALOGUE } from "./canned-catalogue.js";
 import { catalogueWith, withRecords, type Catalogue } from "./catalogue.js";
 import { REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
-import { clickStub, listOf } from "./plugins-test-kit.js";
+import { clickStub, listOf, sellsOf } from "./plugins-test-kit.js";
 
 // The page's DOM-construction port is replaced, not what it decides to draw.
 const { Element } = vi.hoisted(() => {
@@ -91,12 +91,15 @@ const cardHrefs = (root: Node): unknown[] => byClass(root, "pl-card").map((card)
 
 const say = (key: string, values?: Readonly<Record<string, string | number>>): string => `${key}${values === undefined || Object.keys(values).length === 0 ? "" : JSON.stringify(values)}`;
 const pack = (name: string): Package => ({ name, version: "1.0.0", source: `npm:${name}` }) as Package;
-const keepa = (enabled: boolean): Source => ({ name: "keepa", supplier: "Keepa", nativeUnit: "token", unitsPerNative: 1, aspects: [], enabled, spent: 0, month: { since: 0, spent: 118_000 } }) as unknown as Source;
+const keepa = (enabled: boolean): Source => ({ name: "keepa", supplier: "Keepa", nativeUnit: "token", unitsPerNative: 1, enabled, spent: 0, month: { since: 0, spent: 118_000 } }) as unknown as Source;
 const me = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } } as unknown as Extract<Me, { kind: "signed_in" }>;
 
 // A bundle of the fixtures' own listing cx-sources and Conversation Titles, so it reaches Jev through a member and a held one can miss a part;
 // Essentials keeps the list a new account starts with.
 const pinned = withRecords(CATALOGUE, { bundles: [{ id: "pinned", name: "Pinned", author: "ComChatX", about: { en: "p", zh: "p" }, members: ["cx-sources", "cx-topics"] }] });
+/** The + and ✓ a card draws for one of cx's computer's packages; a model plugin's are the account's, and stand whatever the list says. */
+const packageMarks = (root: Parameters<typeof byClass>[0]): number => [...byClass(root, "pl-act").filter((one) => one.tag === "button"), ...byClass(root, "pl-done-mark")]
+  .filter((one) => !pinned.plugins.some((plugin) => plugin.model !== undefined && one.props["data-focus"] === `act #/plugins/p/${plugin.id}`)).length;
 const extra = (count: number): Catalogue => withRecords(pinned, {
   plugins: Array.from({ length: count }, (_, n) => ({ id: `x${n}`, name: `Extra ${n}`, author: "someone", section: "extensions", about: { en: `extra ${n}`, zh: `extra ${n}` }, builds: [], box: { package: `x${n}`, skills: [] } })),
 });
@@ -113,7 +116,7 @@ function page(world: { series?: Record<string, unknown>; catalogue?: Catalogue; 
   const changed = vi.fn(async () => {});
   const backend = {
     features: world.features ?? EVERYTHING, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => world.readme, now: () => Date.parse("2026-10-17T12:58:00.000Z"),
-    series: async () => { await world.readsWait; return world.series ?? {}; }, catalogue: async () => world.catalogue ?? pinned, npmPackages: async () => { await world.npmWait; return { packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }; }, npmPackage: async (name: string) => { if (world.npm !== undefined) return world.npm(name); throw new Error("unknown_package"); },
+    sells: async () => { await world.readsWait; return sellsOf(world.series as never); }, catalogue: async () => world.catalogue ?? pinned, npmPackages: async () => { await world.npmWait; return { packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }; }, npmPackage: async (name: string) => { if (world.npm !== undefined) return world.npm(name); throw new Error("unknown_package"); },
     packages: async () => {
       world.asked = (world.asked ?? 0) + 1;
       await world.listWait; if (world.pending === true) throw new ComputerPending(); if (world.unread === true) throw new Error("503"); if (typeof world.unread === "string") throw new Error(world.unread); return box.packages();
@@ -239,7 +242,7 @@ it("says on a model's row in Yours who made it and whose models it is, the maker
 });
 
 it("says on a model's row its maker and its sentence, on or off, and no order of the ways cx uses", async () => {
-  const { view, root } = page({ models: [{ id: "openai", enabled: true, ways: ["account", "platform"], month: 0 }, { id: "jev", enabled: false, ways: ["platform"], month: 0 }] });
+  const { view, root } = page({ models: [{ id: "openai", enabled: true, ways: ["account:openai", "platform"], month: 0 }, { id: "jev", enabled: false, ways: ["platform"], month: 0 }] });
   await view.load();
   view.show({ kind: "home", view: "yours", filter: "plugins" });
   const row = (href: string) => rowOf(root, href)!;
@@ -335,16 +338,10 @@ it("scrolls a settings-type page at the window's edge, the column holding no scr
   expect([...css.matchAll(/^\.settings \{([^}]*)\}/gm)].map((rule) => rule[1]).join("")).not.toMatch(/overflow/);
 });
 
-it("draws a series' row at its two lines' height with the tick and the bars beside the first, and every table's column heads a step under its rows", () => {
+it("draws every table's column heads a step under its rows", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  // After the one-line table's fixed height, so it wins where both match.
-  expect(css.indexOf(".pl-model-rows .pl-series tbody td { height: auto; vertical-align: top; }")).toBeGreaterThan(css.indexOf(".pl-model-rows .pl-models tbody td { height: 3.4375rem; }"));
   expect(/^\.pl-table th \{[^}]*\}/m.exec(css)![0]).toContain("font-size: var(--size-caption);");
   expect(/^\.pl-table \{[^}]*\}/m.exec(css)![0]).toContain("font-size: var(--size-small);");
-  // One size for every table's heads: the series' table adds only where its heads stand.
-  expect(css).toMatch(/^\.pl-series th \{ vertical-align: top; \}/m);
-  expect(css).toMatch(/^\.pl-series td\.pl-tick \{ padding-top: var\(--space-4\); \}/m);
-  expect(css).toMatch(/^\.pl-series td\.pl-rated \{ padding-top: var\(--space-6\); \}/m);
 });
 
 it("pins what a screen reader alone hears to the top of the window, so it never lengthens the document under a long list and the window cannot be scrolled away from the app", () => {
@@ -361,19 +358,15 @@ it("scrolls the models page with main alone, as the Plugins page, so its bar is 
 
 it("keeps a record's page within a phone's width: the tabs stay one line that scrolls inside its strip, and every table of models folds its heads, lets a long name take a second line and breaks a price only between its two figures", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  const narrow = /^@media not \(min-width: 40rem\) \{ \.pl-series \.pl-tick \{[^\n]*$/m.exec(css)![0];
+  const narrow = /^@media not \(min-width: 40rem\) \{ \.pl-models \.pl-meter \{[^\n]*$/m.exec(css)![0];
   expect(css).not.toMatch(/\.pl-tabs \{[^}]*flex-wrap/);
   expect(ruleOf(css, ".pl-tabs")).toContain("overflow-x: auto;");
   expect(ruleOf(css, ".pl-tab")).toContain("white-space: nowrap;");
-  expect(narrow).toContain(".pl-series .pl-tick { width: auto; }");
-  // The plain table of the first release and the Overview's are tables of models too: the rule names them all.
+  // The Overview's table of models: a name gets the width a phone leaves.
   expect(narrow).toContain(".pl-models .pl-meter { width: 2rem; }");
   expect(narrow).toContain(".pl-models .pl-model-name strong { max-width: none; white-space: normal; overflow-wrap: anywhere; }");
-  // A series' table has six columns: a step less between them and its English heads fit the column a phone leaves.
-  expect(narrow).toContain(".pl-series th, .pl-series td { padding-right: var(--space-4); }");
   expect(css.indexOf(narrow)).toBeGreaterThan(css.indexOf(".pl-table td { padding:"));
   expect(ruleOf(css, ".pl-table th:last-child, .pl-table td:last-child")).toContain("padding-right: 0;");
-  expect(narrow).not.toContain(".pl-series th.num");
   // More particular than the wide window's one-line name, so it wins wherever it stands.
   expect(css).toMatch(/^\.pl-model-name strong \{[^}]*white-space: nowrap;/m);
   // Every other table's figure keeps one line at every width, a price list's "up to 50" too; a table of models is left to fold between its two figures.
@@ -381,37 +374,24 @@ it("keeps a record's page within a phone's width: the tabs stay one line that sc
   expect(css).not.toMatch(/\.pl-models (th|td)?\.num[^{]*\{[^}]*white-space/);
   expect(css).not.toMatch(/@media[^\n]*\.pl-table \.num \{ white-space/);
   expect(css).toMatch(/^\.pl-nobreak \{ white-space: nowrap; \}/m);
-  // A series' table fits 360px: the tick's heading is read and not shown under 40rem, and a name with no place to break wraps within its column.
-  expect(css).toMatch(/^@media not \(min-width: 40rem\) \{ \.pl-series th\.pl-tick > span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \} \}$/m);
-  expect(ruleOf(css, ".pl-series .pl-mname, .pl-series .pl-mname strong, .pl-series .pl-msub")).toContain("overflow-wrap: anywhere;");
-  expect(ruleOf(css, ".pl-series .pl-mname")).toContain("flex-wrap: wrap;");
+  // No rule is left for the series' table that is gone.
+  expect(css).not.toMatch(/\.pl-(series|tick|version|mname)\b/);
 });
 
-it("lets a series' version rows take their own lines' height, shows a bar's figure on hover and on the keyboard's focus, and draws a new series' line as no warning", () => {
+it("shows a bar's figure on hover and on the keyboard's focus, and draws a new line as no warning", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  expect(css).toMatch(/^\.pl-model-rows \.pl-models tbody tr\.pl-version td \{ height: auto; \}/m);
   expect(css).toMatch(/^\.pl-tip \{ display: none;/m);
   expect(css).toMatch(/^\.pl-meter:hover > \.pl-tip, \.pl-meter:focus-visible > \.pl-tip \{ display: block; \}/m);
   // The figure stands over the bar, so the bar does not clip it.
   expect(/^\.pl-meter \{[^}]*\}/m.exec(css)![0]).not.toContain("overflow");
   expect(/^\.f-fact\.pl-news \{[^}]*\}/m.exec(css)![0]).not.toContain("background");
-  expect(css).toMatch(/^\.pl-tick \{ width: 4\.5rem; \}/m);
-  // Every bar's track is the line's colour, so a bar on a version's row shows on the row's own tint with no rule of its own: the two
-  // grounds are never one.
-  const ground = (selector: RegExp): string => /background: ([^;]+);/.exec(selector.exec(css)![0])![1]!;
-  const row = ground(/^\.pl-version td \{[^}]*\}/m), track = ground(/^\.pl-meter \{[^}]*\}/m);
-  expect([row, track]).toEqual(["var(--wash)", "var(--line)"]);
-  expect(css).not.toMatch(/^\.pl-version \.pl-meter \{/m);
+  // Every bar's track is the line's colour.
+  expect(/background: ([^;]+);/.exec(/^\.pl-meter \{[^}]*\}/m.exec(css)![0])![1]).toBe("var(--line)");
 });
 
-it("draws a way's place in the order of use as a round number, and keeps a line of Settings to its own gap", () => {
+it("keeps a line of Settings to its own gap", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
-  const n = /^\.pl-order-n \{[^}]*\}/m.exec(css)![0];
-  expect(n).toContain("border-radius: var(--radius-round)");
-  expect(n).toContain("width: 1.4rem; height: 1.4rem");
-  expect(n).toContain("font-size: var(--size-caption)");
   expect(css).toMatch(/^\.pl-setting p \{[^}]*margin: 0 0 var\(--space-2\);/m);
-  expect(css).toMatch(/^\.pl-main \.pl-choose \{ margin-top: var\(--space-4\); \}/m);
 });
 
 const sheet = (): string => readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
@@ -445,22 +425,22 @@ it("draws a new series' line as the set's fact, the page laying out only its wor
   expect(css.indexOf(".pl-news .pl-quietbtn, .pl-quietbtn {")).toBeGreaterThan(css.indexOf(".pl-news button, .pl-way-list button"));
 });
 
-it("answers the pointer in its words where a view, a quiet button or a card's link has no fill to change", () => {
+it("answers the pointer in its words where a view, a quiet button or a link has no fill to change", () => {
   const css = sheet();
   // The views and the kinds are the set's choice, which draws its own pointer.
   expect(ruleOf(css, ".pl-filter:hover, .pl-view:hover")).toBe("");
   const quiet = ".pl-quietbtn:hover:not(:disabled)";
   expect(ruleOf(css, quiet)).toBe(`${quiet} { border-color: transparent; background: none; color: var(--ink); }`);
   // After the rule that fills every button of these pages under the pointer, and more particular than it.
-  expect(css.indexOf(`${quiet} {`)).toBeGreaterThan(css.indexOf(":where(.pl-page) button:hover:not(:disabled) {"));
-  // A card's link takes the one ground under the pointer, and nothing is underlined.
-  expect(css).toMatch(/^[^{]*a\.pl-inline:hover[^{]* \{\s*border-radius: var\(--radius-small\); background: var\(--shade\);/m);
+  expect(css.indexOf(`${quiet} {`)).toBeGreaterThan(css.indexOf(":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]) {"));
+  // A link takes the one ground under the pointer, and nothing is underlined.
+  expect(css).toMatch(/^[^{]*\.pl-showall:hover[^{]* \{\s*border-radius: var\(--radius-small\); background: var\(--shade\);/m);
   expect(css).not.toContain("underline");
 });
 
 it("answers the pointer on a surface where the fill's step is too slight to see: a filled quiet button and the banner's link in their edge, a row that is a link in its name", () => {
   const css = sheet();
-  const filled = ":where(.pl-page) button:hover:not(:disabled)";
+  const filled = ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])";
   // Its ground is every button's, the one under the pointer.
   expect(ruleOf(css, filled)).toBe(`${filled} { border-color: var(--edge); }`);
   // The edge at rest is the faint one a shelf card has, which goes to the same edge under the pointer.
@@ -487,19 +467,12 @@ it("gives + and Update the theme's ground for a row over the page, with no outli
   const acts = ".pl-act, .pl-news-acts button:not(.primary), .pl-update-end button";
   expect(css.match(/^.*\.pl-.*var\(--float-hover\).*$/gm)!.map((line) => line.slice(0, line.indexOf(" {")))).toEqual([acts]);
   expect(ruleOf(css, acts)).toBe(`${acts} { border-color: transparent; background: var(--float-hover); }`);
-  const pressed = ".pl-act:hover:not(:disabled), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled)";
+  const pressed = ".pl-act:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled)";
   expect(ruleOf(css, pressed)).toBe(`${pressed} { border-color: transparent; background: var(--line); }`);
   // The message box's / list reads it too, by a rule of its own.
   expect(ruleOf(css, '.slash-row[aria-selected="true"]')).toBe('.slash-row[aria-selected="true"] { background: var(--float-hover); }');
   expect(ruleOf(css, "a.pl-row:hover")).toBe("a.pl-row:hover { background: var(--shade); }");
-  expect(ruleOf(css, ":where(.pl-page) button:hover:not(:disabled)")).toBe(":where(.pl-page) button:hover:not(:disabled) { border-color: var(--edge); }");
-});
-
-it("draws \"Models in chat ›\" as one link wherever it stands, the action's colour on a vendor's Overview and at the end of its Settings alike", () => {
-  const css = sheet();
-  expect(ruleOf(css, ":is(.pl-main, .pl-setting) .pl-choose a.pl-inline")).toBe(":is(.pl-main, .pl-setting) .pl-choose a.pl-inline { color: var(--act); }");
-  expect(css).not.toContain(".pl-choose a.button");
-  expect(ruleOf(css, "a.button:hover, a.button:focus-visible")).toBe("a.button:hover, a.button:focus-visible { background: var(--shade); }");
+  expect(ruleOf(css, ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])")).toBe(":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]) { border-color: var(--edge); }");
 });
 
 it("pads the page's sides a step less on a narrow window, as the site's other pages are padded", () => {
@@ -567,10 +540,10 @@ it("draws a list, a card, a dialog and every control on them as one surface dark
   // Every button, field, tick box and radio of the page, and every field of its cards: the surface, the faint edge, and under the pointer the edge and the one ground.
   const control = ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input";
   expect(ruleOf(css, control)).toBe(`${control} { border-color: var(--line); background: var(--hover); }`);
-  const under = ":where(.pl-page) button:hover:not(:disabled)";
+  const under = ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])";
   expect(ruleOf(css, under)).toBe(`${under} { border-color: var(--edge); }`);
   // After the site's own button, field and link-button, which are the lighter surface inside the strong edge, and weighing no more than they do, so a filled button keeps its fill and its edge.
-  for (const own of ["\na.button {", "\nbutton:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) {", "\nselect, input {"]) {
+  for (const own of ["\na.button {", "\nbutton:hover:not(:disabled, [aria-describedby=\"pl-held-why\"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) {", "\nselect, input {"]) {
     expect(css.indexOf(own)).toBeGreaterThan(-1);
     expect(css.indexOf(control)).toBeGreaterThan(css.indexOf(own));
   }
@@ -677,17 +650,11 @@ it("keeps the gaps under the tab rule and a part's closing hairline on the scale
   expect(ruleOf(css, ".pl-tabbody > .pl-setting")).toContain("margin-bottom: var(--space-3); padding-bottom: var(--space-6);");
 });
 
-it("keeps a card's title a step above its body, its link in the body's ink, its sentences a step apart, and an act that cannot be pressed yet grey", () => {
+it("keeps a card's title a step above its body, its sentences a step apart, and an act that cannot be pressed yet grey", () => {
   const css = sheet();
   const forms = readFileSync(new URL("./site/forms.css", import.meta.url), "utf8");
   // The title is the set's dialog title, at the lead size.
   expect(forms).toMatch(/^\.f-dialog h2 \{[^}]*font-size: var\(--size-lead\)/m);
-  expect(ruleOf(css, ".pl-card-body a.pl-inline")).toBe(".pl-card-body a.pl-inline { color: var(--ink); }");
-  expect(css.indexOf(".pl-card-body a.pl-inline {")).toBeGreaterThan(css.indexOf(".pl-item .back a, .pl-inline"));
-  // A link under a figure or a table is the back link's step, a step under the sentence over it.
-  expect(ruleOf(css, ".pl-main a.pl-inline, .pl-setting .pl-choose a.pl-inline")).toBe(".pl-main a.pl-inline, .pl-setting .pl-choose a.pl-inline { color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }");
-  expect(css).toMatch(/^[^{]*a\.pl-inline:hover[^{]* \{\s*border-radius: var\(--radius-small\); background: var\(--shade\);/m);
-  expect(css.indexOf(".pl-main a.pl-inline, .pl-setting .pl-choose a.pl-inline {")).toBeGreaterThan(css.indexOf(".pl-item .back a, .pl-inline"));
   expect(css).not.toContain(".pl-card-body > p.pl-rule:first-child");
   expect(ruleOf(css, ".pl-card-body > p + p")).toContain("margin-top: var(--space-2);");
   expect(ruleOf(css, ".pl-card-body section > p + p")).toContain("margin-top: var(--space-6);");
@@ -732,12 +699,12 @@ it("draws the states with nothing to list in one form at the left: the set's emp
   expect(form(failed.root)).toEqual([1, "div", ["pl.unread"], ["pl.tryAgain"]]);
 });
 
-it("states nothing it could not read: Discover draws neither + nor ✓, and Yours offers to read again", async () => {
+it("states nothing it could not read: Discover draws neither + nor ✓ for a package, and Yours offers to read again", async () => {
   const { view, root } = page({ unread: true });
   await view.load();
   view.show({ kind: "home", view: "discover", filter: "all" });
   expect(byClass(root, "pl-card").length).toBeGreaterThan(0);
-  expect([byClass(root, "pl-act").length, byClass(root, "pl-done-mark").length]).toEqual([0, 0]);
+  expect(packageMarks(root)).toBe(0);
   view.show({ kind: "home", view: "yours", filter: "all" });
   expect(root.textContent).toContain("pl.unread");
   expect(nodes(root).filter((node) => node.tag === "button" && node.textContent === "pl.tryAgain")).toHaveLength(1);
@@ -851,7 +818,7 @@ it("draws Discover as soon as everything but the installed list is in, saying th
   await new Promise((resolve) => setTimeout(resolve, 0));
   // The catalogue stands, its cards stating neither + nor ✓ but the shape of one where it will stand, and the list's place says it is on
   // its way, with nothing to press.
-  expect([byClass(root, "pl-card").length > 0, byClass(root, "pl-act").filter((one) => one.tag === "button").length, byClass(root, "pl-done-mark").length, byClass(root, "pl-act-shape").length > 0]).toEqual([true, 0, 0, true]);
+  expect([byClass(root, "pl-card").length > 0, packageMarks(root), byClass(root, "pl-act-shape").length > 0]).toEqual([true, 0, true]);
   // The list's place says it is on its way to a screen reader alone.
   expect([byClass(root, "pl-unread"), byClass(root, "sk").map((one) => [one.props["aria-busy"], one.textContent]), byClass(root, "pl-retry")]).toEqual([[], [["true", "stream.loading"]], []]);
   // A shelf's count waits until the world is read whole, since what the shelf holds can still change.
@@ -972,9 +939,9 @@ it("says the installed list waits for cx's computer while it is not set up, with
     view.show({ kind: "home", view: at, filter: "all" });
     expect([byClass(root, "pl-unread").map((line) => line.textContent), byClass(root, "pl-retry")], at).toEqual([["box.closedFree"], []]);
   }
-  // As while the list is unread, Discover's cards state neither + nor ✓.
+  // As while the list is unread, Discover's cards state neither + nor ✓ for a package.
   view.show({ kind: "home", view: "discover", filter: "all" });
-  expect([byClass(root, "pl-card").length > 0, byClass(root, "pl-act").length, byClass(root, "pl-done-mark").length]).toEqual([true, 0, 0]);
+  expect([byClass(root, "pl-card").length > 0, packageMarks(root)]).toEqual([true, 0]);
   // A failure that is not the computer's setup keeps its own words and its way to read again.
   world.pending = false; world.unread = true;
   await view.load();
@@ -1140,10 +1107,6 @@ it("answers a list address with nothing at it as any address with nothing there,
   expect(failed.root.textContent).not.toContain("pl.unknown");
 });
 
-it("gives a series' name cell round 5's least width beside its caret, where the window has the room", () => {
-  expect(sheet()).toContain("@media (min-width: 24rem) { .pl-series .pl-mname { min-width: 4.5rem; } }");
-});
-
 it("keeps no line under a source's settings, where nothing is said", () => {
   const css = readFileSync(new URL("./site/app.css", import.meta.url), "utf8");
   expect(css).not.toMatch(/\.pl-note\b|\.pl-ways\b|\.pl-way-text\b/);
@@ -1286,24 +1249,6 @@ it("reads the list again while an install runs, and no more once the queue has s
   } finally { restore(); }
 });
 
-it("draws an install on a sleeping computer as in the queue once written down, its card's clock, says it went to the queue, and reads nothing until the computer starts", async () => {
-  try {
-    const { root, press, reads, changed } = await shelf({ hold: true }, { asleep: true });
-    const before = reads.mock.calls.length;
-    const out = press();
-    await vi.advanceTimersByTimeAsync(0);
-    await out;
-    // Read once, after the write: an install has no end of its own to wait for.
-    expect(reads.mock.calls.length - before).toBe(1);
-    expect([doing(root), failures(root), toast(root), ticked(root), clocked(root)]).toEqual([[], [], "pl.q.added", 0, 1]);
-    // A click that waits has switched what its package sells all the same: the rest of the app reads again.
-    expect(changed).toHaveBeenCalledTimes(1);
-    const read = reads.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(WAIT_BOUND_MS);
-    expect(reads.mock.calls.length).toBe(read);
-  } finally { restore(); }
-});
-
 it("draws an entry that waits at the opening of the page where the queue says it stands, and ✓ once it lands, with nothing said", async () => {
   try {
     const entry = { id: "00000000000000a1", op: "install", source: SELLER } as const;
@@ -1351,17 +1296,17 @@ async function pinnedPress(first: Partial<PackageList> = {}) {
 
 it("sends every click of a bundle's install before it waits for any, and draws the bundle installing while the plugins it installs wait", async () => {
   try {
-    const { view, root, box, install } = await pinnedPress({ asleep: true });
+    const { view, root, box, install } = await pinnedPress();
     const out = install();
     await vi.advanceTimersByTimeAsync(0);
-    // Nothing has ended, and the sleeping computer already keeps both, in the order they are to run.
+    // Nothing has ended, and the computer keeps both, in the order they are to run.
     expect(box.world.sent.map((one) => [one.op, one.source])).toEqual([["install", SOURCES], ["install", TIDY]]);
     await out;
     // The list names the bundle nowhere: its plugins' entries are what waits, and its Install is not offered over them.
     // One press, one sentence.
     expect(toast(root)).toBe("pl.q.added");
-    // A bundle's state is its members': while they wait in the queue its corner is the still ring, with no + and no ✓.
-    const waits = [undefined, 1, 0];
+    // A bundle's state is its members': while they run in the queue its corner is the turning ring, with no + and no ✓.
+    const waits = [undefined, 0, 1];
     const drawn = (): unknown[] => [bundleAct(root), byClass(pinnedCard(root), "pl-queued").length, byClass(pinnedCard(root), "pl-act-doing").length];
     expect(drawn()).toEqual(waits);
     box.end(box.world.sent[0]!);

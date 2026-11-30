@@ -108,10 +108,10 @@ it("underlines nothing, at rest or under the pointer, and lays words a person pr
   expect(app).toContainEqual([":root", "--shade: var(--float-hover);"]);
   expect(app).toContainEqual([".sidebar", "--shade: var(--frame-hover);"]);
   expect(app).toContainEqual([".tool, .shell", "--shade: var(--step-hover); font-size: var(--size-small); line-height: var(--leading-small);"]);
-  expect(app).toContainEqual(["button:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button))", "background: var(--shade);"]);
+  expect(app).toContainEqual(["button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button))", "background: var(--shade);"]);
   const words = app.find(([selector]) => selector.includes(".note-head:hover:not(:disabled)") && selector.includes('a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover'));
   for (const place of [".tool .more:hover:not(:disabled)", "button.step-line:hover:not(:disabled)", ".fold:hover:not(:disabled)",
-    "button.sw-link:hover:not(:disabled)", ".contents.history .empty .link:hover:not(:disabled)", "a.pl-inline:hover", ".pl-showall:hover", ".pl-out:hover", ".vc-name:hover"]) {
+    "button.sw-link:hover:not(:disabled)", ".contents.history .empty .link:hover:not(:disabled)", ".pl-showall:hover", ".pl-out:hover"]) {
     expect(each(words![0]), place).toContain(place);
   }
   expect(words?.[1]).toBe("border-radius: var(--radius-small); background: var(--shade); box-shadow: 0 0 0 var(--space-1) var(--shade); -webkit-box-decoration-break: clone; box-decoration-break: clone;");

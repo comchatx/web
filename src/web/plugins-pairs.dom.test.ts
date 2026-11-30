@@ -18,7 +18,7 @@ const OUTDOOR: readonly GrantAccount[] = [{ country: "US", profile: "4200", name
 /** The catalogue with Amazon Ads' record as its package at 0.1.5 declares its source, or as one that declares no words of its own. */
 const withWords = (words: boolean): Catalogue => ({
   ...CATALOGUE,
-  plugins: CATALOGUE.plugins.map((plugin): Plugin => (plugin.id !== "amazon-ads" ? plugin : { ...plugin, source: words ? (ADS_SOURCE_WORDS as unknown as NonNullable<Plugin["source"]>) : { name: "amazon-ads", help: ADS_SOURCE_WORDS.help, aspects: {} } })),
+  plugins: CATALOGUE.plugins.map((plugin): Plugin => (plugin.id !== "amazon-ads" ? plugin : { ...plugin, source: words ? (ADS_SOURCE_WORDS as unknown as NonNullable<Plugin["source"]>) : { name: "amazon-ads", help: ADS_SOURCE_WORDS.help } })),
 });
 
 /** The catalogue with Amazon Ads' record selling the source by another name, as a second paired source would. */
@@ -46,7 +46,7 @@ function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConne
   const pairOf = (one: StoreConnection): string => one.pair ?? "first";
   const name = over.name ?? "amazon-ads";
   const ads = (): Source => ({
-    name, supplier: "Amazon-Ads", nativeUnit: "requests", aspects: [], enabled: rows.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 },
+    name, supplier: "Amazon-Ads", nativeUnit: "requests", enabled: rows.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 },
     fields: { client_id: pairs.length > 0, client_secret: pairs.length > 0 }, connections: [...rows], regions: ["na", "eu", "fe"], grants: true,
     connectionFields: [{ name: "refresh_token", secret: true }],
     ...(over.paired === false ? {} : { paired: true, pairs: [...pairs] }), ...(over.secret === null ? {} : { secretFields: [...(over.secret ?? ["client_secret"])] }),
@@ -64,7 +64,7 @@ function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConne
   const box = clickStub([pack("cx-sources"), ...(over.installed === false ? [] : [pack("amazon-ads")])]);
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    series: async () => ({}), catalogue: async () => named(withWords(over.words !== false), name), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); },
+    sells: async () => ({}), catalogue: async () => named(withWords(over.words !== false), name), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); },
     packages: box.packages, sources: async () => [ads()],
     modelPlugins: async () => [], models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
     now: () => Date.parse("2026-10-02"),

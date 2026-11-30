@@ -17,7 +17,7 @@ async function failed() {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => CATALOGUE,
     packages: async () => { world.asked++; await world.hold; if (world.fails) throw new Error("box_slow"); return box.packages(); },
-    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 10, 5), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-11-05T00:00:00Z" }),
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text("en", key, values);

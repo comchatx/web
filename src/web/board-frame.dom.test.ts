@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BOARD_READ_MAX_BYTES, ENTRY_MAX_BYTES, TASKS_TAB, type BoardEntry, type PageMaker } from "../shared/board.js";
 import { BoardRefused, type BoardPageRead, type BoardRead } from "./backend.js";
-import { BoardFrame, FAILED_AFTER_MS, FIGURE_VALUES, LOADING_AFTER_MS, MOST_PAGES, QUOTE_MAX_BYTES, THEME_VALUES } from "./board-frame.js";
+import { BoardFrame, FAILED_AFTER_MS, FIGURE_VALUES, LOADING_AFTER_MS, QUOTE_MAX_BYTES, THEME_VALUES } from "./board-frame.js";
 import { BoardView } from "./board-view.js";
 import { renderMarkdown } from "./markdown.js";
 import { FileNames } from "./paths.js";
@@ -523,24 +523,23 @@ describe("what a page asks of the board", () => {
     expect(answered.pressed).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps at most eight pages loaded out of sight, lets go a page whose tab no longer holds one, and tells each that lives of new files", async () => {
+  it("keeps every tab's page loaded out of sight, lets go a page whose tab no longer holds one, and tells each that lives of new files", async () => {
     const read = vi.fn(async (): Promise<BoardPageRead> => ({ html: "<p>page</p>", by: { kind: "cx" } }));
     const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read, say });
     document.body.append(frame.element);
     const tabs = Array.from({ length: 10 }, (_, n) => `t${n}`);
     frame.keep(new Map(tabs.map((tab) => [tab, { kind: "cx" } as const])));
     await settle();
-    expect([frame.living.length, read.mock.calls.length, shownFrame()]).toEqual([MOST_PAGES, MOST_PAGES, null]);
+    expect([frame.living.length, read.mock.calls.length, shownFrame()]).toEqual([10, 10, null]);
     const frames = [...document.querySelectorAll<HTMLIFrameElement>("#board-frame iframe")];
     expect(frames.every((one) => one.hidden)).toBe(true);
     for (const one of frames.slice(0, 2)) from(one, { cx: "ready" });
     frame.files();
-    expect(frames.map((one) => posted(one).some(([sent]) => (sent as { cx: string }).cx === "files"))).toEqual([true, true, false, false, false, false, false, false]);
-    // A tab shown that is not among them yet is loaded for itself, and the first never shown lets go.
+    expect(frames.map((one) => posted(one).some(([sent]) => (sent as { cx: string }).cx === "files"))).toEqual([true, true, false, false, false, false, false, false, false, false]);
     frame.show("t9", undefined);
-    expect([frame.living.length, frame.living.includes("t9"), frame.living.includes("t0"), frames.find((one) => one.title === "t0")!.isConnected, shownFrame()?.title]).toEqual([MOST_PAGES, true, false, false, "t9"]);
+    expect([frame.living.length, read.mock.calls.length, shownFrame()?.title]).toEqual([10, 10, "t9"]);
     frame.keep(new Map([["t9", { kind: "cx" }]]));
-    expect([frame.living, frames.every((one) => !one.isConnected)]).toEqual([["t9"], true]);
+    expect([frame.living, frames.filter((one) => one.title !== "t9").every((one) => !one.isConnected)]).toEqual([["t9"], true]);
     frame.clear();
     expect([frame.living, frame.element.hidden]).toEqual([[], true]);
   });
@@ -560,23 +559,6 @@ describe("what a page asks of the board", () => {
     expect([before.filter((one) => one.isConnected).map((one) => one.title), frame.living.slice().sort(), shownFrame()?.title, frame.tab]).toEqual([["c"], ["a", "b", "c"], "a", "a"]);
     expect(document.querySelector<HTMLIFrameElement>("#board-frame iframe[title='b']")!.hidden).toBe(true);
   });
-});
-
-it("never keeps more than eight pages living, the shown ones counted: the page shown longest ago lets go first, one never shown before any (P4)", async () => {
-  const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: async () => ({ html: "<p>x</p>", by: { kind: "cx" } }), say });
-  document.body.append(frame.element);
-  const tabs = Array.from({ length: 12 }, (_, n) => `t${n}`);
-  frame.keep(new Map(tabs.map((tab) => [tab, { kind: "cx" } as const])));
-  for (const tab of tabs) frame.show(tab, { kind: "cx" });
-  frame.keep(new Map(tabs.map((tab) => [tab, { kind: "cx" } as const])));
-  expect([frame.living.length, document.querySelectorAll("#board-frame iframe").length]).toEqual([MOST_PAGES, MOST_PAGES]);
-  expect([...frame.living].sort()).toEqual(tabs.slice(4).sort());
-  // Shown again, t5 is the newest shown; the next new page lets t4 go, the one shown longest ago.
-  frame.show("t5", undefined);
-  frame.keep(new Map([...tabs, "t12"].map((tab) => [tab, { kind: "cx" } as const])));
-  frame.show("t12", { kind: "cx" });
-  expect([frame.living.length, frame.living.includes("t4"), frame.living.includes("t5"), frame.living.includes("t12")]).toEqual([MOST_PAGES, false, true, true]);
-  frame.clear();
 });
 
 describe("a page's number on the board", () => {

@@ -13,25 +13,14 @@ const click = (id: string, op: Click["op"] = "install"): Click => ({ id: `e-${id
 const end = (id: string, at: number, op: ClickEnd["op"] = "install", ok = false): ClickEnd => ({ op, source: `npm:${id}`, ok, reason: "pi_failed", detail: "npm error code ETIMEDOUT", at });
 const list = (more: Partial<PackageList>): PackageList => ({ packages: [{ name: "pdf", version: "1.0.0", source: "npm:pdf" } as never], onImage: [], asleep: false, waiting: [], ends: [], ...more });
 const at = (rows: readonly QueueRow[]): readonly string[] => rows.map((row) => `${row.plugin.id} ${row.act} ${row.stands}`);
-const idle = { power: "on", answering: false } as const;
+const idle = { answering: false } as const;
 
 describe("where each row of the queue stands", () => {
-  it("waits for a computer that sleeps, every row, as cx's card says it sleeps, whatever the list keeps", () => {
-    const waiting = [click("lw"), click("kp")];
-    expect(at(queueOf(list({ waiting }), of, { ...idle, power: "off" as const }))).toEqual(["lw install wait", "kp install wait"]);
-    expect(at(queueOf(list({ asleep: true, waiting }), of, { ...idle, power: "off" as const }))).toEqual(["lw install wait", "kp install wait"]);
-  });
   it("runs the first on a computer that is on, the rest waiting their turn, in the row's order", () => {
     expect(at(queueOf(list({ waiting: [click("kp"), click("lw"), click("pdf", "update")] }), of, idle))).toEqual(["kp install running", "lw install turn", "pdf update turn"]);
   });
   it("waits for cx's answer to end, every row, while cx answers", () => {
     expect(at(queueOf(list({ waiting: [click("kp"), click("lw")] }), of, { ...idle, answering: true }))).toEqual(["kp install after", "lw install after"]);
-  });
-  it("runs none of them while the computer starts, and the first once it is on, as on a computer that was on", () => {
-    const waiting = [click("lw"), click("kp")];
-    expect(at(queueOf(list({ waiting }), of, { ...idle, power: "starting" }))).toEqual(["lw install wait", "kp install wait"]);
-    expect(at(queueOf(list({ waiting }), of, { ...idle, power: "off" }))).toEqual(["lw install wait", "kp install wait"]);
-    expect(at(queueOf(list({ waiting }), of, idle))).toEqual(["lw install running", "kp install turn"]);
   });
   it("runs none of them while a click ahead of the queue, a switch, is the computer's first", () => {
     expect(at(queueOf(list({ waiting: [click("pdf", "off"), click("lw")] }), of, idle))).toEqual(["lw install turn"]);
@@ -57,9 +46,9 @@ const say = (key: StringKey, values?: Readonly<Record<string, string | number>>)
 
 it("says where a row stands in one line for each state, an install's and an update's by their verbs", () => {
   const row = (stands: QueueRow["stands"], act: QueueRow["act"]): QueueRow => ({ plugin: plugin("kp"), act, stands, source: "npm:kp" });
-  const states = ["wait", "after", "turn", "running", "failed"] as const;
-  expect(states.map((one) => standsWords(say, row(one, "install")))).toEqual(["cx 的电脑开启后安装。", "cx 回答结束后安装。", "等待安装", "正在安装", "安装失败。"]);
-  expect(states.map((one) => standsWords(say, row(one, "update")))).toEqual(["cx 的电脑开启后更新。", "cx 回答结束后更新。", "等待更新", "正在更新", "更新失败。"]);
+  const states = ["after", "turn", "running", "failed"] as const;
+  expect(states.map((one) => standsWords(say, row(one, "install")))).toEqual(["cx 回答结束后安装。", "等待安装", "正在安装", "安装失败。"]);
+  expect(states.map((one) => standsWords(say, row(one, "update")))).toEqual(["cx 回答结束后更新。", "等待更新", "正在更新", "更新失败。"]);
 });
 
 describe("a row of the queue", () => {
@@ -79,8 +68,6 @@ describe("a row of the queue", () => {
     expect([row.querySelector(".pl-row-line")?.textContent, ends(row), row.querySelector(".pl-row-link")?.getAttribute("data-focus")]).toEqual(["by Jev", ["still 等待安装", "取消安装 Keyword planner"], "queue install npm:kp"]);
     row.querySelector<HTMLButtonElement>(".pl-row-end button")!.click();
     expect(made.cancel).toHaveBeenCalledTimes(1);
-    const off = queueRow(made, { plugin: plugin("kp", "Keyword planner"), act: "install", stands: "wait", source: "npm:kp", id: "e1" });
-    expect(ends(off)).toEqual(["still cx 的电脑开启后安装。", "取消安装 Keyword planner"]);
   });
   it("turns the ring while it runs, its × in its place and taking no press", () => {
     const row = queueRow(context(), { plugin: plugin("kp", "Keyword planner"), act: "update", stands: "running", source: "npm:kp", id: "e1" });

@@ -26,7 +26,8 @@ function box(taken: readonly string[] = []) {
     switch (command["op"]) {
       case "begin": { const upload = `u${++n}`; going.set(upload, { name: String(command["name"]), received: 0 }); return ok({ upload }); }
       case "piece": one!.received += Buffer.from(String(command["data"]), "base64").byteLength; return ok({ received: one!.received });
-      case "end": { let name = one!.name; for (let k = 2; tree.has(name); k++) name = `${one!.name} (${k})`; tree.add(name); return ok({ name }); }
+      case "end": { going.delete(String(command["upload"])); let name = one!.name; for (let k = 2; tree.has(name); k++) name = `${one!.name} (${k})`; tree.add(name); return ok({ name }); }
+      case "abort": going.delete(String(command["upload"])); return ok();
       default: return ok();
     }
   };
@@ -47,7 +48,7 @@ function box(taken: readonly string[] = []) {
   const pictured: string[] = [];
   const ops = (): readonly string[] => asked.map((command) => String(command["op"]));
   const settled = async (): Promise<void> => { for (let turn = 0; turn < 10_000 && uploads.cards.some((card) => card.state === "uploading"); turn++) await tick(); };
-  return { uploads, asked, ops, said, state, tree, pictured, settled };
+  return { uploads, asked, ops, said, state, tree, going, pictured, settled };
 }
 const file = (name: string, bytes: number, type = "text/plain"): File => new File([new Uint8Array(bytes).fill(7)], name, { type });
 const states = (uploads: FileUploads): readonly string[] => uploads.cards.map((card) => card.state);
@@ -170,7 +171,7 @@ describe("the files in the message box", () => {
       const { uploads, ops, said, settled } = refusing((command) => command["op"] === "end");
       uploads.add([file("a.txt", 3)]);
       await settled();
-      expect([states(uploads), ops(), said.notThere, said.opened]).toEqual([["failed"], ["begin", "piece", "end"], 0, 0]);
+      expect([states(uploads), ops(), said.notThere, said.opened]).toEqual([["failed"], ["begin", "piece", "end", "abort"], 0, 0]);
     });
   });
 
@@ -210,25 +211,17 @@ describe("the files in the message box", () => {
     expect([states(uploads), said.told.at(-1)!.length]).toEqual([["large"], 1]);
   });
 
-  it("sends a piece again from where the box says its copy stands, three times at most, then the card fails and says so", async () => {
+  it("fails the card at a piece the box refuses, and says so; Try again leaves nothing of the upload it gave up in the box", async () => {
     const run = box();
-    let refusals = 1;
-    run.state.answer = (command) => (command["op"] === "piece" && refusals-- > 0 ? no("out of order", { received: 0 }) : undefined);
+    run.state.answer = (command) => (command["op"] === "piece" ? no("out of order", { received: 0 }) : undefined);
     run.uploads.add([file("a.txt", 3)]);
     await run.settled();
-    expect([states(run.uploads), run.ops()]).toEqual([["done"], ["begin", "piece", "piece", "end"]]);
-
-    const stuck = box();
-    stuck.state.answer = (command) => (command["op"] === "piece" ? no("out of order", { received: 0 }) : undefined);
-    stuck.uploads.add([file("a.txt", 3)]);
-    await stuck.settled();
-    expect([states(stuck.uploads), stuck.ops().filter((op) => op === "piece").length, stuck.said.told.at(-1)!.map((card) => card.state)]).toEqual([["failed"], 4, ["failed"]]);
-
-    const silent = box();
-    silent.state.answer = (command) => (command["op"] === "piece" ? no("a piece carries base64") : undefined);
-    silent.uploads.add([file("a.txt", 3)]);
-    await silent.settled();
-    expect(states(silent.uploads)).toEqual(["failed"]);
+    expect([states(run.uploads), run.ops().filter((op) => op === "piece").length, run.said.told.at(-1)!.map((card) => card.state)]).toEqual([["failed"], 1, ["failed"]]);
+    run.state.answer = undefined;
+    run.uploads.retry(run.uploads.cards[0]!.id);
+    await run.settled();
+    await tick();
+    expect([states(run.uploads), [...run.going.keys()]]).toEqual([["done"], []]);
   });
 
   it("fails a card on an answer that says no size, a beginning with no upload or an end with no name, and goes again from the start on Try again", async () => {

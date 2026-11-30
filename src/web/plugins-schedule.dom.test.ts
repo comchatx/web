@@ -24,7 +24,7 @@ function world(language: "en" | "zh", catalogue: Catalogue, start: readonly Pack
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => catalogue, packages: async () => box.packages(),
-    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 9, 22), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-22T00:00:00Z" }), npmPackage: async (name: string) => npm(name, { ours: false, author: "2betop", description: LINE }),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on),
   } as unknown as Backend;

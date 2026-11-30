@@ -761,9 +761,9 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-25T08:00:00.000Z",
-      "version": "0.1.15",
+      "version": "0.2.0",
       "repository": "https://github.com/comchatx/cx-keepa",
-      "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product, and Usage shows every purchase and its cost.\n",
+      "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
@@ -832,27 +832,13 @@
           "ownKey": {
             "en": "Usage is billed to your balance. You can also use your own Keepa API Key.",
             "zh": "按用量从余额扣费，也可以使用你自己的 Keepa API Key。"
-          },
-          "aspects": {
-            "amazon/us/<asin>/product": {
-              "en": "A product on Amazon US",
-              "zh": "亚马逊美国站的单个商品"
-            },
-            "amazon/jp/<asin>/product": {
-              "en": "A product on Amazon JP",
-              "zh": "亚马逊日本站的单个商品"
-            },
-            "raw": {
-              "en": "A product on any other marketplace, or any other lookup (a search, a seller, a best sellers list)",
-              "zh": "其他亚马逊站点的商品，或其他查询（搜索、卖家、畅销榜等）"
-            }
           }
         },
         "mcp": "keepa"
       },
       "shipped": {
-        "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product, and Usage shows every purchase and its cost.\n",
-        "readme_zh": "竞品和你的商品哪天调价、上了优惠券、Buy&nbsp;Box 易主、BSR 起落，cx 都能查到：Keepa 记着每个商品逐日的历史。cx 也能按搜索词、畅销榜或卖家找出商品，放在一起对比。数据来自 Keepa，覆盖亚马逊 11 个站点。\n\n你可以这样问：\n\n- 我的 B0EXAMPLE1 和这三个竞品，上周谁调了价、谁上了优惠券？\n- 抢走 B0EXAMPLE1 Buy&nbsp;Box 的卖家，店里还在卖哪些商品？\n- 这个类目里，哪些商品月销量过千、评论却不到 100 条？\n\ncx 可以按 ASIN 或商品名称查找商品。\n\n## 站点\n\n美国、英国、德国、法国、日本、加拿大、意大利、西班牙、印度、墨西哥和巴西。\n\n## 费用\n\ncx 每读取一个商品或做一次查询，都会从你的 ComChatX 余额扣费；保存了你自己的 Keepa API Key 后，改由 Keepa 收费，不再从余额扣。插件页面会显示读取一个商品的价格，「用量」页列出每一笔购买和费用。\n",
+        "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product.\n",
+        "readme_zh": "竞品和你的商品哪天调价、上了优惠券、Buy&nbsp;Box 易主、BSR 起落，cx 都能查到：Keepa 记着每个商品逐日的历史。cx 也能按搜索词、畅销榜或卖家找出商品，放在一起对比。数据来自 Keepa，覆盖亚马逊 11 个站点。\n\n你可以这样问：\n\n- 我的 B0EXAMPLE1 和这三个竞品，上周谁调了价、谁上了优惠券？\n- 抢走 B0EXAMPLE1 Buy&nbsp;Box 的卖家，店里还在卖哪些商品？\n- 这个类目里，哪些商品月销量过千、评论却不到 100 条？\n\ncx 可以按 ASIN 或商品名称查找商品。\n\n## 站点\n\n美国、英国、德国、法国、日本、加拿大、意大利、西班牙、印度、墨西哥和巴西。\n\n## 费用\n\ncx 每读取一个商品或做一次查询，都会从你的 ComChatX 余额扣费；保存了你自己的 Keepa API Key 后，改由 Keepa 收费，不再从余额扣。插件页面会显示读取一个商品的价格。\n",
         "skills": [
           {
             "name": "keepa",
@@ -914,22 +900,23 @@
     },
     {
       "name": "cx-sources",
-      "description": "Buys only the data cx needs, and quotes first if you ask.",
+      "description": "Buys only the data cx needs.",
       "kinds": [
+        "extension",
         "skill",
         "prompt"
       ],
       "author": "ComChatX",
       "updated": "2026-09-20T08:00:00.000Z",
-      "version": "0.1.12",
+      "version": "0.2.1",
       "repository": "https://github.com/comchatx/cx-sources",
-      "readme": "This is the base every data-source plugin stands on: it comes with each of them, and you never install it yourself. It sets how cx gets data from the sources you install: cx reads each source's own guide first and buys only what the answer needs; it quotes the price first when you ask; and data it paid for but did not receive, it fetches again without paying twice. The raw files it buys are kept in one fixed place in your files, so reading them again costs nothing, and the dates and figures in them are worked out by code, not guessed. It also handles changes to your data settings, and the plugins you ask cx to install or remove. Each purchase is charged to your balance and listed in Settings › Usage.\n\n## What it costs\n\nData Source Core itself is free and needs no setup. Each source you install charges for the data cx buys from it, at the price its own page shows.\n\n## How it installs\n\nIt installs with each data source that needs it.\n",
+      "readme": "This is the base every data-source plugin stands on: it comes with each of them, and you never install it yourself. It sets how cx gets data from the sources you install: cx reads each source's own guide first and buys only what the answer needs; data it paid for but did not receive, it fetches again without paying twice. The raw files it buys are kept in one fixed place in your files, so reading them again costs nothing. Beside each file is a record of the request, holding everything cx wrote in it as written. The dates and figures in them are worked out by code, not guessed. It also handles changes to your data settings, and the plugins you ask cx to install or remove. Each purchase is charged to your balance and listed in Settings › Usage.\n\n## What it costs\n\nData Source Core itself is free and needs no setup. Each source you install charges for the data cx buys from it, at the price its own page shows.\n\n## How it installs\n\nIt installs with each data source that needs it.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
         "name": "Data Source Core",
         "nameZh": "数据源基础功能",
-        "about": "替 cx 买数据，只买用得到的，可以先报价。",
+        "about": "替 cx 买数据，只买用得到的。",
         "mark": {
           "draw": [
             {
@@ -956,8 +943,8 @@
         }
       },
       "shipped": {
-        "readme": "This is the base every data-source plugin stands on: it comes with each of them, and you never install it yourself. It sets how cx gets data from the sources you install: cx reads each source's own guide first and buys only what the answer needs; it quotes the price first when you ask; and data it paid for but did not receive, it fetches again without paying twice. The raw files it buys are kept in one fixed place in your files, so reading them again costs nothing, and the dates and figures in them are worked out by code, not guessed. It also handles changes to your data settings, and the plugins you ask cx to install or remove. Each purchase is charged to your balance and listed in Settings › Usage.\n\n## What it costs\n\nData Source Core itself is free and needs no setup. Each source you install charges for the data cx buys from it, at the price its own page shows.\n\n## How it installs\n\nIt installs with each data source that needs it.\n",
-        "readme_zh": "这是所有数据源插件的基础，安装任何一个数据源插件都会一起装上它，你不用单独安装。它规定 cx 怎样从你装的数据源取数据：先读这个数据源自己的说明，只买回答用得到的部分；你想先知道价钱，cx 会先报价；付过钱却没拿到的数据，cx 会取回来，不会再付一次钱。买来的原始文件统一存在你文件里的固定位置，再读不花钱；里面的日期和数字由代码换算，不靠估计。数据设置的修改，以及你让 cx 安装、移除的插件，也都由它来管。每一笔购买都从你的余额扣费，记在「设置」的「用量」里。\n\n## 费用\n\n数据源基础功能本身免费，无需设置。每个数据源按自己页面上的价格，对 cx 从它买的数据收费。\n\n## 安装\n\n它会随每个需要它的数据源一起安装。\n",
+        "readme": "This is the base every data-source plugin stands on: it comes with each of them, and you never install it yourself. It sets how cx gets data from the sources you install: cx reads each source's own guide first and buys only what the answer needs; data it paid for but did not receive, it fetches again without paying twice. The raw files it buys are kept in one fixed place in your files, so reading them again costs nothing. Beside each file is a record of the request, holding everything cx wrote in it as written. The dates and figures in them are worked out by code, not guessed. It also handles changes to your data settings, and the plugins you ask cx to install or remove. Each purchase is charged to your balance and listed in Settings › Usage.\n\n## What it costs\n\nData Source Core itself is free and needs no setup. Each source you install charges for the data cx buys from it, at the price its own page shows.\n\n## How it installs\n\nIt installs with each data source that needs it.\n",
+        "readme_zh": "这是所有数据源插件的基础，安装任何一个数据源插件都会一起装上它，你不用单独安装。它规定 cx 怎样从你装的数据源取数据：先读这个数据源自己的说明，只买回答用得到的部分；付过钱却没拿到的数据，cx 会取回来，不会再付一次钱。买来的原始文件统一存在你文件里的固定位置，再读不花钱。每个文件旁边都有一份请求记录，cx 在请求里写的内容都原样记在里面。文件里的日期和数字由代码换算，不靠估计。数据设置的修改，以及你让 cx 安装、移除的插件，也都由它来管。每一笔购买都从你的余额扣费，记在「设置」的「用量」里。\n\n## 费用\n\n数据源基础功能本身免费，无需设置。每个数据源按自己页面上的价格，对 cx 从它买的数据收费。\n\n## 安装\n\n它会随每个需要它的数据源一起安装。\n",
         "skills": [
           {
             "name": "cx-sources",

@@ -32,7 +32,6 @@ export type CardContext = {
   /** Who pays for a source and at what price, in the one sentence every surface uses. */
   readonly payLine: (plugin: Plugin) => string;
   /** What the account's money buys from a plugin's source, where the balance pays it; empty where it does not. */
-  readonly scaleLine: (plugin: Plugin) => string;
   /** A source's prices as its Overview draws them: the pay line, the scale, the table and how long a purchase is reused. */
   readonly prices: (plugin: Plugin) => readonly Child[];
   /** Whether a source is paid through the person's own key, so the balance is not named for it. */
@@ -130,7 +129,8 @@ export function seekCard(root: ParentNode): void {
   const at = globalThis.location?.hash;
   const name = at === undefined ? undefined : cardOf(at);
   if (at === undefined || name === undefined || cardOpen() === name) return;
-  const control = [...root.querySelectorAll<HTMLElement>("[data-card]")].find((one) => one.dataset["card"] === name);
+  // A key held off opens no card, so an address naming its card opens nothing, as one for an act already done.
+  const control = [...root.querySelectorAll<HTMLElement>("[data-card]:not([aria-disabled='true'])")].find((one) => one.dataset["card"] === name);
   // The control holds the keyboard as if it had been pressed, so a card closed with nothing done gives it back there.
   control?.focus?.({ preventScroll: true });
   control?.click();
@@ -499,8 +499,7 @@ export const needAgainPlace = (plugin: Plugin, root: Plugin): string => `need-ag
  * clears it: connect a model, or install or turn on a plugin its chain lacks. While a click on that plugin is out or waits, the act
  * gives way to its mark and takes no second change. Nothing where the held reads failed.
  */
-export function needsLine(context: Pick<CardContext, "held" | "say" | "language"> & { readonly doing: Pick<Doing, "busy"> }, plugin: Plugin, unread: boolean, acts: { readonly install: (root: Plugin) => void; readonly turnOn: (root: Plugin) => void; readonly under?: (root: Plugin, kind: "gone" | "off") => Child; /** Whether the line that it is not connected is drawn. */ readonly connect?: boolean }, row = false): readonly Child[] {
-  if (unread) return [];
+export function needsLine(context: Pick<CardContext, "held" | "say" | "language"> & { readonly doing: Pick<Doing, "busy"> }, plugin: Plugin, acts: { readonly install: (root: Plugin) => void; readonly turnOn: (root: Plugin) => void; readonly under?: (root: Plugin, kind: "gone" | "off") => Child; /** Whether the line that it is not connected is drawn. */ readonly connect?: boolean }, row = false): readonly Child[] {
   const { say } = context;
   const box = (...children: readonly Child[]): HTMLElement => h("div", { class: row ? "pl-needs pl-needs-row f-fact" : "pl-needs f-fact", role: "status" }, ...children);
   return needsOf(context.held, plugin).flatMap((needs): readonly Child[] => {

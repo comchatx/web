@@ -17,12 +17,13 @@ button { padding: var(--space-2) var(--space-5); border: 1px solid var(--edge); 
 /* Under the pointer, anything a person presses lies on one ground, one step into the ground it sits on: the page's, the sidebar's, and a step's (`.tool, .shell`). */
 :root { --shade: var(--float-hover); }
 .sidebar { --shade: var(--frame-hover); }
-button:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) { background: var(--shade); }
+button:hover:not(:disabled, [aria-describedby="pl-held-why"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) { background: var(--shade); }
 button.primary { border-color: var(--act); background: var(--act); color: var(--act-ink); }
-button.primary:hover:not(:disabled, :where(.f-btn)) { border-color: var(--act-hover); background: var(--act-hover); }
-/* A button that cannot be pressed: the wash and the quiet words, with no outline to press. The set's controls (`forms.css`) draw their own
-   states, and none of these three rules reaches them. */
-button:disabled:not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:disabled:not(:where(.f-btn)) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
+button.primary:hover:not(:disabled, [aria-describedby="pl-held-why"], :where(.f-btn)) { border-color: var(--act-hover); background: var(--act-hover); }
+/* A button that cannot be pressed: the wash and the quiet words, with no outline to press; a plugin key held off while cx's computer is
+   not on is drawn the same, keeping the pointer and the keyboard. The set's controls (`forms.css`) draw their own states, and none of
+   these three rules reaches them. */
+button:is(:disabled, [aria-describedby="pl-held-why"]):not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:is(:disabled, [aria-describedby="pl-held-why"]):not(:where(.f-btn)) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
 select, input { padding: var(--space-2) var(--space-4); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); }
 /* Strong text is the theme's strong weight, never the browser's. */
 h1, h2, h3, h4, strong, b, th { font-weight: var(--weight-strong); }
@@ -565,6 +566,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .stop { color: var(--bad); }
 .stop.stopped { color: var(--ink); }
 .stop p { margin: 0; }
+/* The balance's mark beside the sentence's first line; the sentence and its press wrap together beside it. */
+.stop .stop-way { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: start; }
+.stop .stop-mark { display: inline-flex; align-items: center; height: 1lh; }
+.stop .stop-mark .f-way { width: 0.95rem; height: 0.95rem; }
+.stop .stop-way a.f-link { white-space: nowrap; }
 /* A turn refused for its length: its way out under the line, and the vendor's own text, folded, in the quiet colour. */
 .stop-ways { margin-top: var(--space-3); }
 .stop-raw { margin-top: var(--space-2); color: var(--quiet); }
@@ -966,6 +972,8 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 /* The list stands on the row that opened it, from the card's left edge: the nearest choice is a row's height from the press. */
 .cc-card:not(.low) .cc-row.cc-pick .mp-card { left: calc(-1 * var(--space-3)); right: auto; bottom: calc(100% + var(--space-3)); max-width: calc(100vw - 2 * var(--space-4)); }
 @media not (min-width: 56rem) { .cc-card:not(.low) .cc-row.cc-pick .mp-card { right: calc(-1 * var(--space-3)); width: auto; max-width: none; } }
+/* A list beside the menu keeps its own width wherever it stands, and its place is set where it opens. */
+.cc-card .cc-row.cc-pick .mp-card.mp-fly, .mp-card.mp-fly { top: auto; right: auto; width: 17rem; max-width: calc(100vw - 2 * var(--space-4)); max-height: calc(100vh - 2 * var(--space-4)); }
 /* Where the window has no room above cx's card, the model's or the level's card covers it, scrolling within it if it must. */
 .cc-card.low .mp-card { top: var(--space-2); bottom: auto; left: var(--space-2); right: var(--space-2); width: auto; max-height: calc(100% - 2 * var(--space-2)); overflow-y: auto; }
 @media (pointer: coarse), not (min-width: 30rem) {
@@ -1192,46 +1200,33 @@ button.file-open { cursor: pointer; text-align: start; vertical-align: baseline;
 .mp-vendor { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; }
 .mp-sep { flex: none; white-space: pre; }
 .mp-model { flex: none; max-width: calc(100% - 2.5em); overflow: hidden; text-overflow: ellipsis; }
-/* A menu over the page, drawn by its outline; wide enough for a model name beside the tag that says who pays, on a vendor reached more
-   than one way. */
-.mp-card { position: absolute; z-index: 6; right: 0; bottom: calc(100% + var(--space-3)); width: 24rem; max-width: 100%; display: flex; flex-direction: column; padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); visibility: hidden; pointer-events: none; }
+/* A menu over the page, drawn by its outline; a vendor's list opens beside it where the window has room (`.mp-fly`). */
+.mp-card { position: absolute; z-index: 6; right: 0; bottom: calc(100% + var(--space-3)); width: 18rem; max-width: 100%; display: flex; flex-direction: column; padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); overflow-y: auto; visibility: hidden; pointer-events: none; }
 .mp.open .mp-card { visibility: visible; pointer-events: auto; }
-/* The card sets its rows from its own row count; the stylesheet holds only each row's height. */
-.mp-rows { display: grid; }
+.mp-rows { display: grid; grid-auto-rows: auto; }
 .mp-row { display: flex; align-items: center; gap: var(--space-4); min-width: 0; height: var(--row); margin: 0; padding: 0 var(--space-4); border: none; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-size: inherit; text-align: left; cursor: pointer; }
-.mp-row:hover, .mp-row:focus-visible { background: var(--float-hover); }
+.mp-row:hover, .mp-row:focus-visible, .mp-row[aria-expanded="true"] { background: var(--float-hover); }
 .mp-row:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
-/* A member's line where 更多模型 stood: at the rows' own inset, so it starts on the column of their marks. */
-.mp-ask { margin: 0; padding: 0 var(--space-4); align-self: center; }
-.mp-empty { cursor: default; }
-.mp-empty:hover { background: none; }
+/* A vendor whose list pi has not given yet: its spinner where › stands, and nothing to press. */
+.mp-row[aria-disabled="true"] { cursor: default; }
+.mp-row[aria-disabled="true"]:hover { background: none; }
+/* One vendor: its name heads its list, quiet, and is not a row to press. */
+.mp-head { cursor: default; color: var(--quiet); }
+.mp-head:hover { background: none; }
 .mp-slot { flex: none; width: 1.3rem; display: grid; place-items: center; color: var(--quiet); }
 .mp-glyph { width: 1.25rem; height: 1.25rem; color: var(--ink); }
-.mp-tick { color: var(--ink); font-weight: var(--weight-strong); }
-.mp-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-name { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mp-in-use .mp-name, .mp-title .mp-name { font-weight: var(--weight-strong); }
-/* On the line, the tag that says the person's key or subscription pays stands a gap from the model's name. */
-.mp-paid { margin-left: var(--space-2); }
-.mp-hint { flex: none; color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* On a vendor's level the version beside a series' name gives way first, so a narrow card keeps the series' name whole where the row has
-   room for it; on the vendors' level Default keeps its name and the line beside it, which goes under the name where it does not fit. */
-.mp-name:has(> .mp-member) > .mp-text { flex: none; max-width: 100%; }
-.mp-name > .mp-member { flex: 0 1 auto; min-width: 0; }
-.mp-default { height: auto; min-height: var(--row); padding-block: var(--space-2); }
-.mp-named { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); }
-.mp-named > .mp-name { flex: none; }
-.mp-named > .mp-hint { flex: none; max-width: 100%; white-space: normal; }
+.mp-title .mp-name { font-weight: var(--weight-strong); }
+/* A row's end: the list's ✓ in one column at every level, then › or the spinner. */
+.mp-end { flex: none; display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.mp-tick { flex: none; width: 1rem; text-align: center; color: var(--ink); font-weight: var(--weight-strong); }
+.mp-end .f-spin { width: 0.75rem; height: 0.75rem; }
 .mp-more { flex: none; color: var(--quiet); }
-.mp-spacer { visibility: hidden; }
-.mp-bars, .mp-cols { flex: none; display: flex; gap: var(--space-4); }
-.mp-bar { display: block; width: 3rem; height: 0.32rem; border-radius: var(--radius-round); background: var(--line); overflow: hidden; }
-.mp-bar > span { display: block; height: 100%; border-radius: var(--radius-round); background: var(--quiet); }
-.mp-bar.mp-bar-none { visibility: hidden; }
-.mp-capability > span { background: var(--ink); }
-/* Cost per task is a price: money's colour, which nothing else on the card has. */
-.mp-cost > span { background: var(--money); }
-.mp-cols span { width: 3rem; color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-regular); line-height: var(--leading-small); text-align: center; white-space: nowrap; }
+.mp-hint { flex: none; color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-sep { height: 1px; margin: var(--space-2) var(--space-4); background: var(--line); }
+/* The line names the way that pays the model in use by its mark, before the model. */
+:is(.mp-trigger, .model-label) > .f-way, .cc-chosen > .f-way { margin-right: var(--space-2); }
 @media not (min-width: 56rem) { .mp-card { left: 0; right: 0; width: auto; } }
 /* The thinking level, on its own row of cx's card, in the model card's own form. The model's card and the level's stand on cx's card, not
    on their own rows: a row as short as 「GPT · GPT-6.1 Sol」 would hold a card to its own width and cut every vendor's name to a letter. */
@@ -1425,7 +1420,7 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 /* +, and Update on a row or a news line, after Claude's (ruled 2026-11-13): a ground a step deeper than the card's, deeper still under the
    pointer, and no outline; the keyboard's ring is the theme's. */
 .pl-act, .pl-news-acts button:not(.primary), .pl-update-end button { border-color: transparent; background: var(--float-hover); }
-.pl-act:hover:not(:disabled), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled) { border-color: transparent; background: var(--line); }
+.pl-act:hover:not(:disabled, [aria-describedby="pl-held-why"]), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled) { border-color: transparent; background: var(--line); }
 .pl-done-mark { position: absolute; top: var(--space-5); right: var(--space-5); display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius); background: var(--wash); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-glyph); }
 .pl-done { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .pl-done .pl-done-mark { position: static; }
@@ -1502,8 +1497,8 @@ a.pl-row:hover { background: var(--shade); }
 .sk-w12 { width: 100.0%; }
 
 .pl-item .back, .pl-page > .back { margin: var(--space-8) 0 var(--space-4); }
-.pl-item .back a, .pl-inline, .pl-credit a, .pl-side a { color: var(--quiet); text-decoration: none; }
-.pl-item .back a:hover, .pl-inline:hover, .pl-credit a:hover, .pl-side a:hover { color: var(--ink); }
+.pl-item .back a, .pl-side a { color: var(--quiet); text-decoration: none; }
+.pl-item .back a:hover, .pl-side a:hover { color: var(--ink); }
 .pl-head { container: pl-head / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); margin-bottom: var(--space-6); }
 .pl-head-text { flex: 1; min-width: 0; }
 .pl-head-text h1 { margin: 0; font-size: var(--size-display); line-height: var(--leading-tight); }
@@ -1569,37 +1564,13 @@ a.pl-row:hover { background: var(--shade); }
 .pl-table td.num:not(.quiet) { font-family: var(--font-mono); }
 .pl-list > li > .pl-row > .tile { width: 1.8rem; height: 1.8rem; }
 @media not (min-width: 40rem) { .pl-table .pl-meter { width: 2.5rem; } }
-/* On a phone nothing is read by dragging the page sideways: the tabs stay one line that scrolls inside its own strip, and a table of models gives its width to the names — the tick's column is its box, a price breaks at its stroke, a long name takes a second line, and a series' six columns stand a step closer. */
-@media not (min-width: 40rem) { .pl-series .pl-tick { width: auto; } .pl-models .pl-meter { width: 2rem; } .pl-models .pl-model-name strong { max-width: none; white-space: normal; overflow-wrap: anywhere; } .pl-series th, .pl-series td { padding-right: var(--space-4); } }
+/* On a phone nothing is read by dragging the page sideways: the tabs stay one line that scrolls inside its own strip, and a table of models gives its width to the names — a price breaks at its stroke and a long name takes a second line. */
+@media not (min-width: 40rem) { .pl-models .pl-meter { width: 2rem; } .pl-models .pl-model-name strong { max-width: none; white-space: normal; overflow-wrap: anywhere; } }
 /* The height the prototype's two-line row has; the one line drawn today stands in its middle. */
 .pl-model-rows .pl-models tbody td { height: 3.4375rem; }
-/* A series' versions, unfolded under it, take the height of their own lines. */
-.pl-model-rows .pl-models tbody tr.pl-version td { height: auto; }
-/* A series' row has its two lines and is as tall as they are: the tick and the bars stand beside the first, the series' name. */
-.pl-model-rows .pl-series tbody td { height: auto; vertical-align: top; }
-.pl-series th { vertical-align: top; }
-.pl-series td.pl-tick { padding-top: var(--space-4); }
-.pl-series td.pl-rated { padding-top: var(--space-6); }
+
 .pl-nobreak { white-space: nowrap; }
-/* A bar on a version's row keeps its track: the row is the wash every other track is, so the track there is the next tint of ink. */
-.pl-version td { background: var(--wash); }
-.pl-version .pl-mname { font-weight: var(--weight-regular); }
-.pl-tick { width: 4.5rem; }
-.pl-mname { display: flex; align-items: center; gap: var(--space-3); }
-/* A series' or a version's name with no place to break wraps inside its column rather than push the table and its price past the page. */
-.pl-series .pl-mname, .pl-series .pl-mname strong, .pl-series .pl-msub { overflow-wrap: anywhere; }
-.pl-series .pl-mname { flex-wrap: wrap; }
-@media (min-width: 24rem) { .pl-series .pl-mname { min-width: 4.5rem; } }
-/* On a phone the tick's column is as wide as its box: its heading is read, not shown; the line above the table says what a tick does. */
-@media not (min-width: 40rem) { .pl-series th.pl-tick > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-/* A column's head keeps each word whole on a phone: Chinese breaks at its spaces and its punctuation, never inside 输出 or 每百万. */
-.pl-series thead th { word-break: keep-all; }
-/* Where the seller's ways split a vendor's series, each way heads the series it serves as a row of the table: its name in ink at the
-   table's size, the columns' heads above left as they are. A way after the first stands a part's step below the series before it. */
-.pl-table .pl-way-head th { padding: var(--space-3) 0; color: var(--ink); font-size: var(--size-small); font-weight: var(--weight-strong); line-height: var(--leading-small); }
-.pl-table .pl-way-group + .pl-way-group .pl-way-head th { padding-top: var(--space-6); }
-/* The way to the page that has room, inside the line that says why there is none, in the line's own ink. */
-.vc-fact a { color: var(--act); }
+
 .pl-msub { display: block; }
 .pl-disclose { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; border: none; border-radius: var(--radius-small); background: none; font: inherit; color: inherit; text-align: left; }
 .pl-disclose:hover:not(:disabled) { background: none; }
@@ -1632,7 +1603,7 @@ a.pl-row:hover { background: var(--shade); }
 .pl-row-item:hover { background: var(--shade); }
 .pl-list > li.pl-row-item:first-child { border-top-left-radius: var(--radius-large); border-top-right-radius: var(--radius-large); }
 .pl-list > li.pl-row-item:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
-.pl-row-item:hover .pl-row-end .f-icon:hover:not(:disabled) { background: var(--line); }
+.pl-row-item:hover .pl-row-end .f-icon:hover:not(:disabled, [aria-describedby="pl-held-why"]) { background: var(--line); }
 .pl-row-link:focus-visible { outline: none; }
 .pl-row-item > .pl-row:has(.pl-row-link:focus-visible) { outline: 2px solid var(--act); outline-offset: -2px; border-radius: var(--radius); }
 .pl-row-item .pl-row-line { white-space: nowrap; }
@@ -1682,7 +1653,7 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-banner-text a.button:hover { border-color: var(--edge); }
 /* On the Plugins page and in its cards a control is filled with the surface a list and a card are, inside the faint edge: a quiet button, a field and a tick box are darker than the page they lie on and one tone with a row or a card they lie on. Under the pointer a button is the wash, and since the wash is a step the eye barely tells from the surface, its edge goes to a control's, as a shelf card's does. */
 :where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input { border-color: var(--line); background: var(--hover); }
-:where(.pl-page) button:hover:not(:disabled) { border-color: var(--edge); }
+:where(.pl-page) button:hover:not(:disabled, [aria-describedby="pl-held-why"]) { border-color: var(--edge); }
 .pl-news .pl-quietbtn, .pl-quietbtn { border-color: transparent; background: none; color: var(--quiet); }
 /* A quiet button has no fill to change, so it answers the pointer in its words. */
 .pl-quietbtn:hover:not(:disabled) { border-color: transparent; background: none; color: var(--ink); }
@@ -1690,10 +1661,7 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-way-row > .pl-row-text { flex: 1 1 12rem; }
 /* A way's name wraps between its words, never inside one, as 「Qwen Token Plan CN API Key」 does. */
 .pl-way-row > .pl-row-text > strong { word-break: keep-all; overflow-wrap: anywhere; }
-.pl-main a.pl-inline, .pl-setting .pl-choose a.pl-inline { color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }
-.pl-main .pl-choose { margin-top: var(--space-4); }
-/* 「对话可选的模型 ›」 is one link on a vendor's Overview and at the end of its Settings. */
-:is(.pl-main, .pl-setting) .pl-choose a.pl-inline { color: var(--act); }
+
 .pl-go { flex: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
 /* Wide enough for the longest "Paste your … API key" a vendor or host gives: "Vercel AI Gateway" in English needs about 255px of the 270 this leaves inside the padding. */
 .pl-key { width: auto; min-width: 18rem; max-width: 100%; }
@@ -1703,6 +1671,16 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 /* It may be narrower than its key field's own size, so the field keeps inside the row (`.pl-key`'s max-width) on a narrow window. */
 .pl-way-act { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-4); min-width: 0; margin-left: auto; }
 .pl-way-act > .quiet { align-self: center; }
+/* A way's mark ahead of its name, the menu's own; ink while the way pays, quiet while it does not. */
+.pl-way-slot { flex: none; display: grid; place-items: center; width: var(--space-7); height: var(--space-7); margin-right: var(--space-4); align-self: center; color: var(--quiet); }
+.pl-way-slot .f-way { width: 1.1rem; height: 1.1rem; }
+.pl-paying .pl-way-slot { color: var(--ink); }
+.pl-way-act > .pl-tail, .pl-way-act > .f-icon, .pl-way-act > .f-switch { align-self: center; }
+/* A key held, by its tail alone. */
+.pl-tail { font-family: var(--font-mono); font-size: var(--size-small); color: var(--quiet); white-space: nowrap; }
+/* The switch a stopped turn's 开启 asked for, ringed until the page is left. */
+.f-switch.pl-asked { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--radius-round); }
+.pl-on { margin-right: var(--space-3); color: var(--ink); font-weight: var(--weight-strong); }
 /* A field and its Save share a line; on a phone Save goes under the field. */
 .pl-fieldrow { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-4); max-width: 38rem; margin: var(--space-2) 0; }
 .pl-fieldrow > input { flex: 1 1 16rem; min-width: 0; color: var(--ink); font-size: var(--size-body); line-height: var(--leading-body); }
@@ -1722,7 +1700,7 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-list > li:has(.pl-act-ring) .pl-row { padding-right: calc(1.75rem + 2 * var(--space-5)); }
 .pl-said { margin: 0 0 var(--space-4); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .pl-up { flex: none; }
-.pl-order-n { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 1px solid var(--line); border-radius: var(--radius-round); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-glyph); }
+
 @media (max-width: 56rem) { .pl-columns { grid-template-columns: minmax(0, 1fr); } }
 
 /* The cards: install, remove, turn off and turn on, one drawing; Remove acts in forest like any act. */
@@ -1740,7 +1718,7 @@ dialog.pl-card-dialog:focus, .pl-card-body:focus { outline: none; }
 /* What an install buys without asking stands with the buttons, outside what scrolls. */
 /* What stands under a card's head: a sentence or the label of what it installs four steps down, the label of what stops or a field three, the line about a stranger's code two. */
 .pl-card-head { display: flex; align-items: center; gap: var(--space-5); margin-bottom: var(--space-6); }
-.pl-card-body a.pl-inline { color: var(--ink); }
+
 .pl-card-body { display: flex; flex-direction: column; gap: var(--space-5); }
 .pl-card-body p, .pl-card-body h3 { margin: 0; }
 /* One sentence under another stands a whole step off, in the card's own column and inside one of its parts. */
@@ -1914,73 +1892,6 @@ button.pl-act-ring:hover:not(:disabled) { border-color: var(--live-edge); backgr
   .pl-list > li:has(.pl-act-ring) .pl-row { padding-right: 4.25rem; }
   .pl-again, .pl-failed-help, .pl-head-tools button.primary, .pl-card-acts .f-btn { min-height: 2.75rem; }
 }
-
-/* The page where the chat's models are chosen. Default stands apart above the vendors, as far from them as one shelf is from the next. */
-.vc-default { margin-bottom: var(--space-7); }
-.vc-mark::before { content: ""; width: 56%; height: 56%; background: url("./assets/favicon.svg") center / contain no-repeat; }
-/* A vendor's name opens its page, in the row's ink, as a row that is a link draws its name. */
-.vc-name { color: inherit; text-decoration: none; }
-.vc-page .pl-row-name > strong { min-width: 0; overflow-wrap: anywhere; }
-/* A row's words keep 10rem before its presses take a line of their own, which stand at the row's right edge. */
-.vc-page .pl-way-row > .pl-row-text { flex-basis: 10rem; }
-.vc-page .pl-way-act { justify-content: flex-end; }
-.vc-alone { margin: 0; }
-.vc-more { margin: var(--space-4) 0 0; }
-.vc-page .pl-fact { margin-bottom: var(--space-4); }
-.vc-choose { display: inline-flex; align-items: center; gap: var(--space-3); }
-/* A link among a row's presses is drawn as the presses beside it are. */
-.vc-page .pl-way-act a.button { display: inline-flex; align-items: center; border-color: var(--line); background: var(--hover); font-size: var(--size-body); line-height: var(--leading-body); }
-.vc-page .pl-way-act a.button:hover { border-color: var(--edge); background: var(--wash); }
-/* A vendor's series open under its row and start where its words start. */
-.vc-chooser { padding: 0 var(--space-5) var(--space-5) calc(1.8rem + 2 * var(--space-5)); }
-.vc-chooser .pl-model-rows > p:first-child { margin-top: 0; }
-.vc-chooser .pl-model-rows p { margin: 0 0 var(--space-2); }
-.vc-chooser .pl-table + p { margin-top: var(--space-3); }
-.vc-chooser .pl-credit { margin-bottom: 0; }
-@media not (min-width: 40rem) { .vc-chooser { padding-left: var(--space-5); } }
-
-/* A host's list of many makers' series: the series in chat, then every series by maker, under one set of columns that stands still when a
-   maker opens or a search narrows the list. The tick keeps its width, each rating a sixth of the table, the price its own room, the
-   model the rest; on a phone each rating column holds its heading's longest word. */
-.or-part + .or-part { margin-top: var(--space-7); }
-.or-part > .pl-model-rows > p:first-child { margin-top: 0; }
-.or-search { width: 18rem; max-width: 100%; margin: 0 0 var(--space-4); }
-.or-table { table-layout: fixed; }
-.or-table thead th:nth-child(n+3) { width: 17%; }
-.or-table thead th.num { width: 9rem; }
-/* A heading that wraps in its narrowed column wraps evenly: 每任务成本 reads 每任务 over 成本. */
-.or-table thead th { text-wrap: balance; }
-/* Without the tick, on an Overview before a host's models are reached, the ratings start one column sooner. */
-.or-table.or-bare thead th:nth-child(2) { width: 17%; }
-@media not (min-width: 40rem) {
-  .or-table thead th.pl-tick { width: 1.75rem; }
-  .or-table thead th:nth-child(3) { width: 5rem; }
-  .or-table thead th:nth-child(4), .or-table thead th:nth-child(5) { width: 3rem; }
-  .or-table thead th.num { width: 4.5rem; }
-  .or-table.or-bare thead th:nth-child(2) { width: 5rem; }
-  .or-table.or-bare thead th:nth-child(3) { width: 3rem; }
-}
-/* A maker heads its series as a row of the table, its name in ink at the table's size, the whole row its press. */
-.or-table .or-maker th { padding: var(--space-3) 0; color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }
-.or-maker-name { display: flex; width: 100%; gap: var(--space-3); }
-.or-count { font-weight: var(--weight-regular); }
-/* A refused tick's line stands under its row, inside the table. */
-.or-held td { padding-top: 0; }
-.or-held .pl-fact { margin: 0; }
-.or-none { margin: 0; }
-/* The source's line keeps the signed table's space under every series, and a wider one under the line that says a search found nothing,
-   so it does not read as that line's second sentence. */
-.or-results + .pl-credit { margin-top: var(--space-2); }
-.vc-chooser .or-results + .pl-credit { margin-top: var(--space-3); }
-.or-results:has(> .or-none) + .pl-credit { margin-top: var(--space-5); }
-/* Under a vendor's row on the Models in chat page, the two parts' headings are drawn as the tab draws its own, small and quiet. */
-.vc-chooser .or-head { margin: var(--space-6) 0 var(--space-3); color: var(--quiet); font-size: var(--size-small); font-weight: var(--weight-strong); line-height: var(--leading-small); }
-.vc-chooser .or-part:first-child > .or-head { margin-top: 0; }
-/* A vendor reached from the card's Others is outlined where it stands, inside the list's own edge, and the outline fades. */
-.vc-landed { outline: 2px solid var(--act); outline-offset: -2px; animation: pl-landed 2.4s ease forwards; }
-.pl-list > li.vc-landed:first-child { border-top-left-radius: var(--radius-large); border-top-right-radius: var(--radius-large); }
-.pl-list > li.vc-landed:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
-@media (prefers-reduced-motion: reduce) { .vc-landed { animation: none; } }
 
 /* ---- The settings window: a window over the page, the viewport less one fixed margin, up to 1024 by 768 ---- */
 dialog.sw { width: min(64rem, calc(100vw - 2 * var(--space-6))); height: min(48rem, calc(100vh - 2 * var(--space-6))); max-width: none; max-height: none; padding: 0; border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); overflow: hidden; }
@@ -2289,13 +2200,13 @@ section[aria-labelledby="sw-g-pays"] .sw-ctl { flex-wrap: wrap-reverse; row-gap:
 /* A link with no class is a link in running words; a menu's rows and the settings window's side menu are rows, which keep their own. */
 .tool .more:hover:not(:disabled), .shell .more:hover:not(:disabled), .note-head:hover:not(:disabled), button.step-line:hover:not(:disabled),
 .fold:hover:not(:disabled), button.sw-link:hover:not(:disabled), .contents.history .empty .link:hover:not(:disabled),
-a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover, a.sw-link:hover, a.pl-inline:hover, .pl-showall:hover, .pl-out:hover, .vc-name:hover {
+a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover, a.sw-link:hover, .pl-showall:hover, .pl-out:hover {
   border-radius: var(--radius-small); background: var(--shade); box-shadow: 0 0 0 var(--space-1) var(--shade); -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
 /* Words on that ground keep their contrast: a step's quiet words turn to ink, and a link to the colour for what a person acts on under the pointer. */
 .tool .more:hover:not(:disabled), .shell .more:hover:not(:disabled) { color: var(--ink); }
 a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover, .fold:hover:not(:disabled),
-.contents.history .empty .link:hover:not(:disabled), .vc-fact a:hover, :is(.pl-main, .pl-setting) .pl-choose a.pl-inline:hover { color: var(--act-hover); }
+.contents.history .empty .link:hover:not(:disabled) { color: var(--act-hover); }
 
 /* ---- Settings › cx's computer: the load over a span first, a chart a row as wide as the pane; then the size as cards, the card the
    press, the one in use outlined in the ink; then the storage. ---- */

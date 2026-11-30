@@ -38,12 +38,17 @@ export const doorWork = (search: string): string | undefined => {
   return named === undefined || named === "" ? undefined : named;
 };
 
-/** The road's address once an organisation is made, in its session: the seats paid for, and whether a work sign-in made it. */
-export const createdPath = (seats: number, work: boolean): string => `${ROAD_PATH}?created=${seats}${work ? "&mail=work" : ""}`;
-export const createdOf = (search: string): { readonly seats: number; readonly work: boolean } | undefined => {
+/**
+ * The road's address once an organisation is made, in its session: the seats paid for, and whether a work sign-in made it. With no count,
+ * the person came back to an organisation made before, and nothing was paid on this page.
+ */
+export const createdPath = (seats: number | undefined, work: boolean): string => `${ROAD_PATH}?created=${seats ?? ""}${work ? "&mail=work" : ""}`;
+export const createdOf = (search: string): { readonly seats?: number; readonly work: boolean } | undefined => {
   const asked = new URLSearchParams(search);
-  const seats = Number(asked.get("created"));
-  return asked.has("created") && Number.isSafeInteger(seats) && seats > 0 ? { seats, work: asked.get("mail") === "work" } : undefined;
+  const named = asked.get("created");
+  const seats = Number(named);
+  const work = asked.get("mail") === "work";
+  return named === "" ? { work } : named !== null && Number.isSafeInteger(seats) && seats > 0 ? { seats, work } : undefined;
 };
 
 /** The reason an address at the door names, or none: anything else in it is not a reason. */

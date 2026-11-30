@@ -3,7 +3,7 @@ import { CATALOGUE } from "./canned-catalogue.js";
 import { type Plugin } from "./catalogue.js";
 import { Doing, doingName, endSaid, factWords, failureWords, switching, type Failed } from "./plugins-doing.js";
 import { toastStay } from "./forms.js";
-import { ASLEEP, Refused, UNENDED } from "./plugins-clicks.js";
+import { Refused, UNENDED } from "./plugins-clicks.js";
 import type { Held } from "./plugins-model.js";
 
 const plugin = (id: string): Plugin => CATALOGUE.plugins.find((one) => one.id === id)!;
@@ -315,8 +315,8 @@ it("names a click being written down for a screen reader by its act and its reco
   expect([switching(undefined), switching({ act: "update" }), switching({ act: "off" })]).toEqual([undefined, undefined, "off"]);
 });
 
-it("draws a click busy until the platform has written it down and as the seller asked from then, asleep or awake, and runs what follows once", async () => {
-  for (const [end, how] of [[undefined, "done"], [ASLEEP, "asleep"]] as const) {
+it("draws a click busy until the platform has written it down and as the seller asked from then, ended or not, and runs what follows once", async () => {
+  for (const [end, how] of [[undefined, "done"], [UNENDED, "waits"]] as const) {
     const doing = new Doing();
     const drawn = vi.fn();
     doing.changed = drawn;
@@ -355,7 +355,7 @@ it("leaves a newer click on the record drawn as it is when an older one written 
 });
 
 it("says once a click ends the act's own words when it is done, and nothing when it waits or ended unsaid", () => {
-  expect((["done", "asleep", "waits", "unsaid"] as const).map((how) => endSaid(how, "told"))).toEqual(["told", "", "", ""]);
+  expect((["done", "waits", "unsaid"] as const).map((how) => endSaid(how, "told"))).toEqual(["told", "", ""]);
 });
 
 it("keeps a fact heard of a part on that part: an install that heard nothing else is done, and one whose own click failed keeps that failure alone", async () => {

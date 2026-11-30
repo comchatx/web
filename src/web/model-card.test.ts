@@ -1,212 +1,96 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Account, Model, Models, Provider } from "./backend.js";
-import { NO_VIEW, Picks, sentPick, SLOTS, cardView, droppedName, glyphSpec, label, modelRows, openingLevel, pickLine, paidBy, paidManyWays, rows, shownOnCard, sourceOf, tickedWith, toggled, vendorOf, vendorSlots, type ModelRow, type Row, type Slot, type SlotModel, type Source } from "./model-card.js";
+import type { Account, MenuRow, Model, Models, Provider } from "./backend.js";
+import { Picks, bareName, cardView, droppedName, glyphSpec, holds, label, pickLine, sourceOf } from "./model-card.js";
 import { WORDS } from "./canned-catalogue.js";
 
 const say = (key: string, values?: Readonly<Record<string, string | number>>): string => `${key}${values === undefined ? "" : JSON.stringify(values)}`;
 const model = (provider: string, id: string, name: string, extra: Partial<Model> = {}): Model => ({ provider, id, name, ...extra });
-const provider = (id: string, name: string, ownKey: boolean): Provider => ({ id, name, ownKey, platformKey: false, models: [], rates: [] } as unknown as Provider);
+const provider = (id: string, name: string, ownKey: boolean): Provider => ({ id, name, ownKey, platformKey: false, models: [], rates: [] });
 const account = (id: string, name: string, signedIn: boolean): Account => ({ id, name, signedIn, models: [] });
-const offer = (one: Model, source: Source = "platform"): SlotModel => ({ ...one, source });
-const modelsOf = (level: readonly Row[]): readonly ModelRow[] => level.filter((row): row is ModelRow => row.kind === "model");
 
-/** The platform's aggregator serving two vendors, and the person's own key at one of those vendors and an account at a third. */
-// The platform's models as a read that answered names them: `/me` serves them, so the platform pays.
-const platform = [
-  model("balance", "minimax/minimax-m3", "MiniMax: MiniMax M3", { aggregator: true, own: "platform" }),
-  model("balance", "anthropic/claude-sonnet-5", "Anthropic: Claude Sonnet 5", { aggregator: true, own: "platform" }),
-  model("balance", "anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", { aggregator: true, own: "platform" }),
+/** Claude on the balance, six series of it, and on the person's own key; GPT on their subscription; DeepSeek's key not listed yet. */
+const balance = (id: string, name: string, output: number): Model => model("balance", `anthropic/${id}`, `Anthropic: ${name}`, { aggregator: true, own: "platform", price: { input: output / 5, output } });
+const claude = [
+  balance("claude-opus-4.8", "Claude Opus 4.8", 75), balance("claude-fable-5.2", "Claude Fable 5.2", 100), balance("claude-opus-5.5", "Claude Opus 5.5", 75),
+  balance("claude-sonnet-5.5", "Claude Sonnet 5.5", 15), balance("claude-haiku-5.5", "Claude Haiku 5.5", 5), balance("claude-mythos-3", "Claude Mythos 3", 2), balance("claude-lyric-1", "Claude Lyric 1", 1),
 ];
-const own = [
-  model("anthropic", "claude-opus-5.5", "Claude Opus 5.5", { via: "own key" }),
-  model("anthropic", "claude-3-haiku", "Claude 3 Haiku", { via: "own key" }),
-  model("openai", "gpt-6-sol", "GPT-6 Sol", { via: "ChatGPT account" }),
-  model("openai", "gpt-6-luna", "GPT-6 Luna", { via: "ChatGPT account" }),
+const keyed = [model("anthropic", "claude-opus-5-5", "Claude Opus 5.5", { via: "Anthropic", own: "key", listPrice: { input: 15, output: 75 } }), model("anthropic", "claude-haiku-5-5", "Claude Haiku 5.5", { via: "Anthropic", own: "key", listPrice: { input: 1, output: 5 } })];
+const gpt = [model("openai-codex", "gpt-6-sol", "GPT-6 Sol", { via: "ChatGPT", own: "account" })];
+const ROWS: readonly MenuRow[] = [
+  { card: "anthropic", way: "key", provider: "anthropic", models: keyed },
+  { card: "openai", way: "account", provider: "openai-codex", models: gpt },
+  { card: "deepseek", way: "key", provider: "deepseek" },
+  { card: "anthropic", way: "platform", provider: "balance", models: claude },
 ];
-const providers = [provider("anthropic", "Anthropic", true), provider("openai", "OpenAI", false), provider("openrouter", "OpenRouter", false)];
-const accounts = [account("openai", "ChatGPT", true)];
-const models = (current: Models["current"], available: readonly Model[] = [...own, ...platform], fallback: Models["default"] = { provider: "balance", id: "minimax/minimax-m3" }): Models => ({ current, available, default: fallback });
+const models = (current: Models["current"], fallback: Models["default"] = { provider: "balance", id: "anthropic/claude-haiku-5.5" }): Models => ({ current, available: [...keyed, ...gpt, ...claude], default: fallback });
 
-describe("a model's vendor", () => {
-  it("is the maker an aggregator names ahead of the id and the name, else the provider under its own name", () => {
-    expect(vendorOf(platform[1]!, () => undefined, WORDS)).toEqual({ id: "anthropic", name: "Claude", model: "Claude Sonnet 5" });
-    expect(vendorOf(model("balance", "Vendor/model", "just a name", { aggregator: true }), () => undefined, WORDS)).toEqual({ id: "vendor", name: "vendor", model: "just a name" });
-    expect(vendorOf(own[0]!, (id) => (id === "anthropic" ? "Anthropic" : undefined), WORDS)).toEqual({ id: "anthropic", name: "Claude", model: "Claude Opus 5.5" });
-    expect(vendorOf(model("Custom", "x", "X"), () => undefined, WORDS)).toEqual({ id: "custom", name: "Custom", model: "X" });
+describe("the menu's view", () => {
+  it("is a row for each card and way the backend hands, in its order, named by the card, each list split by the short list's rule", () => {
+    const view = cardView(ROWS, models(undefined), WORDS);
+    expect(view.vendors.map((vendor) => [vendor.card, vendor.name, vendor.way, vendor.provider])).toEqual([
+      ["anthropic", "Claude", "key", "anthropic"], ["openai", "GPT", "account", "openai-codex"], ["deepseek", "DeepSeek", "key", "deepseek"], ["anthropic", "Claude", "platform", "balance"],
+    ]);
+    // The balance's Claude: the five newest series at their newest version, dearest first; the older version and the sixth series under 更多模型.
+    const onBalance = view.vendors[3]!;
+    expect([onBalance.short?.map((one) => one.id), onBalance.rest?.map((one) => one.id)]).toEqual([
+      ["anthropic/claude-fable-5.2", "anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "anthropic/claude-mythos-3"],
+      ["anthropic/claude-opus-4.8", "anthropic/claude-lyric-1"],
+    ]);
+    // A key's list ranks by pi's own list price, which the balance's price does not reach.
+    expect(view.vendors[0]!.short?.map((one) => one.id)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
   });
-  it("is the card pi's registry puts the model on, by the card's name: the maker's on the balance or its own provider, a host's own on the host's key", () => {
-    expect(vendorOf(model("groq", "openai/gpt-oss-120b", "GPT OSS 120B"), (id) => (id === "groq" ? "Groq" : undefined), WORDS)).toEqual({ id: "groq", name: "Groq", model: "GPT OSS 120B" });
-    expect(vendorOf(model("openrouter", "anthropic/claude-sonnet-5", "Anthropic: Claude Sonnet 5"), () => "OpenRouter", WORDS)).toEqual({ id: "openrouter", name: "OpenRouter", model: "Claude Sonnet 5" });
-    expect(vendorOf(model("balance", "deepseek/deepseek-v4-flash", "DeepSeek: DeepSeek V4 Flash"), () => undefined, WORDS)).toEqual({ id: "deepseek", name: "DeepSeek", model: "DeepSeek V4 Flash" });
-    expect(vendorOf(model("kimi-coding", "k3", "Kimi K3"), () => "Kimi Code", WORDS)).toEqual({ id: "moonshotai", name: "Kimi", model: "Kimi K3" });
-    // A model no card is the maker of is its provider's.
-    expect(vendorOf(model("groq", "llama-3.3-70b-versatile", "Llama 3.3 70B"), () => "Groq", WORDS)).toEqual({ id: "groq", name: "Groq", model: "Llama 3.3 70B" });
-    const groq = vendorSlots(models(undefined, [model("groq", "openai/gpt-oss-120b", "GPT OSS 120B", { via: "Groq" }), own[2]!]), [...providers, provider("groq", "Groq", true)], accounts, WORDS);
-    expect(groq.map((slot) => [slot.id, slot.models.map((one) => [one.id, one.through])])).toEqual([["groq", [["openai/gpt-oss-120b", undefined]]], ["openai", [["gpt-6-sol", undefined]]], ["anthropic", []]]);
+
+  it("gives a row pi has not listed no list, which the menu draws as being read", () => {
+    const deepseek = cardView(ROWS, models(undefined), WORDS).vendors[2]!;
+    expect([deepseek.short, deepseek.rest]).toEqual([undefined, undefined]);
   });
-  it("offers every vendor the person holds a key for before the box answers, whether or not its models can be listed yet; a first tick keeps it", () => {
-    const held = [provider("google", "Google", true), provider("xai", "xAI", true), provider("openrouter", "OpenRouter", false)];
-    // A key's maker is its card: pi's `xai` is the card `x-ai`, named as the card is.
-    const asleep = models(undefined, [model("google", "gemini-3.6-pro", "Gemini 3.6 Pro", { via: "Google" })]);
-    const slots = vendorSlots(asleep, held, [], WORDS);
-    expect(slots.map((slot) => [slot.id, slot.name, slot.onCard, slot.waiting === true])).toEqual([["google", "Gemini", true, false], ["x-ai", "Grok", true, true]]);
-    expect(toggled(slots, undefined, "google", false)).toEqual(["x-ai"]);
-    const level = rows(cardView(asleep, held, [], WORDS, undefined), { vendor: "x-ai" });
-    expect(level[1]).toEqual({ kind: "waiting" });
-    expect(level.filter((row) => row.kind === "model")).toEqual([]);
+
+  it("knows the model in use by the row that lists it, which names the way that pays it: the key's Opus and the balance's are two models", () => {
+    const onKey = cardView(ROWS, models({ provider: "anthropic", id: "claude-opus-5-5" }), WORDS);
+    const onBalance = cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-5.5" }), WORDS);
+    expect([onKey.current, onBalance.current]).toEqual([
+      { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", way: "key", served: true },
+      { provider: "balance", id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", way: "platform", served: true },
+    ]);
+    expect(onKey.vendors.map((vendor) => holds(vendor, onKey.current))).toEqual([true, false, false, false]);
+    expect(onBalance.vendors.map((vendor) => holds(vendor, onBalance.current))).toEqual([false, false, false, true]);
+  });
+
+  it("marks the 更多模型 that holds the model in use, and only that one", () => {
+    const older = cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-4.8" }), WORDS);
+    const newest = cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-5.5" }), WORDS);
+    expect([holds(older.vendors[3]!, older.current, true), holds(newest.vendors[3]!, newest.current, true)]).toEqual([true, false]);
+  });
+
+  it("keeps a model no row offers as the one in use, said as not served, under the name the box gave it, its way from its record", () => {
+    const gone = cardView(ROWS, { current: { provider: "balance", id: "anthropic/claude-gone", name: "Anthropic: Claude Gone" }, available: [] }, WORDS);
+    expect(gone.current).toEqual({ provider: "balance", id: "anthropic/claude-gone", name: "Claude Gone", served: false });
+    expect(cardView([], models({ provider: "anthropic", id: "claude-opus-5-5" }), WORDS).current).toEqual({ provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", way: "key", served: true });
+  });
+
+  it("holds the platform's default by provider and id, and says choose on the line while no model is in use", () => {
+    const view = cardView(ROWS, models(undefined), WORDS);
+    expect([view.default, label(view, say)]).toEqual([{ provider: "balance", id: "anthropic/claude-haiku-5.5" }, "model.choose"]);
+    expect(label(cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-5.5" }), WORDS), say)).toBe("Claude Opus 5.5");
+  });
+});
+
+describe("a model's name in its vendor's list", () => {
+  it("drops the vendor's own word, as Claude's list reads Opus 5.5, and keeps a name that is no more than it or runs on in other words", () => {
+    expect([bareName("Claude", "Anthropic: Claude Opus 5.5"), bareName("Gemini", "Gemini 3.6 Flash"), bareName("DeepSeek", "DeepSeek V4 Pro")]).toEqual(["Opus 5.5", "3.6 Flash", "V4 Pro"]);
+    expect([bareName("GPT", "GPT-6 Sol"), bareName("Kimi", "Kimi"), bareName("Claude", "Claudette 2")]).toEqual(["GPT-6 Sol", "Kimi", "Claudette 2"]);
   });
 });
 
 describe("where a model comes from", () => {
+  const providers = [provider("anthropic", "Anthropic", true), provider("openai", "OpenAI", false)];
+  const accounts = [account("openai", "ChatGPT", true)];
   it("is the platform's where a read says the platform pays, their key ahead of their account with a credential, and no one's where no read said", () => {
-    expect(sourceOf(platform[0]!, providers, accounts)).toBe("platform");
+    expect(sourceOf(claude[0]!, providers, accounts)).toBe("platform");
     expect(sourceOf({ provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol" }, [], [])).toBeUndefined();
-    expect(sourceOf(own[0]!, providers, accounts)).toBe("key");
-    expect(sourceOf(own[2]!, providers, accounts)).toBe("account");
-    expect(sourceOf(own[2]!, providers, [])).toBe("key");
-  });
-  it("is the credential a model's record names, where it names one, whatever the provider's own records hold", () => {
-    expect(sourceOf({ ...own[0]!, own: "account" }, providers, accounts)).toBe("account");
-    expect(sourceOf({ ...own[2]!, own: "key" }, [], accounts)).toBe("key");
-    expect(sourceOf({ ...platform[0]!, own: "key" }, providers, accounts)).toBe("key");
-  });
-});
-
-describe("the vendor slots", () => {
-  const slots = vendorSlots(models(undefined), providers, accounts, WORDS);
-  it("hold every vendor once, the person's first in the order their models are listed, then the platform's, each tagged with the person's own way to it", () => {
-    expect(slots.map((slot) => [slot.id, slot.name, slot.source])).toEqual([["anthropic", "Claude", "key"], ["openai", "GPT", "account"], ["minimax", "MiniMax", "platform"]]);
-  });
-  it("list every record the box reports of a vendor, the person's and the platform's side by side in the order listed, each with the way it is paid", () => {
-    expect(slots[0]!.models.map((one) => [`${one.provider}/${one.id}`, one.source, one.through])).toEqual([
-      ["anthropic/claude-opus-5.5", "key", undefined],
-      ["anthropic/claude-3-haiku", "key", undefined],
-      ["balance/anthropic/claude-sonnet-5", "platform", "balance"],
-      ["balance/anthropic/claude-opus-5.5", "platform", "balance"],
-    ]);
-    expect(slots[1]!.models.map((one) => [one.id, one.source])).toEqual([["gpt-6-sol", "account"], ["gpt-6-luna", "account"]]);
-    expect(slots[2]!.models.map((one) => [one.id, one.source, one.through])).toEqual([["minimax/minimax-m3", "platform", "balance"]]);
-    // A vendor paid more than one way names each row's way; one paid a single way leaves that to its own tag.
-    expect(slots.map((slot) => paidManyWays(slot))).toEqual([true, false, false]);
-    expect(slots[0]!.models.map((one) => paidBy(one, say))).toEqual(["card.key", "card.key", "card.platform", "card.platform"]);
-  });
-  it("list the platform's models of a vendor the person has no credential for", () => {
-    const platformOnly = vendorSlots(models(undefined, platform), providers, accounts, WORDS);
-    expect(platformOnly.map((slot) => [slot.id, slot.source, slot.models.length])).toEqual([["minimax", "platform", 1], ["anthropic", "platform", 2]]);
-  });
-  it("list a model a host's key reaches on the host's own card, never the maker's beside the maker's key, with the tick on the record the session is on", () => {
-    const keys = [provider("anthropic", "Anthropic", true), provider("openrouter", "OpenRouter", true)];
-    const both = [
-      model("openrouter", "anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", { via: "OpenRouter", aggregator: true }),
-      model("anthropic", "claude-opus-5-5", "Claude Opus 5.5", { via: "Anthropic" }),
-    ];
-    const view = cardView(models({ provider: "openrouter", id: "anthropic/claude-opus-5.5" }, both, undefined), keys, [], WORDS);
-    expect(view.slots.map((slot) => [slot.id, slot.source, slot.models.length])).toEqual([["openrouter", "key", 1], ["anthropic", "key", 1]]);
-    const listed = (vendor: string) => modelsOf(rows(view, { vendor })).map((row) => [`${row.model.provider}/${row.model.id}`, row.inUse, paidBy(row.model, say)]);
-    expect([listed("openrouter"), listed("anthropic")]).toEqual([[["openrouter/anthropic/claude-opus-5.5", true, "card.key"]], [["anthropic/claude-opus-5-5", false, "card.key"]]]);
-    expect(rows(view, "vendors")[1]).toMatchObject({ kind: "vendor", slot: { id: "openrouter" }, inUse: true });
-  });
-  it("list two models of one name as two rows: a row is a record, not a name", () => {
-    const keys = [provider("vercel-ai-gateway", "Vercel AI Gateway", true), provider("mistral", "Mistral", true)];
-    const named = [
-      model("vercel-ai-gateway", "openai/gpt-5.2", "GPT 5.2", { via: "Vercel AI Gateway" }),
-      model("vercel-ai-gateway", "openai/gpt-5.2-pro", "GPT 5.2", { via: "Vercel AI Gateway" }),
-      model("mistral", "devstral-2512", "Devstral 2", { via: "Mistral" }),
-      model("mistral", "devstral-latest", "Devstral 2", { via: "Mistral" }),
-    ];
-    const view = cardView(models({ provider: "vercel-ai-gateway", id: "openai/gpt-5.2-pro" }, named, undefined), keys, [], WORDS);
-    expect(view.slots.map((slot) => [slot.id, slot.models.map((one) => one.id)])).toEqual([["vercel-ai-gateway", ["openai/gpt-5.2", "openai/gpt-5.2-pro"]], ["mistralai", ["devstral-2512", "devstral-latest"]]]);
-    expect(modelsOf(rows(view, { vendor: "vercel-ai-gateway" })).map((row) => [row.model.id, row.inUse, row.tagged])).toEqual([["openai/gpt-5.2", false, false], ["openai/gpt-5.2-pro", true, false]]);
-    expect(modelsOf(rows(view, { vendor: "mistralai" })).map((row) => row.model.id)).toEqual(["devstral-2512", "devstral-latest"]);
-  });
-  it("are empty with nothing on offer", () => {
-    expect(vendorSlots(models(undefined, []), [], [], WORDS)).toEqual([]);
-  });
-});
-
-describe("what the card shows of a slot", () => {
-  const slot = (count: number, onCard: boolean): Slot => ({ id: "v", name: "V", source: "platform", onCard, models: Array.from({ length: count }, (_, at) => offer(model("p", `m${at}`, `M${at}`))) });
-  it("is up to five models of a vendor on the card, and none of one off it", () => {
-    expect(shownOnCard(slot(3, true))).toBe(3);
-    expect(shownOnCard(slot(SLOTS + 2, true))).toBe(SLOTS);
-    expect(shownOnCard(slot(2, false))).toBe(0);
-  });
-});
-
-describe("the vendors the person ticks", () => {
-  /** Seven vendors, one model each, all the platform's: more than the card has places for. */
-  const seven = ["v1", "v2", "v3", "v4", "v5", "v6", "v7"].map((vendor) => model("balance", `${vendor}/m`, `${vendor.toUpperCase()}: M`, { aggregator: true }));
-  const onCard = (slots: readonly Slot[]): readonly string[] => slots.filter((slot) => slot.onCard).map((slot) => slot.id);
-  it("with none recorded, leave the card to the first five as they are listed", () => {
-    const slots = vendorSlots(models(undefined, seven, undefined), [], [], WORDS);
-    expect(onCard(slots)).toEqual(["v1", "v2", "v3", "v4", "v5"]);
-    expect(slots.map((slot) => slot.id)).toEqual(["v1", "v2", "v3", "v4", "v5", "v6", "v7"]);
-  });
-  it("take the card's places in the order ticked and come first, however few; the rest follow off the card as they are listed", () => {
-    const slots = vendorSlots(models(undefined, seven, undefined), [], [], WORDS, ["v7", "v2"]);
-    expect(onCard(slots)).toEqual(["v7", "v2"]);
-    expect(slots.map((slot) => slot.id)).toEqual(["v7", "v2", "v1", "v3", "v4", "v5", "v6"]);
-    expect(onCard(vendorSlots(models(undefined, seven, undefined), [], [], WORDS, []))).toEqual([]);
-  });
-  it("are the vendors the card's first level draws, in their order", () => {
-    const view = cardView(models(undefined, seven, undefined), [], [], WORDS, ["v6", "v3"]);
-    expect(rows(view, "vendors").map((row) => (row.kind === "vendor" ? row.slot.id : row.kind))).toEqual(["default", "v6", "v3", "others"]);
-  });
-  it("hold at most five places, once each, as recorded: a ticked vendor with nothing on offer keeps its place, marked unavailable", () => {
-    const slots = vendorSlots(models(undefined, seven, undefined), [], [], WORDS, ["gone", "v6", "v6", "v1", "v2", "v3", "v4", "v5"]);
-    expect(onCard(slots)).toEqual(["gone", "v6", "v1", "v2", "v3"]);
-    expect(slots[0]).toMatchObject({ id: "gone", unavailable: true, models: [] });
-    expect(rows(cardView(models(undefined, seven, undefined), [], [], WORDS, ["gone", "v6"]), "vendors").map((row) => (row.kind === "vendor" ? row.slot.id : row.kind))).toEqual(["default", "v6", "others"]);
-  });
-  it("draw five saved ticks with one no longer offered; unticking it frees a place a new tick then takes", () => {
-    const saved = ["v1", "v2", "gone", "v3", "v4"];
-    const slots = vendorSlots(models(undefined, seven, undefined), [], [], WORDS, saved);
-    expect(slots.filter((slot) => slot.onCard).length).toBe(5);
-    expect(toggled(slots, saved, "v5", true)).toEqual(saved);
-    const freed = toggled(slots, saved, "gone", false);
-    expect(freed).toEqual(["v1", "v2", "v3", "v4"]);
-    expect(toggled(vendorSlots(models(undefined, seven, undefined), [], [], WORDS, freed), freed, "v5", true)).toEqual(["v1", "v2", "v3", "v4", "v5"]);
-  });
-  it("change one at a time from the ticks recorded, or the places as they stand with none: a tick added while a place is free, an untick taken out", () => {
-    const listed = vendorSlots(models(undefined, seven, undefined), [], [], WORDS);
-    expect(toggled(listed, undefined, "v3", false)).toEqual(["v1", "v2", "v4", "v5"]);
-    expect(toggled(listed, undefined, "v6", true)).toEqual(["v1", "v2", "v3", "v4", "v5"]);
-    const two = vendorSlots(models(undefined, seven, undefined), [], [], WORDS, ["v7", "v2"]);
-    expect(toggled(two, ["v7", "v2"], "v4", true)).toEqual(["v7", "v2", "v4"]);
-    expect(toggled(two, ["v7", "v2"], "v7", true)).toEqual(["v7", "v2"]);
-  });
-  it("keep a ticked vendor with nothing on offer now, and never give its place away: only the person unticks it", () => {
-    const recorded = ["gone", "v1"];
-    const slots = vendorSlots(models(undefined, seven, undefined), [], [], WORDS, recorded);
-    expect(toggled(slots, recorded, "v2", true)).toEqual(["gone", "v1", "v2"]);
-    expect(toggled(slots, recorded, "v1", false)).toEqual(["gone"]);
-    const full = ["v1", "gone", "v2", "v3", "v4"];
-    expect(toggled(vendorSlots(models(undefined, seven, undefined), [], [], WORDS, full), full, "v5", true)).toEqual(full);
-  });
-  it("change only by the person's own tick while the box sleeps: a full card takes no sixth, and a key added then takes no place", () => {
-    const five = ["v1", "v2", "v3", "v4", "v5"];
-    // Asleep, the platform stands in with its default alone: none of the five is listed.
-    const standIn = vendorSlots(models(undefined, [model("balance", "d/default", "D: Default", { aggregator: true })], undefined), [], [], WORDS, five);
-    expect(toggled(standIn, five, "d", true)).toEqual(five);
-    const withKey = vendorSlots(models(undefined, [model("balance", "d/default", "D: Default", { aggregator: true })], undefined), [provider("deepseek", "DeepSeek", true)], [], WORDS, five);
-    expect(tickedWith(five, withKey, "deepseek")).toEqual(five);
-  });
-  it("put a newly added credential's one vendor on the card while a place is free, and nothing else", () => {
-    const withKey = [...seven.slice(0, 3), model("anthropic", "claude-opus-5.5", "Claude Opus 5.5", { via: "Anthropic" })];
-    const keys = [provider("anthropic", "Anthropic", true)];
-    const recorded = ["v1"];
-    expect(tickedWith(recorded, vendorSlots(models(undefined, withKey, undefined), keys, [], WORDS, recorded), "anthropic")).toEqual(["v1", "anthropic"]);
-    expect(tickedWith(undefined, vendorSlots(models(undefined, withKey, undefined), keys, [], WORDS), "anthropic")).toBeUndefined();
-    const full = ["v1", "v2", "v3", "v4", "v5"];
-    const crowded = [...seven, model("anthropic", "claude-opus-5.5", "Claude Opus 5.5", { via: "Anthropic" })];
-    expect(tickedWith(full, vendorSlots(models(undefined, crowded, undefined), keys, [], WORDS, full), "anthropic")).toBe(full);
-    // A host's key is a card of its own, whatever makers it serves: the host takes the place.
-    const viaAggregator = [...seven.slice(0, 2), ...["x", "y"].map((vendor) => model("openrouter", `${vendor}/m`, `${vendor}: M`, { aggregator: true, via: "OpenRouter" }))];
-    expect(tickedWith(recorded, vendorSlots(models(undefined, viaAggregator, undefined), [provider("openrouter", "OpenRouter", true)], [], WORDS, recorded), "openrouter")).toEqual(["v1", "openrouter"]);
-    // Before the box lists a key's models, the provider's card is its vendor, a host's own card too.
-    const unlisted = vendorSlots(models(undefined, seven.slice(0, 2), undefined), [], [], WORDS, recorded);
-    expect(tickedWith(recorded, unlisted, "DeepSeek")).toEqual(["v1", "deepseek"]);
-    expect(tickedWith(recorded, unlisted, "openrouter")).toEqual(["v1", "openrouter"]);
+    expect(sourceOf({ provider: "anthropic", id: "x", name: "X", via: "own key" }, providers, accounts)).toBe("key");
+    expect(sourceOf({ provider: "openai", id: "x", name: "X", via: "ChatGPT" }, providers, accounts)).toBe("account");
+    expect(sourceOf({ provider: "openai", id: "x", name: "X", via: "ChatGPT" }, providers, [])).toBe("key");
   });
 });
 
@@ -217,100 +101,6 @@ describe("the dropped default's name", () => {
     expect(droppedName("balance/moonshotai/kimi-k2.6", [])).toBe("moonshotai/kimi-k2.6");
     expect(droppedName("anthropic/claude-opus-5-5", [])).toBe("claude-opus-5-5");
     expect(droppedName("lone", [])).toBe("lone");
-  });
-});
-
-describe("the card's view", () => {
-  it("places the record's vendors in their order, each listing its ticked series' versions first and then the rest of the offer, and knows the model in use by everything on offer", () => {
-    const opus = { ...own[0]!, series: "Claude Opus" };
-    const offer = { vendors: ["anthropic"], models: [opus], rest: [{ ...own[1]!, series: "Claude Haiku" }], places: ["anthropic"] };
-    const view = cardView(models({ provider: "openai", id: "gpt-6-sol" }), providers, accounts, WORDS, ["openai", "anthropic"], undefined, offer);
-    expect(view.slots.map((slot) => [slot.id, slot.name, slot.onCard, slot.models.map((one) => one.id)])).toEqual([["anthropic", "Claude", true, ["claude-opus-5.5", own[1]!.id]]]);
-    expect(view.current).toMatchObject({ vendor: "openai", vendorName: "GPT", served: true });
-    expect(view.byRecord).toBe(true);
-    expect(cardView(models(undefined), providers, accounts, WORDS, undefined, undefined, { vendors: [], models: [], places: [] }).slots.filter((slot) => slot.onCard)).toEqual([]);
-    expect(cardView(models(undefined), providers, accounts, WORDS)).not.toHaveProperty("byRecord");
-  });
-
-  it("names the model in use with its vendor, and holds the default the card returns to by provider and id alone", () => {
-    const view = cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }), providers, accounts, WORDS);
-    expect(view.current).toEqual({ provider: "anthropic", id: "claude-opus-5.5", name: "Claude Opus 5.5", vendor: "anthropic", vendorName: "Claude", served: true, source: "key" });
-    expect(view.default).toEqual({ provider: "balance", id: "minimax/minimax-m3" });
-    expect(label(view, say)).toBe("Claude · Claude Opus 5.5");
-  });
-  it("keeps a session's model that is no longer offered as the one in use, said as not served, under the name the box gave it", () => {
-    const view = cardView(models({ provider: "anthropic", id: "removed", name: "Removed" }), providers, accounts, WORDS);
-    expect(view.current).toEqual({ provider: "anthropic", id: "removed", name: "Removed", vendor: "anthropic", vendorName: "Claude", served: false });
-    expect(cardView(models({ provider: "elsewhere", id: "gone" }), [], [], WORDS).current).toMatchObject({ name: "gone", vendor: "elsewhere", vendorName: "elsewhere", served: false });
-  });
-  it("has no vendor, no model in use and no default with nothing on offer, and says choose while models are offered and none is in use", () => {
-    expect(cardView({ current: undefined, available: [] }, [], [], WORDS)).toEqual(NO_VIEW);
-    expect(Object.isFrozen(NO_VIEW)).toBe(true);
-    expect(label(cardView(models(undefined), providers, accounts, WORDS), say)).toBe("model.choose");
-  });
-  it("names the version in use by its own full name on the closed line, where it is offered by series too, under Default as well", () => {
-    const bySeries = [...own.map((one) => (one.id === "claude-opus-5.5" ? { ...one, series: "Claude Opus" } : one)), ...platform.map((one) => (one.id === "minimax/minimax-m3" ? { ...one, series: "MiniMax M" } : one))];
-    expect(label(cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }, bySeries), providers, accounts, WORDS), say)).toBe("Claude · Claude Opus 5.5");
-    expect(label(cardView(models({ provider: "balance", id: "minimax/minimax-m3" }, bySeries), providers, accounts, WORDS), say)).toBe("card.default · MiniMax M3");
-    expect(label(cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }), providers, accounts, WORDS), say)).toBe("Claude · Claude Opus 5.5");
-  });
-
-  it("says Default with today's model on the line while the Default row's pick is in use, and the name alone once it was picked by name", () => {
-    const current = { provider: "balance", id: "minimax/minimax-m3" };
-    expect(label(cardView(models(current), providers, accounts, WORDS), say)).toBe("card.default · MiniMax M3");
-    // The same model picked by its name is that name, never Default in its place; its vendor's row is the one ticked.
-    const byName = cardView(models(current), providers, accounts, WORDS, undefined, current);
-    expect(label(byName, say)).toBe("MiniMax · MiniMax M3");
-    expect(rows(byName, "vendors").find((row) => row.kind === "default")).toEqual({ kind: "default", inUse: false });
-    expect(openingLevel(byName)).toEqual({ vendor: "minimax" });
-  });
-  it("names the platform's default Default on the line even before the box offers it, and marks it as one no row can choose", () => {
-    const view = cardView(models({ provider: "balance", id: "minimax/minimax-m3" }, own), providers, accounts, WORDS);
-    expect(view.default).toEqual({ provider: "balance", id: "minimax/minimax-m3", unlisted: true });
-    // Before the box lists it the model has only its id, so the line says Default alone.
-    expect(label(view, say)).toBe("card.default");
-  });
-});
-
-describe("the rows", () => {
-  const kinds = (level: Parameters<typeof rows>[1], current: Models["current"] = undefined): readonly Row["kind"][] => rows(cardView(models(current), providers, accounts, WORDS), level).map((row) => row.kind);
-  it("are as many as the level has, no blank row filling it out: default, the vendors on the card, others", () => {
-    expect(kinds("vendors")).toEqual(["default", "vendor", "vendor", "vendor", "others"]);
-    expect(rows(cardView(models(undefined), providers, accounts, WORDS), "vendors")[0]).toEqual({ kind: "default", inUse: false });
-  });
-  it("are as many on a vendor's level: back, its models in the order listed up to five, then others naming the vendor", () => {
-    expect(kinds({ vendor: "anthropic" })).toEqual(["back", "model", "model", "model", "model", "others"]);
-    const level = rows(cardView(models(undefined), providers, accounts, WORDS), { vendor: "anthropic" });
-    expect(level[0]).toMatchObject({ kind: "back", slot: { id: "anthropic" } });
-    expect(level.at(-1)).toEqual({ kind: "others", vendor: "anthropic" });
-    const many = Array.from({ length: SLOTS + 3 }, (_, at) => model("p", `m${at}`, `M${at}`));
-    const level2 = rows(cardView(models(undefined, many, undefined), [], [], WORDS), { vendor: "p" });
-    expect(level2.filter((row) => row.kind === "model").map((row) => (row as Extract<Row, { kind: "model" }>).model.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
-  });
-  it("mark the row in use: the default row alone while the default is in use, so no tick names its model; else the vendor, and the model on its level", () => {
-    const fallback = { provider: "balance", id: "minimax/minimax-m3" };
-    const onDefault = rows(cardView(models(fallback), providers, accounts, WORDS), "vendors");
-    expect(onDefault.map((row) => "inUse" in row && row.inUse)).toEqual([true, false, false, false, false]);
-    const defaultsVendor = rows(cardView(models(fallback), providers, accounts, WORDS), { vendor: "minimax" });
-    expect(modelsOf(defaultsVendor).map((row) => [row.model.id, row.inUse])).toEqual([["minimax/minimax-m3", false]]);
-    const onVendor = rows(cardView(models({ provider: "anthropic", id: "claude-3-haiku" }), providers, accounts, WORDS), "vendors");
-    expect(onVendor.map((row) => "inUse" in row && row.inUse)).toEqual([false, true, false, false, false]);
-    const level = rows(cardView(models({ provider: "anthropic", id: "claude-3-haiku" }), providers, accounts, WORDS), { vendor: "anthropic" });
-    expect(level.map((row) => "inUse" in row && row.inUse)).toEqual([false, false, true, false, false, false]);
-  });
-  it("open on the vendors when the level names a vendor no longer offered", () => {
-    expect(kinds({ vendor: "gone" })).toEqual(kinds("vendors"));
-  });
-});
-
-describe("the model rows", () => {
-  it("list every model given for the plugins page, the one in use marked, beyond the five the card shows", () => {
-    const seven = Array.from({ length: SLOTS + 2 }, (_, at) => offer(model("x", `m${at}`, `M ${at}`)));
-    const all = modelRows(seven, { current: { provider: "x", id: "m3" } }, false);
-    expect(all.map((row) => [row.kind, row.model.id, row.inUse, row.tagged])).toEqual(seven.map((one) => ["model", one.id, one.id === "m3", false]));
-    expect(modelRows(seven, { current: undefined }, true).every((row) => row.tagged)).toBe(true);
-    expect(modelRows(seven, { current: { provider: "x", id: "m3" }, default: { provider: "x", id: "m3" } }, false).map((row) => row.inUse)).toEqual(seven.map(() => false));
-    expect(modelRows(seven, { current: { provider: "x", id: "m3" }, default: { provider: "x", id: "m4" } }, false).map((row) => row.inUse)).toEqual(seven.map((one) => one.id === "m3"));
   });
 });
 
@@ -349,32 +139,15 @@ describe("the person's picks", () => {
     expect(picks.failed).toBeUndefined();
   });
 
-  it("remember the model last picked by name, and forget it at a pick of the Default row", async () => {
-    const picks = new Picks(async () => "taken" as const, () => undefined);
-    void picks.choose("openrouter", "minimax/minimax-m3");
-    expect(picks.byName).toEqual({ provider: "openrouter", id: "minimax/minimax-m3" });
-    void picks.choose("openrouter", "minimax/minimax-m3", true);
-    expect(picks.byName).toBeUndefined();
+  it("go as the model alone, by the provider that names the way that pays it", async () => {
+    const sent: unknown[] = [];
+    await new Picks(async (pick) => { sent.push(pick); return "taken"; }, () => undefined).choose("balance", "anthropic/claude-opus-5.5");
+    expect(sent).toEqual([{ provider: "balance", modelId: "anthropic/claude-opus-5.5" }]);
   });
 
   it("say a refused pick under the model's row, naming the model the computer kept", () => {
-    const view = cardView(models({ provider: "anthropic", id: "claude-opus-5.5" }), providers, accounts, WORDS);
+    const view = cardView(ROWS, models({ provider: "anthropic", id: "claude-opus-5-5" }), WORDS);
     expect(pickLine(undefined, view, say)).toBeUndefined();
-    // pi's refusal asks for another model.
-    expect(pickLine("model.pickRefused", view, say)).toBe('model.pickRefused{"model":"Claude · Claude Opus 5.5"}');
+    expect(pickLine("model.pickRefused", view, say)).toBe('model.pickRefused{"model":"Claude Opus 5.5"}');
   });
-});
-
-describe("a pick of a series", () => {
-  const opus = "~anthropic/claude-opus-latest";
-  it("goes to the platform as its series, with the version only where the person pinned it, and a row of no series as its model", async () => {
-    const sent: unknown[] = [];
-    const picks = new Picks(async (pick) => { sent.push(pick); return "taken" as const; }, () => undefined);
-    await picks.choose("anthropic", "claude-opus-5.5", false, { id: opus, pinned: false });
-    await picks.choose("anthropic", "claude-opus-5", false, { id: opus, pinned: true });
-    await picks.choose("balance", "minimax/minimax-m3", true);
-    expect(sent).toEqual([{ provider: "anthropic", series: opus }, { provider: "anthropic", series: opus, modelId: "claude-opus-5" }, { provider: "balance", modelId: "minimax/minimax-m3" }]);
-    expect(sentPick({ provider: "anthropic", modelId: "claude-opus-5.5", series: opus })).toEqual({ provider: "anthropic", series: opus });
-  });
-
 });

@@ -337,7 +337,7 @@ export class BillingView {
     const cancel = (): void => {
       if (this.#moving) return;
       confirmStep(this.ports.home(), say, { ask: say("sw.cancelAsk"), what: retrying ? [say("bill.cancelRetryWhat")] : ends(),
-        rules: { link: termsLink(say, w, "sw.cancelRules", "pro", "step-rules"), gap: w.comma === "，" ? "" : " " },
+        rules: { link: termsLink(say, w, "sw.cancelRules", "organisations", "step-rules"), gap: w.comma === "，" ? "" : " " },
         yes: say("sw.cancelPlan"), back: () => this.ports.redraw("cancel"),
         then: () => { void this.#move(() => this.ports.backend.cancelRenewal(), { what: "cancelled", at: "resume" }, retrying ? "cancel" : "resume", "cancel"); } });
     };

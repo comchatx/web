@@ -258,7 +258,7 @@ describe("the window of cx's computer", () => {
     }
   });
 
-  it("takes a typed time as the seller leaves a field still on the page, not again what Enter took, and nothing from a field a redraw took away", async () => {
+  it("takes a typed time as the seller leaves a field still on the page, again where Enter took it, and nothing from a field a redraw took away", async () => {
     const one = made({ awake: { on: false, minutes: 30 } });
     option("custom").click();
     const field = at(".cw-num") as HTMLInputElement;
@@ -269,7 +269,7 @@ describe("the window of cx's computer", () => {
     typeIn("50");
     field.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
-    expect(one.written).toEqual([[false, 45], [false, 50]]);
+    expect(one.written).toEqual([[false, 45], [false, 50], [false, 50]]);
     // Taken away as a redraw takes it, the field's change still comes: what is in it is dropped.
     const gone = at(".cw-num") as HTMLInputElement;
     gone.dispatchEvent(new FocusEvent("focus"));
@@ -278,7 +278,29 @@ describe("the window of cx's computer", () => {
     gone.dispatchEvent(new Event("change", { bubbles: true }));
     gone.dispatchEvent(new FocusEvent("blur"));
     await settle();
-    expect(one.written).toHaveLength(2);
+    expect(one.written).toHaveLength(3);
+  });
+
+  it("keeps the newest choice of the time when an older one answers first, so 永不 keeps that time, and says no older failure under it", async () => {
+    const one = made({ awake: { on: false, minutes: 10 } }, "en", true);
+    option("30").click();
+    option("60").click();
+    one.answer(true);
+    await settle();
+    expect(chosen()).toBe("60");
+    option("never").click();
+    expect(one.written.at(-1)).toEqual([true, 60]);
+    document.body.replaceChildren();
+
+    const late = made({ awake: { on: false, minutes: 10 } }, "en", true);
+    option("30").click();
+    option("60").click();
+    late.answer(false);
+    await settle();
+    expect([chosen(), help()]).toEqual(["60", undefined]);
+    late.answer(true);
+    await settle();
+    expect(help()).toBeUndefined();
   });
 
   it("reaches 自定义 by the arrows without entering its field: the options are one group of radios, one Tab stop", () => {

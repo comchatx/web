@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { FEISHU_HOOK_PREFIX } from "../shared/feishu.js";
-import { FIRST_RELEASE, type Backend, type Me, type Package } from "./backend.js";
+import { ComputerOff, FIRST_RELEASE, type Backend, type Me, type Package } from "./backend.js";
 import { CATALOGUE } from "./canned-catalogue.js";
 import { PluginsPage } from "./plugins-page.js";
 import { clickStub } from "./plugins-test-kit.js";
@@ -12,7 +12,7 @@ const pack = (id: string): Package => { const name = CATALOGUE.plugins.find((one
 const HOOK = `${FEISHU_HOOK_PREFIX}a1b2-c3`;
 
 /** A platform at the first release that keeps the Feishu bot's address as the account's row does; a read or a write can be made to fail. */
-function world(over: { hook?: string; installed?: boolean; language?: "en" | "zh"; gate?: Promise<void>; packages?: () => Promise<unknown> } = {}) {
+function world(over: { hook?: string; installed?: boolean; modelsUnread?: boolean; language?: "en" | "zh"; gate?: Promise<void>; packages?: () => Promise<unknown> } = {}) {
   const calls: string[] = [];
   const fails = new Set<string>();
   let hook = over.hook ?? "";
@@ -24,8 +24,8 @@ function world(over: { hook?: string; installed?: boolean; language?: "en" | "zh
   const box = clickStub([pack("cx-sources"), ...(over.installed === false ? [] : [pack("cx-feishu")])]);
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    series: async () => ({}), catalogue: async () => CATALOGUE, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: over.packages ?? box.packages, sources: async () => [],
-    modelPlugins: async () => [], models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
+    sells: async () => ({}), catalogue: async () => CATALOGUE, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: over.packages ?? box.packages, sources: async () => [],
+    modelPlugins: async () => { if (over.modelsUnread === true) throw new Error("no answer"); return []; }, models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
     now: () => Date.parse("2026-10-02"),
     feishu: record("feishu", () => hook),
     saveFeishu: record("saveFeishu", async (next: string) => { await over.gate; if (fails.has("saveFeishu")) throw new Error("refused"); hook = next; }),
@@ -73,6 +73,27 @@ it("gives cx-feishu a Settings tab before install as after: before, its field an
   await opened(held.view);
   expect(words(held.view.element, ".pl-tab")).toContain("Settings");
   expect(held.calls).toEqual([]);
+});
+
+it("keeps cx-feishu's Settings waiting for its install where the list was read without it, whatever other read failed", async () => {
+  const w = world({ installed: false, modelsUnread: true });
+  await opened(w.view, "settings");
+  expect([body(w.view).firstElementChild!.textContent, (at(w.view, "feishu") as HTMLInputElement).disabled, (at(w.view, "feishu-save") as HTMLButtonElement).disabled]).toEqual(["Install to set these up.", true, true]);
+  type(w.view, HOOK);
+  await press(at(w.view, "feishu-save"));
+  expect([w.calls, w.hook()]).toEqual([["feishu()"], ""]);
+});
+
+it("saves the bot's address whatever cx's computer's list says, the list off or unread, as the account holds it", async () => {
+  for (const packages of [async () => { throw new ComputerOff(); }, async () => { throw new Error("no answer"); }]) {
+    const w = world({ packages });
+    await opened(w.view, "settings");
+    expect([body(w.view).querySelector("#pl-after-install"), (at(w.view, "feishu") as HTMLInputElement).disabled, (at(w.view, "feishu-save") as HTMLButtonElement).disabled]).toEqual([null, false, false]);
+    type(w.view, HOOK);
+    await press(at(w.view, "feishu-save"));
+    expect([w.calls, w.hook()]).toEqual([["feishu()", `saveFeishu(${JSON.stringify(HOOK)})`], HOOK]);
+    document.body.replaceChildren();
+  }
 });
 
 it("asks for the bot's address where none is saved, says what is wrong with one that is no bot's, and saves one that is", async () => {

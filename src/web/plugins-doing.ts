@@ -1,5 +1,5 @@
 import { PACKAGE_REFUSALS, refusalOf, type PackageRefusal } from "./backend.js";
-import { ASLEEP, Refused, UNENDED } from "./plugins-clicks.js";
+import { Refused, UNENDED } from "./plugins-clicks.js";
 import { nameIn, type Bundle, type Plugin } from "./catalogue.js";
 import { href, installed, isOn, packageOn, type Held, type Item } from "./plugins-model.js";
 import type { Language, StringKey } from "./strings.js";
@@ -119,13 +119,13 @@ export class Doing {
 
   /**
    * Runs a click's work with its record drawn busy until the platform has written the click down, then as the seller asked, and answers
-   * how it ended: `done`, `unsaid` where the work says it ended with no word of how, `asleep` where cx's computer sleeps and ends it at
-   * its next start, or `waits` where it has not ended and is read for no longer; the last two leave the record drawn as asked. `wrote`
+   * how it ended: `done`, `unsaid` where the work says it ended with no word of how, or `waits` where it has not ended and is read for no
+   * longer, which leaves the record drawn as asked. `wrote`
    * runs once the click is written down. A failure is kept for the record's own line and thrown on, so the caller draws nothing of its
    * own for it. A fact heard of another plugin than the record — a part the act also switched — is kept for that plugin and is no
    * failure of the record's.
    */
-  async track(about: About, work: () => Promise<void | "unsaid">, wrote?: () => void): Promise<"done" | "asleep" | "waits" | "unsaid"> {
+  async track(about: About, work: () => Promise<void | "unsaid">, wrote?: () => void): Promise<"done" | "waits" | "unsaid"> {
     const key = href.item(about.item);
     const mine = {};
     this.#newestOn.set(key, mine);
@@ -142,7 +142,7 @@ export class Doing {
       this.#failed.delete(key);
       return how === "unsaid" ? "unsaid" : "done";
     } catch (error) {
-      if (error instanceof Error && (error.message === UNENDED || error.message === ASLEEP)) { waits = true; return error.message === ASLEEP ? "asleep" : "waits"; }
+      if (error instanceof Error && error.message === UNENDED) { waits = true; return "waits"; }
       forget();
       const heard = error instanceof Refused ? error.clicks.map((click) => ({ ...click, part: about.partOf?.(click.source), reason: PACKAGE_REFUSALS.find((one) => one === click.reason) })) : [];
       const elsewhere = heard.filter((one) => one.part !== undefined && href.item(one.part) !== key && factOf(one.reason) !== undefined);
@@ -304,7 +304,7 @@ export function factWords(say: Say, language: Language, held: Held, item: Item, 
 export const doingName = (say: Say, language: Language, item: Item, busy: Busy): string => say(`pl.doing.${busy.act}Name`, { name: nameIn(item, language) });
 
 /** What is said once a click written down has ended, where it did not fail: the act's own words when it is done, else nothing. */
-export function endSaid(how: "done" | "asleep" | "waits" | "unsaid", told: string): string {
+export function endSaid(how: "done" | "waits" | "unsaid", told: string): string {
   return how === "done" ? told : "";
 }
 /** The acts whose control says a word while their click is out. */

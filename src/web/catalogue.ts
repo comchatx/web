@@ -4,7 +4,7 @@ import { cardWords, noticeHeadings, RANKED, type CardWords, type DeclaredStep, t
 import { cardPackage, packageProvider, PLUGIN_PROVIDERS, providerPackage } from "../shared/provider-packages.js";
 import { makesKey, runsSignIn, subscribes } from "../shared/sign-in.js";
 import { LANGUAGES, text, type Language, type StringKey } from "./strings.js";
-import { WAYS, type Way } from "../shared/card-choices.js";
+import { WAYS, type Way, type WayOn } from "../shared/card-choices.js";
 import { isOurs } from "../shared/package-names.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark, type DrawnMark } from "../shared/drawn-mark.js";
@@ -53,7 +53,7 @@ export type Prompt = { readonly name: string; readonly about: Words; readonly hi
  */
 export type Readme = { readonly en?: string; readonly zh?: string; readonly base?: string };
 /** How a model's vendor is reached: the person's balance, their own API key, or their own subscription there. */
-export { WAYS, type Way };
+export { WAYS, type Way, type WayOn };
 export type Section = "data" | "extensions" | "models";
 export const SECTIONS: readonly Section[] = ["data", "extensions", "models"];
 /** A vendor's logo or a line icon by name, drawn by the page's marks, or a drawing of the package's own; a record without one shows its initial. */
@@ -96,7 +96,7 @@ export type Plugin = {
    * Settings ask the person for. `fields` words each field the source's Settings ask for by the gate's name for it: its label, and the
    * line under it where it says more than the label.
    */
-  readonly source?: { readonly name: string; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly aspects: Readonly<Record<string, Words>>; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
+  readonly source?: { readonly name: string; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
   /**
    * A model maker: who makes the models, whether they answer in chat, and the ways the maker can be reached; `subscription` is the plans the
    * maker's subscription is sold as, where they are not the maker's name. `keys` and `accounts` are the providers, in the platform's own lists,
@@ -293,7 +293,6 @@ function readPlugin(value: Value, at: string): Plugin {
   });
   const source = optional(given["source"], (one) => {
     const s = obj(one, `${at}.source`);
-    const aspects = obj(s["aspects"] ?? {}, `${at}.source.aspects`);
     const fields = optional(s["fields"], (value) => Object.freeze(Object.fromEntries(Object.entries(obj(value, `${at}.source.fields`)).map(([field, said]) => {
       const f = obj(said, `${at}.source.fields.${field}`);
       const extra = Object.keys(f).find((key) => key !== "label" && key !== "help");
@@ -312,7 +311,7 @@ function readPlugin(value: Value, at: string): Plugin {
     }))));
     // A region's name, by the region the gate lists a connection's reach in.
     const regions = optional(s["regions"], (value) => Object.freeze(Object.fromEntries(Object.entries(obj(value, `${at}.source.regions`)).map(([region, said]) => [region, words(said, `${at}.source.regions.${region}`)]))));
-    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), aspects: Object.freeze(Object.fromEntries(Object.entries(aspects).map(([aspect, said]) => [aspect, words(said, `${at}.source.aspects.${aspect}`)]))), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
+    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
   });
   const model = optional(given["model"], (one) => {
     const m = obj(one, `${at}.model`);
@@ -451,7 +450,7 @@ export function ourRecord(pkg: NpmPackage, on: (name: string) => string | undefi
   return withNpm(ourRecordOf(pkg, on, dropped), pkg);
 }
 /** What the page reads of a package's source: each key of it, and each of its lines. */
-const SOURCE_KEYS: readonly string[] = ["name", "baseWhy", "ownKey", "help", "aspects", "fields", "lines", "regions"];
+const SOURCE_KEYS: readonly string[] = ["name", "baseWhy", "ownKey", "help", "fields", "lines", "regions"];
 
 /**
  * A package's source, less each key and each line the page does not read, each named with a sentence: a package that says more than
@@ -643,8 +642,8 @@ export function withRecords(base: Catalogue, value: Value): Catalogue {
   return linked(plugins, over(base.bundles, extra.bundles), base.words);
 }
 
-/** A source's words, as a record of the catalogue gives them: its card's line, its fuller account, and each kind of purchase. */
-export function sourceWords(catalogue: Catalogue, name: string): { readonly about: Words; readonly description: Words; readonly aspects: Readonly<Record<string, Words>> } | undefined {
+/** A source's words, as a record of the catalogue gives them: its card's line and its fuller account. */
+export function sourceWords(catalogue: Catalogue, name: string): { readonly about: Words; readonly description: Words } | undefined {
   const plugin = catalogue.plugins.find((one) => one.source?.name === name);
-  return plugin?.source === undefined ? undefined : { about: plugin.about, description: plugin.description ?? plugin.about, aspects: plugin.source.aspects };
+  return plugin?.source === undefined ? undefined : { about: plugin.about, description: plugin.description ?? plugin.about };
 }

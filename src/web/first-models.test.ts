@@ -46,7 +46,7 @@ const chain = (change: (one: NpmPackage) => NpmPackage): readonly NpmPackage[] =
 
 it("reads a record whose builds do not read under its source's id and its dependencies, so the press reaches Jev through it", () => {
   // Topics → cx-listing-playbook, a source `playbook-alias` whose `builds` does not read → Schedule, by its dependency → Jev.
-  const ours = chain((one) => (one.name === "cx-listing-playbook" ? { ...one, uses: ["@comchatx/cx-schedule"], comchatx: { ...one.comchatx, source: { name: "playbook-alias", aspects: {} }, builds: "bad" } }
+  const ours = chain((one) => (one.name === "cx-listing-playbook" ? { ...one, uses: ["@comchatx/cx-schedule"], comchatx: { ...one.comchatx, source: { name: "playbook-alias" }, builds: "bad" } }
     : one.name === "@comchatx/cx-schedule" ? { ...one, comchatx: { ...one.comchatx, builds: ["jev"] } } : one));
   expect(pressed(ours)).toEqual(["jev"]);
   expect(catalogueWith(ours, OFFICIAL, () => {}).plugins.find((plugin) => plugin.box?.package === "cx-listing-playbook")?.id).toBe("playbook-alias");

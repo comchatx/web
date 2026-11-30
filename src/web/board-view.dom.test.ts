@@ -288,7 +288,7 @@ describe("the base's own boards at the strip", () => {
     expect(document.querySelector("#board-pending .board-empty:not([hidden]) > p")!.textContent).toBe(text("en", "board.neverYet"));
   });
 
-  it("draws a board made at the plus before the box answers and reads nothing once it does; a board the box does not make is taken back, the name said", async () => {
+  it("draws a board made at the plus once the box answers and reads nothing then; a board the box does not make is not drawn, the name said", async () => {
     const { view, backend, late, refuse } = own({ [TASKS_TAB]: [], Reports: [card("r.md", 5)] });
     await view.read();
     view.showTab("Reports");
@@ -296,22 +296,21 @@ describe("the base's own boards at the strip", () => {
     late.hold = Promise.withResolvers<void>();
     document.querySelector<HTMLButtonElement>(".board-add")!.click();
     await settle();
-    expect([view.tab, names(), document.activeElement]).toEqual(["Board 1", ["Board 1", "Reports", TASKS_TAB], tabNamed("Board 1")]);
+    expect([view.tab, names()]).toEqual(["Reports", ["Reports", TASKS_TAB]]);
     late.hold.resolve();
     await settle();
-    expect([view.tab, names(), backend.board.mock.calls.length - reads]).toEqual(["Board 1", ["Board 1", "Reports", TASKS_TAB], 0]);
+    expect([view.tab, names(), document.activeElement, backend.board.mock.calls.length - reads]).toEqual(["Board 1", ["Board 1", "Reports", TASKS_TAB], tabNamed("Board 1"), 0]);
     view.showTab("Reports");
     late.hold = Promise.withResolvers<void>();
     refuse.next = new BoardRefused("name_taken");
     document.querySelector<HTMLButtonElement>(".board-add")!.click();
     await settle();
-    expect([view.tab, names()]).toEqual(["Board 2", ["Board 1", "Board 2", "Reports", TASKS_TAB]]);
     late.hold.resolve();
     await settle();
-    expect([view.tab, names(), document.activeElement, note()]).toEqual(["Reports", ["Board 1", "Reports", TASKS_TAB], document.querySelector(".board-add"), text("en", "base.nameTaken")]);
+    expect([view.tab, names(), note()]).toEqual(["Reports", ["Board 1", "Reports", TASKS_TAB], text("en", "base.nameTaken")]);
   });
 
-  it("takes a deleted board away at 删除 before the box answers and reads nothing once it does; one the box refuses comes back with the card saying why", async () => {
+  it("takes a deleted board away once the box answers 删除 and reads nothing then; one the box refuses stays, with the card saying why", async () => {
     const { view, backend, late, refuse, held } = own({ [TASKS_TAB]: [], Reports: [card("r.md", 5)], Watch: [card("w.md", 3)] });
     await view.read();
     view.showTab("Reports");
@@ -322,7 +321,7 @@ describe("the base's own boards at the strip", () => {
     key(tabNamed("Reports"), "Delete");
     press();
     await settle();
-    expect([ask(), names(), view.tab, document.activeElement]).toEqual([null, ["Watch", TASKS_TAB], "Watch", tabNamed("Watch")]);
+    expect([ask(), names(), view.tab]).toEqual([null, ["Reports", "Watch", TASKS_TAB], "Reports"]);
     late.hold.resolve();
     await settle();
     expect([names(), view.tab, ask()!.querySelector("#board-del-what")!.textContent, held.has("Reports")]).toEqual([["Reports", "Watch", TASKS_TAB], "Reports", "cx is updating this board. Try again later.", true]);
@@ -330,10 +329,28 @@ describe("the base's own boards at the strip", () => {
     late.hold = Promise.withResolvers<void>();
     press();
     await settle();
-    expect([ask(), names()]).toEqual([null, ["Watch", TASKS_TAB]]);
+    expect([ask(), names()]).toEqual([null, ["Reports", "Watch", TASKS_TAB]]);
     late.hold.resolve();
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect([names(), view.tab, held.has("Reports"), backend.board.mock.calls.length - reads, view.page.querySelector(".unseen[role=status]")!.textContent]).toEqual([["Watch", TASKS_TAB], "Watch", false, 0, "Deleted “Reports”."]);
+  });
+
+  it("sends one delete for a board confirmed twice before the box answers the first", async () => {
+    const { view, backend, late } = own({ [TASKS_TAB]: [], Reports: [card("r.md", 5)], Watch: [card("w.md", 3)] });
+    await view.read();
+    view.showTab("Reports");
+    const confirm = (): void => {
+      key(tabNamed("Reports"), "Delete");
+      [...document.querySelector<HTMLDialogElement>("dialog.tab-ask")!.querySelectorAll("button")].find((one) => one.textContent === "Delete")!.click();
+    };
+    late.hold = Promise.withResolvers<void>();
+    confirm();
+    await settle();
+    confirm();
+    await settle();
+    late.hold.resolve();
+    await settle();
+    expect([backend.boardTab.mock.calls.filter(([asked]) => asked.op === "delete").length, names()]).toEqual([1, ["Watch", TASKS_TAB]]);
   });
 
   it("takes the door's dot with a deleted board, here or on the box: a new board of the same name carries none", async () => {
@@ -1055,20 +1072,6 @@ describe("the strip's order and the plugins' boards", () => {
     expect(framed()).toEqual([]);
     view.showTab("Restock");
     expect(framed()).toEqual(["Restock"]);
-  });
-
-  it("shows the board again where the box refused its delete, a file's tab that took its place no longer chosen", async () => {
-    const { view } = strip(["A"], { refuse: true });
-    await view.read();
-    view.openFile("report.txt", "chat");
-    view.showTab("A");
-    expect(view.visible).toBe("A");
-    document.querySelector<HTMLButtonElement>(".board-tab-wrap.on .tab-close")!.click();
-    document.querySelector<HTMLButtonElement>("dialog.tab-ask .tab-ask-acts button:last-child")!.click();
-    // While the box is asked, the file's tab after it is shown.
-    expect(view.file).toBe("report.txt");
-    await settle();
-    expect([view.visible, view.file, document.querySelector(".board-tabs [aria-selected=true] .tab-label")?.textContent]).toEqual(["A", undefined, "A"]);
   });
 
   it("asks the computer for no page when a plugin's board is closed and put back while it is off, and loads it by the read once it is on", async () => {

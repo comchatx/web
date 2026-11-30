@@ -32,7 +32,7 @@ function world(language: "en" | "zh", start: readonly Package[], over: { readonl
       if (listing !== undefined) { const at = listing; const g = Promise.withResolvers<void>(); lists.push(g); await g.promise; if (at === "now") return asked; }
       return structuredClone(box.world.list);
     },
-    sources: async () => { if (holding) { const g = Promise.withResolvers<void>(); gates.push(g); await g.promise; } return []; }, models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => { if (holding) { const g = Promise.withResolvers<void>(); gates.push(g); await g.promise; } return []; }, models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 9, 22), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-22T00:00:00Z" }),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on),
     setPackage: async (source: string, on: boolean) => { const click = await box.setPackage(source, on); return over.answered === "entry" ? bare(click) : click; },

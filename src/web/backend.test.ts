@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVERYTHING, FIRST_RELEASE, creditUsedPercent, isDefault, spentTotal, versionInUse, type Version } from "./backend.js";
+import { EVERYTHING, FIRST_RELEASE, creditUsedPercent, isDefault, spentTotal } from "./backend.js";
 import { formatMoney } from "../shared/money.js";
 
 const money = { currency: "USD", unitsPerMinor: 10 } as const;
@@ -22,17 +22,6 @@ describe("what the world behind the pages offers", () => {
     expect(Object.values(EVERYTHING).every((on) => on)).toBe(true);
     expect(Object.keys(FIRST_RELEASE).sort()).toEqual(Object.keys(EVERYTHING).sort());
     expect(Object.entries(FIRST_RELEASE).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["bringYourOwn", "bundles", "modelPlugins", "sourceKeys", "sourceSettings", "vendorTicks"]);
-  });
-});
-
-describe("a chat series", () => {
-  const version = (id: string): Version => ({ id, name: id, input: 1, output: 2 });
-  const versions = [version("six"), version("five")];
-  it("is on its latest version until the person pins one of its versions", () => {
-    expect(versionInUse({ versions })?.id).toBe("six");
-    expect(versionInUse({ versions, pinned: "five" })?.id).toBe("five");
-    expect(versionInUse({ versions, pinned: "gone" })?.id).toBe("six");
-    expect(versionInUse({ versions: [] })).toBeUndefined();
   });
 });
 

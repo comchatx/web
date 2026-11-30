@@ -1,14 +1,22 @@
+import { cardProviders, PROVIDERS } from "./model-makers.js";
+import { PLUGIN_PROVIDERS } from "./provider-packages.js";
+
 /** How many vendor places the model card has, and how many of one vendor's models it lists. */
 export const CARD_PLACES = 5;
 
 /** How a model plugin is reached: the platform's balance, the person's own key, or their account at the maker. */
 export type Way = "platform" | "key" | "account";
 export const WAYS: readonly Way[] = Object.freeze(["platform", "key", "account"]);
-/** The order of a plugin's ways where the person kept none: their own key, then their account, then the balance. */
-export const DEFAULT_WAYS: readonly Way[] = Object.freeze(["key", "account", "platform"]);
 
-/** A model plugin the person installed: whether it is on, and the ways it is reached in the order cx uses them. */
-export type PluginChoice = { readonly on: boolean; readonly ways: readonly Way[] };
+/** One way of a card that is on: the balance, or a key or a sign-in at one of the card's providers, the door pi holds one credential at. */
+export type WayOn = "platform" | `key:${string}` | `account:${string}`;
+/** A door's entry in a card's ways. */
+export const wayAt = (way: "key" | "account", provider: string): WayOn => `${way}:${provider}`;
+
+/** A model plugin the person installed: whether it is on, and the ways that are on, in no order. */
+/** A way as stored: the balance, one door, or, in a record written before a way named its door, a bare kind (`waysOn`). */
+export type StoredWay = WayOn | "key" | "account";
+export type PluginChoice = { readonly on: boolean; readonly ways: readonly StoredWay[] };
 
 /**
  * What a person chose for the model card and their model plugins. `vendors` are the cards taking the chat card's places, in the order
@@ -56,13 +64,13 @@ const list = (value: unknown, word: RegExp, most = CARD_PLACES): readonly string
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A record keyed by card, each value read by `read`, or nothing when any card or value breaks the shape. */
-function byCard<T>(value: unknown, read: (one: unknown) => T | undefined): Readonly<Record<string, T>> | undefined {
+function byCard<T>(value: unknown, read: (one: unknown, card: string) => T | undefined): Readonly<Record<string, T>> | undefined {
   if (!isObject(value)) return undefined;
   const entries = Object.entries(value);
   if (entries.length > MAX_VENDORS_WITH_MODELS) return undefined;
   const out: Record<string, T> = {};
   for (const [card, one] of entries) {
-    const read1 = VENDOR.test(card) ? read(one) : undefined;
+    const read1 = VENDOR.test(card) ? read(one, card) : undefined;
     if (read1 === undefined) return undefined;
     out[card] = read1;
   }
@@ -76,12 +84,30 @@ const readPins = (value: unknown): Readonly<Record<string, string>> | undefined 
   return entries.length <= MAX_SERIES && entries.every(([series, version]) => MODEL.test(series) && typeof version === "string" && MODEL.test(version)) ? Object.freeze({ ...value as Record<string, string> }) : undefined;
 };
 
+/** How many ways one card may hold on: the balance and every door the largest card has, with room. */
+const MAX_WAYS = 16;
+const DOOR = /^(key|account):([A-Za-z0-9][A-Za-z0-9._:-]{0,127})$/;
+
+/** A card's doors of one kind: its providers, and a plugin card's own, where pi holds that kind of credential. */
+export const cardDoors = (card: string, way: "key" | "account"): readonly string[] =>
+  [...cardProviders(card), ...Object.keys(PLUGIN_PROVIDERS).filter((provider) => PLUGIN_PROVIDERS[provider] === card)]
+    .filter((provider) => (way === "key" ? PROVIDERS[provider]?.key === true : PROVIDERS[provider]?.signIn !== undefined));
+
+/** A card's ways exactly as stored, a bare kind among them: the record is read and written as it is, and only checked. */
 const readPlugin = (value: unknown): PluginChoice | undefined => {
   if (!isObject(value) || Object.keys(value).sort().join() !== "on,ways" || typeof value["on"] !== "boolean") return undefined;
   const ways = value["ways"];
-  if (!Array.isArray(ways) || ways.length > WAYS.length || !ways.every((way) => WAYS.includes(way as Way)) || new Set(ways).size !== ways.length) return undefined;
-  return Object.freeze({ on: value["on"], ways: Object.freeze([...ways as Way[]]) });
+  if (!Array.isArray(ways) || ways.length > MAX_WAYS || new Set(ways).size !== ways.length) return undefined;
+  if (!ways.every((way) => way === "platform" || way === "key" || way === "account" || (typeof way === "string" && DOOR.test(way)))) return undefined;
+  return Object.freeze({ on: value["on"], ways: Object.freeze([...ways as StoredWay[]]) });
 };
+
+/**
+ * The ways on at a card, door by door. A record written before a way named its door holds a bare `"key"` or `"account"`, read here as every
+ * door of that kind on the card being on; the record itself is never rewritten, and the page's next write for the card names its doors.
+ */
+export const waysOn = (plugin: PluginChoice, card: string): readonly WayOn[] =>
+  Object.freeze([...new Set(plugin.ways.flatMap((way): readonly WayOn[] => (way === "key" || way === "account" ? cardDoors(card, way).map((provider) => wayAt(way, provider)) : [way])))]);
 
 /** The record as sent or stored, or nothing when any part breaks the shape: a list longer than five, a repeat, an unknown key. */
 export function readCardChoices(value: unknown): CardChoices | undefined {

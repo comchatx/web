@@ -41,7 +41,7 @@ it("lays anything a person presses on one ground under the pointer, the same nam
   expect(apart(value("raised"), value("hover"))).toBeLessThan(4);
   expect(apart(value("raised"), value("float-hover"))).toBeGreaterThanOrEqual(12);
   expect(css).toContain(":root { --shade: var(--float-hover); }");
-  expect(css).toContain("\nbutton:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) { background: var(--shade); }");
+  expect(css).toContain("\nbutton:hover:not(:disabled, [aria-describedby=\"pl-held-why\"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) { background: var(--shade); }");
   // A quote's remove and retry, the model's trigger and its card's rows, the settings window's close and its linked lines
   // (its menu's rows are the set's, on the float's own ground), cx's go, a tab's close, a message's actions, a link drawn as a button, a way.
   const pressed = [

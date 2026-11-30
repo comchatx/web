@@ -11,8 +11,6 @@ export const BOX_ENDS_BY_MS = 241_000;
 export const WAIT_BOUND_MS = BOX_ENDS_BY_MS + 2 * REREAD_MS;
 /** The rejection of a click the bound passed with no end said: neither done nor failed. */
 export const UNENDED = "unended";
-/** The rejection of a click a sleeping computer keeps: it ends at the computer's next start. */
-export const ASLEEP = "asleep";
 
 /**
  * The rejection of clicks cx's computer ended as failed: its message is the first one's reason, as a click's refusal always was, and
@@ -43,7 +41,6 @@ const folds = (one: Click["op"], other: Click["op"]): boolean => one === other |
  */
 export class Clicks {
   readonly #read: () => Promise<PackageList>;
-  readonly #asleep: () => boolean;
   readonly #now: () => number;
   readonly #batches = new Set<Batch>();
   readonly #said = new Set<string>();
@@ -53,8 +50,7 @@ export class Clicks {
   #kept: Promise<PackageList> | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
 
-  /** `asleep` is whether cx's computer is off, as cx's card holds it: a list cannot say so. */
-  constructor(read: () => Promise<PackageList>, asleep: () => boolean, now: () => number = Date.now) { this.#read = read; this.#asleep = asleep; this.#now = now; }
+  constructor(read: () => Promise<PackageList>, now: () => number = Date.now) { this.#read = read; this.#now = now; }
 
   /** The ends this watcher has already answered a click with, by `${source}\u0000${at}`: the page does not say them a second time. */
   get said(): ReadonlySet<string> { return this.#said; }
@@ -98,7 +94,7 @@ export class Clicks {
 
   /**
    * Settles when every click has ended: `done` when the list said each one done, `unsaid` when one ended and the list keeps no word of
-   * how; rejects with the first failed click's reason, with `ASLEEP` where the computer sleeps, or with `UNENDED`.
+   * how; rejects with the first failed click's reason, or with `UNENDED`.
    */
   ended(clicks: readonly Click[]): Promise<"done" | "unsaid"> {
     if (clicks.length === 0) return Promise.resolve("done");
@@ -145,7 +141,5 @@ export class Clicks {
         return;
       }
     }
-    // Nothing wakes a sleeping computer: a click it has not ended waits from the first list that says so, and no clock runs for work it is not doing.
-    if (this.#asleep()) this.#end(batch, () => batch.reject(new Error(ASLEEP)));
   }
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EVERYTHING, FIRST_RELEASE, type Backend, type Features, type Me, type NpmPackage, type Package, type Source } from "./backend.js";
+import { ComputerOff, EVERYTHING, FIRST_RELEASE, type Backend, type Features, type Me, type NpmPackage, type Package, type Source } from "./backend.js";
 import { CATALOGUE } from "./canned-catalogue.js";
 import { ourRecord, type Catalogue } from "./catalogue.js";
 import { PlatformBackend } from "./platform-backend.js";
@@ -12,7 +12,7 @@ const signedIn = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 1
 const SEPTEMBER = Date.UTC(2026, 8, 1);
 
 /** A platform that lists Keepa as a source and answers every read and write its page makes, holding what was saved as a platform would. */
-function world(over: { features?: Features; catalogue?: Catalogue; source?: Partial<Source>; language?: "en" | "zh"; gone?: boolean; held?: string; npm?: (name: string, version?: string) => Promise<NpmPackage> } = {}) {
+function world(over: { features?: Features; catalogue?: Catalogue; source?: Partial<Source>; language?: "en" | "zh"; gone?: boolean; held?: string; list?: "off" | "failed" | "row" | "waiting"; modelsUnread?: boolean; sourcesUnread?: boolean; waits?: string; ends?: readonly unknown[]; npm?: (name: string, version?: string) => Promise<NpmPackage> } = {}) {
   const calls: string[] = [];
   /** The writes that are refused, by name; a test adds and removes them as it goes. */
   const fails = new Set<string>();
@@ -27,7 +27,7 @@ function world(over: { features?: Features; catalogue?: Catalogue; source?: Part
   });
   const keepa = (): Source => ({
     name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, enabled: true, spent: 0,
-    aspects: [{ aspect: "amazon/us/<asin>/product", native: 14 }], rawBound: 50, freshness: { "amazon/us/<asin>/product": "1h" },
+    rawBound: 50,
     month: { since: SEPTEMBER, spent: 11_760 }, ...over.source, ...("ownKey" in (over.source ?? {}) && over.source?.ownKey === undefined ? {} : { ownKey: { held } }),
   }) as unknown as Source;
   const catalogue = over.catalogue ?? CATALOGUE;
@@ -35,16 +35,24 @@ function world(over: { features?: Features; catalogue?: Catalogue; source?: Part
   const version = over.held ?? catalogue.plugins.find((one) => one.id === "keepa")?.version ?? "0.1.0";
   const box = clickStub(over.gone === true ? [] : [{ name: "keepa", version, source: "npm:cx-keepa" } as Package]);
   const click = (name: "installPackage" | "setPackage") => { const said = record(name); return async (source: string, on: boolean) => { await said(source, on); return box[name](source, on); }; };
+  // The platform's answer from a row that kept no list of the computer's, read by its own adapter: what waits, and no packages.
+  const fromRow = new PlatformBackend({
+    fetch: (async () => Response.json({ ok: true, waiting: over.waits === "" ? [] : [{ id: "00000000000000a1", op: "install", source: over.waits ?? "npm:cx-sources" }], ends: over.ends ?? [] })) as unknown as typeof globalThis.fetch,
+    eventSource: () => { throw new Error("not read"); }, clientId: "web-tab", go: () => undefined,
+    leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined }, now: () => Date.now(),
+  });
   const backend = {
     features: over.features ?? EVERYTHING, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    series: async () => ({}), catalogue: async () => catalogue, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: over.npm ?? (async () => { throw new Error("unknown_package"); }), packages: box.packages, sources: async () => { const asked = [keepa()]; if (holding) { const gate = Promise.withResolvers<void>(); gates.push(gate); await gate.promise; } return asked; },
-    modelPlugins: async () => [], models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
+    sells: async () => ({}), catalogue: async () => catalogue, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: over.npm ?? (async () => { throw new Error("unknown_package"); }),
+    // cx's computer off answers no list, as does one whose read failed; read, the list names Keepa or, gone, nothing.
+    packages: over.list === "off" ? async () => { throw new ComputerOff(); } : over.list === "failed" ? async () => { throw new Error("no answer"); } : over.list === "row" ? () => fromRow.packages() : over.list === "waiting" ? async () => ({ packages: [], onImage: [], waiting: [{ id: "00000000000000a1", op: "install" as const, source: over.waits ?? "npm:cx-keepa" }], ends: [] }) : box.packages, sources: async () => { if (over.sourcesUnread === true) throw new Error("no answer"); const asked = [keepa()]; if (holding) { const gate = Promise.withResolvers<void>(); gates.push(gate); await gate.promise; } return asked; },
+    modelPlugins: async () => { if (over.modelsUnread === true) throw new Error("no answer"); return []; }, models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
     // The clock stands in another month than the source's own, so a month's name can only come from the source's month.
     now: () => Date.parse("2026-10-02"),
     saveSourceKey: record("saveSourceKey", () => { held = true; }), removeSourceKey: record("removeSourceKey", () => { held = false; }),
     installPackage: click("installPackage"), setPackage: click("setPackage"),
   } as unknown as Backend;
-  const view = new PluginsPage({ say: (key, values) => text(over.language ?? "en", key as StringKey, values), language: () => over.language ?? "en", backend, me: () => signedIn, ask: vi.fn(), announce: vi.fn(), changed: async () => {} });
+  const view = new PluginsPage({ say: (key, values) => text(over.language ?? "en", key as StringKey, values), language: () => over.language ?? "en", backend, me: () => signedIn, ask: vi.fn(), announce: vi.fn(), changed: async () => {}, ...(over.list === "off" ? { power: () => "off" as const } : {}) });
   document.body.append(view.element);
   return { view, backend, calls, fails, hold: () => { holding = true; }, gates };
 }
@@ -59,7 +67,7 @@ const words = (root: ParentNode, selector: string): readonly string[] => all(roo
 const body = (view: PluginsPage): Element => view.element.querySelector(".pl-tabbody")!;
 const headings = (view: PluginsPage): readonly string[] => words(body(view), "section > h2");
 const press = async (control: Element | null | undefined): Promise<void> => { (control as HTMLElement).focus(); (control as HTMLElement).click(); await settle(); };
-const type = (view: PluginsPage, selector: string, value: string): void => { view.element.querySelector<HTMLInputElement>(selector)!.value = value; };
+const type = (view: PluginsPage, selector: string, value: string): void => { const field = view.element.querySelector<HTMLInputElement>(selector)!; field.value = value; field.dispatchEvent(new Event("input")); };
 
 afterEach(() => { document.body.replaceChildren(); location.hash = ""; });
 
@@ -85,6 +93,56 @@ it("keeps a source's key saved when a read begun before the save lands after the
   expect(keyRow()).toEqual([true, ["Key saved."], ["Use"]]);
 });
 
+it("opens a source's key to the account's read whatever cx's computer's list says, and shuts it only where the list was read and names no Keepa", async () => {
+  const field = (view: PluginsPage): HTMLInputElement => body(view).querySelector<HTMLInputElement>("input.pl-key")!;
+  for (const [list, gone] of [["off", false], ["failed", false], ["off", true], ["failed", true]] as const) {
+    const { view, calls } = world({ list, gone });
+    await opened(view, "settings");
+    // The field is open; Save waits only for a key typed, as it does with the list read.
+    expect([body(view).querySelector("#pl-after-install"), field(view).disabled, body(view).querySelector<HTMLButtonElement>("button.primary")!.disabled], `${list} ${gone}`).toEqual([null, false, true]);
+    type(view, "input.pl-key", "k-1");
+    expect(body(view).querySelector<HTMLButtonElement>("button.primary")!.disabled, `${list} ${gone}`).toBe(false);
+    await press(body(view).querySelector("button.primary"));
+    expect(calls, `${list} ${gone}`).toEqual(['saveSourceKey("keepa","k-1")']);
+    document.body.replaceChildren();
+  }
+  // Read, a list that names no Keepa is the one place its Settings wait for the install.
+  const { view, calls } = world({ gone: true });
+  await opened(view, "settings");
+  expect([body(view).firstElementChild!.textContent, field(view).disabled]).toEqual(["Install to set these up.", true]);
+  await press(body(view).querySelector("button.primary"));
+  expect(calls).toEqual([]);
+});
+
+it("opens a source's key where the platform answered what waits from a row with no list kept, reading what waits as before", async () => {
+  const { view, calls, backend } = world({ list: "row" });
+  const read = await backend.packages();
+  expect([read.unlisted, read.packages, read.waiting?.map((one) => `${one.op} ${one.source}`)]).toEqual([true, [], ["install npm:cx-sources"]]);
+  await opened(view, "settings");
+  expect([body(view).querySelector("#pl-after-install"), body(view).querySelector<HTMLInputElement>("input.pl-key")?.disabled]).toEqual([null, false]);
+  type(view, "input.pl-key", "k-1");
+  await press(body(view).querySelector("button.primary"));
+  expect(calls).toEqual(['saveSourceKey("keepa","k-1")']);
+});
+
+it("keeps an installed source's ⋮ in its header where only the account's model plugins could not be read: it follows the list and the sources", async () => {
+  for (const [over, shown] of [[{ modelsUnread: true }, true], [{ list: "failed" }, false]] as const) {
+    const { view } = world(over);
+    await opened(view);
+    expect(view.element.querySelector(".pl-head-tools .pl-more") !== null, JSON.stringify(over)).toBe(shown);
+    document.body.replaceChildren();
+  }
+});
+
+it("opens a source's key where the account's model plugins could not be read, its sources read", async () => {
+  const { view, calls } = world({ modelsUnread: true });
+  await opened(view, "settings");
+  expect([body(view).querySelector("#pl-after-install"), body(view).querySelector<HTMLInputElement>("input.pl-key")?.disabled]).toEqual([null, false]);
+  type(view, "input.pl-key", "k-1");
+  await press(body(view).querySelector("button.primary"));
+  expect(calls).toEqual(['saveSourceKey("keepa","k-1")']);
+});
+
 it("keeps a source's Settings whole once it is not installed, with what was saved for it, and draws them at the first release too", async () => {
   const { view } = world({ gone: true, source: { enabled: false, ownKey: { held: true } } });
   await opened(view, "settings");
@@ -107,7 +165,7 @@ it("draws a source's Settings as who pays, a ruled section, and offers neither a
   expect(headings(zh.view)).toEqual(["付费方式"]);
 });
 
-it("pays a source from the balance or with the person's own key, one at a time: Save takes the key, Key saved. stands by Remove key, and Use goes back", async () => {
+it("pays a source from the balance or with the person's own key, one at a time: Save, off while the box is empty, takes the key, Key saved. stands by Remove key, and Use goes back", async () => {
   const { view, calls } = world();
   await opened(view, "settings");
   const pay = (): Element => all(body(view), "section").at(-1)!;
@@ -116,13 +174,13 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   expect(pay().querySelector(":scope > p")).toBeNull();
   expect(rows()).toEqual([
     ["Balance", "Paid from your balance at $1/1,000,000 tokens."],
-    ["API key", "Keepa bills your own account; ComChatX charges nothing.", "INPUT.pl-key:", "BUTTON.primary:Save", "P.quiet.pl-field-note:"],
+    ["API key", "Keepa bills your own account; ComChatX charges nothing.", "INPUT.pl-key:", "BUTTON.primary:Save"],
   ]);
   const field = pay().querySelector<HTMLInputElement>("input.pl-key")!;
   expect([field.type, field.placeholder, field.getAttribute("aria-label")]).toEqual(["password", "Paste your Keepa API key", "Paste your Keepa API key"]);
-  await press(pay().querySelector("button.primary"));
-  expect(calls).toEqual([]);
-  expect(pay().querySelector(".pl-field-note")!.textContent).toBe("Paste a key first.");
+  // Save takes no press while the box is empty, nor while it holds spaces alone.
+  type(view, "input.pl-key", "  ");
+  expect(pay().querySelector<HTMLButtonElement>("button.primary")!.disabled).toBe(true);
   type(view, "input.pl-key", " k-1 ");
   await press(pay().querySelector("button.primary"));
   expect(calls).toEqual(['saveSourceKey("keepa","k-1")']);
@@ -142,13 +200,12 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   expect(all(pay(), "[data-focus]").map((one) => `${one.textContent}:${one.getAttribute("data-focus")}`)).toEqual(["Use:way-platform", "Key saved.:way-key", "Remove key:way-forget"]);
   await press(all(pay(), "button").find((one) => one.textContent === "Use"));
   expect(calls.at(-1)).toBe('removeSourceKey("keepa")');
-  // Use went with the key: the keyboard is on the key's row, where one can be saved again.
-  expect(document.activeElement).toBe(pay().querySelector("button.primary"));
-  expect(document.activeElement?.textContent).toBe("Save");
+  // Use went with the key: the keyboard is in the key's box, where one can be saved again.
+  expect(document.activeElement).toBe(pay().querySelector("input.pl-key"));
   type(view, "input.pl-key", "k-2");
   await press(pay().querySelector("button.primary"));
   await press(all(pay(), "button").find((one) => one.textContent === "Remove key"));
-  expect([calls.at(-1), document.activeElement?.textContent]).toEqual(['removeSourceKey("keepa")', "Save"]);
+  expect([calls.at(-1), document.activeElement === pay().querySelector("input.pl-key")]).toEqual(['removeSourceKey("keepa")', true]);
   expect(headings(view)).toEqual(["How it is paid"]);
   expect(rows()[0]).toEqual(["Balance", "Paid from your balance at $1/1,000,000 tokens."]);
   const zh = world({ source: { ownKey: { held: true } }, language: "zh" });
@@ -178,14 +235,15 @@ it("offers no key row on a source that takes none", async () => {
   expect(words(all(body(view), "section").at(-1)!, ".pl-row-text strong")).toEqual(["Balance"]);
 });
 
-it("says a source's Pricing as what a dollar buys of a product, in each language, with no table of the source's own unit", async () => {
+it("says a source's Pricing as its unit price, in each language, with no table and no count of products a dollar buys", async () => {
   const en = world();
   await opened(en.view);
-  expect([en.view.element.querySelector(".pl-table"), en.view.element.textContent!.includes(" buys about ")]).toEqual([null, true]);
+  expect([en.view.element.querySelector(".pl-table"), en.view.element.textContent!.includes(" buys about "), en.view.element.textContent!.includes("Paid from your balance at ")]).toEqual([null, false, true]);
   const zh = world({ language: "zh" });
   await opened(zh.view);
   expect(zh.view.element.querySelector(".pl-table")).toBeNull();
-  expect(zh.view.element.textContent).toMatch(/大约可以查 [\d,]+ 个商品的数据。/);
+  expect(zh.view.element.textContent).not.toMatch(/大约可以查/);
+  expect(zh.view.element.textContent).toMatch(/从你的余额扣费。/);
 });
 
 it("draws a source's README as its Overview, and the own-key sentence in the side card's How you pay only where its Settings draws the key's row", async () => {
@@ -341,4 +399,106 @@ it("asks again for a package of ours whose catalogue record npm answered in part
     // Read whole, the record is drawn from that read and asked no more, however many tabs open after.
     expect([held, between, view.element.querySelector(".pl-readme")?.textContent?.includes("Recovered cx-keepa@2.0.0."), asked]).toEqual([held, between, true, ["2.0.0", "2.0.0"]]);
   }
+});
+
+describe("each control reads the one read that holds its fact", () => {
+  const discover = async (view: PluginsPage): Promise<void> => { await view.load(); view.show({ kind: "home", view: "discover", filter: "all" } as never); await settle(); };
+  const yours = async (view: PluginsPage): Promise<void> => { await view.load(); view.show({ kind: "home", view: "yours", filter: "all" } as never); await settle(); };
+  /** What stands in Keepa's card's corner: +, ✓, a ring for what waits (the queue's, or the install the page heard turning), or nothing. */
+  const corner = (view: PluginsPage): string => {
+    const card = all(view.element, "[data-focus='act #/plugins/p/keepa']")[0];
+    return card === undefined ? "none" : card.classList.contains("pl-queued") || card.classList.contains("pl-act-doing") ? "waits" : card.tagName === "BUTTON" ? "+" : "✓";
+  };
+  /** A record header's tools: the ring of what waits, or + Install. */
+  const head = (view: PluginsPage): readonly [boolean, readonly string[]] => [view.element.querySelector(".pl-head-tools .pl-queued, .pl-head-tools .pl-act-doing") !== null, words(view.element, ".pl-head-tools button.primary")];
+
+  it("draws neither + nor ✓ on Discover where the platform answered only what waits, the box's list not known", async () => {
+    const { view } = world({ list: "row" });
+    await discover(view);
+    expect(corner(view)).toBe("none");
+  });
+
+  it("draws Keepa's ring on Discover and on its record where the platform answered only what waits, and Keepa's install waits", async () => {
+    const { view } = world({ list: "row", waits: "npm:cx-keepa" });
+    await discover(view);
+    expect(corner(view)).toBe("waits");
+    await opened(view);
+    expect(head(view)).toEqual([true, []]);
+  });
+
+  it("says nothing of Yours being empty where the platform answered only that nothing waits, the box's list not known", async () => {
+    const { view } = world({ list: "row", waits: "" });
+    await yours(view);
+    expect([view.element.textContent?.includes(text("en", "pl.noneYours")), view.element.textContent?.includes(text("en", "pl.unread"))]).toEqual([false, false]);
+  });
+
+  it("names no part of a bundle not installed and offers no Install the rest where the box's list is not known", async () => {
+    const { view } = world({ list: "row", waits: "npm:cx-nothing-of-its" });
+    await view.load();
+    const bundle = CATALOGUE.bundles.find((one) => one.members.includes("keepa"))!;
+    view.show({ kind: "bundle", id: bundle.id } as never);
+    await settle();
+    expect([all(view.element, ".pl-head .pl-head-off").length, all(view.element, ".pl-head-tools button").length]).toEqual([0, 0]);
+    // With a member's own install waiting, the bundle draws that it is being installed, and says no member is not installed.
+    document.body.replaceChildren();
+    const waiting = world({ list: "row", waits: "npm:cx-keepa" }).view;
+    await waiting.load();
+    waiting.show({ kind: "bundle", id: bundle.id } as never);
+    await settle();
+    expect([all(waiting.element, ".pl-head .pl-head-off").length, all(waiting.element, ".pl-head-tools [aria-busy='true']").length]).toEqual([0, 1]);
+  });
+
+  for (const over of [{ modelsUnread: true }, { sourcesUnread: true }] as const) {
+    it(`draws Keepa ✓ on Discover and its row on Yours, with no word that the installed list failed, where only ${Object.keys(over)[0]}`, async () => {
+      const { view } = world(over);
+      await discover(view);
+      expect([corner(view), view.element.textContent?.includes(text("en", "pl.unread"))]).toEqual(["✓", false]);
+      await yours(view);
+      expect([all(view.element, ".pl-row").length > 0, view.element.textContent?.includes(text("en", "pl.unread"))]).toEqual([true, false]);
+    });
+  }
+
+  it("says no member of a bundle not installed on its Overview where the platform answered only what waits, its sources read", async () => {
+    const { view } = world({ list: "row", waits: "npm:cx-nothing-of-its" });
+    await view.load();
+    const bundle = CATALOGUE.bundles.find((one) => one.members.includes("keepa"))!;
+    view.show({ kind: "bundle", id: bundle.id } as never);
+    await settle();
+    const rows = words(view.element, ".pl-side-row");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((one) => one.includes(text("en", "pl.side.notInstalled")))).toEqual([]);
+  });
+
+  /** The Overview's line for Keepa on the bundle that installs it, as the record's sources list draws it. */
+  const overviewLine = async (view: PluginsPage): Promise<string> => {
+    await view.load();
+    view.show({ kind: "bundle", id: CATALOGUE.bundles.find((one) => one.members.includes("keepa"))!.id } as never);
+    await settle();
+    return all(view.element, ".pl-side-row").find((one) => one.getAttribute("href") === "#/plugins/p/keepa")?.textContent ?? "no row";
+  };
+
+  it("says nothing of Keepa's installation on its bundle's Overview where the queue holds Keepa's own install, keeping its row", async () => {
+    for (const list of ["row", "waiting"] as const) {
+      const line = await overviewLine(world({ list, waits: "npm:cx-keepa" }).view);
+      expect([line === "no row", line.includes(text("en", "pl.side.notInstalled"))], list).toEqual([false, false]);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("says Keepa is not installed on its bundle's Overview where the list answered without it and the queue holds another's install", async () => {
+    const line = await overviewLine(world({ list: "waiting", waits: "npm:cx-nothing-of-its" }).view);
+    expect(line.includes(text("en", "pl.side.notInstalled"))).toBe(true);
+  });
+
+  it("draws a failed update the queue's ends hold where the platform answered only that nothing waits, the box's list not known", async () => {
+    const { view } = world({ list: "row", waits: "", ends: [{ op: "update", source: "npm:cx-keepa", ok: false, reason: "npm_failed", at: 1 }] });
+    await yours(view);
+    expect(words(view.element, ".pl-q-state-bad")).toEqual([text("en", "pl.fail.updateHere")]);
+  });
+
+  it("draws the queue's ring, not + Install, in a record's header where only the account's model plugins could not be read and its install waits", async () => {
+    const { view } = world({ list: "waiting", modelsUnread: true });
+    await opened(view);
+    expect(head(view)).toEqual([true, []]);
+  });
 });

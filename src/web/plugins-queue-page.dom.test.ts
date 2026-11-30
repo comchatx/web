@@ -27,7 +27,7 @@ function world(start: readonly Package[] = [], answering: () => boolean = () => 
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => catalogue, packages: async () => box.packages(),
-    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 10, 10), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-11-10T00:00:00Z" }),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on), updatePackage: (source: string) => box.updatePackage(source),
     cancelClick: vi.fn((id: string) => box.cancelClick(id)), forgetFailure: vi.fn((source: string) => box.forgetFailure(source)),
@@ -43,20 +43,17 @@ function world(start: readonly Package[] = [], answering: () => boolean = () => 
 const yours = async (page: PluginsPage): Promise<void> => { location.hash = "#/plugins/yours/all"; page.show({ kind: "home", view: "yours", filter: "all" }); await settle(); };
 const rows = (page: PluginsPage): readonly string[] => [...page.element.querySelectorAll<HTMLElement>(".pl-queue li")].map((one) => `${one.querySelector("strong")?.textContent} ${one.querySelector(".pl-row-end .pl-q-state-word")?.textContent}`);
 const focused = (): string | null => document.activeElement?.getAttribute("data-focus") ?? null;
-const sleeping = async (box: ReturnType<typeof clickStub>, sources: readonly string[]): Promise<void> => { box.world.list = { ...box.world.list, asleep: true }; for (const one of sources) await box.installPackage(one, true); };
+const pressed = async (box: ReturnType<typeof clickStub>, sources: readonly string[]): Promise<void> => { for (const one of sources) await box.installPackage(one, true); };
 
 it("draws the queue first in Yours, before every shelf, its rows in the order the computer runs them and each where it stands", async () => {
   vi.useFakeTimers();
   const { box, page } = world([{ name: "pdf", version: "1.0.0", source: "npm:pdf", enabled: true } as Package]);
-  await sleeping(box, ["npm:lw", "npm:kp"]);
+  await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
   expect(page.element.querySelector(".pl-body > *, .pl-page section")?.id).toBe("queue");
-  expect(rows(page)).toEqual(["Listing writer cx 的电脑开启后安装。", "Keyword planner cx 的电脑开启后安装。"]);
   // What waits is in the queue, not on a shelf, until it lands.
   expect([...page.element.querySelectorAll(".pl-shelf:not(.pl-queue) a.pl-row-link")].map((one) => one.getAttribute("href"))).toEqual(["#/plugins/p/pdf"]);
-  box.world.list = { ...box.world.list, asleep: false };
-  await page.load();
   expect(rows(page)).toEqual(["Listing writer 正在安装", "Keyword planner 等待安装"]);
 });
 
@@ -99,15 +96,15 @@ it("reads the list again when cx's answer ends, however long past the bound it r
 
 it("takes a waiting row back at 取消, says so to a screen reader alone, and gives the keyboard to the next row's 取消, else the one before, else the heading", async () => {
   vi.useFakeTimers();
-  const { box, page, backend, announced, say } = world();
-  await sleeping(box, ["npm:lw", "npm:kp"]);
+  const { box, page, backend, announced, say } = world([], () => true);
+  await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
   const toast = page.element.querySelector(".pl-toast")?.textContent ?? "";
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:lw"]')!.click();
   await settle();
   expect([backend.cancelClick.mock.calls, rows(page), announced, focused(), page.element.querySelector(".pl-toast")?.textContent ?? ""])
-    .toEqual([[[box.world.sent[0]!.id]], ["Keyword planner cx 的电脑开启后安装。"], [say("pl.q.cancelledInstall", { name: "Listing writer" })], "cancel install npm:kp", toast]);
+    .toEqual([[[box.world.sent[0]!.id]], ["Keyword planner cx 回答结束后安装。"], [say("pl.q.cancelledInstall", { name: "Listing writer" })], "cancel install npm:kp", toast]);
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]')!.click();
   await settle();
   expect([page.element.querySelector(".pl-queue"), focused()]).toEqual([null, "heading"]);
@@ -115,14 +112,14 @@ it("takes a waiting row back at 取消, says so to a screen reader alone, and gi
 
 it("keeps a row the computer began before 取消 reached it, drawn as it runs, and the keyboard on it", async () => {
   vi.useFakeTimers();
-  const { box, page, announced } = world();
-  await sleeping(box, ["npm:lw", "npm:kp"]);
+  const { box, page, announced } = world([], () => true);
+  await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
   box.world.started = box.world.sent[1]!.id;
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]')!.click();
   await settle();
-  expect([rows(page), announced, focused()]).toEqual([["Listing writer cx 的电脑开启后安装。", "Keyword planner cx 的电脑开启后安装。"], [], "cancel install npm:kp"]);
+  expect([rows(page), announced, focused()]).toEqual([["Listing writer cx 回答结束后安装。", "Keyword planner cx 回答结束后安装。"], [], "cancel install npm:kp"]);
 });
 
 it("forgets a failed row at 取消, and sends it again at 重试 to the queue's end, said as every press is, the keyboard following it", async () => {
@@ -146,8 +143,8 @@ it("forgets a failed row at 取消, and sends it again at 重试 to the queue's 
 
 it("goes from a card's ring that stands still to the queue, the keyboard on the plugin's row", async () => {
   vi.useFakeTimers();
-  const { box, page, say } = world();
-  await sleeping(box, ["npm:kp"]);
+  const { box, page, say } = world([], () => true);
+  await pressed(box, ["npm:kp"]);
   await page.load();
   location.hash = "#/plugins/discover/plugins/extensions";
   page.show({ kind: "home", view: "discover", filter: "plugins", shelf: "extensions" });
@@ -177,13 +174,12 @@ it("names the install cx's computer runs for the line above the message box, and
 
 describe("around a start, the list is read again as on a computer that was on, whether or not anyone looks at the page", () => {
   const installed = [{ name: "lw", version: "1.0.0", source: "npm:lw", enabled: true }, { name: "kp", version: "1.0.0", source: "npm:kp", enabled: true }] as Package[];
-  /** Two updates pressed while the computer was off, the computer then starting, and every read of the list counted. */
+  /** Two updates waiting, the computer then starting, and every read of the list counted. */
   const pressedOff = async () => {
     vi.useFakeTimers();
     let starting = false;
     const made = world(installed, () => false, () => starting);
     const { box, backend } = made;
-    box.world.list = { ...box.world.list, asleep: true };
     await box.updatePackage("npm:lw"); await box.updatePackage("npm:kp");
     const reads = vi.fn(() => box.packages());
     (backend as { packages: () => Promise<unknown> }).packages = reads;
@@ -193,7 +189,7 @@ describe("around a start, the list is read again as on a computer that was on, w
     const { box, page, reads, start, end } = await pressedOff();
     start();
     await page.load();
-    box.release(); box.world.list = { ...box.world.list, asleep: false };
+    box.release();
     end();
     await vi.advanceTimersByTimeAsync(REREAD_MS);
     const after = reads.mock.calls.length;

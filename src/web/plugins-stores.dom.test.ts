@@ -46,11 +46,11 @@ function world(over: { connections?: readonly StoreConnection[]; saved?: boolean
     if (fails.has(name)) throw new Error("refused");
     return await then(...args);
   });
-  const spApi = (): Source => ({ name: "amazon-sp-api", supplier: "Amazon-SP-API", nativeUnit: "requests", aspects: [], enabled: connections.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 },
+  const spApi = (): Source => ({ name: "amazon-sp-api", supplier: "Amazon-SP-API", nativeUnit: "requests", enabled: connections.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 },
     fields: { client_id: pairs.length > 0, client_secret: pairs.length > 0 }, secretFields: ["client_secret"], connections: [...connections], regions: ["na", "eu", "fe"],
     connectionFields: [{ name: "store", secret: false }, { name: "region", secret: false }, { name: "refresh_token", secret: true }], paired: true, pairs: [...pairs] }) as unknown as Source;
-  const adsSource = (): Source => ({ name: "amazon-ads", supplier: "Amazon-Ads", nativeUnit: "requests", aspects: [], enabled: ads.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { client_id: false, client_secret: false }, connections: [...ads], regions: ["na", "eu", "fe"] }) as unknown as Source;
-  const keepa = { name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, aspects: [{ aspect: "amazon/us/<asin>/product", native: 14 }], enabled: true, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 118_000 }, freshness: { "amazon/<market>/<asin>/product": "1h" }, ownKey: { held: over.keepaKey === true } } as unknown as Source;
+  const adsSource = (): Source => ({ name: "amazon-ads", supplier: "Amazon-Ads", nativeUnit: "requests", enabled: ads.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { client_id: false, client_secret: false }, connections: [...ads], regions: ["na", "eu", "fe"] }) as unknown as Source;
+  const keepa = { name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, enabled: true, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 118_000 }, freshness: { "amazon/<market>/<asin>/product": "1h" }, ownKey: { held: over.keepaKey === true } } as unknown as Source;
   const box = clickStub([...(over.sources === false ? [] : [pack("cx-sources")]), ...(over.keepa === false ? [] : [pack("keepa")]), ...(over.seller === false ? [] : [pack("cx-amazon-seller")]), ...(over.installed === false ? [] : [pack("amazon-sp-api")]), ...(over.adsInstalled === true ? [pack("amazon-ads")] : [])]);
   /** A store saved under a name the platform makes in a pair, then Amazon's check; one that does not pass is removed again, with the pair made for it. */
   const connect = async (pair: string, added: boolean): Promise<ConnectionCheck> => {
@@ -66,7 +66,7 @@ function world(over: { connections?: readonly StoreConnection[]; saved?: boolean
   };
   const backend = {
     features: over.features ?? FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    series: async () => ({}), catalogue: async () => over.catalogue ?? withRecords(CATALOGUE, { plugins: [SP_RECORD] } as never), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: box.packages, sources: async () => { const asked = [keepa, spApi(), ...(over.ads === undefined ? [] : [adsSource()]), ...(over.extra ?? [])]; if (holding) { const gate = Promise.withResolvers<void>(); gates.push(gate); await gate.promise; } return asked; },
+    sells: async () => ({}), catalogue: async () => over.catalogue ?? withRecords(CATALOGUE, { plugins: [SP_RECORD] } as never), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: box.packages, sources: async () => { const asked = [keepa, spApi(), ...(over.ads === undefined ? [] : [adsSource()]), ...(over.extra ?? [])]; if (holding) { const gate = Promise.withResolvers<void>(); gates.push(gate); await gate.promise; } return asked; },
     modelPlugins: async () => [], models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
     now: () => Date.parse("2026-10-02"),
     addPair: record("addPair", async (_name: string, sent: { readonly fields: Readonly<Record<string, string>> }) => {
@@ -437,7 +437,7 @@ it("draws Keepa's Settings before install, where its own key is served, with the
   const { view } = world({ features: EVERYTHING, keepa: false });
   await opened(view, "keepa", "settings");
   expect(lineOf(view)[2]).toBe("Install to set these up.");
-  expect(controls(view).map(([place, disabled, said]) => [place, disabled, said?.split(" ")[0]])).toEqual([["INPUT", true, "pl-after-install"], ["way-key", true, "pl-after-install"]]);
+  expect(controls(view).map(([place, disabled, said]) => [place, disabled, said?.split(" ")[0]])).toEqual([["way-key", true, "pl-after-install"], ["way-key-save", true, "pl-after-install"]]);
   expect([body(view).textContent!.includes("cx uses your balance."), (body(view).querySelector("input.pl-key") as HTMLInputElement).placeholder]).toEqual([false, "Paste your Keepa API key"]);
   document.body.replaceChildren();
   const held = world({ features: EVERYTHING, keepa: false, keepaKey: true });
@@ -449,13 +449,14 @@ it("draws Keepa's Settings before install, where its own key is served, with the
   document.body.replaceChildren();
   const installed = world({ features: EVERYTHING });
   await opened(installed.view, "keepa", "settings");
-  expect([body(installed.view).querySelector("#pl-after-install"), controls(installed.view).every(([, disabled]) => !disabled), body(installed.view).textContent!.includes("cx uses your balance.")]).toEqual([null, true, false]);
+  // Every control takes a press but Save, which waits for a key in its box.
+  expect([body(installed.view).querySelector("#pl-after-install"), controls(installed.view).filter(([, disabled]) => disabled).map(([place]) => place), body(installed.view).textContent!.includes("cx uses your balance.")]).toEqual([null, ["way-key-save"], false]);
 });
 
 it("draws a disabled field and drop-down on the Plugins page as a disabled button, at full strength, every placeholder in the quiet words, which the theme holds at 4.5:1 on both grounds, and a key field that gives up its floor on a window of 21rem or less", async () => {
   const css = readFileSync("src/web/site/app.css", "utf8");
   const rule = (selector: string): string | undefined => new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(css)?.[1]?.trim();
-  expect(rule("button:disabled:not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:disabled:not(:where(.f-btn))")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;");
+  expect(rule("button:is(:disabled, [aria-describedby=\"pl-held-why\"]):not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:is(:disabled, [aria-describedby=\"pl-held-why\"]):not(:where(.f-btn))")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;");
   expect(rule(".pl-page :is(input, select, textarea):disabled")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); opacity: 1; cursor: default;");
   expect(rule(".pl-page :is(input, textarea)::placeholder")).toBe("color: var(--quiet); opacity: 1;");
   expect(css).toContain("@media (max-width: 21rem) { .pl-page .pl-key { min-width: 0; } }");
@@ -474,8 +475,8 @@ it("draws the two levels for a paired source no line names, by its declaration a
   const spApi = CATALOGUE.plugins.find((one) => one.id === "amazon-sp-api")!;
   const lines = { connect: { en: "Connect your shop", zh: "连接商店" }, canChange: { en: "cx can use your shop.", zh: "cx 可以使用你的商店。" }, rows: { en: "Shops", zh: "商店" }, add: { en: "Add a shop", zh: "添加商店" }, connected: { en: "Shop connected.", zh: "商店已连接。" } };
   const fields = { app_key: { label: { en: "App key", zh: "App key" } }, app_secret: { label: { en: "App secret", zh: "App secret" } }, access_token: { label: { en: "Access token", zh: "Access token" } }, signing_key: { label: { en: "Signing key", zh: "Signing key" } } };
-  const record = { ...spApi, id: "fixture-pairs", name: "Fixture pairs", box: { ...spApi.box!, package: "fixture-pairs-box" }, source: { name: "fixture-pairs", aspects: {}, fields, lines } };
-  const declared = { name: "fixture-pairs", supplier: "Fixture", nativeUnit: "requests", aspects: [], enabled: false, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { app_key: false, app_secret: false }, secretFields: ["app_secret"],
+  const record = { ...spApi, id: "fixture-pairs", name: "Fixture pairs", box: { ...spApi.box!, package: "fixture-pairs-box" }, source: { name: "fixture-pairs", fields, lines } };
+  const declared = { name: "fixture-pairs", supplier: "Fixture", nativeUnit: "requests", enabled: false, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { app_key: false, app_secret: false }, secretFields: ["app_secret"],
     connections: [], connectionFields: [{ name: "access_token", secret: true }, { name: "signing_key", secret: true }], paired: true, pairs: [] } as unknown as Source;
   const { view, calls } = world({ catalogue: withRecords(CATALOGUE, { plugins: [record] } as never), extra: [declared] });
   await opened(view, "fixture-pairs", "settings");
@@ -542,7 +543,7 @@ it.each([[false, "#/plugins/p/fixture-fields/settings"], [true, "#/plugins/p/fix
   // A source under a name nothing in the code knows: no stores, its own fields checked by one read; off, none is saved.
   const spApi = CATALOGUE.plugins.find((one) => one.id === "amazon-sp-api")!;
   const record = { ...spApi, id: "fixture-fields", name: "Fixture fields", box: { ...spApi.box!, package: "fixture-fields-box" }, source: { ...spApi.source!, name: "fixture-fields" } };
-  const declared = { name: "fixture-fields", supplier: "Fixture", nativeUnit: "requests", aspects: [], enabled: on, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { token: on }, checksFields: true } as unknown as Source;
+  const declared = { name: "fixture-fields", supplier: "Fixture", nativeUnit: "requests", enabled: on, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { token: on }, checksFields: true } as unknown as Source;
   const { view } = world({ installed: false, catalogue: withRecords(CATALOGUE, { plugins: [record] } as never), extra: [declared] });
   location.hash = "#/plugins/p/fixture-fields";
   await opened(view, "fixture-fields");

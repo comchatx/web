@@ -69,9 +69,6 @@ export async function base64(blob: Blob): Promise<string> {
   return btoa(text);
 }
 
-/** How many times a piece the box held differently is sent again from where the box says it stands. */
-const RESENDS = 3;
-
 /**
  * The files in the message box: each goes up the moment it is added, in pieces, to the top of the seller's files, and stays there
  * whether or not the message is sent (spikes/message-box, "For the build"). One added while cx's computer sleeps starts it and goes up
@@ -167,6 +164,8 @@ export class FileUploads {
           this.ports.notThere(error.found);
           continue;
         }
+        // The upload the box began is dropped with the card's failure, so Try again begins one anew and leaves nothing behind.
+        if (card.upload !== undefined) { void this.ports.command({ type: UPLOAD_VERB, op: "abort", upload: card.upload }).catch(() => undefined); card.upload = undefined; }
         card.state = "failed";
         card.why = error instanceof NotStarted ? error.why : undefined;
         card.run = undefined;
@@ -197,15 +196,12 @@ export class FileUploads {
     if (typeof upload !== "string") throw new Error("the upload did not begin");
     card.upload = upload;
     if (!live()) { void this.ports.command({ type: UPLOAD_VERB, op: "abort", upload }).catch(() => undefined); return; }
-    let resends = 0;
     while (card.received < file.size) {
       const at = card.received;
       const said = await this.#send({ type: UPLOAD_VERB, op: "piece", upload, at, data: await base64(file.slice(at, at + UPLOAD_PIECE_BYTES)) });
       if (!live()) return;
-      const refused = refusal(said);
-      const received = refused === undefined ? dataOf(said)["received"] : refused.received;
-      // A piece whose answer was lost is not written twice: the box says where its copy stands, and the next piece goes from there.
-      if (refused !== undefined && (typeof received !== "number" || ++resends > RESENDS)) throw new Error("the piece was refused");
+      if (refusal(said) !== undefined) throw new Error("the piece was refused");
+      const received = dataOf(said)["received"];
       if (typeof received !== "number" || received < 0 || received > file.size) throw new Error("the box said no size");
       card.received = received;
       this.ports.changed();

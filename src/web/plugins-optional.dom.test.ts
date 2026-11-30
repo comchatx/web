@@ -40,7 +40,7 @@ function world(language: "en" | "zh", start: readonly Package[] = []) {
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => CATALOGUE, packages: async () => box.packages(),
-    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 10, 9), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-11-09T00:00:00Z" }),
     npmPackage: async (name: string) => { const ourOne = PACKAGES.find((one) => one.name === name); return ourOne ?? npm(name, { ours: false, author: "2betop" }); },
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on),

@@ -192,19 +192,18 @@ it("says an empty paste by what the card asks for, and an answer not taken as a 
 const signedIn = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } } as unknown as Extract<Me, { kind: "signed_in" }>;
 
 /** A first release that serves GPT and Kimi, both installed, whose sign-ins the test steps through by hand, as the platform would answer them. */
-function world(over: { accounts?: readonly Account[]; ownKey?: readonly string[]; ticked?: readonly string[]; features?: Features; inChat?: boolean; placed?: true; full?: true; hosts?: readonly string[]; waysGate?: Promise<void> } = {}) {
+function world(over: { accounts?: readonly Account[]; ownKey?: readonly string[]; features?: Features; hosts?: readonly string[]; waysGate?: Promise<void> } = {}) {
   const signIns: { readonly account: string; readonly steps: SignInPorts; readonly done: () => void; readonly fail: (error: unknown) => void }[] = [];
   const answers: [string, string, DialogAnswer][] = [];
   const held = {
     accounts: over.accounts ?? [{ id: "openai", name: "OpenAI (ChatGPT subscription)", signedIn: false, models: [] }, { id: "kimi-coding", name: "Kimi Code (subscription)", signedIn: false, models: [] }],
-    ownKey: new Set(over.ownKey ?? []), taken: true, ticked: over.ticked ?? ["minimax"],
+    ownKey: new Set(over.ownKey ?? []), taken: true,
   };
   const sign = (account: string, on: boolean): void => { held.accounts = held.accounts.map((one) => (one.id === account ? { ...one, signedIn: on } : one)); };
   const backend = {
     features: over.features ?? FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    series: async () => ({ openai: [{ name: "GPT Luna", versions: [], inChat: false }, { name: "GPT Sol", versions: [{ id: "gpt-6-sol", name: "GPT-6 Sol", input: 0, output: 0 }], inChat: over.inChat === true }] }),
-    chatOffer: async () => ({ vendors: [], models: [], places: over.inChat === true || over.placed === true ? ["openai"] : [] }),
-    setSeries: vi.fn(async () => (over.full === true ? "full" : undefined)), addToChat: vi.fn(async () => (over.full === true ? "full" : undefined)), catalogue: async () => CATALOGUE, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: async () => listOf([]), sources: async () => [],
+    sells: async () => ({ openai: [{ provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", own: "account" }] }),
+    catalogue: async () => CATALOGUE, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); }, packages: async () => listOf([]), sources: async () => [],
     modelPlugins: async () => [{ id: "openai", enabled: true, ways: ["platform"] }, { id: "moonshotai", enabled: true, ways: ["platform"] }, ...(over.hosts ?? []).map((id) => ({ id, enabled: true, ways: [] }))],
     models: async () => ({
       current: undefined, default: { provider: "minimax", id: "minimax-m3" },
@@ -216,7 +215,6 @@ function world(over: { accounts?: readonly Account[]; ownKey?: readonly string[]
     }),
     providers: async () => ["openai", "moonshotai", ...(over.hosts ?? [])].map((id) => ({ id, name: id, platformKey: true, ownKey: held.ownKey.has(id), models: [], rates: [] })),
     accounts: async () => held.accounts,
-    vendors: async () => held.ticked, setVendors: vi.fn(async (ticked: readonly string[]) => { held.ticked = ticked; }),
     now: () => Date.parse("2026-10-15"),
     signIn: vi.fn((account: string, steps: SignInPorts) => new Promise<void>((done, fail) => {
       signIns.push({ account, steps, done: () => { sign(account, true); done(); }, fail });
@@ -247,13 +245,13 @@ it("signs in to ChatGPT from its Settings: the row's press turns until the first
   const one = world();
   await settings(one.view);
   const press = one.row("account").querySelector<HTMLButtonElement>(".pl-way-act button")!;
-  expect(press.textContent).toBe("Sign in to ChatGPT");
+  expect(press.textContent).toBe("Sign in");
   press.focus();
   press.click();
   // The press turns in its place, named by its own words, and keeps the keyboard; no card opens before the platform's first step.
   const ring = (): HTMLButtonElement | null => one.row("account").querySelector<HTMLButtonElement>(".pl-way-act button");
   expect([one.backend.signIn.mock.calls.map(([account]) => account), one.card(), ring()!.getAttribute("aria-busy"), ring()!.getAttribute("aria-label"), ring()!.querySelector(".pl-spin") !== null, document.activeElement])
-    .toEqual([["openai"], null, "true", "Sign in to ChatGPT", true, ring()]);
+    .toEqual([["openai"], null, "true", "Sign in", true, ring()]);
   ring()!.click();
   expect(one.backend.signIn).toHaveBeenCalledTimes(1);
   const { steps, done } = one.signIns[0]!;
@@ -292,10 +290,10 @@ it("signs in to ChatGPT from its Settings: the row's press turns until the first
     ["openai", "openai:2", { value: pasted.trim() }], ["openai", "openai:2", { value: pasted.trim() }]]);
   done();
   await settle();
-  expect([one.card(), one.row("account").textContent]).toEqual([null, expect.stringContaining("Signed in.")]);
-  expect(one.view.element.textContent).toContain("Signed in to ChatGPT.");
-  // The ways are stored: the sign-in joins them first.
-  expect(one.backend.setModelWays.mock.calls).toEqual([["openai", ["account", "platform"]]]);
+  // Signed in, the row holds its switch and its ×, and no sentence says it.
+  expect([one.card(), one.row("account").querySelector("[role=switch]") !== null, one.row("account").querySelector("[data-focus=way-account-sign-out]") !== null, one.view.element.querySelector(".pl-said")]).toEqual([null, true, true, null]);
+  // The ways are stored: the sign-in pays from then on and the balance stops.
+  expect(one.backend.setModelWays.mock.calls).toEqual([["openai", ["account:openai"]]]);
 });
 
 it("sends an address at the page the card cannot read further, for the platform to end as a bad paste, and checks nothing where the platform gave no stop address", async () => {
@@ -411,7 +409,8 @@ it("leaves the keyboard where the person moved it while a signed-in way was save
   still.signIns[0]!.steps.heard(ADDRESS);
   still.signIns[0]!.done();
   await settle();
-  expect(document.activeElement?.getAttribute("data-focus")).toBe("way-account");
+  // Signed in, the press is gone: the keyboard goes to the × that took its place.
+  expect(document.activeElement?.getAttribute("data-focus")).toBe("way-account-sign-out");
 });
 
 it("leaves the last word of a sign-in that ended before its first step under the row, the ring gone and the keyboard on the press, said once through the page's status line", async () => {
@@ -425,35 +424,11 @@ it("leaves the last word of a sign-in that ended before its first step under the
   const again = one.row("account").querySelector<HTMLButtonElement>(".pl-way-act button")!;
   const line = one.row("account").querySelector(".pl-last")!;
   expect([one.card(), line.textContent, line.getAttribute("role"), again.getAttribute("aria-busy"), again.textContent, document.activeElement])
-    .toEqual([null, "Another ChatGPT sign-in is under way. Try again in a few minutes.", null, null, "Sign in to ChatGPT", again]);
+    .toEqual([null, "Another ChatGPT sign-in is under way. Try again in a few minutes.", null, null, "Sign in", again]);
   expect(document.querySelector(".unseen[role=status]")!.textContent).toBe("Another ChatGPT sign-in is under way. Try again in a few minutes.");
   // A press after it begins again.
   again.click();
   expect(one.backend.signIn).toHaveBeenCalledTimes(2);
-});
-
-it("puts the vendor just signed in to in chat by its first series that serves, where none of its series is ticked; with chat full nothing is said", async () => {
-  const signedIn = async (one: ReturnType<typeof world>): Promise<void> => {
-    await settings(one.view);
-    one.press("account");
-    one.signIns[0]!.done();
-    await settle();
-  };
-  const free = world();
-  await signedIn(free);
-  expect([free.backend.addToChat.mock.calls, free.backend.setSeries.mock.calls, free.backend.setVendors.mock.calls]).toEqual([[["openai", ["GPT Sol"]]], [], []]);
-  const ticked = world({ inChat: true });
-  await signedIn(ticked);
-  expect([ticked.backend.addToChat, ticked.backend.setSeries].map((one) => one.mock.calls.length)).toEqual([0, 0]);
-  // A vendor holding its place by a tick no way reaches today has a place already: the sign-in ticks nothing.
-  const placed = world({ placed: true });
-  await signedIn(placed);
-  expect([placed.backend.addToChat, placed.backend.setSeries].map((one) => one.mock.calls.length)).toEqual([0, 0]);
-  const full = world({ full: true });
-  await signedIn(full);
-  expect(full.backend.addToChat.mock.calls).toEqual([["openai", ["GPT Sol"]]]);
-  expect(full.view.element.textContent).toContain("Signed in to ChatGPT.");
-  expect(full.view.element.textContent).not.toContain("Chat holds");
 });
 
 it("says under the row why a sign-in ended, a failure in brick and a fact in grey, quoting the flow's words only for a refusal, and nothing of one cancelled", async () => {
@@ -486,7 +461,6 @@ it("says under the row why a sign-in ended, a failure in brick and a fact in gre
   one.card()!.querySelector("a")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await settle();
   expect([one.signIns.at(-1)!.steps.signal?.aborted, one.card(), one.last()]).toEqual([true, null, undefined]);
-  expect(one.backend.setVendors).not.toHaveBeenCalled();
 });
 
 it("says a sign-in that ended since from the account's own record, quoting pi, until a sign-in begins", async () => {
@@ -522,7 +496,7 @@ it("runs one sign-in at a time and ends it on leaving the Settings, drawing a st
   first.steps.heard(ASK_ADDRESS);
   one.view.show({ kind: "plugin", id: "openai", tab: "settings" } as never);
   await settle();
-  expect([one.card(), one.last(), one.row("account").querySelector(".pl-way-act button")!.textContent]).toEqual([null, undefined, "Sign in to ChatGPT"]);
+  expect([one.card(), one.last(), one.row("account").querySelector(".pl-way-act button")!.textContent]).toEqual([null, undefined, "Sign in"]);
   one.press("account");
   await settings(one.view, "moonshotai");
   expect(one.signIns[1]!.steps.signal?.aborted).toBe(true);
@@ -533,12 +507,14 @@ it("runs one sign-in at a time and ends it on leaving the Settings, drawing a st
   expect([one.signIns[2]!.steps.signal?.aborted, one.card()]).toEqual([true, null]);
 });
 
-it("signs out of a subscription and says so, the keyboard on the press that signs in again", async () => {
+it("signs out of a subscription by its ×, says nothing, and leaves the keyboard on the press that signs in again", async () => {
   const one = world({ accounts: [{ id: "openai", name: "OpenAI (ChatGPT subscription)", signedIn: true, models: [] }] });
   await settings(one.view);
-  one.row("account").querySelector<HTMLButtonElement>("button[data-focus=way-sign-out]")!.click();
+  const out = one.row("account").querySelector<HTMLButtonElement>("button[data-focus=way-account-sign-out]")!;
+  expect(out.getAttribute("aria-label")).toBe("Sign out");
+  out.click();
   await settle();
-  expect([one.backend.signOut.mock.calls, one.view.element.textContent?.includes("Signed out of ChatGPT."), document.activeElement?.textContent]).toEqual([[["openai"]], true, "Sign in to ChatGPT"]);
+  expect([one.backend.signOut.mock.calls, one.view.element.querySelector(".pl-said"), document.activeElement?.textContent]).toEqual([[["openai"]], null, "Sign in"]);
 });
 
 it("signs in to GitHub Copilot with its domain: a blank one is sent for github.com, and one that is not GitHub Enterprise Cloud's is said and not sent", async () => {
@@ -573,7 +549,7 @@ it("draws OpenRouter's sign-in above the key it makes, and stores the key's way 
   one.press("account");
   one.signIns[0]!.done();
   await settle();
-  expect(one.backend.setModelWays.mock.calls).toEqual([["openrouter", ["key"]]]);
+  expect(one.backend.setModelWays.mock.calls).toEqual([["openrouter", ["key:openrouter"]]]);
   const radius = world({ accounts: [{ id: "radius", name: "Radius", signedIn: false, models: [] }], hosts: ["radius"] });
   await settings(radius.view, "radius");
   expect([...radius.view.element.querySelectorAll<HTMLElement>(".pl-way-list > li")].map((li) => [li.id, li.querySelector("strong")!.textContent, li.querySelector(".pl-row-text .quiet")!.textContent])).toEqual([
@@ -583,13 +559,13 @@ it("draws OpenRouter's sign-in above the key it makes, and stores the key's way 
   radius.press("account");
   radius.signIns[0]!.done();
   await settle();
-  expect(radius.backend.setModelWays.mock.calls).toEqual([["radius", ["account"]]]);
+  expect(radius.backend.setModelWays.mock.calls).toEqual([["radius", ["account:radius"]]]);
 });
 
-it("presses Sign in to xAI on Grok's subscription row, whose plans are two, and to Muse on Meta's", async () => {
-  for (const [id, account, press] of [["x-ai", "xai", "Sign in to xAI"], ["meta", "meta", "Sign in to Muse"]] as const) {
+it("presses Sign in on Grok's subscription row, whose plans are two, and on Meta's, the row saying the plan", async () => {
+  for (const [id, account, name] of [["x-ai", "xai", "SuperGrok or X Premium"], ["meta", "meta", "Muse"]] as const) {
     const one = world({ accounts: [{ id: account, name: account, signedIn: false, models: [] }], hosts: [id] });
     await settings(one.view, id);
-    expect(one.row("account").querySelector(".pl-way-act button")!.textContent).toBe(press);
+    expect([one.row("account").querySelector(".pl-row-text")!.textContent!.includes(name), one.row("account").querySelector(".pl-way-act button")!.textContent]).toEqual([true, "Sign in"]);
   }
 });

@@ -36,7 +36,7 @@ function world(language: "en" | "zh", start: readonly Package[] = BEHIND, keepaO
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => catalogue, packages: async () => box.packages(),
-    sources: async () => sources, models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => sources, models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 9, 22), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-22T00:00:00Z" }),
     npmPackage: async (name: string, version?: string) => (name === CHANNELS ? npm(name, "0.1.29") : theirs[name] ?? oursAt(name, version)),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on),
@@ -214,30 +214,6 @@ for (const language of ["en", "zh"] as const) {
     expect([page.element.querySelector(".pl-queue"), shelf().includes(CHANNELS)]).toEqual([null, true]);
   });
 
-  it(`reads the list again for no row it never saw the computer on for: an update asked while the computer is off waits for it: ${language}`, async () => {
-    vi.useFakeTimers();
-    const { box, page, say } = world(language);
-    box.world.hold = true;
-    await page.load();
-    await yours(page);
-    await press(page, "update keepa");
-    // A kept list while Keepa runs, then one that ends it and leaves the queue empty: the reads stop.
-    box.world.list = { ...box.world.list, asleep: true };
-    await ended();
-    box.release();
-    await ended();
-    expect(page.element.querySelector(".pl-queue")).toBeNull();
-    const reads = vi.spyOn(box, "packages");
-    await ended();
-    expect(reads).toHaveBeenCalledTimes(0);
-    // Channels' update asked while the computer is still heard off waits for it to start, and sets off no reads.
-    await press(page, "update " + [...page.element.querySelectorAll<HTMLElement>('[data-focus^="update "]')].map((one) => one.dataset["focus"]!.slice(7))[0]);
-    expect(queue(page).map((row) => row[1])).toEqual([say("pl.updateQueued")]);
-    const after = reads.mock.calls.length;
-    await ended(); await ended();
-    expect(reads.mock.calls.length).toBe(after);
-  });
-
   it(`updates what a plugin builds on before the plugin, as installs go, whatever the shelves' order: ${language}`, async () => {
     vi.useFakeTimers();
     const core = CATALOGUE.plugins.find((one) => one.id === "cx-sources")!;
@@ -278,23 +254,6 @@ for (const language of ["en", "zh"] as const) {
     await yours(page);
     await press(page, "update-all");
     expect(box.world.sent.map((click) => click.source)).toEqual(["npm:cx-sources", `npm:${omega}`, `npm:${alpha}`]);
-  });
-
-  it(`answers an update pressed while cx's computer sleeps by its rows in the queue, each saying it updates when the computer starts, and no ✓: ${language}`, async () => {
-    vi.useFakeTimers();
-    const { box, page, say } = world(language);
-    box.world.hold = true;
-    box.world.list = { ...box.world.list, asleep: true };
-    await page.load();
-    await yours(page);
-    await press(page, "update-all");
-    await ended();
-    expect(toast(page)).toBe(say("pl.q.added"));
-    expect(queue(page).map((row) => row.slice(0, 2))).toEqual([[NAME.keepa[language], say("pl.updateQueued")], [CHANNELS, say("pl.updateQueued")]]);
-    expect([page.element.querySelectorAll(".pl-update-end .pl-done-mark").length, dot(page), tab(page)]).toEqual([0, "", say("pl.yours")]);
-    // Its page offers no Update while it waits.
-    await keepaPage(page);
-    expect(page.element.querySelector('[data-focus^="update"]')).toBeNull();
   });
 
   it(`draws an update's queue row with the head its shelf row has, the switch alone saying it is off: ${language}`, async () => {
@@ -409,10 +368,9 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
-// 重试 after a failed Update updates again, whether Keepa's source is on or off and whether cx's computer wakes or sleeps for the try: it
-// never switches the source.
-for (const language of ["en", "zh"] as const) for (const asleep of [false, true]) for (const keepaOn of [false, true]) {
-  it(`tries a failed Update again as an update: ${language}, ${asleep ? "asleep" : "awake"}, source ${keepaOn ? "on" : "off"}`, async () => {
+// 重试 after a failed Update updates again, whether Keepa's source is on or off: it never switches the source.
+for (const language of ["en", "zh"] as const) for (const keepaOn of [false, true]) {
+  it(`tries a failed Update again as an update: ${language}, source ${keepaOn ? "on" : "off"}`, async () => {
     vi.useFakeTimers();
     const { box, page, say } = world(language, BEHIND.filter((one) => one.name !== CHANNELS), keepaOn);
     box.world.fail = "pi_failed";
@@ -423,13 +381,12 @@ for (const language of ["en", "zh"] as const) for (const asleep of [false, true]
     const retry = page.element.querySelector<HTMLButtonElement>('.pl-queue [data-focus^="retry "]');
     expect(retry?.getAttribute("aria-label")).toBe(say("pl.q.retryUpdate", { name: NAME.keepa[language] }));
     box.world.fail = undefined;
-    if (asleep) { box.world.hold = true; box.world.list = { ...box.world.list, asleep: true }; }
     retry!.focus(); retry!.click();
     await settle();
     await ended();
     expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([["update", "npm:cx-keepa"], ["update", "npm:cx-keepa"]]);
     expect([page.element.querySelector('[data-focus^="retry "]'), toast(page)]).toEqual([null, say("pl.q.added")]);
-    expect(queue(page)).toEqual(asleep ? [[NAME.keepa[language], say("pl.updateQueued"), say("pl.q.cancelUpdate", { name: NAME.keepa[language] })]] : []);
+    expect(queue(page)).toEqual([]);
   });
 }
 
@@ -657,3 +614,30 @@ it("draws the playbook held at 0.3.0, with 0.4.0 on npm, in 0.4.0's Chinese READ
   expect(String(page.element.querySelector(".pl-readme")?.innerHTML)).toContain(record.box!.readme!.zh!.split("\n")[0]!);
   expect(asked).not.toContain("0.3.0");
 });
+
+// A list on screen is no licence: once cx's computer goes off or starts, Yours is the off line and no update door sends.
+for (const power of ["off", "starting"] as const) {
+  it(`takes Yours and every Update with it once cx's computer is ${power}, with the list already on screen`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("en");
+    box.world.fail = "pi_failed";
+    await page.load();
+    await yours(page);
+    await press(page, "update keepa");
+    await ended();
+    box.world.fail = undefined;
+    const retry = page.element.querySelector<HTMLButtonElement>('.pl-queue [data-focus^="retry "]');
+    const update = page.element.querySelector<HTMLButtonElement>('[data-focus^="update"]');
+    const feature = page.feature();
+    expect([retry !== null, update !== null, (feature?.updates.length ?? 0) > 0, dot(page) !== ""]).toEqual([true, true, true, true]);
+    const [sent, told] = [box.world.sent.length, toast(page)];
+    box.world.power = power;
+    page.draw();
+    await settle();
+    expect([page.element.querySelector(".pl-unread")?.textContent, lines(page), queue(page), dot(page)]).toEqual([say("pl.unreadAsleep"), [], [], ""]);
+    retry!.click(); update!.click();
+    expect(await feature!.update(feature!.updates)).toBe(false);
+    await ended();
+    expect([box.world.sent.length, toast(page)]).toEqual([sent, told]);
+  });
+}

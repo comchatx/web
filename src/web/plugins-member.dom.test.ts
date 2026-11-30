@@ -26,7 +26,7 @@ function page(role: "admin" | "member", ends: readonly ClickEnd[] = []): Plugins
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
     catalogue: async () => catalogue, packages: async () => box.packages(),
-    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], series: async () => ({}), chatOffer: async () => undefined,
+    sources: async () => [], models: async () => undefined, accounts: async () => [], providers: async () => [], modelPlugins: async () => [], sells: async () => ({}), chatOffer: async () => undefined,
     readme: async () => undefined, now: () => Date.UTC(2026, 10, 10), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-11-10T00:00:00Z" }),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on), updatePackage: (source: string) => box.updatePackage(source),
   } as unknown as Backend;
@@ -80,18 +80,6 @@ it("keeps every control on an admin's page, as main draws it", async () => {
   await open(one, "yours");
   expect(row(one, "amazon-sp-api")?.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
   expect(row(one, "keepa")?.querySelector(".f-menu")).not.toBeNull();
-});
-
-it("opens Yours for a member at the models page's address, and the models page for an admin", async () => {
-  vi.useFakeTimers();
-  for (const [role, landed] of [["member", "#/plugins/yours/all"], ["admin", "#/plugins/models"]] as const) {
-    const one = page(role);
-    await one.load();
-    location.hash = "#/plugins/models";
-    one.show({ kind: "chat" });
-    await settle();
-    expect(location.hash).toBe(landed);
-  }
 });
 
 it("takes 重试 off a member's failed row and × off a waiting one; the admin's keep both", () => {

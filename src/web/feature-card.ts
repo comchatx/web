@@ -19,8 +19,6 @@ export type FeatureWorld = {
   readonly updates: readonly Plugin[];
   /** cx is answering: an update waits for the answer to end. */
   readonly answering: boolean;
-  /** cx's computer is off: an update waits for it to start. */
-  readonly asleep: boolean;
   readonly head: (plugin: Plugin, focus: string) => RowHead;
   readonly tile: (item: Item) => HTMLElement;
   readonly name: (item: Item) => string;
@@ -384,7 +382,7 @@ export class FeatureCard {
       return;
     }
     this.#sent.set(n, { act: page.kind === "gain" ? "install" : "update", plugins: new Set(plugins.map((plugin) => plugin.id)) });
-    const words = page.kind === "gain" ? "pl.q.added" : this.#world.asleep ? "pl.updateQueued" : this.#world.answering ? "pl.updateAfterAnswer" : "pl.q.added";
+    const words = page.kind === "gain" ? "pl.q.added" : this.#world.answering ? "pl.updateAfterAnswer" : "pl.q.added";
     if (n === this.#at) { this.#onward(words, words); return; }
     // The seller turned to another page while the write was out: the answer marks the page pressed and draws its rows, and the page in view stays.
     this.#mark(n);

@@ -14,8 +14,11 @@ export type Side = "above" | "below" | "right" | "left";
 export interface Place { readonly side: Side; readonly left: number; readonly top: number; readonly fits: boolean }
 interface Room { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
-/** The places tried, in order: over the target, beside it where over it holds something a person presses, and under it for a menu. */
-export const ORDER = { above: ["above", "below", "right", "left"], beside: ["right", "left", "above", "below"], below: ["below", "above"] } as const satisfies Readonly<Record<string, readonly Side[]>>;
+/**
+ * The places tried, in order: over the target, beside it where over it holds something a person presses, under it for a menu, and before
+ * it for a key at a row's end, where over it stands the row above's key in the same column.
+ */
+export const ORDER = { above: ["above", "below", "right", "left"], beside: ["right", "left", "above", "below"], below: ["below", "above"], before: ["left", "above", "below", "right"] } as const satisfies Readonly<Record<string, readonly Side[]>>;
 
 /** The open dialog a target is in: a thing over the page keeps inside its edge, not only the window's. */
 export const roomOf = (target: Element): DOMRect | null => target.closest("dialog[open], [role=dialog]")?.getBoundingClientRect() ?? null;
@@ -29,6 +32,9 @@ export function seat(box: HTMLElement, at: DOMRect, order: readonly Side[], end:
   box.style.maxWidth = "";
   box.style.minWidth = "";
   if (box.offsetWidth > r.right - r.left - 2 * EDGE) { box.style.maxWidth = `${r.right - r.left - 2 * EDGE}px`; box.style.minWidth = "0"; }
+  // Before its target first, a box wider than the room there wraps to that room, down to 10rem, before it goes over the row above.
+  const before = at.left - GAP - EDGE - r.left;
+  if (order[0] === "left" && box.offsetWidth > before && before >= 10 * parseFloat(getComputedStyle(document.documentElement).fontSize)) { box.style.maxWidth = `${before}px`; box.style.minWidth = "0"; }
   const w = box.offsetWidth, tall = box.offsetHeight;
   const along = (left: number): number => Math.max(r.left + EDGE, Math.min(left, r.right - w - EDGE));
   const across = (top: number): number => Math.max(r.top + EDGE, Math.min(top, r.bottom - tall - EDGE));
@@ -56,6 +62,8 @@ export interface TipOptions {
   readonly card?: boolean;
   /** It holds what is said nowhere else, as a bar's reading does, so a tap shows it too; a label that names a control never shows by touch. */
   readonly says?: boolean;
+  /** It says why its key cannot act now: any press shows it, by a pointer, a tap or a key, and the key does nothing else. */
+  readonly pressed?: boolean;
   readonly at?: keyof typeof ORDER;
   /** Its right edge with the target's, not its left. */
   readonly end?: boolean;
@@ -141,10 +149,11 @@ export function tip<T extends HTMLElement>(target: T, words: Words, options: Tip
   target.addEventListener("focus", () => { if (givenBack !== target && byKeyboard(target)) showTip(target, words, options, "keys"); });
   // The focus moving on takes away what the focus showed; a tap on a card moves the focus off its target and must not.
   target.addEventListener("blur", () => { if (tippedBy === "keys") hideTip(target); });
-  if (options.card === true || options.says === true) {
+  if (options.card === true || options.says === true || options.pressed === true) {
     let tapped = false;
     target.addEventListener("pointerdown", (event) => { tapped = event.pointerType === "touch"; });
     target.addEventListener("click", () => {
+      if (options.pressed === true) { tapped = false; showTip(target, words, options, tipped === target && tippedBy !== undefined ? tippedBy : "tap"); return; }
       if (!tapped) return;
       tapped = false;
       if (tipped === target && tipBox?.hidden === false) hideTip();
@@ -248,7 +257,8 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
   button.addEventListener("click", () => { if (list.hidden) open(); else close(true); });
   button.addEventListener("keydown", (event) => { if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.hidden) { event.preventDefault(); open(); } });
   // A row pressed has done its act by the time its press reaches the list: the menu closes, the focus back on its button.
-  list.addEventListener("click", (event) => { if (!orphaned() && (event.target as Element).closest("[role^=menuitem], [role=option]") !== null) close(true); });
+  // One that cannot act now (`aria-disabled`) leaves the menu open, with the tip that says why.
+  list.addEventListener("click", (event) => { if (!orphaned() && (event.target as Element).closest("[role^=menuitem]:not([aria-disabled='true']), [role=option]") !== null) close(true); });
   // A press on a row that cannot be pressed brings no click, and leaves the keyboard where it was.
   list.addEventListener("pointerdown", (event) => { if ((event.target as Element).closest?.(":disabled") !== null) event.preventDefault(); });
   list.addEventListener("keydown", (event) => {
@@ -318,6 +328,21 @@ export function select(options: SelectOptions): { readonly button: HTMLButtonEle
 const mark = (kind: string, d: string): SVGSVGElement => svg("svg", { class: kind, viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d }));
 export const chevron = (): SVGSVGElement => mark("icon", LINES["chevron"]!);
 export const tick = (): SVGSVGElement => mark("icon f-tick", "M5 12.5l4.5 4.5L19 7.5");
+
+/**
+ * The three ways a model is paid, each its mark: the balance a wallet, a key of the person's a key, their subscription a person in a circle
+ * (Lucide's wallet, key-round and circle-user-round, ISC). A mark alone is named by its way's word, which is its tip too.
+ */
+const WAY_LINES = Object.freeze({
+  platform: ["M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1", "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"],
+  key: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7.5h.01"],
+  account: ["M18 20a6 6 0 0 0-12 0", "M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],
+});
+export type WayMark = keyof typeof WAY_LINES;
+/** A way's mark, drawn and not read: where it stands alone, `wayTag` names it. */
+export const wayMark = (way: WayMark): SVGSVGElement => svg("svg", { class: "f-way", viewBox: "0 0 24 24", "aria-hidden": "true" }, ...WAY_LINES[way].map((d) => svg("path", { d })));
+/** A way's mark standing alone for its word: the word is its name and its tip under a pointer. */
+export const wayTag = (way: WayMark, word: string): HTMLElement => tip(h("span", { class: "f-way-tag", role: "img", "aria-label": word }, wayMark(way)), word);
 
 /** A search field: the input on the wash with its magnifier at the start, the whole box its label, so a press anywhere in it reaches the words. */
 export const searchBox = (input: HTMLInputElement): HTMLLabelElement => h("label", { class: "f-search" }, mark("icon", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"), input);

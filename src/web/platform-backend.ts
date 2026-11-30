@@ -1,19 +1,15 @@
-import { CARD_PLACES, RULE_SEEN, readCardChoices, type CardChoices, type PendingPick, type Way } from "../shared/card-choices.js";
+import { RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
-import { waysOf } from "../shared/next-ways.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanId, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type SeriesByVendor, type Returned, type Series, type Version, type ChatOffer, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanId, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
 import { dollars } from "../shared/money.js";
-import { makerOf, PROVIDERS } from "../shared/model-makers.js";
+import { makerOf } from "../shared/model-makers.js";
 import { keyProvidersOf, platformPaysFor } from "../shared/provider-packages.js";
-import { cardSeries, plainName, modelName } from "../shared/model-series.js";
-import { chatCard, isTicked, pinGone, pinOf, withoutVendor, withPin, withTick, withTicks, type ChatSeries, type TickRefused } from "./chat-card.js";
 import type { StreamEvent } from "./stream-model.js";
 import { DOOR_KEY, DOOR_PATH, WORK_PARAM, type DoorReason, type DoorWork } from "../shared/door.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark } from "../shared/drawn-mark.js";
 import { catalogueWith, sourceWords, type Catalogue } from "./catalogue.js";
-import type { CardWords } from "../shared/maker-words.js";
 import { readWaitingEntry, sendableSource } from "../shared/package-request.js";
 import { BOARD_TAB, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, type BoardFileRow, type OpenedFile } from "../shared/board.js";
 import { base64 } from "./file-uploads.js";
@@ -82,10 +78,12 @@ const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "d
 /** The platform's own test source; production's gate does not serve it, and a person is never shown it. */
 const TEST_SOURCE = "cx-fixture";
 /** A provider as the platform lists it; for one the person holds a key at, the models the platform's catalogue lists there. */
-type ProviderPresence = { readonly id: string; readonly name: string; readonly own_key: boolean; readonly signed_in: boolean; readonly models: readonly Model[] };
+type ProviderPresence = { readonly id: string; readonly name: string; readonly own_key: boolean; readonly tail?: string; readonly signed_in: boolean; readonly models: readonly Model[] };
 /** `GET /model-providers` as read: the providers a key is held for, and the ones pi signs in to. */
 /** How the account reaches a provider it holds: by its key where one is held, since the gate reads a key first, else by its sign-in. */
 const heldAs = (one: ProviderPresence): "key" | "account" => (one.own_key ? "key" : "account");
+/** The way a model comes through as a read placed it: the balance, or a key or sign-in at its provider; none where no read placed it. */
+const wayOfModel = (model: Model): WayOn | undefined => (model.own === undefined ? undefined : model.own === "platform" ? "platform" : wayAt(model.own, model.provider));
 type Presence = { readonly providers: readonly ProviderPresence[]; readonly accounts: readonly Account[] };
 
 /** The `data` of each event of a stream the platform itself writes: one line of JSON an event, a blank line after it, and nothing else but comments. */
@@ -428,8 +426,8 @@ function monthOf(value: unknown): { readonly month?: SourceMonth } {
 
 function readSource(value: unknown, catalogue: Catalogue): Source | undefined {
   if (!record(value) || typeof value["source"] !== "string" || typeof value["supplier"] !== "string" || typeof value["enabled"] !== "boolean" || !record(value["cost"])) return undefined;
-  const { native_unit: nativeUnit, conversion, per_aspect: perAspect } = value["cost"];
-  if (typeof nativeUnit !== "string" || !record(conversion) || !count(conversion["platform_units"]) || !count(conversion["per_native_units"]) || conversion["per_native_units"] <= 0 || !record(perAspect)) return undefined;
+  const { native_unit: nativeUnit, conversion } = value["cost"];
+  if (typeof nativeUnit !== "string" || !record(conversion) || !count(conversion["platform_units"]) || !count(conversion["per_native_units"]) || conversion["per_native_units"] <= 0) return undefined;
   const name = value["source"];
   const supplier = value["supplier"];
   const words = sourceWords(catalogue, name);
@@ -437,7 +435,6 @@ function readSource(value: unknown, catalogue: Catalogue): Source | undefined {
   return {
     name, supplier, nativeUnit, enabled: value["enabled"], spent: 0, ...monthOf(value["month"]),
     ...(conversion["platform_units"] === 0 ? {} : { unitsPerNative: conversion["platform_units"] / conversion["per_native_units"] }),
-    aspects: conversion["platform_units"] === 0 ? [] : Object.entries(perAspect).flatMap(([aspect, native]) => (count(native) ? [{ aspect, native, ...(words?.aspects[aspect] === undefined ? {} : { words: words.aspects[aspect] }) }] : [])),
     about: words?.about ?? plain, description: words?.description ?? plain,
     ...ownOf(value),
     ...keyOf(value, conversion["platform_units"] !== 0),
@@ -655,24 +652,6 @@ function readList(body: Readonly<Record<string, unknown>> & { readonly packages:
   return { packages, onImage, asleep: typeof body["answered_at"] === "number", ...(waiting === undefined ? {} : { waiting }), ...(ends === undefined ? {} : { ends }), ...awakeOf(body) };
 }
 
-/** A model as the ways that list it reach it: the first of them serves it, and the rest take over in their order. */
-type Reached = Model & { readonly ways: readonly Way[] };
-/** A series' version as its Models tab draws it: the balance's price where the balance lists it, and every way that lists it, in their order. */
-const versionOfModel = (model: Reached): Version => ({ id: model.id, name: model.name, input: model.price?.input ?? 0, output: model.price?.output ?? 0, ways: model.ways });
-/**
- * What makes two listings one model: their ids, never their names, since two models can carry one name (Vercel's `openai/gpt-5.2` and
- * `openai/gpt-5.2-pro`). Two ids of one provider are two models, as its registry keys them; across providers an id is read after its
- * maker's `vendor/` word, with case, a dot against a hyphen and a dated snapshot's date set aside (`claude-opus-4-5-20251101`,
- * `anthropic/claude-opus-4.5`), and the one may be the other with its maker's word before the version (`kimi-k3`, `k3`).
- */
-const idWord = (id: string): string => id.replace(/^~/, "").split("/").pop()!.toLowerCase().replace(/\./g, "-").replace(/-\d{8}$/, "");
-const unprefixed = (word: string): string => word.replace(/^[a-z]+-(?=[a-z]*\d)/, "");
-const sameModel = (a: Pick<Model, "provider" | "id">, b: Pick<Model, "provider" | "id">): boolean => {
-  if (a.provider === b.provider) return a.id === b.id;
-  const [one, other] = [idWord(a.id), idWord(b.id)];
-  return one === other || one === unprefixed(other) || unprefixed(one) === other;
-};
-
 /**
  * The pages' world on the platform's own origin: `/me`, the person's box through `POST /command`, its stream through `GET /stream`, and
  * the person's data sources. Every request is same-origin, carries the session cookie the browser holds, and is never cached. What the
@@ -697,6 +676,8 @@ export class PlatformBackend implements Backend {
   #draft: () => string = () => "";
   /** The models the platform's key serves, as `/me` last named them; pi lists every model it could reach, and that list is not the platform's. */
   #served: readonly (Omit<Model, "name"> & { readonly name?: string })[] | undefined;
+  /** Whether the last read of the models was pi's own list, the computer answering, or the platform's while it did not. */
+  #piListed = false;
   /** The model a session starts on, as `/me` last named it: the card's default row returns to it. */
   #default: { readonly provider: string; readonly id: string } | undefined;
   #presence: Promise<Presence | undefined> | undefined;
@@ -917,6 +898,7 @@ export class PlatformBackend implements Backend {
     ]);
     const served = this.#served ?? [];
     const fallback = this.#default === undefined ? {} : { default: this.#default };
+    this.#piListed = models !== undefined;
     if (models === undefined) {
       const platformOwn = served.map((one) => ({ ...one, name: one.name ?? one.id, own: "platform" as const }));
       const brought = (providers ?? []).filter((one) => one.own_key || one.signed_in).flatMap((one) => one.models.map((model) => ({ ...model, via: one.name, own: heldAs(one) })));
@@ -964,7 +946,7 @@ export class PlatformBackend implements Backend {
       const id = value["id"];
       const listed = Array.isArray(value["models"]) ? value["models"] : [];
       const models = listed.flatMap((model: unknown) => (record(model) && typeof model["id"] === "string" && typeof model["name"] === "string" ? [{ provider: id, id: model["id"], name: model["name"], ...readCatalogued(model) }] : []));
-      return { id, name: value["name"], own_key: value["own_key"], signed_in: value["signed_in"] === true, models };
+      return { id, name: value["name"], own_key: value["own_key"], ...(typeof value["tail"] === "string" ? { tail: value["tail"] } : {}), signed_in: value["signed_in"] === true, models };
     });
     // A platform that runs no sign-in lists none, and the page offers none.
     const accounts = (Array.isArray(body["accounts"]) ? body["accounts"] : []).flatMap((value: unknown): Account[] => {
@@ -978,7 +960,7 @@ export class PlatformBackend implements Backend {
   async providers(): Promise<readonly Provider[]> {
     const providers = await this.#providerPresence();
     if (providers === undefined) throw new Error("providers unavailable");
-    return providers.map(({ id, name, own_key }) => ({ id, name, platformKey: this.#served?.some((model) => model.provider === id) ?? false, ownKey: own_key, models: [], rates: [] }));
+    return providers.map(({ id, name, own_key, tail }) => ({ id, name, platformKey: this.#served?.some((model) => model.provider === id) ?? false, ownKey: own_key, ...(own_key && tail !== undefined ? { tail } : {}), models: [], rates: [] }));
   }
 
   async #ownKey(provider: string, method: "PUT" | "DELETE", value?: string): Promise<void> {
@@ -1212,8 +1194,11 @@ export class PlatformBackend implements Backend {
     const answer = await this.#post({ package: { op: "list" } });
     const body = await answer.json().catch(() => undefined) as unknown;
     if (answer.status === 200 && record(body) && body["ok"] === true && Array.isArray(body["packages"])) return readList({ ...body, packages: body["packages"] });
+    // What waits and ended, with no list: the platform answered from the row with no list of the computer's kept.
+    if (answer.status === 200 && record(body) && body["ok"] === true && !("packages" in body)) return { ...readList({ ...body, packages: [] }), unlisted: true };
     // The computer's own word for why it could not list, or the platform's that it did not answer in time.
     if ((answer.status === 200 || answer.status === 504) && record(body) && body["ok"] === false && typeof body["reason"] === "string") throw new Error(body["reason"]);
+    if (answer.status === 409 && record(body) && (body["error"] === "box_not_running" || body["error"] === "box_closing")) throw new ComputerOff();
     if (answer.status === 409 && record(body) && body["error"] === "box_pending") throw new ComputerPending();
     throw new Error(record(body) && typeof body["error"] === "string" ? body["error"] : `packages answered ${answer.status}`);
   }
@@ -1333,7 +1318,6 @@ export class PlatformBackend implements Backend {
     await answer.body?.cancel();
     if (!answer.ok) throw new Error(`sign out answered ${answer.status}`);
   }
-  showModel(): Promise<void> { return offered(); }
   /**
    * The person's card choices, kept at the gate, with `awake` and `said_model`: one answer of the platform's, read once for the reads made
    * together.
@@ -1355,7 +1339,6 @@ export class PlatformBackend implements Backend {
     return { choices, awake: record(body["awake"]) ? awakeOf(body["awake"]).awake ?? {} : undefined, ...(said === undefined ? {} : { said }) };
   }
   async #choices(): Promise<CardChoices | undefined> { return (await this.#record()).choices; }
-  async vendors(): Promise<readonly string[] | undefined> { return (await this.#choices())?.vendors; }
   async keptAwake(): Promise<Awake | undefined> { return (await this.#record()).awake; }
   chooseThinking(level: string): Promise<Handed> { return this.#hand("/thinking-level", { level }, "thinking_refused"); }
   pick(pick: PendingPick): Promise<Handed> { return this.#hand("/model-pick", pick, "model_refused"); }
@@ -1367,10 +1350,6 @@ export class PlatformBackend implements Backend {
     if (answer.ok && record(said) && (said["state"] === "taken" || said["state"] === "handed")) return said["state"];
     const code = record(said) ? said["error"] : undefined;
     throw new Error(code === refused || code === "computer_off" ? code : `${path} answered ${answer.status}`);
-  }
-  /** The record is one: the vendors are written beside everything else it already holds. */
-  async setVendors(vendors: readonly string[]): Promise<void> {
-    await this.#change((held) => ({ ...held, vendors: [...new Set(vendors)].slice(0, CARD_PLACES) }));
   }
   async ruleSeen(): Promise<boolean> { return (await this.#choices())?.seen?.[RULE_SEEN] !== undefined; }
   async seeRule(): Promise<void> {
@@ -1438,13 +1417,12 @@ export class PlatformBackend implements Backend {
   uploadPlugin(): Promise<string> { return offered(); }
   /** The model plugins the person installed, from the one record the card's choices are kept in. */
   async modelPlugins(): Promise<readonly ModelPlugin[]> {
-    return Object.entries((await this.#choices())?.plugins ?? {}).map(([id, plugin]) => ({ id, enabled: plugin.on, ways: plugin.ways }));
+    return Object.entries((await this.#choices())?.plugins ?? {}).map(([id, plugin]) => ({ id, enabled: plugin.on, ways: waysOn(plugin, id) }));
   }
   /**
-   * Installs a maker's plugin on, reached first by the person's own key or sign-in where one is held there and then by the balance where it
-   * reaches the card — never a host's own, which the person's key there alone reaches —, with
-   * no series ticked; the series that exist now are not news. Removing it takes its ticks and its place on the card, and in the same write the person's keys
-   * and sign-ins at the maker's own providers: a host's reach other makers too, so they stay.
+   * Installs a maker's plugin on, with each key and sign-in the person holds at its providers on and the balance off, or, holding none, the
+   * balance on where it reaches the card. Removing it takes it from the record, and in the same write the person's keys and sign-ins at
+   * the maker's own providers: a host's reach other makers too, so they stay.
    */
   async installModel(id: string, installed: boolean): Promise<void> {
     if (!installed) {
@@ -1460,19 +1438,18 @@ export class PlatformBackend implements Backend {
     }
     const presence = await this.#held();
     const providers = keyProvidersOf(id);
-    const ways: Way[] = [
-      ...(presence?.providers.some((one) => providers.includes(one.id) && one.own_key) === true ? ["key" as const] : []),
-      ...(presence?.accounts.some((one) => providers.includes(one.id) && one.signedIn) === true ? ["account" as const] : []),
-      ...(platformPaysFor(id) ? ["platform" as const] : []),
+    const held: WayOn[] = [
+      ...providers.filter((provider) => presence?.providers.some((one) => one.id === provider && one.own_key) === true).map((provider) => wayAt("key", provider)),
+      ...providers.filter((provider) => presence?.accounts.some((one) => one.id === provider && one.signedIn) === true).map((provider) => wayAt("account", provider)),
     ];
-    // An install chooses nothing for the seller: the vendor's series wait unticked, and a key saved or a sign-in made ticks them.
+    const ways: readonly WayOn[] = held.length > 0 || !platformPaysFor(id) ? held : ["platform"];
     await this.#change((held) => (held.plugins?.[id] !== undefined ? held
       : { ...held, plugins: { ...held.plugins, [id]: { on: true, ways } } }));
   }
   async setModel(id: string, enabled: boolean): Promise<void> {
     await this.#change((held) => (held.plugins?.[id] === undefined ? held : { ...held, plugins: { ...held.plugins, [id]: { ...held.plugins[id]!, on: enabled } } }));
   }
-  async setModelWays(id: string, ways: readonly Way[]): Promise<void> {
+  async setModelWays(id: string, ways: readonly WayOn[]): Promise<void> {
     await this.#change((held) => (held.plugins?.[id] === undefined ? held : { ...held, plugins: { ...held.plugins, [id]: { ...held.plugins[id]!, ways: [...new Set(ways)] } } }));
   }
   /** The key is the one field the source declares as the person's own, saved and checked as a form of one field; a refusal rejects with the gate's words, or the platform's word. */
@@ -1543,112 +1520,52 @@ export class PlatformBackend implements Backend {
     throw new Error(record(said) && typeof said["error"] === "string" ? said["error"] : `${method} ${path.split("/").slice(0, 3).join("/")} answered ${answer.status}`);
   }
   /**
-   * Every maker's chat series among the models the person can reach now, each version once with every way that lists it, in the order
-   * of use, the balance's price on it where the balance lists it. A tick and a pin are the record's, kept apart; a pin whose version is
-   * no longer served is said, and the series uses its latest.
+   * The chat's menu: each installed card that is on, a row for each of its ways that is on and lists a model there, by the provider it comes
+   * through, the person's own ways first and then the balance. A key or sign-in on and held that the running computer's pi has not listed
+   * yet is a row with no list.
    */
-  async series(): Promise<SeriesByVendor> {
-    const [models, choices, { words }, providers] = await Promise.all([this.models(), this.#choices(), this.catalogue(), this.#providerPresence()]);
-    // What a card not installed sells is the shop's: the balance's models of its maker as `/me` serves them, computer on or off. What can be
-    // picked now stays the offer.
-    const sold = (this.#served ?? []).filter((one) => { const card = makerOf(one.provider, one.id); return card !== undefined && choices?.plugins?.[card] === undefined; })
-      .filter((one) => !models.available.some((model) => model.provider === one.provider && model.id === one.id)).map((one) => ({ ...one, name: one.name ?? one.id, own: "platform" as const }));
-    const reached = this.#grouped([...models.available, ...sold], choices, words);
-    // A vendor no way of the person's reaches lists the catalogue its provider names, every series of it shut until a key or a sign-in opens
-    // it: looked at, not reached, so grouped apart from the ways an install keeps, and shown wherever what is reached lists nothing.
-    const unreached = (providers ?? []).filter((one) => !one.own_key && !one.signed_in)
-      .flatMap((one) => one.models.map((model) => ({ ...model, via: one.name, own: PROVIDERS[one.id]?.key === false ? "account" as const : "key" as const })));
-    const listed = this.#grouped(unreached, undefined, words).filter(([card]) => !reached.some(([one, groups]) => one === card && groups.length > 0)).map(([card, groups]) =>
-      [card, groups.map((group): Series => ({ name: group.name, versions: group.versions.map(versionOfModel), inChat: false, listed: true, ...(group.maker === undefined ? {} : { maker: group.maker }) }))] as const);
-    return Object.fromEntries([...reached.map(([card, groups]) => {
-      return [card, groups.map((group): Series => {
-        const pinned = pinOf(choices, card, group.id);
-        const gone = pinGone(choices, card, group);
-        return {
-          name: group.name, versions: group.versions.map(versionOfModel), inChat: isTicked(choices, card, group.id),
-          ...(pinned === undefined || gone !== undefined ? {} : { pinned }), ...(gone === undefined ? {} : { gone: this.#nameOf(models.available, gone) }),
-          ...(group.maker === undefined ? {} : { maker: group.maker }),
-        };
-      })] as const;
-    }), ...listed]);
-  }
-  /** What the card offers: the record's ticked series, each as the version it is on now and reached by the plugin's first way to it. */
-  async chatOffer(): Promise<ChatOffer> {
-    const [models, choices, { words }] = await Promise.all([this.models(), this.#choices(), this.catalogue()]);
-    const grouped = this.#grouped(models.available, choices, words);
-    const card = chatCard(choices, Object.fromEntries(grouped));
-    const ticked = card.rows.map((row) => { const { ways: _, ...model } = row.version; return { ...model, series: row.series.name, seriesId: row.series.id, ...(pinOf(choices, row.card, row.series.id) === row.version.id ? { pinned: true as const } : {}) }; });
-    // The rest of a vendor on the card is what its ways reach, read by the same grouping its ticked series are; each is its own version,
-    // named and pressed as itself, never as its series.
-    const rest = card.vendors.flatMap((vendor) => (grouped.find(([one]) => one === vendor)?.[1] ?? []).flatMap((series) => series.versions.map(({ ways: _, ...model }) => model)))
-      .filter((model) => !ticked.some((one) => one.provider === model.provider && one.id === model.id));
-    return { vendors: card.vendors, models: ticked, rest, places: card.places };
-  }
-  /** A version's name where any way still lists it, else its id: a pin's version that left may be listed nowhere. */
-  #nameOf(available: readonly Model[], id: string): string {
-    const listed = available.find((model) => model.id === id);
-    return listed === undefined ? id : plainName(listed.name);
+  async menu(): Promise<readonly MenuRow[]> {
+    const [{ available }, choices, presence] = await Promise.all([this.models(), this.#choices(), this.#held()]);
+    const plugins = choices?.plugins ?? {};
+    const rows: { readonly card: string; readonly way: Model["own"] & string; readonly provider: string; readonly models: Model[] }[] = [];
+    for (const model of available) {
+      const card = makerOf(model.provider, model.id);
+      const way = wayOfModel(model);
+      const plugin = card === undefined ? undefined : plugins[card];
+      if (card === undefined || way === undefined || plugin?.on !== true || !waysOn(plugin, card).includes(way)) continue;
+      const row = rows.find((one) => one.card === card && one.provider === model.provider && one.way === model.own)
+        ?? rows[rows.push({ card, way: model.own!, provider: model.provider, models: [] }) - 1]!;
+      row.models.push(model);
+    }
+    const holds = (kind: "key" | "account", provider: string): boolean => kind === "key"
+      ? presence?.providers.some((one) => one.id === provider && one.own_key) === true
+      : presence?.providers.some((one) => one.id === provider && one.signed_in) === true || presence?.accounts.some((one) => one.id === provider && one.signedIn) === true;
+    const reading: MenuRow[] = !this.#piListed ? [] : Object.entries(plugins).filter(([, plugin]) => plugin.on).flatMap(([card, plugin]) => waysOn(plugin, card).flatMap((way): MenuRow[] => {
+      const door = /^(key|account):(.+)$/.exec(way);
+      if (door === null) return [];
+      const kind = door[1] as "key" | "account", provider = door[2]!;
+      return holds(kind, provider) && !rows.some((one) => one.provider === provider && one.way === kind) ? [{ card, way: kind, provider }] : [];
+    }));
+    return [...rows.filter((row) => row.way !== "platform"), ...reading, ...rows.filter((row) => row.way === "platform")];
   }
   /**
-   * A card's series as the person reaches them: each version once, however many ways list it and however each spells it, as the model
-   * the first of the plugin's ways serves it by, named as pi names it where a way of the person's own lists it, carrying the balance's
-   * price where the balance lists it and every way that lists it, in their order. An installed plugin is reached by its ways alone; one
-   * not installed shows every series a way reaches. A series is named past the plans its card's words give (`cardSeries`).
+   * What each card sells, by its plugin id: an installed card, what its ways that are on reach, each model by the way it comes through; a
+   * card not installed, what the balance serves of its maker, priced.
    */
-  #grouped(available: readonly Model[], choices: CardChoices | undefined, words: CardWords): readonly (readonly [string, readonly ChatSeries<Reached>[]])[] {
-    const byCard = new Map<string, Model[]>();
-    for (const model of available) { const card = makerOf(model.provider, model.id); if (card !== undefined) (byCard.get(card) ?? byCard.set(card, []).get(card)!).push(model); }
-    return [...byCard].map(([card, models]) => {
-      // A way is what a read said pays; a model no read placed is reached by no way the page can name.
-      const wayOf = (model: Model): Way | undefined => model.own ?? (model.via === undefined ? undefined : "key");
-      const merged: { model: Model; members: Model[]; ways: Way[]; name: string; own: boolean; price: Model["price"] }[] = [];
-      // The ways kept give the order; pi's list already holds only what they reach.
-      const order = waysOf(choices, card), rank = (model: Model): number => { const paid = wayOf(model), at = paid === undefined ? -1 : order.indexOf(paid); return at < 0 ? order.length : at; };
-      for (const model of [...models].sort((one, other) => rank(one) - rank(other))) {
-        const own = model.via !== undefined;
-        const found = merged.find((one) => one.members.every((member) => member.provider !== model.provider) && one.members.some((member) => sameModel(member, model)));
-        const entry = found ?? merged[merged.push({ model, members: [], ways: [], name: plainName(modelName(model)), own, price: undefined }) - 1]!;
-        entry.members.push(model);
-        const paid = wayOf(model);
-        if (paid !== undefined && !entry.ways.includes(paid)) entry.ways.push(paid);
-        if (own && !entry.own) { entry.name = plainName(modelName(model)); entry.own = true; }
-        if (!own && model.price !== undefined) entry.price = model.price;
-      }
-      const reached = merged.map((entry): Reached => {
-        const { price: _, ...model } = entry.model;
-        return { ...model, name: entry.name, ...(entry.price === undefined ? {} : { price: entry.price }), ways: Object.freeze([...entry.ways]) };
-      });
-      return [card, cardSeries(card, reached, words[card]?.plans)] as const;
-    });
-  }
-  /** The series of a card by its name: its id, from the series the person reaches now. */
-  async #seriesNamed(card: string, name: string): Promise<string | undefined> {
-    const [models, choices, { words }] = await Promise.all([this.models(), this.#choices(), this.catalogue()]);
-    return this.#grouped(models.available, choices, words).find(([one]) => one === card)?.[1].find((one) => one.name === name)?.id;
-  }
-  async setSeries(id: string, series: string, inChat: boolean): Promise<TickRefused | undefined> {
-    const named = await this.#seriesNamed(id, series);
-    if (named === undefined) return undefined;
-    let refused: TickRefused | undefined;
-    await this.#change((held) => { const next = withTick(held, id, named, inChat); refused = typeof next === "string" ? next : undefined; return typeof next === "string" ? held : next; });
-    return refused;
-  }
-  /** Each series named from one read of what the person reaches, and all of them ticked in one write of the record. */
-  async addToChat(id: string, series: readonly string[]): Promise<TickRefused | undefined> {
-    const [models, choices, { words }] = await Promise.all([this.models(), this.#choices(), this.catalogue()]);
-    const groups = this.#grouped(models.available, choices, words).find(([one]) => one === id)?.[1] ?? [];
-    const named = series.flatMap((name) => groups.find((one) => one.name === name)?.id ?? []);
-    if (named.length === 0) return undefined;
-    let refused: TickRefused | undefined;
-    await this.#change((held) => { const [next, why] = withTicks(held, id, named); refused = why; return next; });
-    return refused;
-  }
-  async takeOut(id: string): Promise<void> { await this.#change((held) => withoutVendor(held, id)); }
-  async pinSeries(id: string, series: string, version: string | undefined): Promise<void> {
-    const [models, choices, { words }] = await Promise.all([this.models(), this.#choices(), this.catalogue()]);
-    const group = this.#grouped(models.available, choices, words).find(([one]) => one === id)?.[1].find((one) => one.name === series);
-    if (group === undefined || (version !== undefined && !group.versions.some((one) => one.id === version))) return;
-    await this.#change((held) => withPin(held, id, group.id, version));
+  async sells(): Promise<Readonly<Record<string, readonly Model[]>>> {
+    const [{ available }, choices] = await Promise.all([this.models(), this.#choices()]);
+    const plugins = choices?.plugins ?? {};
+    const sold: Record<string, Model[]> = Object.fromEntries(Object.keys(plugins).map((card) => [card, []]));
+    for (const model of available) {
+      const card = makerOf(model.provider, model.id);
+      const way = wayOfModel(model);
+      if (card !== undefined && way !== undefined && plugins[card] !== undefined && waysOn(plugins[card], card).includes(way)) sold[card]!.push(model);
+    }
+    for (const one of this.#served ?? []) {
+      const card = makerOf(one.provider, one.id);
+      if (card !== undefined && plugins[card] === undefined) (sold[card] ??= []).push({ ...one, name: one.name ?? one.id, own: "platform" });
+    }
+    return sold;
   }
   now(): number { return this.#now(); }
 

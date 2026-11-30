@@ -145,10 +145,6 @@ export class ComputerWindow {
   #custom = false;
   #typed: string | undefined;
   #failed = false;
-  /** What Enter last took from the field, so leaving it after does not take the same time again. */
-  #committed: string | undefined;
-  /** The field is being left with a time typed: the browser has taken its focus already and is moving it on. */
-  #leaving = false;
 
   constructor(readonly ports: WindowPorts) {
     this.element.append(h("div", { class: "cw-bar" }, this.#name, this.#close), this.#body, this.#foot);
@@ -217,7 +213,7 @@ export class ComputerWindow {
     this.#body.hidden = rows.length === 0;
     // The typed field is the seller's until they leave it: a redraw keeps its row, its words and its caret, and changes only the line
     // under it and its marks.
-    const kept = focused === "auto-typed" || this.#leaving ? this.#rows.querySelector<HTMLElement>(".cw-auto") : null;
+    const kept = focused === "auto-typed" ? this.#rows.querySelector<HTMLElement>(".cw-auto") : null;
     const fresh = rows.find((one) => one.classList.contains("cw-auto"));
     if (kept !== null && fresh?.querySelector(".cw-num") != null) {
       this.#patch(kept, fresh);
@@ -313,22 +309,17 @@ export class ComputerWindow {
     const typing = chosen === "custom"
       ? h("input", { type: "text", class: "cw-num", inputmode: "numeric", maxlength: "3", "data-key": "auto-typed", "aria-label": say("cw.typed"), "aria-invalid": refused ? "true" : undefined, "aria-describedby": refused ? "cw-auto-help" : undefined,
           value: this.#typed ?? String(held.minutes),
-          // Enter takes the time where it is typed; leaving the field takes it too, but not again what Enter took.
-          onfocus: () => { this.#committed = undefined; },
+          // Enter takes the time where it is typed, and leaving the field takes it too.
           onchange: (event: Event) => {
             const raw = (event.target as HTMLInputElement).value;
-            if (raw === this.#committed) return;
-            // Until the focus has landed where the seller sent it, every draw keeps the rows it would move; then the window is drawn whole.
-            this.#leaving = true;
-            setTimeout(() => { this.#leaving = false; if (this.opened) this.#draw(); });
             // A field a redraw takes off the page fires its change while still attached, so the time is taken once that draw is done,
             // and only from a field still on the page: a field taken away commits nothing.
             const field = event.target as HTMLInputElement;
             queueMicrotask(() => { if (field.isConnected) this.#type(raw); });
           },
-          onkeydown: (event: Event) => { if ((event as KeyboardEvent).key !== "Enter") return; event.preventDefault(); this.#committed = (event.target as HTMLInputElement).value; this.#type(this.#committed); },
-          // Left with nothing new typed, the row is drawn whole again once the focus has landed.
-          onblur: () => { setTimeout(() => { if (this.opened && !this.#leaving) this.#draw(); }); } }) : undefined;
+          onkeydown: (event: Event) => { if ((event as KeyboardEvent).key !== "Enter") return; event.preventDefault(); this.#type((event.target as HTMLInputElement).value); },
+          // Left, the row is drawn whole again once the focus has landed.
+          onblur: () => { setTimeout(() => { if (this.opened) this.#draw(); }); } }) : undefined;
     const auto = choice({ label: say("cw.auto"), held: values.indexOf(chosen),
       values: values.map((what) => ({ key: `auto-${what}`, name: what === "never" ? say("cw.never") : what === "custom" ? say("cw.custom") : span(what, say),
         ...(what === "custom" && typing !== undefined ? { shown: h("span", { "aria-hidden": "true" }, say("cw.unit")), field: typing } : {}) })),
@@ -406,6 +397,7 @@ export class ComputerWindow {
     this.#failed = false;
     this.#draw();
     const written = await this.ports.setAwake(choice.on, choice.minutes).then(() => true, () => false);
+    // An older choice's answer leaves a newer one shown: the next press builds on what the seller last chose.
     if (this.#choosing !== choice) return;
     this.#choosing = undefined;
     this.#failed = !written;

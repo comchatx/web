@@ -38,14 +38,14 @@ describe("what the answer is doing, from the stream's last block", () => {
     expect(turnIn(at([user("hi"), answer([])]))).toBe("reading");
     expect(turnIn(at([user("hi"), answer([{ kind: "thinking", text: "hmm" }])]))).toBe("thinking");
     expect(turnIn(at([user("hi"), answer([{ kind: "thinking", text: "hmm" }, { kind: "text", text: "So" }])]))).toBe("writing");
-    expect(turnIn(at([user("hi"), answer([tool("cx get amazon/de/B0MADEUPA4/price-history")], false)]))).toBe("analysing");
-    expect(turnIn(at([user("hi"), answer([tool("  cx get keepa/x")])]))).toBe("analysing");
+    expect(turnIn(at([user("hi"), answer([tool("cx raw keepa --method GET --path /product")], false)]))).toBe("analysing");
+    expect(turnIn(at([user("hi"), answer([tool("  cx raw keepa")])]))).toBe("analysing");
   });
 
   it("calls any other running tool, a tool done before the next message, and a landed thought analysing", () => {
     expect(turnIn(at([user("hi"), answer([tool("ls -la")], false)]))).toBe("analysing");
-    expect(turnIn(at([user("hi"), answer([tool("cx getter x")], false)]))).toBe("analysing");
-    expect(turnIn(at([user("hi"), answer([tool("cx get a/b", true)], false)]))).toBe("analysing");
+    expect(turnIn(at([user("hi"), answer([tool("cx rawer x")], false)]))).toBe("analysing");
+    expect(turnIn(at([user("hi"), answer([tool("cx raw a", true)], false)]))).toBe("analysing");
     expect(turnIn(at([user("hi"), answer([{ kind: "thinking", text: "hmm" }], false)]))).toBe("analysing");
     expect(turnIn(at([user("hi"), { kind: "tool_result", key: "r", toolName: "bash", result: { text: "", isError: false } }]))).toBe("analysing");
   });
@@ -100,24 +100,36 @@ describe("the two cards", () => {
     }
   });
 
+  it("title cx's card with the computer card's own words in every state where the computer is not on, and with nothing to press", () => {
+    const notOn: readonly SceneInput[] = [
+      asleep, { ...asleep, computer: "starting" }, { ...asleep, floor: true }, { ...asleep, refusal: refused("global_limit") }, { ...asleep, refusal: failed(502) },
+      { ...asleep, unreachable: true }, { ...awake, restarting: true }, { ...awake, asking: true, switchingOff: true },
+    ];
+    for (const input of notOn) for (const language of ["en", "zh"] as const) {
+      const drawn = cards(input, language);
+      expect(drawn.cx, `${scene(input).kind} ${language}`).toEqual([drawn.computer[0]]);
+      expect(drawn.cx.join(" ")).not.toMatch(/休眠|唤醒|asleep|waking/);
+    }
+  });
+
   it("offer the switch where the computer is off, on the computer's card alone, and nothing where it cannot be switched on", () => {
-    expect(cards(asleep)).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机", "开机"] });
-    expect(cards(asleep, "en")).toEqual({ cx: ["cx is asleep"], computer: ["cx's computer is off", "Switch on"] });
+    expect(cards(asleep)).toEqual({ cx: ["cx 的电脑已关机"], computer: ["cx 的电脑已关机", "开机"] });
+    expect(cards(asleep, "en")).toEqual({ cx: ["cx's computer is off"], computer: ["cx's computer is off", "Switch on"] });
     // Under the floor neither card has an action or a word of money: the closed message box carries both.
-    for (const input of [{ ...asleep, floor: true }, { ...asleep, refusal: refused("balance") }]) expect(cards(input)).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机"] });
+    for (const input of [{ ...asleep, floor: true }, { ...asleep, refusal: refused("balance") }]) expect(cards(input)).toEqual({ cx: ["cx 的电脑已关机"], computer: ["cx 的电脑已关机"] });
     for (const language of ["en", "zh"] as const) expect(Object.values(cards({ ...asleep, floor: true }, language)).flat().join(" ")).not.toMatch(/余额|充值|balance|top up|\$/i);
   });
 
   it("say a start with nothing to press, and draw an account without a computer as under the floor", () => {
-    expect(cards({ ...asleep, computer: "starting" })).toEqual({ cx: ["cx 唤醒中"], computer: ["cx 的电脑正在开机"] });
-    expect(cards({ ...awake, pending: true })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机"] });
-    expect(cards({ ...asleep, refusal: failed(409, "box_pending") })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑已关机"] });
+    expect(cards({ ...asleep, computer: "starting" })).toEqual({ cx: ["cx 的电脑正在开机"], computer: ["cx 的电脑正在开机"] });
+    expect(cards({ ...awake, pending: true })).toEqual({ cx: ["cx 的电脑已关机"], computer: ["cx 的电脑已关机"] });
+    expect(cards({ ...asleep, refusal: failed(409, "box_pending") })).toEqual({ cx: ["cx 的电脑已关机"], computer: ["cx 的电脑已关机"] });
   });
 
   it("offer Try again and then Get help on the computer's card where a start did not happen, and none on cx's: no control stands in both", () => {
-    expect(cards({ ...asleep, refusal: refused("global_limit") })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑暂时无法开机", "重试", "获取帮助"] });
-    expect(cards({ ...asleep, refusal: failed(502) })).toEqual({ cx: ["cx 休眠中"], computer: ["cx 的电脑开机失败", "重试", "获取帮助"] });
-    expect(cards({ ...asleep, refusal: failed(502) }, "en")).toEqual({ cx: ["cx is asleep"], computer: ["cx's computer didn't switch on", "Try again", "Get help"] });
+    expect(cards({ ...asleep, refusal: refused("global_limit") })).toEqual({ cx: ["cx 的电脑暂时无法开机"], computer: ["cx 的电脑暂时无法开机", "重试", "获取帮助"] });
+    expect(cards({ ...asleep, refusal: failed(502) })).toEqual({ cx: ["cx 的电脑开机失败"], computer: ["cx 的电脑开机失败", "重试", "获取帮助"] });
+    expect(cards({ ...asleep, refusal: failed(502) }, "en")).toEqual({ cx: ["cx's computer didn't switch on"], computer: ["cx's computer didn't switch on", "Try again", "Get help"] });
     expect(cards({ ...asleep, refusal: refused("global_limit") }, "en").computer[0]).toBe("cx's computer can't switch on right now");
   });
 
@@ -126,10 +138,10 @@ describe("the two cards", () => {
     expect(cards(working([user("hi")]), "en")).toEqual({ cx: ["cx is working", "Stop"], computer: ["cx is using its computer", "Stop and switch off"] });
   });
 
-  it("say only that the page is reconnecting where it cannot know more, and that cx is asleep where that was last heard", () => {
+  it("say only that the page is reconnecting where it cannot know more, on both cards", () => {
     for (const input of [{ ...asleep, computer: "unknown" as const }, { ...awake, unreachable: true }]) expect(cards(input)).toEqual({ cx: ["正在重新连接"], computer: ["正在重新连接"] });
-    expect(cards({ ...asleep, unreachable: true })).toEqual({ cx: ["cx 休眠中"], computer: ["正在重新连接"] });
-    expect(cards({ ...asleep, refusal: failed(undefined) }, "en")).toEqual({ cx: ["cx is asleep"], computer: ["Reconnecting"] });
+    expect(cards({ ...asleep, unreachable: true })).toEqual({ cx: ["正在重新连接"], computer: ["正在重新连接"] });
+    expect(cards({ ...asleep, refusal: failed(undefined) }, "en")).toEqual({ cx: ["Reconnecting"], computer: ["Reconnecting"] });
   });
 
   it("say when the computer switches itself off in whole minutes rounded down, an hour and more in hours, the last minute in its own words, and no time where no sleep is due", () => {
@@ -154,16 +166,16 @@ describe("the two cards", () => {
     expect(cards({ ...asleep, newer: true }).computer).toEqual(cards(asleep).computer);
   });
 
-  it("say a restart on both, whatever the computer was doing: the computer restarting and cx waking, with nothing offered", () => {
+  it("say a restart on both in the computer's words, whatever the computer was doing, with nothing offered", () => {
     expect([cards({ ...awake, restarting: true }), cards({ ...awake, restarting: true }, "en")]).toEqual([
-      { cx: ["cx 唤醒中"], computer: ["正在重启…"] }, { cx: ["cx is waking up"], computer: ["Restarting…"] },
+      { cx: ["正在重启…"], computer: ["正在重启…"] }, { cx: ["Restarting…"], computer: ["Restarting…"] },
     ]);
   });
 
-  it("say a switch-off on both until it answers, whatever the box says on the way: the computer switching off, cx asleep, nothing offered, its power light a start's", () => {
+  it("say a switch-off on both until it answers, whatever the box says on the way: both in the computer's words, nothing offered, its power light a start's", () => {
     for (const computer of ["on", "closing"] as const) {
       expect([cards({ ...awake, computer, asking: true, switchingOff: true }), cards({ ...awake, computer, asking: true, switchingOff: true }, "en")]).toEqual([
-        { cx: ["cx 休眠中"], computer: ["cx 的电脑正在关机"] }, { cx: ["cx is asleep"], computer: ["cx's computer is switching off"] },
+        { cx: ["cx 的电脑正在关机"], computer: ["cx 的电脑正在关机"] }, { cx: ["cx's computer is switching off"], computer: ["cx's computer is switching off"] },
       ]);
     }
     const drawn = scene({ ...awake, asking: true, switchingOff: true });
@@ -242,7 +254,7 @@ describe("cx at its computer", () => {
     expect(scene(working([user("price history")]))).toMatchObject({ kind: "working", state: "ready", signals: { reading: true, draft: 13, dot: "working" }, out: false });
     expect(scene({ ...awake, stream: { ...EMPTY, items: [user("price history")], turn: undefined }, atWork: true })).toMatchObject({ kind: "working", signals: { reading: true, draft: 13, dot: "working" } });
     expect(scene(working([user("hi"), answer([{ kind: "thinking", text: "hmm" }])]))).toMatchObject({ state: "ready", signals: { thinking: true }, out: true });
-    expect(scene(working([user("hi"), answer([tool("cx get a/b")], false)]))).toMatchObject({ state: "analysing", signals: { reading: false, thinking: false }, out: true });
+    expect(scene(working([user("hi"), answer([tool("cx raw a")], false)]))).toMatchObject({ state: "analysing", signals: { reading: false, thinking: false }, out: true });
     expect(scene(working([user("hi"), answer([{ kind: "text", text: "Four" }])]))).toMatchObject({ state: "writing", signals: { text: 4 }, out: true });
     expect(scene({ ...awake, stream: at([user("hi"), answer([{ kind: "text", text: "Four" }], false)], false) }).out).toBe(false);
   });

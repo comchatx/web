@@ -541,7 +541,7 @@
       fr.boot = t < 0.8 ? 0 : 0.92 * (1 - Math.exp(-(t - 0.8) / 1.6));
       return fr;
     }
-    // A cx get is running and its receipt is on its way from the sidebar (spikes/sources-bar). `catching: "watch"`: the arms down, the
+    // A cx call is running and its receipt is on its way from the sidebar (spikes/sources-bar). `catching: "watch"`: the arms down, the
     // eyes up and to the left, where the receipt comes from, a small lean toward it. `catching: "reach"`, set as the receipt is about to
     // arrive: the left hand comes up into the very pose that holds the receipt, with the receipt in it but not yet drawn, so when it
     // lands (`receipt`) nothing moves and the paper simply shows — at the size, place and angle of the one that flew.
@@ -566,7 +566,7 @@
     }
     if (trip && trip.away) {
       // In the margin, beside the line being produced: the pencil held out to the line's start while text arrives, the glass while a
-      // tool runs (the five states' own), the receipt held up and read while a cx get runs.
+      // tool runs (the five states' own), the receipt held up and read while a cx call runs.
       if (state === "writing") {
         // The pencil's point at the line's start, clear of the text. While text arrives it writes there: a stroke to the right that ends
         // at the line's start, small ups and downs along it, and a lifted return; the body bobs with the strokes. When the text stops,
@@ -608,7 +608,7 @@
       fr.hit = strike;
       fr.hitKey = key;
     } else if (state === "analysing" && (m.receipt || m.catching === "reach")) {
-      // A cx get is running: the receipt held up in the left hand and read; the right hand waits on the keys.
+      // A cx call is running: the receipt held up in the left hand and read; the right hand waits on the keys.
       const s = osc(t, 0.2, 1);
       const c = osc(t, 0.2, 1, 0.25);
       fr.pose = { left: reachArm([SLIP_AT[0] + 1.5 * s, SLIP_AT[1] + 1.2 * c], -105, -1, "slip", 10), right: oneOnKeys() };

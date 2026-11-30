@@ -33,9 +33,29 @@ export function rowMark(kind: "bundle" | "needed", heading: string, names: reado
   return tip(button, () => [h("strong", {}, heading), ...names.map((name) => h("span", {}, name))], { card: true, says: true, at });
 }
 
-/** A control that is a mark alone: its words its tooltip and its name. Off, it keeps its place and takes no press. */
-export function iconAct(mark: RowMark, words: string, act: () => void, options: { readonly off?: boolean; readonly focus?: string; readonly at?: TipAt } = {}): HTMLButtonElement {
-  const button = h("button", { type: "button", class: "f-icon", "aria-label": words, "data-focus": options.focus, disabled: options.off === true ? true : undefined, onclick: act }, rowIcon(mark));
+/** The one element a key held off names as its description: its tip is hidden from a screen reader, so the reader hears this line. */
+const HELD_WHY = "pl-held-why";
+
+/**
+ * A plugin key while cx's computer is not on: the page's own off look, by `aria-disabled` so it keeps the pointer and the keyboard, and
+ * one tip that says why, shown by a pointer resting on it, the keyboard reaching it and any press on it. It is built with no act.
+ */
+export function heldOff<T extends HTMLElement>(key: T, why: string, at: TipAt = "above"): T {
+  const doc = key.ownerDocument;
+  const said = doc.getElementById(HELD_WHY) ?? doc.body.appendChild(h("span", { id: HELD_WHY, hidden: true }));
+  said.textContent = why;
+  key.setAttribute("aria-disabled", "true");
+  key.setAttribute("aria-describedby", HELD_WHY);
+  return tip(key, why, { says: true, pressed: true, at });
+}
+
+/**
+ * A control that is a mark alone: its words its tooltip and its name. Off, it keeps its place and takes no press; held, it is held off
+ * (`heldOff`), its words its name alone and `held` its tip.
+ */
+export function iconAct(mark: RowMark, words: string, act: () => void, options: { readonly off?: boolean; readonly held?: string; readonly focus?: string; readonly at?: TipAt } = {}): HTMLButtonElement {
+  const button = h("button", { type: "button", class: "f-icon", "aria-label": words, "data-focus": options.focus, disabled: options.off === true ? true : undefined, onclick: options.held === undefined ? act : undefined }, rowIcon(mark));
+  if (options.held !== undefined) return heldOff(button, options.held, options.at);
   return options.off === true ? button : tip(button, words, options.at === undefined ? {} : { at: options.at });
 }
 
@@ -57,9 +77,10 @@ export function cardRow(head: RowHead, marks: readonly Child[], end: Child, clas
  * ⋮ at a row's end, its menu holding 移除; the menu opens under it, right edges together. Its open and close are the page's to call around a
  * redraw. `card` names the card 移除 opens, on the row an address that names the card presses.
  */
-export function moreMenu(label: string, removeWords: string, remove: () => void, focus?: string, card?: string): { readonly controls: readonly [HTMLButtonElement, HTMLElement]; readonly menu: Menu } {
+export function moreMenu(label: string, removeWords: string, remove: () => void, focus?: string, card?: string, held?: string): { readonly controls: readonly [HTMLButtonElement, HTMLElement]; readonly menu: Menu } {
   const button = h("button", { type: "button", class: "f-icon", "aria-label": label, "data-focus": focus }, rowIcon("more"));
-  const row = menuRow(removeWords, remove);
+  // Held, ⋮ still opens: 移除 is the act that cannot be done now, and its tip stands beside it, as a menu's rows have rows over and under them.
+  const row = held === undefined ? menuRow(removeWords, remove) : heldOff(menuRow(removeWords, () => undefined), held, "beside");
   if (card !== undefined) row.setAttribute("data-card", card);
   const list = h("div", { class: "f-menu", role: "menu", "aria-label": label }, row);
   return { controls: [tip(button, label), list], menu: menu(button, list, { end: true }) };

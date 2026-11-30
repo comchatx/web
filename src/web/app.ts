@@ -1,4 +1,5 @@
-import { BoardRefused, ComputerPending, MONEY_AS, isMember, type Account, type Awake, type AccountMoney, type Backend, type ChatOffer, type Me, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription } from "./backend.js";
+import { BoardRefused, ComputerOff, ComputerPending, MONEY_AS, isMember, type Account, type Awake, type AccountMoney, type Backend, type Me, type MenuRow, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription } from "./backend.js";
+import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
 import { readCard, TASKS_TAB, type CardRow } from "../shared/board.js";
@@ -25,8 +26,8 @@ import { accountGroup, inUseName, switchable } from "./account-switch.js";
 /** A control named by its `aria-label`, whose drawn tip says that name as it stands when shown (`forms.ts`); it carries no `title`. */
 const named = <T extends HTMLElement>(control: T): T => tip(control, () => [control.getAttribute("aria-label") ?? ""]);
 import { perFrame } from "./frame.js";
-import { pickLine, ModelCard, NO_VIEW, Picks, cardView, droppedName, type Level, type SeriesPick } from "./model-card.js";
-import { cardOf, connected, holds, href, installed, othersHref, pressOf, route as catalogueRoute, withoutCard } from "./plugins-model.js";
+import { pickLine, ModelCard, NO_VIEW, Picks, cardView, droppedName, type Level } from "./model-card.js";
+import { cardOf, connected, holds, href, installed, pressOf, route as catalogueRoute } from "./plugins-model.js";
 import { packageNamed } from "./catalogue.js";
 import type { CardWords, NoticeHeadings } from "../shared/maker-words.js";
 import { HOME, PENDING_AGAIN_MS, PluginsPage } from "./plugins-page.js";
@@ -86,7 +87,7 @@ const LOAD_EVERY_MS = 15_000;
 /** Narrower than this the sidebar lies over the page and starts closed: tool output, tables and code need the width. */
 const WIDE = "(min-width: 56rem)";
 
-type Glance = { readonly sources: readonly Source[]; readonly models: Models; readonly providers: readonly Provider[] | undefined; readonly accounts: readonly Account[]; readonly ticked: readonly string[] | undefined; readonly offer?: ChatOffer | undefined };
+type Glance = { readonly sources: readonly Source[]; readonly models: Models; readonly providers: readonly Provider[] | undefined; readonly accounts: readonly Account[]; readonly menu?: readonly MenuRow[] | undefined };
 /** cx's size above the composer: the sidebar size of the character spike. */
 const CX_SIZE = 30;
 /** How long cx keeps typing after the person's last keystroke. */
@@ -349,7 +350,7 @@ export class App {
     reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
     changed: () => this.#drawCx(),
   });
-  /** The reads of `/sources`, a refresh's and the rows' after a `cx get` ends, each answer applied as it comes. */
+  /** The reads of `/sources`, a refresh's and the rows' after a `cx raw` call ends, each answer applied as it comes. */
   readonly #sourcesReads = new SourcesReads(() => this.backend.sources(), (sources) => {
     if (this.#glance !== undefined) this.#glance = { ...this.#glance, sources };
     this.#bar.sources(sources);
@@ -464,7 +465,6 @@ export class App {
       const words = skill === undefined || source === undefined ? undefined : this.#catalogue.skillWords(source, skill)?.[this.language];
       return words !== undefined ? { name, about: words } : description !== undefined ? { name, about: description, lang: "en" } : { name };
     },
-    asleep: () => this.#catalogue.skillsHeld(),
     picked: () => this.#drawControl(),
   });
   /** Whether cx's computer ran when the / list was last drawn: a change asks an open list again. */
@@ -506,12 +506,10 @@ export class App {
     later: (ms, then) => { setTimeout(then, ms); },
   });
   readonly #composer = h("form", { class: "composer", "data-zone": "" }, this.#slash.element, this.#quoteBox.element, this.#draft, this.#dropSaid, h("div", { class: "composer-row" }, this.#add, this.#picker, this.#control));
-  /** The model card under the composer's right edge: the plugins page is where its vendors are set, so `others` goes there — to the vendors' page from the vendors, to the vendor's own models from its models. */
+  /** The model menu on cx's card. */
   readonly #card = new ModelCard({
     say: this.#say,
-    choose: (provider, modelId, platform, series) => this.#choose(provider, modelId, platform, series),
-    others: (vendor) => { location.hash = othersHref(vendor, vendor === undefined ? undefined : this.#catalogue.hrefFor("vendor", vendor)); },
-    member: () => isMember(this.#me?.kind === "signed_in" ? this.#me : undefined),
+    choose: (provider, modelId) => this.#choose(provider, modelId),
     // cx's card holds one menu open at a time: the model's opening closes the level's, and the level's the model's.
     opens: () => this.#thinkingCard.close(),
   });
@@ -598,6 +596,7 @@ export class App {
       modelName: ({ provider, id, name }) => droppedName(`${provider}/${id}`, this.#glance?.models.available ?? [], name),
       headings: () => this.#headings,
       chooseModel: () => this.#chooseModel(),
+      balanceOff: (model) => this.#balanceOff(model),
       pluginRows: (names, heard) => this.#catalogue.chatRows(names, heard),
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string) => this.#openFile(path, "chat"), names: () => this.#names }),
       now: () => Date.now(),
@@ -732,6 +731,7 @@ export class App {
         const running = this.#visit.running;
         if (!running && this.#wasRunning) this.#catalogue.settled();
         this.#wasRunning = running;
+        this.#catalogue.powered();
         this.#answered(); if (what === "stream") this.#drawStream(); else this.draw();
         this.#noticeWaits();
         this.#window.followPower();
@@ -958,14 +958,14 @@ export class App {
     void this.#sourcesReads.refresh();
     void this.#catalogue.glance().then(() => this.#drawSidebar(), () => undefined);
     try {
-      const [providers, accounts, ticked, offer] = await Promise.all([
+      const [providers, accounts, menu] = await Promise.all([
         this.backend.providers().catch(() => this.#glance?.providers), this.backend.accounts().catch(() => this.#glance?.accounts ?? []),
-        this.backend.vendors().catch(() => this.#glance?.ticked), this.backend.chatOffer().catch(() => this.#glance?.offer),
+        this.backend.menu().catch(() => this.#glance?.menu),
       ]);
       // The newest answer applied, which a later read may have given while the rest of the glance was still coming.
       const sources = this.#sourcesReads.latest ?? this.#glance?.sources ?? [];
       const taken = this.#modelsTaken?.lives === this.#lives ? this.#modelsTaken.models : undefined;
-      this.#glance = { sources, models: this.#glance?.models ?? taken ?? NO_MODELS, providers, accounts, ticked, offer };
+      this.#glance = { sources, models: this.#glance?.models ?? taken ?? NO_MODELS, providers, accounts, menu };
     } catch { /* the last glance stands */ }
   }
 
@@ -1029,13 +1029,13 @@ export class App {
   /** A box just heard answers for its own models, which a read while it slept could not ask. */
   async #readModels(): Promise<void> {
     const lives = this.#lives;
-    const read = await Promise.all([this.backend.models(), this.backend.chatOffer().catch(() => this.#glance?.offer)]).catch(() => undefined);
+    const read = await Promise.all([this.backend.models(), this.backend.menu().catch(() => this.#glance?.menu)]).catch(() => undefined);
     // A read refused leaves the row as it was; one asked of a pi the box has since left or woken from answers for none: the read the wake
     // began answers for the pi there is.
     if (read === undefined || lives !== this.#lives) return;
-    const [models, offer] = read;
+    const [models, menu] = read;
     this.#modelsTaken = { lives, models };
-    if (this.#glance !== undefined) this.#glance = { ...this.#glance, models, offer };
+    if (this.#glance !== undefined) this.#glance = { ...this.#glance, models, menu };
     this.#thinkingAnswer(models);
     this.#drawComposer();
   }
@@ -1083,8 +1083,6 @@ export class App {
 
   #showPlugins(): void {
     const named = catalogueRoute(this.#pageHash) ?? HOME;
-    // No card stands over the page where the chat's models are chosen.
-    if (named.kind === "chat" && !this.#windowed && cardOf(location.hash) !== undefined) history.replaceState(history.state, "", withoutCard(location.hash));
     this.#catalogue.show(named);
   }
 
@@ -1363,8 +1361,24 @@ export class App {
     this.#computer.fit();
   }
 
+  /**
+   * The way on from a turn the balance refused, told by what the seller holds at the model's card: nothing of their own, the card's
+   * Settings with its balance's switch rung; a key or a sign-in, the menu, to choose a model their own way pays, where it has a row to pick.
+   */
+  #balanceOff(model: { readonly provider: string; readonly id: string }): { readonly words: "stream.turnOn" | "stream.chooseAgain"; readonly go: () => void } | undefined {
+    const card = makerOf(model.provider, model.id);
+    if (card === undefined) return undefined;
+    const glance = this.#glance;
+    const own = [...(glance?.providers ?? []).filter((one) => one.ownKey), ...(glance?.accounts ?? []).filter((one) => one.signedIn)].some((one) => PROVIDERS[one.id]?.card === card);
+    // A way held but switched off, with no way on at any card, leaves the menu nothing to pick: the way on is the card's own Settings.
+    if (own && glance?.menu?.length !== 0) return { words: "stream.chooseAgain", go: () => this.#chooseModel() };
+    return { words: "stream.turnOn", go: () => { this.#catalogue.askWay(card, "platform"); location.hash = `#/plugins/p/${encodeURIComponent(card)}/settings`; } };
+  }
+
   /** Opens the model card from cx's card, which opens first: the control lives on its row. */
   #chooseModel(): void {
+    // The press that opens the card from the conversation is the card's own: its click, reaching the page, shuts nothing.
+    this.#pressedIn = true;
     if (this.#opened !== "cx") this.#openCard("cx");
     this.#card.open();
     this.#fitMenus();
@@ -1819,7 +1833,8 @@ export class App {
     if (me?.kind !== "signed_in" || me.guideClosed === true || at === "closed" || this.#scene?.kind === "unknown") return;
     if (!this.#roadAsked) {
       this.#roadAsked = true;
-      void this.backend.packages().then((list) => { this.#roadSome = list.packages.length > 0; this.draw(); }, () => { this.#roadSome = true; });
+      // With cx's computer off there is no list: a due account's is read as holding nothing, as a new one does.
+      void this.backend.packages().then((list) => { this.#roadSome = list.packages.length > 0; this.draw(); }, (error: unknown) => { this.#roadSome = !(error instanceof ComputerOff); this.draw(); });
       return;
     }
     if (this.#roadSome === undefined) return;
@@ -1849,6 +1864,8 @@ export class App {
     const next = stepFor(at, seen, this.#roadAwake);
     if (next !== at) this.#lead(next);
     else if (at === "2.8") this.#lastRead();
+    // The computer came on at cx Core Bundle's install: its bubble stands now.
+    else if ((at === "1.5" || at === "1.6") && seen.power === "on" && this.#teaching === undefined) this.#bubble(at);
     else if (this.#teaching !== undefined && (this.#keyless || this.#teaching.step.key() === null)) this.#placeStep(true);
   }
 
@@ -2005,7 +2022,8 @@ export class App {
 
   #bubble(step: Step): void {
     const fill = step === "2.8" && this.#lastAt === "fill";
-    const n = step === "2.8" ? (fill ? 17 : 9) : ROAD_WORDS[step];
+    // cx Core Bundle's install is pressed once cx's computer is on: while it starts, the Plugins page is shown with no bubble.
+    const n = step === "2.8" ? (fill ? 17 : 9) : (step === "1.5" || step === "1.6") && this.#seen().power !== "on" ? undefined : ROAD_WORDS[step];
     if (n === undefined) { if (this.#teaching !== undefined) this.guide(null); return; }
     const say = this.#say;
     const lines = (["line1", "line2"] as const).map((line) => `guide.w${n}.${line}`).filter((key): key is StringKey => key in STRINGS_BY_KEY);
@@ -3401,9 +3419,9 @@ export class App {
       this.#streamView.feature(card.element);
       return;
     }
-    // The opening is read once the stream has said whether a turn runs: a box heard asleep runs none; an awake one says so in its first turn frame.
+    // The opening is read once cx's computer is on and the stream has said whether a turn runs, in its first turn frame: nothing installs while it is off.
     const visit = this.#visit;
-    if (this.#featureAsked || !(visit.computer === "off" || (visit.link === "awake" && visit.stream.turn !== undefined))) return;
+    if (this.#featureAsked || visit.link !== "awake" || visit.stream.turn === undefined) return;
     this.#featureAsked = true;
     // A member is shown no feature card, the whole card: its install and update are the organization admin's, and its last page's sentences and the link to the plugin page go with them.
     if (visit.running || isMember(this.#me?.kind === "signed_in" ? this.#me : undefined)) return;
@@ -3430,8 +3448,8 @@ export class App {
   }
 
   /** A choice goes to the running computer as one call; the row is pi's answer, read again once pi took it. */
-  #choose(provider: string, modelId: string, platform?: boolean, series?: SeriesPick): void {
-    void this.#picks.choose(provider, modelId, platform, series);
+  #choose(provider: string, modelId: string): void {
+    void this.#picks.choose(provider, modelId);
     this.#drawComposer();
   }
 
@@ -3440,7 +3458,7 @@ export class App {
     // Off, starting or closing, nothing can be changed: the rows name what the computer last had, and a press or a pointer says why
     // nothing opens. On and not answering, the rows are drawn as ever, and a press that does not get through is read again.
     const off = this.#visit.off;
-    const view = glance === undefined ? NO_VIEW : { ...cardView(glance.models, glance.providers ?? [], glance.accounts, this.#makers, glance.ticked, this.#picks.byName, glance.offer), ...(off ? { off: true as const } : {}) };
+    const view = glance === undefined ? NO_VIEW : { ...cardView(glance.menu ?? [], glance.models, this.#makers), ...(off ? { off: true as const } : {}) };
     this.#card.update(view, this.language);
     this.#aiNote.textContent = this.#say("composer.aiNote");
     this.#ccModelName.textContent = this.#say("model.title");
@@ -3448,10 +3466,8 @@ export class App {
     const said = pickLine(this.#picks.failed, view, this.#say);
     this.#pickSaid.textContent = said ?? "";
     this.#pickSaid.hidden = said === undefined;
-    const current = view.current;
-    const inUse = current === undefined ? undefined : view.slots.flatMap((slot) => slot.models).find((model) => model.provider === current.provider && model.id === current.id);
     const thinking = this.#thinkingDrawn();
-    this.#thinkingCard.update({ thinking, way: inUse?.source === "account" ? "signedIn" : "paid", ...(off ? { off: true as const } : {}) }, this.language);
+    this.#thinkingCard.update({ thinking, way: view.current?.way === "account" ? "signedIn" : "paid", ...(off ? { off: true as const } : {}) }, this.language);
     // A model with one level has no 思考强度 row: no control chooses nothing.
     const selector = this.#thinkingCard.element;
     if (selector.hidden) selector.remove(); else if (selector.parentElement !== this.#ccLevel) this.#ccLevel.append(selector);

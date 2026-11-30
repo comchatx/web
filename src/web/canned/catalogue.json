@@ -209,13 +209,7 @@
     ]
    },
    "source": {
-    "name": "cx-review-lens",
-    "aspects": {
-     "amazon/<market>/<asin>/reviews": {
-      "en": "A product's review digest",
-      "zh": "每个商品的评论摘要"
-     }
-    }
+    "name": "cx-review-lens"
    }
   },
   {

@@ -1,5 +1,5 @@
 import { buildsOnAll as allWalk, dependencyOrder as orderWalk, installsWith as installsWalk, requiredOf as requiredWalk } from "../shared/plugin-builds.js";
-import { NPM_KINDS, NPM_ORDERS, versionInUse, type Version, type ClickEnd, type HeldBundle, type NpmKind, type NpmOrder, type Account, type Click, type Model, type ModelPlugin, type Models, type NpmPackage, type OnImage, type Package, type PackageList, type Provider, type Series, type SeriesByVendor, type Shipped, type Source, type Words } from "./backend.js";
+import { NPM_KINDS, NPM_ORDERS, type ClickEnd, type HeldBundle, type NpmKind, type NpmOrder, type Account, type Click, type Model, type ModelPlugin, type Models, type NpmPackage, type OnImage, type Package, type Provider, type Shipped, type Source, type Words } from "./backend.js";
 import { nameIn, ourShippedBox, plansSaid, vendorIn, type Bundle, type Catalogue, type Plugin, type Section, type Way } from "./catalogue.js";
 import type { Say } from "./stream-view.js";
 import type { Language, StringKey } from "./strings.js";
@@ -7,7 +7,8 @@ import type { CardStep } from "./sign-in-card.js";
 import { IMAGE_PACKAGE_ROOT, imageSource } from "../shared/image-root.js";
 import { npmNameOf } from "./plugins-npm.js";
 import { isOurs } from "../shared/package-names.js";
-import { makerOf, PROVIDERS } from "../shared/model-makers.js";
+import { makerOf } from "../shared/model-makers.js";
+import { wayAt, type WayOn } from "../shared/card-choices.js";
 import { keyProvidersOf, packageProvider } from "../shared/provider-packages.js";
 
 /**
@@ -26,10 +27,8 @@ export type Held = {
   /** The person's accounts and keyed providers, where the reads answered: a way counts as connected only on their word. */
   readonly accounts?: readonly Account[];
   readonly providers?: readonly Provider[];
-  /** Each vendor's chat models by series, where the platform offers them so and the read answered. */
-  readonly series?: SeriesByVendor;
-  /** The vendors holding chat's places, in the order their first series was ticked, where the platform offers series and the read answered. */
-  readonly chat?: readonly string[];
+  /** What each card sells, by its plugin id, where the read answered. */
+  readonly sells?: Readonly<Record<string, readonly Model[]>>;
   /** Which of the three the account is, where the read answered: unread, the page draws a member's. */
   readonly account?: Standing;
   /** The models the platform's key serves this account (`/me`'s `served_models`), where the read answered: what a trial's balance pays for. */
@@ -42,7 +41,7 @@ export type Held = {
   readonly failedInstalls?: readonly string[];
   /** The asker is the organization's member, not its admin: an install, an update, a switch and a setting are the admin's, so none is offered. */
   readonly member?: true;
-  /** The list is the one cx's computer last answered, kept by the platform while the computer cannot answer: its versions may be behind. */
+  /** The list is the one cx's computer last answered, kept by the platform while the computer runs a change to the plugins: its versions may be behind. */
   readonly kept?: true;
 };
 
@@ -354,16 +353,26 @@ export function chatOn(held: Held, plugin: Plugin): boolean {
   return vendorModels(plugin, held.served).some((model) => model.provider === current.provider && model.id === current.id);
 }
 
+/** A stored way's kind: the balance, a key or a sign-in. */
+export const kindOf = (entry: WayOn): Way => (entry === "platform" ? "platform" : entry.startsWith("key:") ? "key" : "account");
+
 /**
- * The ways a vendor's plugin holds that pay today, in cx's order as stored: the balance; a subscription only where the account reads
- * signed in, a key only where the provider reads holding the person's own. A way waiting for sign-in is offered, not counted. Where a read
- * did not answer, the stored way stands: the page states nothing it could not read. A credential the order does not name is no way of it.
+ * The kinds of way a vendor's plugin holds on that pay today: the balance; a sign-in only where its account reads signed in, a key only
+ * where its provider reads holding the person's own. Where a read did not answer, the stored way stands: the page states nothing it could
+ * not read. A credential no stored way names is no way of it.
  */
 export function connectedWays(held: Held, plugin: Plugin): readonly Way[] {
   const model = modelOf(held, plugin);
   if (plugin.model === undefined || model === undefined) return [];
-  return model.ways.filter((way) => way === "platform"
-    || (way === "account" ? held.accounts === undefined || holdsOwn(held, plugin, way) : held.providers === undefined || holdsOwn(held, plugin, way)));
+  const pays = (entry: WayOn): boolean => {
+    if (entry === "platform") return true;
+    const provider = entry.slice(entry.indexOf(":") + 1);
+    return kindOf(entry) === "account"
+      // A key saved at the same provider is read first by pi and the gate, so the sign-in there is not in use.
+      ? held.accounts === undefined || (held.accounts.some((one) => one.id === provider && one.signedIn) && held.providers?.some((one) => one.id === provider && one.ownKey) !== true)
+      : held.providers === undefined || held.providers.some((one) => one.id === provider && one.ownKey);
+  };
+  return [...new Set(model.ways.filter(pays).map(kindOf))];
 }
 
 /**
@@ -382,9 +391,9 @@ export const vendorConnected = (held: Held, plugin: Plugin): boolean =>
   connectedWays(held, plugin).length > 0 || (modelOf(held, plugin) !== undefined && (["key", "account"] as const).some((way) => plugin.model!.ways.includes(way) && holdsOwn(held, plugin, way)));
 
 /**
- * The connected ways that open a vendor's models on the account, in cx's order: every one for a member; for a trial, the balance only
+ * The kinds of connected way that open a vendor's models on the account: every one for a member; for a trial, the balance only
  * where the models the platform serves the account hold one of the vendor's, since its proxy refuses the rest; a free account as a member.
- * A row's tags, the order's sentence, the Models tab and the prices all read this one rule; an account whose read did not answer, or a
+ * A row's tags, the ways' ✓ and the prices all read this one rule; an account whose read did not answer, or a
  * trial whose served models were not read, is drawn as a member's.
  */
 export function openingWays(held: Held, plugin: Plugin): readonly Way[] {
@@ -408,36 +417,6 @@ export const reaches = (held: Held, plugin: Plugin): boolean => held.account ===
  */
 export const priced = (held: Held, plugin: Plugin): boolean =>
   held.account === "trial" || (installed(held, plugin) && reaches(held, plugin)) ? openingWays(held, plugin).includes("platform") : plugin.model?.ways.includes("platform") === true;
-
-/**
- * The way that serves a version on the account: the first of the ways that open the vendor's models, in their order of use, that lists
- * it; none where none of them does. A version that names no ways is listed by every way.
- */
-export const servingWay = (held: Held, plugin: Plugin, version: Pick<Version, "ways">): Way | undefined =>
-  openingWays(held, plugin).find((way) => version.ways === undefined || version.ways.includes(way));
-
-/**
- * A vendor's series by the way that serves the version each is on, in the order of use, the ways that serve none left out. One part where
- * the seller holds one way or every series is on the same one: the table is then drawn whole, with no part headed.
- */
-export function byWay<S extends Pick<Series, "versions" | "pinned">>(held: Held, plugin: Plugin, series: readonly S[]): readonly { readonly way: Way; readonly series: readonly S[] }[] {
-  const wayOf = (one: S): Way | undefined => { const version = versionInUse(one); return version === undefined ? undefined : servingWay(held, plugin, version); };
-  return openingWays(held, plugin).map((way) => ({ way, series: series.filter((one) => wayOf(one) === way) })).filter((part) => part.series.length > 0);
-}
-
-/**
- * Whether a version's row shows the balance's price: where the balance serves it first (ruled 2026-10-27), since under a
- * subscription or a key the balance pays only where the seller picks it; where no way opens the vendor on the account, wherever the balance
- * lists it, as what a member would pay.
- */
-export const pricedFirst = (held: Held, plugin: Plugin, version: Pick<Version, "ways">): boolean => {
-  const way = servingWay(held, plugin, version);
-  return way === undefined ? version.ways === undefined || version.ways.includes("platform") : way === "platform";
-};
-
-/** Whether a table of these series draws the price column: the vendor's prices stand, and the balance serves first one of the versions it can show. */
-export const priceColumn = (held: Held, plugin: Plugin, series: readonly Pick<Series, "versions">[]): boolean =>
-  priced(held, plugin) && series.some((one) => one.versions.some((version) => pricedFirst(held, plugin, version)));
 
 /**
  * The keys removing a model plugin deletes: those held at the maker's own providers.
@@ -466,16 +445,15 @@ export function servedVendors(catalogue: Catalogue, served: Models | undefined, 
     const models = vendorModels(plugin, served);
     const chatless = plugin.model?.chat === false;
     if (plugin.model === undefined || (!chatless && models.length === 0 && !signsIn(plugin, accounts))) return [];
-    const key = providers?.some((one) => plugin.model!.keys.includes(one.id) && one.ownKey) === true;
-    const account = accounts?.some((one) => plugin.model!.accounts.includes(one.id) && one.signedIn) === true;
+    const keys = (providers ?? []).filter((one) => plugin.model!.keys.includes(one.id) && one.ownKey).map((one) => wayAt("key", one.id));
+    const signedIn = (accounts ?? []).filter((one) => plugin.model!.accounts.includes(one.id) && one.signedIn).map((one) => wayAt("account", one.id));
     const platform = chatless ? plugin.model.ways.includes("platform") : models.some((model) => model.own === "platform");
-    // The proxy pays from the person's key ahead of their subscription.
-    return [{ id: plugin.id, enabled: true, ways: [...(platform ? ["platform" as const] : []), ...(key ? ["key" as const] : []), ...(account ? ["account" as const] : [])] }];
+    return [{ id: plugin.id, enabled: true, ways: [...(platform ? ["platform" as const] : []), ...keys, ...signedIn] }];
   });
 }
 
 /** A vendor serving no model today, where the read of what is served answered: its page says so once and sells nothing. */
-export const idle = (held: Held, plugin: Plugin): boolean => plugin.model?.chat === true && held.served !== undefined && vendorModels(plugin, held.served).length === 0 && (held.series?.[plugin.id]?.length ?? 0) === 0;
+export const idle = (held: Held, plugin: Plugin): boolean => plugin.model?.chat === true && held.served !== undefined && vendorModels(plugin, held.served).length === 0 && (held.sells?.[plugin.id]?.length ?? 0) === 0;
 
 /**
  * The name a way to a vendor is said under, wherever a sentence or a button names one: a subscription by the plans the catalogue gives
@@ -483,8 +461,6 @@ export const idle = (held: Held, plugin: Plugin): boolean => plugin.model?.chat 
  */
 /** A way's word: a sign-in is a subscription where the record names its plans, and a sign-in alone where it names none. */
 export const wayWord = (plugin: Plugin, way: Way): StringKey => (way === "platform" ? "card.platform" : way === "account" && plugin.model?.subscription === undefined ? "pl.way.signIn" : `pl.way.${way}`);
-/** Whose a way is in the order's sentence, by the same rule. */
-export const whoWord = (plugin: Plugin, way: Way): StringKey => (way === "account" && plugin.model?.subscription === undefined ? "pl.who.signIn" : `pl.who.${way}`);
 
 /**
  * What a sign-in is made to, as its press and its sentences say: a subscription sold as one plan by that plan (ChatGPT, Muse), one sold
@@ -499,32 +475,10 @@ export const signInName = (plugin: Plugin, language: Language): string => {
 export const stepsIn = (plugin: Plugin, language: Language): readonly CardStep[] | undefined =>
   plugin.model?.signIn?.map((step) => (step.words === undefined ? { kind: step.kind } : { kind: step.kind, line: step.words[language] }));
 
-export const wayName = (plugin: Plugin, way: Way, say: Say, language: Language, held?: Held): string => {
-  const vendor = vendorIn(plugin, language);
+export const wayName = (plugin: Plugin, way: Way, say: Say, language: Language): string => {
   const plans = plugin.model?.subscription;
-  if (way === "key" && held !== undefined) return keyDoor(held, plugin) ?? vendor;
-  return way === "account" && plans !== undefined ? plansSaid(plans, say) : vendor;
+  return way === "account" && plans !== undefined ? plansSaid(plans, say) : vendorIn(plugin, language);
 };
-
-/**
- * The provider whose key the key way pays with where that is not the maker's own first key, so a sentence names the door that holds it:
- * a maker's second, such as Moonshot AI's China key. The first of the card's keys the person holds, in the card's order.
- */
-export function keyDoor(held: Held, plugin: Plugin): string | undefined {
-  const keys = plugin.model?.keys ?? [];
-  const holding = keys.find((provider) => held.providers?.some((one) => one.id === provider && one.ownKey) === true);
-  if (holding === undefined || (holding === keys[0] && keyProvidersOf(plugin.id).includes(holding))) return undefined;
-  return PROVIDERS[holding]?.name ?? holding;
-}
-
-/** Which way cx uses first and which takes over, for a model plugin that is on and connected: the one sentence a row, the Overview and Settings say. */
-export function orderOf(held: Held, plugin: Plugin, say: Say, language: Language): string | undefined {
-  const model = modelOf(held, plugin);
-  const ways = openingWays(held, plugin);
-  if (plugin.model === undefined || model === undefined || !model.enabled || ways.length === 0) return undefined;
-  const [a, b, c] = ways.map((way) => say(whoWord(plugin, way), { vendor: wayName(plugin, way, say, language, held) }));
-  return c !== undefined ? say("pl.order.more", { a: a!, b: b!, c }) : b !== undefined ? say("pl.order.two", { a: a!, b }) : say("pl.order.one", { a: a! });
-}
 
 
 /** A card's models among the ones the box serves: those whose card it is — a maker's through its own providers or the balance, a host's through the host's key. */
@@ -539,7 +493,7 @@ export function vendorModels(plugin: Plugin, models: Models | undefined): readon
  * card, whose models the box serves only once the person's key there is held, which is entered on the card.
  */
 export const shown = (held: Held, plugin: Plugin): boolean =>
-  plugin.model?.chat !== true || held.served === undefined || installed(held, plugin) || vendorModels(plugin, held.served).length > 0 || (held.series?.[plugin.id]?.length ?? 0) > 0
+  plugin.model?.chat !== true || held.served === undefined || installed(held, plugin) || vendorModels(plugin, held.served).length > 0 || (held.sells?.[plugin.id]?.length ?? 0) > 0
   || !plugin.model.ways.includes("platform");
 
 /** Discover's sections, and the filters that pick among them. Models come last: a new account already has its vendors. */
@@ -619,8 +573,7 @@ export type HomeRoute = { readonly kind: "home"; readonly view: "discover" | "yo
 export type Third = { readonly kind: NpmKind | "all"; readonly order: NpmOrder };
 export const THIRD: Third = { kind: "all", order: "downloads" };
 /** The page where the chat's models are chosen, landing on one vendor's row where the address names it. */
-export type ChatRoute = { readonly kind: "chat"; readonly land?: string };
-export type Route = HomeRoute | ChatRoute | { readonly kind: "plugin" | "bundle"; readonly id: string; readonly tab?: string; /** The npm name of a package's page addressed by it. */ readonly npm?: string };
+export type Route = HomeRoute | { readonly kind: "plugin" | "bundle"; readonly id: string; readonly tab?: string; /** The npm name of a package's page addressed by it. */ readonly npm?: string };
 
 export function route(hash: string): Route | undefined {
   const parts = hash.replace(/^#/, "").split("?")[0]!.split("/").filter((part) => part !== "");
@@ -629,8 +582,6 @@ export function route(hash: string): Route | undefined {
   try { named = parts.slice(1).map((part) => decodeURIComponent(part)); } catch { return undefined; }
   const [a, b, c, d] = named;
   if (a === undefined) return { kind: "home", view: "discover", filter: "all" };
-  // The addresses the accounts' list and the keys' list had land on the page itself.
-  if (a === "models" && c === undefined) return b === undefined || b === "account" || b === "key" ? { kind: "chat" } : { kind: "chat", land: b };
   if (a === "discover" && (b === "all" || NPM_KINDS.some((one) => one === b)) && NPM_ORDERS.some((one) => one === c) && d === undefined) {
     return { kind: "home", view: "discover", filter: "all", third: { kind: b as Third["kind"], order: c as NpmOrder } };
   }
@@ -667,7 +618,6 @@ export const href = {
   /** What the account spent, plugin by plugin: the settings window's 用量. */
   spending: "#/settings/usage",
   /** The page where the chat's models are chosen. */
-  models: "#/plugins/models",
   /** Where a trial or a free account becomes a member: the settings window's part that holds its membership. */
   membership: "#/settings/usage",
   home: (view: "discover" | "yours", filter: Filter = "all", shelf?: Shelf): string => `#/plugins/${view}/${filter}${shelf === undefined ? "" : `/${shelf}`}`,
@@ -679,9 +629,6 @@ export const href = {
   /** One of ComChatX's shelves whole, in the order the bar held. */
   shelf: (shelf: Shelf, order: NpmOrder): string => `#/plugins/discover/shelf/${shelf}${order === THIRD.order ? "" : `/${order}`}`,
 };
-/** Where the model card's More models lands: on the vendor's row of the page where the chat's models are chosen, else on that page. */
-export const othersHref = (vendor: string | undefined, page: string | undefined): string =>
-  (vendor === undefined || page === undefined ? href.models : `${href.models}/${page.slice(page.lastIndexOf("/") + 1)}`);
 
 /**
  * What installing an item does, as the card stands: `flips` holds the rows whose switch the seller turned from where it starts, an optional
@@ -863,23 +810,8 @@ export function lackingOf(held: Held, plugin: Plugin, found = new Set<Plugin>(),
   return [...found];
 }
 
-/**
- * The packages that load on cx's computer by the platform's record: each the list holds and has on, its files there, with every click
- * still waiting played over it in order — an install or a switch on adds a source, a remove or a switch off takes it out — in the list's
- * order, a source new to it after it.
- */
-export function standingSources(list: PackageList): readonly string[] {
-  const on = new Map<string, boolean>(list.packages.map((one) => [one.source, one.enabled !== false && one.missing !== true]));
-  for (const click of list.waiting ?? []) on.set(click.source, click.op === "install" || click.op === "on");
-  return [...on].filter(([, loads]) => loads).map(([source]) => source);
-}
-
 /** The record whose package a listed source is, by the source a click on it names. */
 const recordBySource = (held: Held, source: string): Plugin | undefined => held.catalogue.plugins.find((plugin) => plugin.box !== undefined && sourceFor(held, plugin) === source);
-
-/** What cx can be asked by name from the given sources, as the catalogue names each source's skills: a source no record is of is left out. */
-export const skillsFrom = (held: Held, sources: readonly string[]): readonly { readonly name: string; readonly source: string }[] =>
-  sources.flatMap((source) => recordBySource(held, source)?.box?.skills.map((skill) => ({ name: `skill:${skill.name}`, source })) ?? []);
 
 /** The catalogue's words for a skill of the package a source is, where a record is of that package and names the skill. */
 export const skillWordsIn = (held: Held, source: string, name: string): Words | undefined =>

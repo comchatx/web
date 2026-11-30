@@ -14,7 +14,7 @@ import { INVITATION_PARAM, invitationLinkOf } from "../shared/door.js";
 const STATES = ["terms", "terms-fail", "plans", "plans-ended", "from-billing", "from-billing-trial", "from-billing-lapsed", "plans-invited", "plans-invited-used", "card", "card-once-alipay", "card-wait", "card-declined",
   "card-unread", "unpaid", "name", "name-fail", "name-paid", "ask", "ask-some", "ask-back", "ask-next", "ask-next-some", "ask-wait", "ask-failed",
   "open-unread", "open-back", "return-wait", "return-unread", "return-back", "invite", "invite-own", "invite-full", "invite-other", "invite-gone", "handed",
-  "create-name", "create-noname", "create-seats", "create-adjust", "create-most", "create-wait", "create-declined", "create-failed", "created", "work", "work-public"] as const;
+  "create-name", "create-new", "create-noname", "create-seats", "create-adjust", "create-most", "create-wait", "create-declined", "create-failed", "created", "founded", "work", "work-public"] as const;
 type State = (typeof STATES)[number];
 
 const query = new URLSearchParams(location.search);
@@ -31,14 +31,16 @@ const invite = state === "invite-other" ? { invited: [], invitationLink: "elsewh
 // The pages that make an organisation, from the plans page 调整方案 opens, by its 组织 card: `create-name` (`&mail=work` as the door's work
 // sign-in lands on it), `create-noname`, `create-seats` (`&n=` the count the order holds), `create-adjust` (`&n=`), `create-most`, and the
 // press answered `create-wait` (never), `create-declined` or `create-failed` (no session); `created` (`&n=`, `&mail=work`) the step that
-// invites, in the organisation's session; `work` and `work-public` the work address for an account on a public mailbox.
+// invites, in the organisation's session; `work` and `work-public` the work address for an account on a public mailbox; `create-new` the
+// door's work sign-in for an address new to the platform, which agrees to the terms before it names the organisation; `founded` a person
+// who paid and closed the tab, back by the door's work sign-in, taken into the organisation they made (`created` with no `&n=`).
 const creating = state.startsWith("create-") || state.startsWith("work");
 const workMail = query.get("mail") === "work";
-const madeSeats = Number(query.get("n") ?? "2");
+const madeSeats = query.get("n") === "" ? undefined : Number(query.get("n") ?? "2");
 const fromBilling = state.startsWith("from-billing") || creating;
-const me = { kind: "signed_in", account: "a1", email: "chen@example.com", box: state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed" || fromBilling ? "provisioned" : "pending", money: dollars(UNITS),
-  terms: !state.startsWith("terms") && state !== "invite", ...invite, ...(state.startsWith("work") ? { email: "chen@qq.com", publicMailbox: true } : workMail ? { email: "chen@trading.example" } : {}),
-  ...(state === "created" ? { organization: { id: "org_preview_new", role: "admin", name: language === "zh" ? "示例贸易" : "Example Trading" } } : {}) } as unknown as Me;
+const me = { kind: "signed_in", account: "a1", email: "chen@example.com", box: state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed" || (fromBilling && state !== "create-new") ? "provisioned" : "pending", money: dollars(UNITS),
+  terms: !state.startsWith("terms") && state !== "invite" && state !== "create-new", ...invite, ...(state.startsWith("work") ? { email: "chen@qq.com", publicMailbox: true } : workMail ? { email: "chen@trading.example" } : {}),
+  ...(state === "created" ? { organization: { id: "org_preview_new", role: "admin", name: language === "zh" ? "示例贸易" : "Example Trading", seats: { least: 2, most: 20, thisPeriod: 2, inUse: 1 } } } : {}) } as unknown as Me;
 const lot = { kind: "sign_up", landed_on: "2026-11-13", units: UNITS, remainder: UNITS, used: 0, ends_on: "2026-11-20", days_left: 7,
   ...(state === "plans-invited" ? { units: 5 * UNITS, remainder: 5 * UNITS, invited: { by: INVITER } } : state === "plans-invited-used" ? { invited: { by: INVITER } } : {}) };
 const trial = { state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { given: 0, paid: 0 }, warning: { below: 0, low: false, model_low: false },
@@ -58,9 +60,9 @@ let reads = 0;
 // A person in organisations, ?orgs=1 to 16, on their own account, which has no computer: the plans page's head switches back, and a
 // press on an organisation opens the chat preview in it, with the switch's mark, as the platform's pages start again.
 const orgs = Number(query.get("orgs"));
-const spaces = Number.isInteger(orgs) && orgs >= 1 && orgs <= 16 ? cannedSpaces(orgs, null) : undefined;
+const spaces = Number.isInteger(orgs) && orgs >= 1 && orgs <= 16 ? cannedSpaces(orgs, null) : state === "founded" ? cannedSpaces(1, null) : undefined;
 const backend = {
-  spaces: async () => spaces,
+  spaces: async () => spaces ?? { active: null, organizations: [] },
   use: async (organization: string | null, landing?: string) => {
     if (organization === null) return;
     if (landing !== undefined) { location.assign(`./road.html?state=created&lang=${language}&n=${new URLSearchParams(landing.split("?")[1]).get("created")}${workMail ? "&mail=work" : ""}`); return; }
@@ -72,8 +74,8 @@ const backend = {
   acceptTerms: () => later(state === "terms-fail" ? refused("refused") : () => undefined),
   setName: () => later(state === "name-fail" ? refused("refused") : () => undefined),
   startBox: () => (state === "ask-wait" ? never : later(state === "ask-failed" ? refused("refused") : () => true)),
-  // The door's work sign-in, its code taken as right: the name page under the work address.
-  leave: async (_everywhere?: boolean, landing?: unknown) => { if (typeof landing === "object" && landing !== null) location.assign(`./road.html?state=create-name&mail=work&lang=${language}`); return "ended" as const; },
+  // The door's work sign-in, its code taken as right: an address new to the platform, whose terms come before the name page.
+  leave: async (_everywhere?: boolean, landing?: unknown) => { if (typeof landing === "object" && landing !== null) location.assign(`./road.html?state=create-new&mail=work&lang=${language}`); return "ended" as const; },
   terms: async () => ({ units_per_dollar: UNITS, price: 10 * UNITS, top_up_from: 10, paid_months: 1, trial: { direct: UNITS, invited: 5 * UNITS, days: 7 }, friends: 3, reward: 5 * UNITS, reward_window_days: 30, seat_price: 20 * UNITS }),
   invite: (emails: readonly string[]) => later(() => ({ sent: emails, refused: [], full: [], known: [] })),
   seatsPrice: (seats: number) => later(() => ({ due: seats * 20 * UNITS, at: 1 })),
@@ -110,8 +112,8 @@ const figure = document.querySelector<HTMLTemplateElement>("#road-cx");
 // `handed`: the chat page's move from `/?link=…`, its answer on the address as the live road reads it; this page's own read carries no link.
 const handed = invitationLinkOf(query.get(INVITATION_PARAM));
 await openRoad(document.querySelector<HTMLElement>("#road")!, {
-  ...(state === "create-name" && workMail ? { create: true as const } : {}),
-  ...(state === "created" ? { created: { seats: madeSeats, work: workMail } } : {}),
+  ...((state === "create-name" || state === "create-new") && workMail ? { create: true as const } : state === "founded" ? { create: true as const } : {}),
+  ...(state === "created" ? { created: { ...(madeSeats === undefined ? {} : { seats: madeSeats }), work: workMail } } : {}),
   ...(handed === undefined ? {} : { link: handed }),
   backend, language, year: 2026, go: () => location.assign(chat), skip: () => undefined, storage,
   cx: () => figure?.content.firstElementChild?.cloneNode(true) ?? document.createElement("span"),
@@ -149,16 +151,16 @@ if (state.startsWith("ask")) {
 }
 
 // The organisation's pages, reached by the presses a seller makes from the plans page.
-if (creating && !(state === "create-name" && workMail)) {
+if (creating && !((state === "create-name" || state === "create-new") && workMail)) {
   for (let waited = 0; waited < 3000 && control("[data-key='create-org']") === null; waited += 50) await tick(50);
   control<HTMLButtonElement>("[data-key='create-org']")?.click();
   await tick();
 }
 const typeIn = (field: HTMLInputElement | null, value: string): void => { if (field === null) return; field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
 if (state === "work-public") { typeIn(control<HTMLInputElement>("#work-email"), "chen@gmail.com"); control<HTMLButtonElement>("[data-key='work-go']")?.click(); }
-if (state.startsWith("create-") && state !== "create-noname") typeIn(control<HTMLInputElement>("#org-name"), language === "zh" ? "示例贸易" : "Example Trading");
+if (state.startsWith("create-") && state !== "create-noname" && state !== "create-new") typeIn(control<HTMLInputElement>("#org-name"), language === "zh" ? "示例贸易" : "Example Trading");
 if (state === "create-noname") control<HTMLButtonElement>("[data-key='name-go']")?.click();
-if (state.startsWith("create-") && state !== "create-name" && state !== "create-noname") {
+if (state.startsWith("create-") && state !== "create-name" && state !== "create-noname" && state !== "create-new") {
   control<HTMLButtonElement>("[data-key='name-go']")?.click();
   await tick();
   const n = query.get("n");

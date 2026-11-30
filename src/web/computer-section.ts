@@ -41,11 +41,8 @@ export class ComputerSection {
   /** The size a change took, held over the account's reads until the section's next opening. */
   #held: { readonly size: Size; readonly hourUnits: number } | undefined;
   #saving = false;
-  #refused = false;
-  /** The platform answered that the computer has never started: held until the next opening. */
-  #never = false;
-  /** The platform refused a change because the computer is on: the row says so until the page sees it on, or the next opening. */
-  #on = false;
+  /** The platform's word for the last change it refused, said until the next change or opening; one that found the computer on, until the page sees it on. */
+  #refused: string | undefined;
   #done: string | undefined;
   constructor(readonly ports: ComputerPorts) {}
 
@@ -54,9 +51,7 @@ export class ComputerSection {
     this.#usage = undefined;
     this.#held = undefined;
     this.#saving = false;
-    this.#refused = false;
-    this.#never = false;
-    this.#on = false;
+    this.#refused = undefined;
     this.#done = undefined;
   }
   read(): Promise<void> { return this.#read(this.#span); }
@@ -163,14 +158,14 @@ export class ComputerSection {
   #sizeRow(me: SignedIn, sizes: readonly Offered[], w: Writer): HTMLElement {
     const say = this.ports.say;
     const power = this.ports.power();
-    const never = this.#never || me.box === "pending";
+    const never = this.#refused === "no_machine" || me.box === "pending";
     const held = this.#held?.size ?? me.size;
-    if (power !== "off") this.#on = false;
-    const on = power !== "off" || this.#on;
+    const on = power !== "off";
+    if (on && this.#refused === "not_off") this.#refused = undefined;
     const shut = on || never || this.#saving;
     const hourly = (units: number): string => new Intl.NumberFormat("en", { style: "currency", currency: me.money.currency, minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(units / me.money.unitsPerMinor / 100);
     const price = (units: number): HTMLElement => h("span", { class: "cz-price" }, say("cw.rate", { price: hourly(units) }));
-    const why = never ? say("cw.sizeNew") : on ? say("cw.sizeOn") : undefined;
+    const why = never ? say("cw.sizeNew") : on || this.#refused === "not_off" ? say("cw.sizeOn") : undefined;
     // The sizes are one radio set, as the sheet draws them: the one in force checked, none to be taken while a change is not.
     const card = (size: Offered): HTMLElement => {
       const name = sizeName(size, say);
@@ -184,7 +179,7 @@ export class ComputerSection {
     if (this.#done !== undefined) { const done = this.#done; this.#done = undefined; setTimeout(() => { status.textContent = done; }, 50); }
     return h("li", { class: "sw-row cz-row", id: "cz-row-size", tabindex: "-1", "data-key": "size-row" },
       h("div", { class: "sw-text" }, h("p", { class: "sw-label", id: "cz-size" }, say("cw.size")),
-        this.#refused ? h("p", { class: "sw-said asks cz-refused", role: "status" }, say("sw.moveFailed")) : why !== undefined && h("p", { class: "sw-help quiet", id: "cz-why" }, why)),
+        this.#refused !== undefined && why === undefined ? h("p", { class: "sw-said asks cz-refused", role: "status" }, say("sw.moveFailed")) : why !== undefined && h("p", { class: "sw-help quiet", id: "cz-why" }, why)),
       h("ul", { class: "cz-sizes cz-cards cz-picks", role: "radiogroup", "aria-labelledby": "cz-size", "aria-describedby": why === undefined ? undefined : "cz-why", "aria-busy": this.#saving ? "true" : undefined }, ...sizes.map(card)), status);
   }
 
@@ -210,17 +205,14 @@ export class ComputerSection {
     no.onclick = () => box.close();
     yes.onclick = () => {
       this.#saving = true;
-      this.#refused = false;
+      this.#refused = undefined;
       for (const button of [no, yes]) button.disabled = true;
       yes.setAttribute("aria-busy", "true");
       void this.ports.backend.resize(to).then((took) => {
         this.#held = took;
         this.#done = say("cz.done", { size: sizeName(took.size, say) });
       }, (error: unknown) => {
-        const word = error instanceof Error ? error.message : "";
-        if (word === "no_machine") this.#never = true;
-        else if (word === "not_off") this.#on = true;
-        else this.#refused = true;
+        this.#refused = error instanceof Error ? error.message : "";
       }).finally(() => {
         this.#saving = false;
         box.close();

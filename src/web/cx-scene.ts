@@ -137,7 +137,7 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
     case "off": return { title: { key: "cx.computer.off" }, acts: ["on"] };
     case "balance": return { title: { key: "cx.computer.off" }, acts: [] };
     case "starting": return { title: { key: "cx.computer.starting" }, acts: [] };
-    case "closing": return SWITCHING_OFF.computer;
+    case "closing": return CLOSING;
     case "working": return { title: { key: "cx.computer.working" }, acts: ["stopOff"] };
     case "refused": return { title: { key: "cx.computer.refused" }, acts: AGAIN };
     case "failed": return { title: { key: "cx.computer.failed" }, acts: AGAIN };
@@ -157,13 +157,13 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
 /**
  * cx's card: what cx is doing and what is cx's alone. While cx works it can be stopped; at rest with its computer on, its context can be
  * summarised. Switching the computer on, retrying and help are the computer's, never cx's. Out of reach with the computer last heard on,
- * the page does not know cx is ready, so it says the one thing it knows.
+ * the page does not know cx is ready, so it says the one thing it knows. While the computer is not on, cx's card says what the
+ * computer's does, from the same read: one name for one state.
  */
-function cxCard(kind: Kind, asking: boolean): Card {
+function cxCard(kind: Kind, asking: boolean, computer: Card): Card {
   switch (kind) {
     case "unknown": case "unreachable": return RECONNECTING;
-    case "off": case "closing": case "balance": case "unreachableAsleep": case "refused": case "failed": return { title: { key: "cx.asleep" }, acts: [] };
-    case "starting": return { title: { key: "cx.waking" }, acts: [] };
+    case "off": case "starting": case "closing": case "balance": case "unreachableAsleep": case "refused": case "failed": return { title: computer.title, acts: [] };
     case "working": return { title: { key: "cx.working" }, acts: ["stop"] };
     case "on": return { title: { key: "cx.ready" }, acts: asking ? [] : ["compact"] };
   }
@@ -172,10 +172,12 @@ function cxCard(kind: Kind, asking: boolean): Card {
 const SLEEPING: ReadonlySet<Kind> = new Set(["off", "refused", "failed", "balance", "unreachableAsleep"]);
 const REASONS: Partial<Record<Kind, CxReason>> = { balance: "balance", refused: "seats", failed: "failed", unreachableAsleep: "unreachable" };
 
-/** A restart, as the computer's window says it: the computer 正在重启…, cx waking, as at a start. */
-const RESTARTING = { computer: { title: { key: "sw.restarting" }, acts: [] }, cx: { title: { key: "cx.waking" }, acts: [] } } as const satisfies Scene["cards"];
-/** A switch-off, as the computer's window says it: the computer 正在关机, cx asleep already. */
-const SWITCHING_OFF = { computer: { title: { key: "cx.computer.closing" }, acts: [] }, cx: { title: { key: "cx.asleep" }, acts: [] } } as const satisfies Scene["cards"];
+const RESTART: Card = { title: { key: "sw.restarting" }, acts: [] };
+/** A restart, as the computer's window says it: both cards 正在重启…. */
+const RESTARTING = { computer: RESTART, cx: RESTART } as const satisfies Scene["cards"];
+const CLOSING: Card = { title: { key: "cx.computer.closing" }, acts: [] };
+/** A switch-off, as the computer's window says it: both cards 正在关机. */
+const SWITCHING_OFF = { computer: CLOSING, cx: CLOSING } as const satisfies Scene["cards"];
 
 /**
  * cx at its computer, from signals the page already has (the design ruled 2026-09-24): the computer is the box — dark asleep, coming on
@@ -208,11 +210,13 @@ export function scene(input: SceneInput): Scene {
       draft: turn === "reading" ? sent : free ? input.draft : 0, text,
     },
     out: turn !== "none" && turn !== "reading",
-    cards: input.restarting === true ? RESTARTING : { computer: computerCard(kind, input.asking, left, input.newer === true), cx: cxCard(kind, input.asking) },
+    cards: input.restarting === true ? RESTARTING : cardsOf(computerCard(kind, input.asking, left, input.newer === true), kind, input.asking),
     mark: kind === "unreachable",
     speaks: kind === "unknown" && input.unreachable ? "unreachable" : kind,
   };
 }
+
+const cardsOf = (computer: Card, kind: Kind, asking: boolean): Scene["cards"] => ({ computer, cx: cxCard(kind, asking, computer) });
 
 /** cx asleep at a computer that is going dark: its power light the one a start shows, as the window draws it (sheet 1, 正在关机). */
 function switchingOff(kind: Kind, input: SceneInput): Scene {

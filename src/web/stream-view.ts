@@ -7,7 +7,7 @@ import { confirmCard, confirmRows, formRows, optionCard, optionRows, pluginsCard
 import { isOptionCard } from "../shared/dialog.js";
 import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readOptionRecord } from "../shared/option-form.js";
 import { carried, fill, h, svg } from "./dom.js";
-import { hideTipWithin } from "./forms.js";
+import { hideTipWithin, wayMark } from "./forms.js";
 import { bar, block, skeleton, Waits } from "./waiting.js";
 import { renderMarkdown, type PathLink } from "./markdown.js";
 import { GUIDE_LINES, GUIDE_VALUE, guideMarkdown, guidePieces, SELLERS } from "./guide-lines.js";
@@ -51,6 +51,11 @@ export type StreamViewPorts = {
   readonly openFile?: (path: string) => void;
   /** The asker is the organization's member: a stop whose mending is the admin's says whom to ask after its words. */
   readonly member?: () => boolean;
+  /**
+   * The way on from a turn the balance refused, by what the seller holds at the model's card: none, 开启, to the card's balance; one of
+   * their own, 重新选择, to the menu. Absent, or answering nothing, the stop is its words alone.
+   */
+  readonly balanceOff?: (model: { readonly provider: string; readonly id: string }) => { readonly words: "stream.turnOn" | "stream.chooseAgain"; readonly go: () => void } | undefined;
   /** The Plugins page's rows for the names a plugin card asks of, which tell `heard` what is pressed. Absent, no plugin card is drawn. */
   readonly pluginRows?: (names: readonly string[], heard: Heard) => HTMLElement;
   /** The files the board lists, a new value each time the list changes: a file cx names is drawn as the file box only where it is one of them. */
@@ -800,7 +805,13 @@ export class StreamView {
     // A stop the person made is the step's stop tag, standing alone on its line; a failure is said in words.
     // A model the admin has not set to answer from the balance is the admin's to set: a member reads whom to ask after the stop's words.
     const stop = this.ports.member?.() === true && drawn.stop.some((words) => "key" in words && words.key === "stream.balanceOff") ? [...drawn.stop, { key: "stream.balanceOffMember" } as const] : drawn.stop;
-    if (stop.length > 0) article.append(h("div", { class: stopClass }, ...stop.map((words) => (drawn.stopped && "key" in words && words.key === "stream.cancelled" ? this.#tag("stopped", "stream.cancelled") : h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words))))));
+    // The balance refused: its mark ahead of the sentence, and for a seller who can mend it, the one press on.
+    const balanceOff = stop.some((words) => "key" in words && words.key === "stream.balanceOff");
+    const way = balanceOff && this.ports.member?.() !== true && item.model !== undefined ? this.ports.balanceOff?.(item.model) : undefined;
+    if (balanceOff) article.append(h("div", { class: stopClass }, h("p", { class: "stop-way" }, h("span", { class: "stop-mark" }, wayMark("platform")),
+      h("span", {}, this.#say({ key: "stream.balanceOff" }), way !== undefined && " ", way !== undefined && h("a", { class: "f-link", href: "#", role: "button", onclick: (event: Event) => { event.preventDefault(); way.go(); } }, this.ports.say(way.words)))),
+      ...stop.filter((words) => !("key" in words && words.key === "stream.balanceOff")).map((words) => h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words)))));
+    else if (stop.length > 0) article.append(h("div", { class: stopClass }, ...stop.map((words) => (drawn.stopped && "key" in words && words.key === "stream.cancelled" ? this.#tag("stopped", "stream.cancelled") : h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words))))));
     if (drawn.tooLong) article.append(...this.#tooLongWays(item));
     for (const card of drawn.tools) {
       article.append(this.#card(card));

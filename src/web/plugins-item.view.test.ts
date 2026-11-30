@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ComputerPending, EVERYTHING, FIRST_RELEASE, SignInEnded, type Backend, type Features, type HeldBundle, type Readme, type Me, type ModelPlugin, type NpmPackage, type OnImage, type Package, type Source, type Spending } from "./backend.js";
+import { ComputerOff, ComputerPending, EVERYTHING, FIRST_RELEASE, SignInEnded, type Backend, type Features, type HeldBundle, type Readme, type Me, type ModelPlugin, type NpmPackage, type OnImage, type Package, type Source, type Spending } from "./backend.js";
 import { CATALOGUE } from "./canned-catalogue.js";
 import { withRecords, type Catalogue } from "./catalogue.js";
-import { REREAD_MS } from "./plugins-clicks.js";
 import { route as parseRoute } from "./plugins-model.js";
-import { clickStub, listOf } from "./plugins-test-kit.js";
+import { clickStub, listOf, sellsOf } from "./plugins-test-kit.js";
 
 // The page's DOM-construction port is replaced, not what it decides to draw.
 const { Element } = vi.hoisted(() => {
@@ -70,13 +69,13 @@ const confirm = async (host: Node): Promise<void> => {
 const say = (key: string, values?: Readonly<Record<string, string | number>>): string => `${key}${values === undefined || Object.keys(values).length === 0 ? "" : JSON.stringify(values)}`;
 // A package of ours is held at the version its record was read at, so its page draws the files that record holds.
 const pack = (name: string): Package => ({ name, version: CATALOGUE.plugins.find((one) => one.box?.package === name)?.version ?? "1.0.0", source: `npm:${name}` }) as Package;
-const keepa = (enabled: boolean, key = false): Source => ({ name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, aspects: [{ aspect: "amazon/us/<asin>/product", native: 14 }], enabled, spent: 0, month: { since: 0, spent: 118_000 }, ownKey: { held: key } }) as unknown as Source;
+const keepa = (enabled: boolean, key = false): Source => ({ name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, enabled, spent: 0, month: { since: 0, spent: 118_000 }, ownKey: { held: key } }) as unknown as Source;
 const me = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } } as unknown as Extract<Me, { kind: "signed_in" }>;
 // A bundle of the fixtures' own listing cx-sources and Conversation Titles, so it reaches Jev through a member and a held one can miss a part;
 // Essentials keeps the list a new account starts with.
 const pinned = withRecords(CATALOGUE, { bundles: [{ id: "pinned", name: "Pinned", author: "ComChatX", about: { en: "p", zh: "p" }, members: ["cx-sources", "cx-topics"] }] });
 
-function page(world: { member?: boolean; series?: Record<string, unknown>; catalogue?: Catalogue; packages?: readonly Package[]; sources?: readonly Source[]; models?: readonly ModelPlugin[]; onImage?: readonly OnImage[]; hold?: boolean; unread?: boolean; refuse?: boolean | string; features?: Features; readme?: Readme; wait?: Promise<void>; accounts?: readonly unknown[]; served?: unknown; providers?: readonly unknown[]; pending?: boolean; spending?: Spending; npm?: NpmPackage | "unreachable"; others?: readonly NpmPackage[]; pressed?: readonly HeldBundle[] } = {}) {
+function page(world: { member?: boolean; series?: Record<string, unknown>; catalogue?: Catalogue; packages?: readonly Package[]; sources?: readonly Source[]; models?: readonly ModelPlugin[]; onImage?: readonly OnImage[]; hold?: boolean; unread?: boolean; off?: boolean; refuse?: boolean | string; features?: Features; readme?: Readme; wait?: Promise<void>; accounts?: readonly unknown[]; served?: unknown; providers?: readonly unknown[]; pending?: boolean; spending?: Spending; npm?: NpmPackage | "unreachable"; others?: readonly NpmPackage[]; pressed?: readonly HeldBundle[] } = {}) {
   const calls: string[] = [];
   const record = (name: string) => vi.fn(async (...args: unknown[]) => { calls.push(`${name}(${args.map((arg) => JSON.stringify(arg)).join(",")})`); });
   const ask = vi.fn();
@@ -87,14 +86,14 @@ function page(world: { member?: boolean; series?: Record<string, unknown>; catal
   const click = (name: "installPackage" | "setPackage") => { const said = record(name); return async (source: string, on: boolean) => { await said(source, on); return box[name](source, on); }; };
   const backend = {
     features: world.features ?? EVERYTHING, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => world.readme,
-    series: async () => world.series ?? {}, catalogue: async () => world.catalogue ?? pinned, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: vi.fn(async (name: string) => {
+    sells: async () => sellsOf(world.series as never), catalogue: async () => world.catalogue ?? pinned, npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: vi.fn(async (name: string) => {
       if (world.npm === "unreachable") throw new Error("npm_unreachable");
       const other = world.others?.find((one) => one.name === name);
       if (other !== undefined) return other;
       if (world.npm?.name !== name) throw new Error("unknown_package");
       return world.npm;
     }),
-    packages: async () => { if (world.pending === true) throw new ComputerPending(); if (world.unread === true) throw new Error("503"); return box.packages(); },
+    packages: async () => { if (world.pending === true) throw new ComputerPending(); if (world.unread === true) throw new Error("503"); if (world.off === true) throw new ComputerOff(); return box.packages(); },
     sources: async () => world.sources ?? [keepa(true)],
     modelPlugins: async () => world.models ?? [{ id: "jev", enabled: true, ways: ["platform"], month: 0 }],
     models: async () => (world.served as never) ?? ({ current: { provider: "openai", id: "gpt-6-sol" }, available: [{ provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", via: "OpenAI" }] }),
@@ -119,15 +118,15 @@ function page(world: { member?: boolean; series?: Record<string, unknown>; catal
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const text = (root: Node) => root.textContent;
 
-it("draws a source's tabs from its parts, and its Pricing as the unit price, each kind of request it names and what a dollar buys, with no table", async () => {
+it("draws a source's tabs from its parts, and its Pricing as the unit price alone, with no table", async () => {
   const { view, root } = page();
   await view.load();
   view.show({ kind: "plugin", id: "keepa" });
   await settle();
   expect(byClass(root, "pl-tab").map((tab) => tab.textContent)).toEqual(["pl.tab.overview", "pl.tab.deps · 3", "pl.tab.settings"]);
   expect(text(root)).toMatch(/pl\.src\.platform\{"price":"\$[\d.]+\/[\d,]+ tokens"\}/);
-  expect(byClass(root, "pl-prices").flatMap((list) => list.children.map((line) => typeof line === "string" ? line : line.textContent))).toEqual([expect.stringMatching(/^source\.typical\{"what":"[^"]+","count":"14","unit":"tokens","price":"[^"]+"\}$/)]);
-  expect(text(root)).toMatch(/pl\.ov\.scale\{"one":"\$1(\.00)?","n":"71,000"\}/);
+  expect(byClass(root, "pl-prices")).toEqual([]);
+  for (const gone of ["source.typical", "pl.ov.scale"]) expect(text(root)).not.toContain(gone);
   expect(nodes(root).find((node) => node.tag === "th")).toBeUndefined();
 });
 
@@ -142,7 +141,6 @@ it("prints a data source's price on its package's own page, under How you pay in
   expect(nodes(side).filter((node) => node.tag === "h2").map((node) => node.textContent)[0]).toBe("pl.ov.pay");
   expect(text(side)).toMatch(/pl\.src\.platform\{"price":"[^"]+"\}/);
   expect(text(byClass(root, "pl-main")[0]!)).not.toContain("pl.src.platform");
-  expect(text(root)).toMatch(/pl\.ov\.scale/);
 });
 
 it("names the person's own key as the payer wherever the source's price is said, and drops the balance's price", async () => {
@@ -234,10 +232,10 @@ it("offers the package's templates as Try it on its Overview, one card each, its
   expect(byClass(root, "pl-try").map((one) => one.textContent)).toEqual(["› Track a price", "› Compare two products"]);
 });
 
-const gpt: ModelPlugin = { id: "openai", enabled: true, ways: ["account", "platform"], month: 2_140_000 };
+const gpt: ModelPlugin = { id: "openai", enabled: true, ways: ["account:openai", "platform"], month: 2_140_000 };
 const click = (node: Node) => (node.props["onclick"] as () => void)();
 
-it("says a model plugin's ways in cx's order as one sentence in its Settings, and lists the chat models with their price on its Overview", async () => {
+it("lists a model plugin's models with their price on its Overview, and says no order of ways in its Settings", async () => {
   const { view, root } = page({ models: [gpt] });
   await view.load();
   view.show({ kind: "plugin", id: "openai" });
@@ -249,23 +247,10 @@ it("says a model plugin's ways in cx's order as one sentence in its Settings, an
   expect(byClass(root, "pl-nobreak").map((one) => one.textContent)).toEqual(["$2.00 /", "$10.00"]);
   view.show({ kind: "plugin", id: "openai", tab: "settings" });
   await settle();
-  expect(text(byClass(root, "pl-setting")[0]!)).toContain('pl.order.two{"a":"pl.who.account');
+  expect(text(root)).not.toContain("pl.order.");
 });
 
-it("moves a way up in the order of use", async () => {
-  const { view, root, calls } = page({ models: [gpt] });
-  await view.load();
-  view.show({ kind: "plugin", id: "openai", tab: "settings" });
-  await settle();
-  click(byClass(root, "pl-up")[0]!);
-  await settle();
-  expect(calls).toContain('setModelWays("openai",["platform","account"])');
-  view.show({ kind: "plugin", id: "openai", tab: "models" });
-  await settle();
-  expect(byClass(root, "pl-credit")).toEqual([]);
-});
-
-it("stores the account way only once the sign-in ends signed in, first in the order", async () => {
+it("stores the account way only once the sign-in ends signed in, in the balance's place", async () => {
   const out = [{ id: "openai", name: "OpenAI", signedIn: false, models: [] }];
   const { view, root, calls, backend } = page({ models: [{ ...gpt, ways: ["platform"] }], accounts: out });
   const signIn = vi.mocked(backend.signIn);
@@ -273,14 +258,14 @@ it("stores the account way only once the sign-in ends signed in, first in the or
   await view.load();
   view.show({ kind: "plugin", id: "openai", tab: "settings" });
   await settle();
-  const press = () => nodes(root).find((node) => node.tag === "button" && String(node.textContent).startsWith("pl.ms.signIn"))!;
+  const press = () => nodes(root).find((node) => node.tag === "button" && String(node.textContent) === "signIn.submit")!;
   click(press());
   await settle(); await settle();
   expect(signIn.mock.calls.map(([account]) => account)).toEqual(["openai"]);
   expect(calls.some((call) => call.startsWith("setModelWays"))).toBe(false);
   click(press());
   await settle(); await settle();
-  expect(calls).toContain('setModelWays("openai",["account","platform"])');
+  expect(calls).toContain('setModelWays("openai",["account:openai"])');
 });
 
 it("turns a plugin off from its header's switch, through a card when another plugin stops with it", async () => {
@@ -320,7 +305,7 @@ it("keeps a record page whole across a redraw the seller did not ask for", async
 });
 
 it("draws no Pricing and no payer for a source that costs nothing", async () => {
-  const free = { name: "amazon-sp-api", supplier: "Amazon-SP-API", nativeUnit: "requests", aspects: [], enabled: false, spent: 0 } as unknown as Source;
+  const free = { name: "amazon-sp-api", supplier: "Amazon-SP-API", nativeUnit: "requests", enabled: false, spent: 0 } as unknown as Source;
   const { view, root } = page({ sources: [free] });
   await view.load();
   view.show({ kind: "plugin", id: "amazon-sp-api" });
@@ -486,44 +471,24 @@ it("lists and counts on Plugins it uses only the plugins it names itself, not th
   expect([byClass(root, "pl-tab").map((tab) => tab.textContent), byClass(root, "pl-row-link").map((row) => row.props["href"])]).toEqual([["pl.tab.overview", "pl.tab.deps · 2"], ["#/plugins/p/mid", "#/plugins/p/other"]]);
 });
 
-it("says a way is connected on the Overview only where Settings says so, and counts only connected ways in the order of use", async () => {
+it("says a way pays on the Overview only where Settings says so: a sign-in not made has no ✓ and no switch, and no order is said", async () => {
   const world = { models: [{ id: "openai", enabled: true, ways: ["account", "platform"], month: 0 }] as unknown as readonly ModelPlugin[], accounts: [{ id: "openai", name: "OpenAI", signedIn: false, models: [] }] };
   const one = page(world);
   await one.view.load();
   one.view.show({ kind: "plugin", id: "openai" });
   await settle();
-  const side = byClass(one.root, "pl-way-link").map((link) => link.textContent);
-  expect(side.find((line) => line.startsWith("pl.way.account"))).toContain('pl.bill.account{"vendor":"ChatGPT"}pl.mo.connect');
+  const ticked = (link: Node): boolean => nodes(link).some((node) => node.props["aria-label"] === "pl.ms.connected");
+  const rows = byClass(one.root, "pl-way-link");
+  expect(rows.map((link) => [String(link.textContent).startsWith("card.platform"), ticked(link)])).toEqual([[true, true], [false, false], [false, false]]);
   const two = page(world);
   await two.view.load();
   two.view.show({ kind: "plugin", id: "openai", tab: "settings" });
   await settle();
   const account = nodes(two.root).find((node) => node.props["id"] === "way-account")!;
-  expect(account.textContent).not.toContain("pl.ms.connected");
-  // A subscription waiting for sign-in is offered, not counted: the balance is the one way, which its row says, so no sentence repeats it
-  // and no order to change is listed.
+  expect(nodes(account).some((node) => node.props["role"] === "switch")).toBe(false);
   expect(text(two.root)).not.toContain("pl.order.");
-  expect(text(two.root)).not.toContain('pl.who.account');
-  expect(byClass(two.root, "pl-up")).toEqual([]);
 });
 
-const sol = { provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", via: "OpenAI" };
-
-it("lists on the Overview only the model the chat is on, and leaves the rest to the link", async () => {
-  const other = { ...sol, id: "gpt-6-luna", name: "GPT-6 Luna" };
-  // Luna is shown in the picker through the account, yet the Overview names only the one the chat is on.
-  const accounts = [{ id: "openai", name: "OpenAI", signedIn: true, models: [{ id: "gpt-6-sol", name: "GPT-6 Sol", shown: true }, { id: "gpt-6-luna", name: "GPT-6 Luna", shown: true }] }];
-  const { view, root } = page({ models: [gpt], accounts, served: { current: { provider: "openai", id: "gpt-6-sol" }, available: [sol, { ...other, provider: "openai" }] } });
-  await view.load();
-  view.show({ kind: "plugin", id: "openai" });
-  await settle();
-  const table = byClass(root, "pl-models")[0]!;
-  expect(nodes(table).filter((node) => node.tag === "tr").length).toBe(2);
-  expect(text(table)).toContain("GPT-6 Sol");
-  // The block's title says these are the models in use; no row says it again.
-  expect(byClass(table, "pl-tag")).toHaveLength(0);
-  expect(text(root)).toContain('pl.mo.all{"n":2}');
-});
 
 it("draws the record's shape where the record will be while the record's own reads are out, and the record once they answer", async () => {
   let go = (): void => {};
@@ -642,17 +607,24 @@ it("tags a model's row in Yours only with the ways the order of use counts", asy
   expect(tags).not.toContain("pl.way.account");
 });
 
-it("holds back the lines that depend on what is held when that read failed", async () => {
-  const { view, root } = page({ unread: true, models: [{ id: "openai", enabled: true, ways: ["platform"], month: 0 }] as unknown as readonly ModelPlugin[] });
-  await view.load();
-  view.show({ kind: "plugin", id: "openai", tab: "models" });
-  await settle();
-  expect(text(root)).toContain("pl.unread");
-  expect(text(root)).not.toContain("pl.mt.install");
-  view.show({ kind: "plugin", id: "openai" });
-  await settle();
-  expect(text(root)).not.toContain("pl.mo.connect");
-  expect(text(root)).not.toContain("pl.mo.connected");
+it("holds back the lines that depend on the installed list when it is unread, and keeps a model's ways and settings, which are the platform's", async () => {
+  for (const why of ["failed", "off"] as const) {
+    const { view, root } = page({ ...(why === "failed" ? { unread: true } : { off: true }), models: [gpt] });
+    await view.load();
+    view.show({ kind: "plugin", id: "openai", tab: "models" });
+    await settle();
+    expect(text(root), why).not.toContain("pl.mt.install");
+    view.show({ kind: "plugin", id: "openai" });
+    await settle();
+    // Overview names each way, the two that are on ticked.
+    expect(text(root), why).toContain("pl.mo.wayscard.platform✓›pl.way.accountpl.bill.account{\"vendor\":\"ChatGPT\"}✓›pl.way.key");
+    view.show({ kind: "plugin", id: "openai", tab: "settings" });
+    await settle();
+    // Settings keeps each way's switch, on and free to turn.
+    expect(nodes(root).filter((node) => node.props["role"] === "switch").map((node) => [node.props["aria-checked"], node.props["disabled"]]), why).toEqual([["true", undefined], ["true", undefined]]);
+    // The failed read says so on the record with its Retry; that cx's computer is off is said on Yours alone.
+    expect([text(root).includes("pl.unread"), text(root).includes("pl.unreadAsleep")], why).toEqual([why === "failed", false]);
+  }
 });
 
 it("says under the row why a sign-in ended without success, quoting the flow's words, and stores no way", async () => {
@@ -661,7 +633,7 @@ it("says under the row why a sign-in ended without success, quoting the flow's w
   await view.load();
   view.show({ kind: "plugin", id: "openai", tab: "settings" });
   await settle();
-  click(nodes(root).find((node) => node.tag === "button" && node.textContent.startsWith("pl.ms.signIn"))!);
+  click(nodes(root).find((node) => node.tag === "button" && node.textContent === "signIn.submit")!);
   await settle(); await settle();
   expect(calls.some((call) => call.startsWith("setModelWays"))).toBe(false);
   const last = byClass(root, "pl-last");
@@ -1033,13 +1005,14 @@ describe("a member of the organization", () => {
     await settle(); await settle();
     const main = byClass(member.root, "pl-way-list")[0]!;
     expect([presses(main), byClass(member.root, "pl-up"), byClass(member.root, "pl-choose")]).toEqual([[], [], []]);
-    expect(main.textContent).toContain("pl.ms.connected");
+    // The ways that pay, each by its name, with nothing to turn.
+    expect([main.textContent, nodes(main).some((node) => node.props["role"] === "switch")]).toEqual([expect.stringContaining("card.platform"), false]);
 
     const admin = page();
     await admin.view.load();
     admin.view.show({ kind: "plugin", id: "jev", tab: "settings" });
     await settle(); await settle();
-    expect([presses(byClass(admin.root, "pl-way-list")[0]!).length > 0, byClass(admin.root, "pl-choose").length]).toEqual([true, 1]);
+    expect([presses(byClass(admin.root, "pl-way-list")[0]!).length > 0, byClass(admin.root, "pl-choose").length]).toEqual([true, 0]);
   });
 });
 
@@ -1106,39 +1079,6 @@ it("says an answer that is a fact about the plugin once, as no failure, with not
   expect(byClass(root, "pl-again")).toHaveLength(0);
 });
 
-it("draws a click on a sleeping computer as asked once written down: an install in the queue under the still ring and said to have gone there, a removal landed and a switch turned with nothing said", async () => {
-  vi.useFakeTimers();
-  vi.stubGlobal("location", { hash: "#/plugins/p/cx-topics" });
-  try {
-    const waits = async (world: Parameters<typeof page>[0], press: (root: Node) => void): Promise<Node> => {
-      const { view, root, host, box } = page({ ...world, hold: true });
-      box.world.list = { ...box.world.list, asleep: true };
-      await view.load();
-      view.show({ kind: "home", view: "yours", filter: "all" });
-      view.show({ kind: "plugin", id: "cx-topics" });
-      await vi.advanceTimersByTimeAsync(0);
-      press(root);
-      await vi.advanceTimersByTimeAsync(0);
-      const out = byClass(host, "pl-card-dialog").length > 0 ? confirm(host) : undefined;
-      await vi.advanceTimersByTimeAsync(REREAD_MS);
-      await out;
-      return root;
-    };
-    const installing = await waits({ packages: [pack("cx-sources"), pack("cx-keepa")] }, (root) => (nodes(byClass(root, "pl-head")[0]!).find((node) => node.tag === "button")!.props["onclick"] as () => void)());
-    // cx's computer holds it to run: the header holds the still ring, not ✓, with nothing at work, and the toast says it went to the queue.
-    const head = byClass(installing, "pl-head")[0]!;
-    expect([byClass(head, "pl-queued").length, byClass(head, "pl-done").length, byClass(installing, "pl-working").length, byClass(installing, "pl-busy").length]).toEqual([1, 0, 0, 0]);
-    expect([text(installing).includes("pl.q.added"), byClass(installing, "pl-failed").length]).toEqual([true, 0]);
-    const removing = await waits({}, (root) => { click(byClass(root, "f-menu-row")[0]!); });
-    // A removal that waits lands where one that ended does, and nothing is said of it.
-    expect([(globalThis.location as { hash: string }).hash, byClass(removing, "pl-failed").length, byClass(removing, "pl-busy").length, text(removing).includes("pl.toast")]).toEqual(["#/plugins/yours/all", 0, 0, false]);
-    (globalThis.location as { hash: string }).hash = "#/plugins/p/cx-topics";
-    const switching = await waits({}, (root) => click(byClass(root, "f-switch")[0]!));
-    expect(byClass(switching, "f-switch").map((one) => [byClass(switching, "pl-state")[0]?.textContent, one.props["aria-label"], one.props["aria-checked"], one.props["aria-busy"]])).toEqual([["pl.switch.off", "Chat Chapters", "false", undefined]]);
-    expect(text(switching).includes("pl.toast")).toBe(false);
-  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
-});
-
 
 it("draws one of ours npm lists and the catalogue holds no record of, at its npm address, with its price and as ComChatX's, never a third party's", async () => {
   const listed = { ...keepa(true), name: "cx-keepa" } as Source;
@@ -1167,4 +1107,14 @@ it("links a package's own website between its repository and 反馈 where it nam
   same.view.show(WEB_AT as never);
   await settle(); await settle();
   expect(links(same.root)).toHaveLength(3);
+});
+
+it("says cx's computer is off on Yours alone: Discover, a shelf and a bundle's page are drawn as with it on", async () => {
+  const { view, root } = page({ off: true, catalogue: pinned });
+  await view.load();
+  const shown: boolean[] = [];
+  for (const route of [{ kind: "home", view: "yours", filter: "all" }, { kind: "home", view: "discover", filter: "all" }, { kind: "home", view: "discover", filter: "plugins", shelf: "extensions" }, { kind: "bundle", id: "pinned" }, { kind: "plugin", id: "keepa" }] as const) {
+    view.show(route); await settle(); shown.push(text(root).includes("pl.unreadAsleep"));
+  }
+  expect(shown).toEqual([true, false, false, false, false]);
 });

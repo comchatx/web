@@ -33,7 +33,7 @@ type Read = {
   /** Answers to the account's read, one each in turn, the last standing: a failure is thrown. */
   reads?: readonly (Me | Error | (() => Promise<Me>))[];
   /** `/terms`, unread where absent; whether the page takes payments; a session the platform would not make; the door's work sign-in, or an organisation just made. */
-  terms?: Terms; checkoutOff?: true; payInFails?: true; create?: true; created?: { readonly seats: number; readonly work: boolean };
+  terms?: Terms; checkoutOff?: true; payInFails?: true; create?: true; created?: { readonly seats?: number; readonly work: boolean };
   /** Answers to the payment's read, as `reads`. */
   returns?: readonly (Returned | Error | (() => Promise<Returned>))[];
 };
@@ -61,7 +61,8 @@ function road(read: Read = {}) {
     payForm: vi.fn(read.form ?? (async () => ({ total: { text: "$10.00", minor: 1_000 }, mount: async () => undefined, pay: read.pay ?? (async () => ({ state: "paid" as const })) }))),
     returned: vi.fn(inTurn(read.returns, () => read.returned ?? { state: "unpaid" })),
     features: { checkout: read.checkoutOff !== true, bringYourOwn: true } as Features,
-    spaces: vi.fn(read.spacesRead ?? (async () => read.spaces)),
+    // The identity SDK's list answers, empty for a person in no organisation, unless a test says otherwise.
+    spaces: vi.fn(read.spacesRead ?? (async () => ("spaces" in read ? read.spaces : { active: null, organizations: [] }))),
     use: vi.fn(async (_organization: string | null, _landing?: string) => {}),
   };
   const root = document.createElement("div");
@@ -886,6 +887,83 @@ describe("the organisation's pages", () => {
     field.dispatchEvent(new Event("input"));
     button("继续").click();
     expect(backend.leave.mock.calls).toEqual([[false, { work: "chen@trading.example" }]]);
+  });
+
+  it("offers nothing that makes an organisation before the list of the person's organisations answers, and nothing where it is refused", async () => {
+    const pressable = (root: HTMLElement): boolean => root.querySelector("#org-name, [data-key='create-org'], [data-key='work-go']") !== null;
+    // The work sign-in's step that names one, and the plans page's 组织 card, each with the list held.
+    let answer!: (spaces: Spaces | undefined) => void;
+    const work = road({ me: me({ terms: true, email: "chen@trading.example" }), create: true, terms: TERMS, spacesRead: () => new Promise((resolve) => { answer = resolve; }) });
+    await work.settled();
+    expect(pressable(work.root)).toBe(false);
+    answer({ active: null, organizations: [] });
+    await work.settled();
+    expect(work.root.querySelector("#org-name")).not.toBeNull();
+    document.body.replaceChildren();
+    let listed!: (spaces: Spaces | undefined) => void;
+    const plans = road({ me: me({ terms: true }), terms: TERMS, spacesRead: () => new Promise((resolve) => { listed = resolve; }) });
+    await plans.settled();
+    expect([plans.root.querySelector(".plan") !== null, pressable(plans.root)]).toEqual([true, false]);
+    listed({ active: null, organizations: [] });
+    await plans.settled();
+    expect(pressable(plans.root)).toBe(true);
+    document.body.replaceChildren();
+    // Refused: the list, then a switch into the organisation it names. The road says it cannot reach the platform and reads again.
+    const refused = road({ me: me({ terms: true, email: "chen@trading.example" }), create: true, terms: TERMS, spacesRead: async () => undefined });
+    await refused.settled();
+    const switchRefused = road({ me: me({ terms: true, email: "chen@trading.example" }), create: true, terms: TERMS, spaces: cannedSpaces(1, null) });
+    switchRefused.backend.use.mockRejectedValue(new Error("switch refused"));
+    await switchRefused.settled();
+    await flush();
+    const plansRefused = road({ me: me({ terms: true }), terms: TERMS, spacesRead: async () => undefined });
+    await plansRefused.settled();
+    expect([pressable(refused.root), pressable(switchRefused.root), pressable(plansRefused.root)]).toEqual([false, false, false]);
+    expect([plain(refused.root.querySelector(".road-say")), plain(switchRefused.root.querySelector(".road-say"))]).toEqual([roadSay("zh")("status.unreachable"), roadSay("zh")("status.unreachable")]);
+  });
+
+  it("takes a work sign-in that holds an organisation already into it, as a person who paid and closed the tab comes back by the door", async () => {
+    const back = road({ me: me({ terms: true, email: "chen@trading.example" }), create: true, terms: TERMS, spaces: cannedSpaces(1, null) });
+    await back.settled();
+    expect([back.backend.use.mock.calls, back.root.querySelector("#org-name")]).toEqual([[["org_preview_1", "/start?created="]], null]);
+  });
+
+  it("opens the name page for a work sign-in whose account has a computer, which `/me` reads no terms for", async () => {
+    const { terms: _none, ...provisioned } = me({ box: "provisioned", email: "chen@trading.example" }) as Extract<Me, { kind: "signed_in" }>;
+    const work = road({ me: provisioned, create: true, terms: TERMS });
+    await work.settled();
+    expect([work.root.querySelector("#org-name") !== null, work.ports.go]).toEqual([true, expect.any(Function)]);
+    expect(work.ports.go).not.toHaveBeenCalled();
+  });
+
+  it("greets its admin, back in the organisation, with the step that invites at the period's seats and no sum paid, and sends anyone else to its chat page", async () => {
+    const organization = { id: "org_9", role: "admin" as const, name: "示例贸易", seats: { least: 2, most: 20, thisPeriod: 3, inUse: 1 } };
+    const admin = road({ me: me({ terms: true, box: "provisioned", organization }), created: { work: false }, terms: TERMS });
+    await admin.settled();
+    await flush();
+    const card = admin.root.querySelector(".cl-card")!;
+    expect([card.querySelector(".road-paid"), plain(card.querySelector("h1")), plain(card.querySelector(".iv-left")), plain(card.querySelector(".road-fine"))])
+      .toEqual([null, "邀请成员加入示例贸易", "剩余 2 个席位", "个人账户保持不变，可随时与示例贸易相互切换。"]);
+    document.body.replaceChildren();
+    const member = road({ me: me({ terms: true, box: "provisioned", organization: { ...organization, role: "member" } }), created: { work: false }, terms: TERMS });
+    await member.settled();
+    expect(member.ports.go).toHaveBeenCalledWith("/");
+    document.body.replaceChildren();
+    // A full organisation of three whose count in use was not read: no figure stands in for it, and the step is its chat page's.
+    const unread = road({ me: me({ terms: true, box: "provisioned", organization: { ...organization, seats: { least: 2, most: 20, thisPeriod: 3 } } }), created: { work: false }, terms: TERMS });
+    await unread.settled();
+    expect([unread.root.querySelector(".iv-left"), unread.ports.go]).toEqual([null, expect.any(Function)]);
+    expect(unread.ports.go).toHaveBeenCalledWith("/");
+  });
+
+  it("asks a new work sign-in for the terms first, and opens the name page once they are agreed to", async () => {
+    const { root, backend, button, settled } = road({ me: me({ terms: false, email: "chen@trading.example" }), create: true, terms: TERMS });
+    await settled();
+    expect([root.querySelector("#agree") !== null, root.querySelector("#org-name")]).toEqual([true, null]);
+    root.querySelector<HTMLInputElement>("#agree")!.click();
+    button("创建账户").click();
+    await settled();
+    expect(backend.acceptTerms).toHaveBeenCalledTimes(1);
+    expect(root.querySelector("#org-name")).not.toBeNull();
   });
 
   it("opens the name page for the door's work sign-in, and greets the admin of the organisation just made with 添加成员 in its card", async () => {

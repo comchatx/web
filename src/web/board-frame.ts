@@ -12,8 +12,6 @@ import type { StringKey } from "./strings.js";
 export const LOADING_AFTER_MS = 400;
 /** A page that has not come after this long did not load. */
 export const FAILED_AFTER_MS = 15_000;
-/** The most pages kept loaded at once, the one shown among them: a page out of sight may still count and ask. */
-export const MOST_PAGES = 8;
 /** The longest sentence a page drafts or sends. */
 export const SAID_MAX = 2_000;
 /** The most a page's quote holds in UTF-8 bytes, what a card's own read holds (`ENTRY_MAX_BYTES`): a whole card's text, or an excerpt with its card's title. */
@@ -112,8 +110,8 @@ const fileName = (value: unknown): value is string => boardFilePath(value) && !v
 
 /**
  * A board's pages in frames (`parts/board-page.md` §1): a caption row on the wash naming who made the page shown with 重新加载 at its end,
- * and each page drawn by the proxy on the second site, as wide as the column and as tall as the page says. At most `MOST_PAGES` pages are
- * kept loaded, the shown one among them, so a page out of sight still counts and asks; a tab that no longer holds a page lets its page go.
+ * and each page drawn by the proxy on the second site, as wide as the column and as tall as the page says. Every tab's page is kept
+ * loaded, so a page out of sight still counts and asks; a tab that no longer holds a page lets its page go.
  * It takes a message only from that origin and a frame of its own, and posts only to that origin. A page that comes at once says nothing;
  * one on its way after a moment says 正在加载; one that does not come says it did not load, with 重试.
  */
@@ -134,9 +132,6 @@ export class BoardFrame {
   readonly #lives = new Map<string, Live>();
   /** The card a tab's page is to bring into view, told once its page is shown. */
   readonly #focusing = new Map<string, string>();
-  /** When each tab's page was last shown, by a count of showings: the page shown longest ago lets go first. */
-  readonly #shownAt = new Map<string, number>();
-  #shows = 0;
   /** The width a page was last given, for a page told while the column is out of sight. */
   #width = 0;
 
@@ -161,19 +156,11 @@ export class BoardFrame {
   /** The tabs whose page did not load. */
   get failed(): readonly string[] { return [...this.#lives.values()].flatMap((live) => (live.state === "failed" ? [live.tab] : [])); }
 
-  /**
-   * Shows a tab's page, captioned by its maker; a page already living is shown as it stands. One not living is loaded, and where
-   * `MOST_PAGES` live already, the page shown longest ago lets go first, one never shown before any, so the shown one is always among them.
-   */
+  /** Shows a tab's page, captioned by its maker; a page already living is shown as it stands, one not living is loaded. */
   show(tab: string, maker: PageMaker | undefined): void {
     this.element.hidden = false;
     if (maker !== undefined) this.#makers.set(tab, maker);
     this.#tab = tab;
-    this.#shownAt.set(tab, ++this.#shows);
-    if (!this.#lives.has(tab)) {
-      const order = [...this.#lives.keys()].sort((one, other) => (this.#shownAt.get(one) ?? 0) - (this.#shownAt.get(other) ?? 0));
-      for (const going of order.slice(0, Math.max(0, this.#lives.size - MOST_PAGES + 1))) { this.#lives.get(going)!.stop(); this.#lives.delete(going); }
-    }
     const live = this.#lives.get(tab) ?? this.#load(tab);
     for (const one of this.#lives.values()) one.frame.hidden = one !== live || live.state === "failed";
     this.#caption();
@@ -189,16 +176,13 @@ export class BoardFrame {
 
   /**
    * The tabs that hold a page, as the board read them: a page that lives and is no longer among them goes, and each one not living is
-   * loaded out of sight, the shown first then in the order given, until `MOST_PAGES` live. A page that did not load stays so until Try
+   * loaded out of sight. A page that did not load stays so until Try
    * again, or the computer comes back on.
    */
   keep(pages: ReadonlyMap<string, PageMaker>): void {
     for (const [tab, maker] of pages) this.#makers.set(tab, maker);
     for (const [tab, live] of [...this.#lives]) if (!pages.has(tab)) { live.stop(); this.#lives.delete(tab); }
-    for (const tab of [...this.#shownAt.keys()]) if (!pages.has(tab)) this.#shownAt.delete(tab);
-    for (const tab of pages.keys()) {
-      if (!this.#lives.has(tab) && this.#lives.size < MOST_PAGES) this.#load(tab).frame.hidden = true;
-    }
+    for (const tab of pages.keys()) if (!this.#lives.has(tab)) this.#load(tab).frame.hidden = true;
     if (this.#tab !== undefined && !pages.has(this.#tab)) this.hide();
   }
 

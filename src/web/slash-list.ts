@@ -19,8 +19,6 @@ export type SlashListPorts = {
   readonly commands: () => Promise<unknown>;
   /** The line shown for a command, in the page's language as it is drawn. */
   readonly line: (command: Command) => Line;
-  /** While cx's computer sleeps: the Plugins page's list, read from what the platform records, waking nothing. */
-  readonly asleep: () => Promise<readonly Command[]>;
   /** The box's words changed by a pick. */
   readonly picked: () => void;
 };
@@ -138,7 +136,7 @@ export class SlashList {
     const asking = ++this.#asking;
     this.#names = [];
     const { ports } = this;
-    const commands = ports.awake() ? ports.commands().then(readCommands) : ports.asleep();
+    const commands = ports.awake() ? ports.commands().then(readCommands) : Promise.resolve([]);
     void commands.catch(() => [] as readonly Command[]).then((names) => {
       if (asking !== this.#asking) return;
       this.#names = names;

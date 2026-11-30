@@ -6,7 +6,7 @@ const MOTION = { blend: 0.35, wipe: 0.55, hold: 0.5, read: 1.6, hop: { dur: 0.62
 const T = timeline(MOTION);
 const SINCE = Date.UTC(2026, 8, 1);
 const LETTERS = ["A", "B", "C", "D", "E"] as const;
-const source = (letter: string, month?: SourceMonth, enabled = true): Source => ({ name: letter, supplier: `Supplier ${letter}`, nativeUnit: "tokens", unitsPerNative: 1, aspects: [], enabled, spent: 0, about: { en: "", zh: "" }, description: { en: "", zh: "" }, ...(month === undefined ? {} : { month }) });
+const source = (letter: string, month?: SourceMonth, enabled = true): Source => ({ name: letter, supplier: `Supplier ${letter}`, nativeUnit: "tokens", unitsPerNative: 1, enabled, spent: 0, about: { en: "", zh: "" }, description: { en: "", zh: "" }, ...(month === undefined ? {} : { month }) });
 
 /** The ledger as `/sources` answers it: each source's month so far, in units and tokens, and when it was last settled at. */
 class Ledger {
@@ -75,7 +75,7 @@ it("plays the rise as the purchase: the units and the tokens it rose by, the row
   expect(bar.playing(at(T.end))?.purchase).toMatchObject({ source: "D", units: 2, native: { amount: 6, unit: "tokens" } });
 });
 
-it("plays a `cx get` settled at two sources as two purchases, each with its own rise, in the order the ledger settled them", () => {
+it("plays a cx call settled at two sources as two purchases, each with its own rise, in the order the ledger settled them", () => {
   const ledger = new Ledger();
   for (const letter of ["A", "B", "C"]) ledger.settle(letter);
   const bar = new SourcesBarModel(MOTION);

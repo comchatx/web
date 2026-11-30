@@ -41,8 +41,6 @@ export type UsagePorts = {
 const SOON_DAYS = 7;
 const SHOWN = 3;
 const DEFAULT_SPAN: SpanId = "mo1";
-/** The spans that end before today: what they spent is settled. */
-const PAST_SPANS: readonly SpanId[] = ["yesterday", "lastWeek", "lastMonth", "lastYear"];
 
 /**
  * 用量: the balance opened up into the lots it is made of, what a span spent and on what, and the record of the money that came without a
@@ -54,18 +52,10 @@ export class UsagePage {
   #span: SpanId = DEFAULT_SPAN;
   #by: By = "plugin";
   #record = false;
-  /** A span wholly past, as last read today: what it spent no longer moves, so a read of it that fails draws this one. */
-  readonly #past = new Map<SpanId, { readonly day: string; readonly spending: SpanSpending }>();
   constructor(readonly ports: UsagePorts) {}
 
-  /** A span's spending, read; a span wholly past that cannot be read stays as it was last read today. */
-  #spending(span: SpanId): Promise<SpanSpending | undefined> {
-    const day = localDay(this.ports.backend.now());
-    return this.ports.backend.spending(span).then((spending) => {
-      if (PAST_SPANS.includes(span)) this.#past.set(span, { day, spending });
-      return spending;
-    }, () => { const kept = this.#past.get(span); return kept?.day === day ? kept.spending : undefined; });
-  }
+  /** A span's spending, read. */
+  #spending(span: SpanId): Promise<SpanSpending | undefined> { return this.ports.backend.spending(span).catch(() => undefined); }
 
   get reads(): UsageReads | undefined { return this.#reads; }
 
@@ -386,7 +376,7 @@ function beganToday(money: AccountMoney | undefined, now: number): boolean {
 }
 
 /** A part of the site's terms page by its anchor's name, the same in each language. */
-type TermsPart = "balance" | "pro" | "top-ups" | "invitations";
+type TermsPart = "balance" | "pro" | "organisations" | "top-ups" | "invitations";
 /** The way to a rule's own words on the site's terms page, in the window's language, opened beside the window. */
 export const termsLink = (say: Say, w: Writer, words: StringKey, part: TermsPart, key = "rules"): HTMLElement =>
   h("a", { class: "sw-link meta", href: `${SITE_PAGES[w.language].terms}#${part}`, target: "_blank", rel: "noopener", "data-key": key },

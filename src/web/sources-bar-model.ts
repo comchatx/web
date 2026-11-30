@@ -49,8 +49,8 @@ function rise(before: SourceMonth, now: SourceMonth): Omit<Purchase, "key" | "so
 
 /**
  * The sidebar's source rows and the purchases they show, from the ledger alone: each `/sources` answer carries what was settled at every
- * source this month, and a purchase is a source's figure rising between two answers. The stream only says when to ask again — a `cx get`
- * ending — and what cx does meanwhile; nothing a tool printed is read for money. Rows follow the rule of `source-rows.ts`: the first
+ * source this month, and a purchase is a source's figure rising between two answers. The stream only says when to ask again — a `cx raw`
+ * call ending — and what cx does meanwhile; nothing a tool printed is read for money. Rows follow the rule of `source-rows.ts`: the first
  * figures read order them by each source's last settlement; after that a rise takes a row as a purchase does. A figure once read stays on
  * screen until an answer carrying a newer one replaces it, and only such an answer is the base the next rise is counted from.
  */

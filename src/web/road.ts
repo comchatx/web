@@ -16,7 +16,7 @@ import { text } from "./strings.js";
 import { WAIT_MS } from "./visit.js";
 import type { PlatformBackend } from "./platform-backend.js";
 import { LINE_MAX, SHOPS, WANTS, type SurveyAnswers } from "../shared/survey.js";
-import { DOOR_PATH, type InvitationLink } from "../shared/door.js";
+import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
 
 /**
  * The road from the sign-in card to the chat page, one person's (the signed prototype `spike/signup-flow`): 创建账户 with the terms, the
@@ -49,8 +49,11 @@ export type RoadPorts = {
   readonly billing?: string;
   /** The door's work sign-in, its code right: the page that names the organisation, under that sign-in. */
   readonly create?: true;
-  /** An organisation just made, in its session: the step that invites, with the seats paid for and whether a work sign-in made it. */
-  readonly created?: { readonly seats: number; readonly work: boolean };
+  /**
+   * An organisation just made, in its session: the step that invites, with the seats paid for and whether a work sign-in made it. With no
+   * count, the person came back to one made before, whose seats `/me` reads in its session.
+   */
+  readonly created?: { readonly seats?: number; readonly work: boolean };
 };
 type SignedIn = Extract<Me, { kind: "signed_in" }>;
 
@@ -86,14 +89,17 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts): Promise<voi
   const paying = new Paying(ports.storage, () => undefined, () => me.account);
   const road = (): Road => new Road(root, ports, me, money, paying, spaces, terms);
   // The organisation just made greets its admin with the step that invites; the work sign-in the door made names its organisation.
-  if (ports.created !== undefined && me.organization?.role === "admin") { road().draw("created"); return; }
+  if (ports.created !== undefined && me.organization?.role === "admin" && seatsOf(ports.created, me) !== undefined) { road().draw("created"); return; }
+  // Come back to an organisation made before, as anyone but its admin, or with its seats unread: its chat page.
+  if (ports.created !== undefined && ports.created.seats === undefined) { ports.go("/"); return; }
   // Paid, and the switch into the organisation not yet read: the page waits and reads again, and never offers the plans to pay a second time.
   if (ports.created !== undefined) {
     waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
     await later();
     return openRoad(root, ports);
   }
-  if (ports.create === true && me.organization === undefined) { road().draw("create"); return; }
+  // A work sign-in names its organisation once its terms are agreed to: one not yet agreed to meets the terms below first, as every newcomer does.
+  if (creating(ports, me) && agreed(me)) { void road().creates(); return; }
   if (me.box === "provisioned" && !invited && ports.billing === undefined) { ports.go("/"); return; }
   // 调整方案 in 账单 opens the plans past the road for a person with a computer; an invitation is answered first.
   if (me.box === "provisioned") { road().draw(invited ? "invited" : "plans"); return; }
@@ -112,6 +118,20 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts): Promise<voi
   }
   road().draw(me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid ? "name" : back === "subscribe" ? "pay" : "fork");
 }
+
+/** The door's work sign-in, for an account that holds no organisation yet: the road's step that names one. */
+const creating = (ports: RoadPorts, me: SignedIn): boolean => ports.create === true && me.organization === undefined;
+/** The account is past the terms: `/me` reads them from the provider while it has no computer, and a computer is started only past them. */
+const agreed = (me: SignedIn): boolean => me.box === "provisioned" || me.terms === true;
+/**
+ * The seats the step that invites names, each a figure read: those just paid for, the admin holding one; else, come back to it, the
+ * period's count and what its members and invitations hold, from the organisation's `/me`. None where either was not read.
+ */
+const seatsOf = (made: NonNullable<RoadPorts["created"]>, me: SignedIn): { readonly held: number; readonly left: number } | undefined => {
+  if (made.seats !== undefined) return { held: made.seats, left: made.seats - 1 };
+  const { thisPeriod, inUse } = me.organization?.seats ?? {};
+  return thisPeriod === undefined || inUse === undefined ? undefined : { held: thisPeriod, left: thisPeriod - inUse };
+};
 
 const spinner = (): HTMLElement => h("span", { class: "cl-spinner", "aria-hidden": "true" });
 const doing = (said: string): HTMLElement => h("p", { class: "road-doing" }, spinner(), h("span", {}, said));
@@ -145,6 +165,11 @@ class Road {
   // The cx the questions draw: the one a page replaces is ended by its own lifetime, frame and timer.
   #figure: ReturnType<typeof CxCharacter.mount> | undefined;
   #spaces: Spaces | undefined;
+  /** The identity SDK's list of the person's organisations, asked once; what can make an organisation waits on its answer. */
+  readonly #asked: Promise<Spaces | undefined>;
+  #answered = false;
+  /** The plans page's 组织 card drawn into its place once the list has answered. */
+  #fillPlans: (() => void) | undefined;
   #step: Step | undefined;
   /** The organization the person just joined, new to ComChatX: the name page leads to its chat page. */
   #joining: string | undefined;
@@ -154,10 +179,13 @@ class Road {
     terms: Promise<Terms | undefined>) {
     // A seat's price prints once `/terms` is read; the plans and the created card, drawn before it, are drawn again with it.
     void terms.then((read) => { this.#termsRead = read; if (read?.seat_price !== undefined && (this.#step === "fork" || this.#step === "plans" || this.#step === "created")) this.draw(this.#step); });
+    this.#asked = spaces;
     void spaces.then((held) => {
       this.#spaces = switchable(held);
+      this.#answered = held !== undefined;
       const head = this.root.querySelector(".road-head");
       if (this.#step === "fork" && head !== null && this.#spaces !== undefined) fill(head, this.#switch());
+      if (this.#answered && (this.#step === "fork" || this.#step === "plans")) this.#fillPlans?.();
     });
     this.#say = roadSay(ports.language);
     const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(ports.language, key, values);
@@ -286,6 +314,7 @@ class Road {
       failed.hidden = true;
       void this.#pressing([go], failed, async () => {
         await this.ports.backend.acceptTerms(news.checked);
+        if (creating(this.ports, this.me)) { void this.creates(); return true; }
         this.draw(this.me.invited?.[0] !== undefined || this.me.invitationLink !== undefined ? "invited" : this.money?.state === "member" ? "name" : "fork");
         return true;
       });
@@ -352,17 +381,36 @@ class Road {
   }
 
   /**
+   * The work sign-in's step that names an organisation, once the list of the person's organisations has answered: an account that holds
+   * one already is taken into it, as a person who paid and closed the tab comes back by the door; one that holds none names its own. Until
+   * the list answers nothing here can be pressed; a list refused, or a switch refused, is the road's unreachable line, read again after
+   * the chat page's wait.
+   */
+  async creates(): Promise<void> {
+    waitCard(this.root, [h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
+    const held = await this.#asked;
+    const first = held?.organizations[0];
+    if (held !== undefined && first === undefined) { this.draw("create"); return; }
+    if (first !== undefined && await this.ports.backend.use(first.id, createdPath(undefined, false)).then(() => true, () => false)) return;
+    waitCard(this.root, [h("p", { class: "road-say", role: "status" }, this.#say("status.unreachable")), doing(this.#say("status.reconnecting"))]);
+    await later();
+    return openRoad(this.root, this.ports);
+  }
+
+  /**
    * The step after an organisation is made, in its session (the signed creation pages, with the members sheet's step in the place they left
    * for it): the sum paid, said once; 添加成员's step in the card, the admin holding one of the seats; 跳过 to the organisation's chat page;
    * and where the person's own account is.
    */
   #created(): void {
     const say = this.#say, made = this.ports.created!, name = this.me.organization?.name ?? "";
+    // The road draws this step only where both figures were read.
+    const { held, left } = seatsOf(made, this.me)!;
     const price = this.#termsRead?.seat_price;
     const host = h("div", { class: "road-invite" });
     const skip = h("button", { type: "button", class: "road-link", "data-key": "skip", onclick: () => this.ports.go("/") }, say("fork.notNow"));
     this.#page([this.#cardBox(
-      price !== undefined && h("p", { class: "road-paid", role: "status" }, say("pay.org.paid", { amount: this.#write.money(made.seats * price) })),
+      price !== undefined && made.seats !== undefined && h("p", { class: "road-paid", role: "status" }, say("pay.org.paid", { amount: this.#write.money(made.seats * price) })),
       h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...name][0] ?? ""), h("h1", { class: "cl-headerTitle" }, say("created.title", { org: name }))),
       h("p", { class: "road-words" }, say("created.later")),
       host,
@@ -370,7 +418,7 @@ class Road {
     const words = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(this.ports.language, key, values);
     inviteStep({
       backend: this.ports.backend, say: words, w: this.#write, home: this.root, opener: skip,
-      held: made.seats, left: made.seats - 1, most: SEATS.most, known: this.me.email === undefined ? [] : [this.me.email], price, lastDay: undefined,
+      held, left, most: SEATS.most, known: this.me.email === undefined ? [] : [this.me.email], price, lastDay: undefined,
       toCard: () => this.ports.go("/#/organization/billing"), sent: () => this.ports.go("/"),
     }, { host, skip });
   }
@@ -396,8 +444,9 @@ class Road {
     const go = billing === undefined ? h("button", { type: "button", class: "btn btn-primary btn-block", onclick: () => this.draw("pay") }, say("plan.pro.go"))
       : holds ? h("button", { type: "button", class: "btn btn-block", "aria-disabled": "true" }, sw("plan.current"))
       : h("button", { type: "button", class: "btn btn-primary btn-block", onclick: () => this.ports.go(`${billing}/subscribe`) }, lapsed ? sw("sw.resume") : say("plan.pro.go"));
-    // 组织 stands beside Pro where the page takes payments, as Pro's own 订阅 and 账单's 充值 do: without it nothing can make one.
-    const org = this.ports.backend.features.checkout && orgPlan(say, this.#write, this.#termsRead?.seat_price, () => this.#create.start());
+    // 组织 stands beside Pro where the page takes payments, as Pro's own 订阅 and 账单's 充值 do: without it nothing can make one. It waits on
+    // the list of the person's organisations, as the work sign-in's step that names one does; a list refused leaves it undrawn.
+    const org = (): HTMLElement | false => this.ports.backend.features.checkout && this.#answered && orgPlan(say, this.#write, this.#termsRead?.seat_price, () => this.#create.start());
     const by = lot?.invited?.by;
     const list = (...keys: readonly Parameters<RoadSay>[0][]): HTMLElement => h("ul", { class: "plan-list", role: "list" }, ...keys.map((key) => h("li", {}, tick(), h("span", {}, ...held(say(key))))));
     const pro = h("article", { class: "plan", "aria-labelledby": "plan-pro" },
@@ -410,6 +459,9 @@ class Road {
       h("p", { class: "plan-fine" }, say("plan.pro.fine")),
       h("hr", { class: "plan-rule" }),
       h("div", {}, list("plan.l.sources", "plan.l.models", "plan.l.safe", "plan.l.plugins", "plan.l.topUp", "plan.l.invite"), h("p", { class: "plan-lead" }, say("plan.any")), list("plan.l.store", "plan.l.own")));
+    const plans = h("div", { class: "plans" });
+    this.#fillPlans = (): void => { const card = org(); plans.className = card === false ? "plans is-one" : "plans"; plans.replaceChildren(pro, ...(card === false ? [] : [card])); };
+    this.#fillPlans();
     return [
       h("h1", { class: "section-title road-title" }, say("fork.title")),
       ended && h("p", { class: "road-sub" }, say("fork.ended")),
@@ -419,7 +471,7 @@ class Road {
             lot !== undefined && say("fork.line", { amount: this.#write.money(lot.remainder), day: this.#write.dayName(lot.ends_on) }),
             by !== undefined && h("br"), by !== undefined && h("span", { class: "road-by" }, say("note.invited", { who: by }))),
           h("button", { type: "button", class: "btn btn-primary", onclick: () => this.draw("name") }, say("fork.trial.go"))),
-        h("div", { class: org === false ? "plans is-one" : "plans" }, pro, org)),
+        plans),
       ended && h("p", { class: "road-skip" }, h("button", { type: "button", class: "road-link", onclick: () => { this.ports.skip(); this.ports.go("/"); } }, say("fork.notNow"))),
     ];
   }

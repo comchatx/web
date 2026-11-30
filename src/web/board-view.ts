@@ -153,6 +153,8 @@ export class BoardView {
   /** The board whose name is a field, and the board a press is making, renaming or deleting on the box. */
   #renaming: string | undefined;
   #changing = false;
+  /** The boards whose delete the box has not answered yet: another confirm of one sends nothing. */
+  readonly #deleting = new Set<string>();
   /** The question before a delete, while it is asked. */
   #asking: { readonly shut: () => void } | undefined;
   /** Whether the last read was the box's own, not what was kept while it sleeps: a board is made, renamed or deleted only then. */
@@ -1031,10 +1033,10 @@ export class BoardView {
   #fall(): void { if (!this.#lookList.hidden) fall(this.#lookList); }
 
   /**
-   * The plus makes a board at once and shows it, named 「看板 {n}」 by the lowest number no board's name has; cx finds it by that name or
-   * by the number the steward gave it, which never changes. The keyboard goes to its tab at the press, and the box makes it behind it:
-   * an empty board made holds nothing to read. One the box does not make is taken back, the board shown before shown again, and the
-   * strip read anew; a name a package's board or one made meanwhile holds is said at the plus, as a rename's is under its field.
+   * The plus makes a board, named 「看板 {n}」 by the lowest number no board's name has; cx finds it by that name or by the number the
+   * steward gave it, which never changes. Once the box made it, it is shown and the keyboard goes to its tab: an empty board made holds
+   * nothing to read. One the box does not make reads the strip anew; a name a package's board or one made meanwhile holds is said at the
+   * plus, as a rename's is under its field.
    */
   async #make(): Promise<void> {
     if (this.#changing || this.ports.backend.boardTab === undefined) return;
@@ -1044,26 +1046,19 @@ export class BoardView {
     const name = this.ports.say("base.boardNumbered", { n });
     this.#drawNote("");
     this.#changing = true;
-    const was = this.#tab;
-    this.ports.chose?.(name);
-    this.#tab = name;
-    this.#model = { ...this.#model, tabs: [...this.#model.tabs, name].sort(), others: new Map([...this.#model.others, [name, []]]) };
-    this.draw();
-    this.ports.changed();
-    this.#stripButtons.get(name)?.focus({ preventScroll: true });
     try { await this.ports.backend.boardTab({ op: "make", tab: name }); } catch (error) {
       this.#changing = false;
-      const shown = this.#tab === name;
-      this.#model = { ...this.#model, tabs: this.#model.tabs.filter((one) => one !== name), others: new Map([...this.#model.others].filter(([one]) => one !== name)) };
-      if (shown) { this.#tab = was; if (was !== undefined) this.ports.chose?.(was); }
-      this.draw();
-      this.ports.changed();
-      if (shown) this.#add.focus({ preventScroll: true });
       if (error instanceof BoardRefused && error.reason === "name_taken") this.#drawNote("", "base.nameTaken", this.#add);
       void this.read();
       return;
     }
     this.#changing = false;
+    this.ports.chose?.(name);
+    this.#tab = name;
+    this.#model = { ...this.#model, tabs: [...new Set([...this.#model.tabs, name])].sort(), others: new Map([...this.#model.others, [name, this.#model.others.get(name) ?? []]]) };
+    this.draw();
+    this.ports.changed();
+    this.#stripButtons.get(name)?.focus({ preventScroll: true });
   }
 
   /** What stops a name: another board has it, it holds a slash, or it starts with a dot. */
@@ -1165,16 +1160,27 @@ export class BoardView {
     const line = h("p", { id: "board-del-what", role: "status" });
     const write = (words: string): void => { line.textContent = words; line.hidden = words === ""; };
     const card = h("dialog", { class: "f-dialog tab-ask", "aria-labelledby": "board-del-ask", "aria-describedby": "board-del-what" }) as HTMLDialogElement;
-    let going = false;
     const shut = (): void => { if (card.open) card.close(); card.remove(); if (this.#asking?.shut === shut) this.#asking = undefined; };
-    // 删除 takes the board away at the press and shows the next; the box deletes it behind it. One the box refuses comes back where it
-    // stood, shown, with the card open again under it saying why: the board changed since the card asked, its count now, and the next
-    // press deletes that; or cx is writing into it, and the press waits. Any other failure brings the board back as it was.
+    // 删除 shuts the card and the box deletes the board; once it has, the board goes and the next is shown. One the box refuses opens
+    // the card again saying why: the board changed since the card asked, its count now, and the next press deletes that; or cx is
+    // writing into it, and the press waits. Any other failure leaves the board as it stands.
     const go = async (): Promise<void> => {
-      if (going || this.ports.backend.boardTab === undefined) return;
-      going = true;
+      if (this.#deleting.has(tab) || this.ports.backend.boardTab === undefined) return;
+      this.#deleting.add(tab);
       shut();
-      const before = { model: this.#model, pages: this.#pages };
+      try { await this.ports.backend.boardTab({ op: "delete", tab, ...told }); } catch (error) {
+        this.#deleting.delete(tab);
+        const busy = error instanceof BoardRefused && error.reason === "busy";
+        const now = error instanceof BoardRefused && error.reason === "changed" ? error.now : undefined;
+        if (!busy && now === undefined) { this.#stripButtons.get(tab)?.focus({ preventScroll: true }); return; }
+        if (now !== undefined) void this.read();
+        const rest = now === undefined ? "" : counted(now.n);
+        const changed = say("base.delChanged");
+        const words = busy ? say("base.delBusy") : rest === "" ? changed : this.language() === "zh" ? `${changed.replace(/。$/, "，")}${rest}` : `${changed} ${rest}`;
+        this.#askDelete(tab, { told: now ?? told, words });
+        return;
+      }
+      this.#deleting.delete(tab);
       // The tab after it on the strip as the seller ordered it, a file's among them, else the one before.
       const order = this.#stripOrder();
       const at = order.indexOf(tab);
@@ -1187,24 +1193,6 @@ export class BoardView {
       else { if (next !== undefined) this.#tab = next; this.draw(); }
       this.ports.changed();
       (next === undefined ? this.#add : this.#shownButton())?.focus({ preventScroll: true });
-      try { await this.ports.backend.boardTab({ op: "delete", tab, ...told }); } catch (error) {
-        this.#model = { ...this.#model, tabs: [...new Set([...this.#model.tabs, tab])].sort(), others: new Map([...this.#model.others, [tab, before.model.others.get(tab) ?? []]]) };
-        this.#pages = before.pages;
-        // The board is shown again as a board is shown: a file's tab that took its place meanwhile is no longer chosen.
-        this.#tab = tab;
-        this.#file = undefined;
-        this.draw();
-        this.ports.changed();
-        const busy = error instanceof BoardRefused && error.reason === "busy";
-        const now = error instanceof BoardRefused && error.reason === "changed" ? error.now : undefined;
-        if (!busy && now === undefined) { this.#stripButtons.get(tab)?.focus({ preventScroll: true }); return; }
-        if (now !== undefined) void this.read();
-        const rest = now === undefined ? "" : counted(now.n);
-        const changed = say("base.delChanged");
-        const words = busy ? say("base.delBusy") : rest === "" ? changed : this.language() === "zh" ? `${changed.replace(/。$/, "，")}${rest}` : `${changed} ${rest}`;
-        this.#askDelete(tab, { told: now ?? told, words });
-        return;
-      }
       this.#places.forget(tab);
       const framed = this.#framed();
       this.#frame?.keep(this.#allFramed());
