@@ -27,7 +27,7 @@ it("draws under pi's record of a message what stands under its echo, kept or hel
   });
   // One message the platform kept for a computer that was off, one the computer held until its clicks ended, and one from another tab.
   let now: StreamState = reduce(EMPTY, { event: "life", data: { kind: "life", epoch: E } });
-  now = waitsForBox(sent(now, "Check the listing", 100), "sent-0");
+  now = waitsForBox(sent(now, "Check the listing", 100), "sent-0", 100);
   now = stamped(sent(now, "Write the bullets", 150), "sent-1", 150);
   page.update(now);
   // Still waiting: nothing is drawn under either.

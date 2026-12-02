@@ -68,7 +68,7 @@ export function seatCount(ask: {
   field.addEventListener("mouseup", (event) => { if (entered) { event.preventDefault(); entered = false; } });
   field.addEventListener("keydown", (event) => {
     entered = false;
-    if (event.key === "Enter") { event.preventDefault(); if (typing !== undefined) clamp(typed()); field.select(); }
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); if (typing !== undefined) clamp(typed()); field.select(); }
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); clamp(typed() + (event.key === "ArrowUp" ? 1 : -1)); field.select(); }
   });
   const fewer = h("button", { type: "button", ...ask.button("fewer"), "aria-label": ask.say("hive.seats.fewer"), onclick: () => clamp(typed() - 1) }, "−");

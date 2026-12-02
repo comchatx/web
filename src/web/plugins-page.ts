@@ -76,8 +76,6 @@ export type PluginsPagePorts = {
   readonly glanced?: () => void;
   /** cx's computer is starting, as the chat's line says it is: the installed list's place says so while it waits. */
   readonly starting?: () => boolean;
-  /** cx is answering: an install or an update waits for the answer to end. */
-  readonly answering?: () => boolean;
   /** cx's computer as cx's card holds it: off or starting, every install and update waits for it to be on. */
   readonly power?: () => Power;
   /** A list was read: what the line above the message box names may have changed. */
@@ -158,7 +156,7 @@ const EMPTY: Held = { catalogue: { plugins: [], bundles: [], words: {} }, packag
  * its own, so one that fails leaves only its own part empty.
  */
 /** Where a row stands with cx's computer on and the row not ended. */
-const ON: readonly Stands[] = ["running", "turn", "after"];
+const ON: readonly Stands[] = ["running", "turn"];
 
 export class PluginsPage {
   readonly element = h("div", { class: "pl-page" });
@@ -462,7 +460,7 @@ export class PluginsPage {
    * again, and the bound on reading it again runs from here.
    */
   settled(): void {
-    if (!this.#loaded || this.#rows().length === 0) return;
+    if (!this.#loaded || (this.#rows().length === 0 && !this.#underWay())) return;
     this.#queuedSince = Date.now();
     void this.load();
   }
@@ -627,6 +625,9 @@ export class PluginsPage {
         sharedEnds(list.ends, this.#held.member === true).flatMap((one) => { const key = `${one.source}\u0000${one.at}`; const item = of(one.source);
           return item === undefined || this.#clicks.said.has(key) ? [] : [{ item, act: one.op, ok: one.ok, reason: one.reason, ...(one.detail === undefined ? {} : { detail: one.detail }), key, at: one.at }]; }));
     }
+    // Said of what was under way before this read: a read the card cannot be drawn from leaves where it stands unread.
+    const told = this.feature() !== undefined;
+    this.#owed = !told && this.#underWay();
     if (listed) this.#doing.listed(this.#held);
     if (listed && list.waiting !== undefined) this.#worded = list;
     // An entry that left the queue landed or failed, which changes what the rest of the app reads: the sidebar's counts, the sources bar.
@@ -644,9 +645,9 @@ export class PluginsPage {
     // unchanged as long as a click is waited for, when the next opening reads it. Off or starting there is no list to read, and the
     // start's end reads it, whether or not anyone looks at the page.
     clearTimeout(this.#queueTimer);
-    const runs = this.#rows().some((row) => row.stands !== "failed");
-    if (listed && runs && Date.now() - this.#queuedSince < WAIT_BOUND_MS) this.#queueTimer = setTimeout(() => { void this.load(); }, REREAD_MS);
-    if (listed) this.ports.listRead?.();
+    const runs = (listed && this.#rows().some((row) => row.stands !== "failed")) || (this.#owed && this.#on());
+    if (runs) this.#again();
+    if (listed || this.#underWay()) this.ports.listRead?.();
     this.draw();
     // Whether the list is the computer's or the one the platform kept changes the sidebar's words, which are drawn where the app draws.
     if (flipped) this.ports.glanced?.();
@@ -1279,10 +1280,22 @@ export class PluginsPage {
     if (this.#why !== undefined || listed === undefined) return [];
     const answered = this.#answered;
     const list = answered !== undefined && answered.at > (this.#heardAt.get(listed) ?? 0) ? { ...listed, waiting: answered.waiting } : listed;
-    return queueOf(list, (source) => this.#ofSource(source), { answering: this.ports.answering?.() ?? false, installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)) });
+    return queueOf(list, (source) => this.#ofSource(source), { installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)) });
   }
   /** The queue as the newest list says it, for the chat. */
   queue(): readonly QueueRow[] { return this.#rows(); }
+  /** The feature card's 更新 is being sent, until the list read after its last write. */
+  #sending = false;
+  /** Something was under way and the newest read, failed, refused or answered in part, does not say where it stands. */
+  #owed = false;
+  /** The newest list that answered holds something in the queue, or where it stands or a press of the feature card's is not heard of yet. */
+  #underWay(): boolean { return this.#queued.length > 0 || this.#owed || this.#sending; }
+  /** The list is read again at the page's pace, within the queue's bound; a load that throws is one more read that failed. */
+  #again(): void {
+    if (Date.now() - this.#queuedSince < WAIT_BOUND_MS) this.#queueTimer = setTimeout(() => { void this.load().catch(() => this.#again()); }, REREAD_MS);
+  }
+  /** Where a row of the queue stands cannot be read: the computer is not on, or no read has said it past the queue's bound. */
+  lost(): boolean { return !this.#on() || (this.#owed && Date.now() - this.#queuedSince >= WAIT_BOUND_MS); }
   /**
    * What the feature card at the end of the chat reads and does, once the page has read the world whole: the held bundles, the updates
    * Update offers, the queue, and the presses the page's own controls make.
@@ -1291,14 +1304,18 @@ export class PluginsPage {
     // The card reads what is held, the updates and the queue together: it is offered only where the list, the queue and the model plugins answered.
     if (!this.#loaded || this.#early || !this.#listAnswered() || (this.#modelsUnread && this.#features.modelPlugins)) return undefined;
     return {
-      held: this.#held, rows: this.#rows(), updates: updatesOffered(this.#updates()), answering: this.ports.answering?.() ?? false,
+      held: this.#held, rows: this.#rows(), updates: updatesOffered(this.#updates()), sending: this.#sending,
       head: (plugin, focus) => this.#head(plugin, focus), tile: (item) => tile(item, false, this.ports.language()), name: (item) => this.#name(item), list: (names) => this.#list(names),
       install: (bundle, off, agreed) => install(this.#cards(undefined, false, undefined, true), bundle, agreed, off),
       update: async (plugins) => {
         if (!this.#on()) return false;
-        const added = await sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins);
-        void this.load().then(() => this.ports.changed());
-        return added;
+        this.#sending = true;
+        this.#queuedSince = Date.now();
+        return new Promise<boolean>((answer) => {
+          const first = (): void => { answer(true); void this.load().then(() => this.ports.changed()); };
+          void sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins, first)
+            .then((added) => { answer(added); return this.load(); }).then(() => { this.#sending = false; return this.ports.changed(); });
+        });
       },
       cancel: (row) => this.#cancel(row),
       shown: async (bundle) => { await Promise.resolve().then(() => this.ports.backend.showBundle(bundle.id)).catch(() => undefined); },
@@ -1309,7 +1326,7 @@ export class PluginsPage {
   retry(row: QueueRow): Promise<void> { return this.#retryRow(row); }
   /** What cx's computer installs or updates now, for the line above the message box: the queue's running row, by the newest list. */
   installing(): { readonly name: string; readonly act: "install" | "update" } | undefined {
-    const row = runningRow(this.#rows());
+    const row = this.lost() ? undefined : runningRow(this.#rows());
     return row === undefined ? undefined : { name: (row.plugin.box === undefined ? undefined : this.packageName(row.plugin.box.package)) ?? this.#name(row.plugin), act: row.act };
   }
   #queueContext(): QueueContext {

@@ -258,13 +258,9 @@ export class ComputerWindow {
       if (again !== null) again.focus({ preventScroll: true });
       else if (focused !== null) this.element.focus({ preventScroll: true });
     }
-    // The address as words to copy beside Get help, as the account menu prints it: not every seller has a mail program that opens.
-    const address = this.ports.links.help.replace(/^mailto:/, "");
     for (const one of this.#acts.querySelectorAll<HTMLElement>("[data-act]")) {
-      const act = one.getAttribute("data-act") as WindowAct;
-      const words = this.ports.say(ACT_WORDS[act]);
-      if (act !== "help" || address === this.ports.links.help) { if (one.textContent !== words) one.textContent = words; }
-      else if (one.textContent !== `${words} ${address}`) fill(one, `${words} `, h("span", { class: "quiet" }, address));
+      const words = this.ports.say(ACT_WORDS[one.getAttribute("data-act") as WindowAct]);
+      if (one.textContent !== words) one.textContent = words;
     }
   }
 
@@ -317,7 +313,7 @@ export class ComputerWindow {
             const field = event.target as HTMLInputElement;
             queueMicrotask(() => { if (field.isConnected) this.#type(raw); });
           },
-          onkeydown: (event: Event) => { if ((event as KeyboardEvent).key !== "Enter") return; event.preventDefault(); this.#type((event.target as HTMLInputElement).value); },
+          onkeydown: (event: Event) => { const key = event as KeyboardEvent; if (key.key !== "Enter" || key.isComposing || key.keyCode === 229) return; event.preventDefault(); this.#type((event.target as HTMLInputElement).value); },
           // Left, the row is drawn whole again once the focus has landed.
           onblur: () => { setTimeout(() => { if (this.opened) this.#draw(); }); } }) : undefined;
     const auto = choice({ label: say("cw.auto"), held: values.indexOf(chosen),

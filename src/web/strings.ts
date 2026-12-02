@@ -790,8 +790,6 @@ export const STRINGS = Object.freeze({
   "fd.details": { en: "Learn more", zh: "查看详情" },
   "pl.q.queue": { en: "Queue", zh: "队列" },
   "pl.q.added": { en: "Added to the queue.", zh: "已加入队列。" },
-  "pl.installAfterAnswer": { en: "Installs once cx has answered.", zh: "cx 回答结束后安装。" },
-  "pl.updateAfterAnswer": { en: "Updates once cx has answered.", zh: "cx 回答结束后更新。" },
   "pl.q.turnInstall": { en: "Waiting to install", zh: "等待安装" },
   "pl.q.turnUpdate": { en: "Waiting to update", zh: "等待更新" },
   "pl.q.installing": { en: "Installing", zh: "正在安装" },

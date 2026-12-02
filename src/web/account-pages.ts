@@ -269,7 +269,7 @@ export class AccountPages {
     };
     field.addEventListener("input", () => { this.#typed = field.value; if (this.#nameSaid !== undefined) { this.#nameSaid = undefined; show(); } });
     field.addEventListener("blur", keep);
-    field.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); keep(); } });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); keep(); } });
     return h("li", { class: "sw-row roomy sw-name-row" }, h("div", { class: "sw-text" }, h("label", { class: "sw-label", for: "sw-name-field" }, say("sw.callYou"))),
       h("div", { class: "sw-ctl" }, word, field));
   }

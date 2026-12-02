@@ -15,22 +15,21 @@ import type { Language, StringKey } from "./strings.js";
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
 
 /** Waiting for cx's answer to end, for its turn behind the one running; running; or failed. */
-export type Stands = "after" | "turn" | "running" | "failed";
+export type Stands = "turn" | "running" | "failed";
 export type QueueAct = "install" | "update";
 /** One row: the plugin, the act, where it stands, the entry's id while it waits, and npm's words where it failed. */
 export type QueueRow = { readonly plugin: Plugin; readonly act: QueueAct; readonly stands: Stands; readonly source: string; readonly id?: string; readonly detail?: string };
 
 /** cx's computer as cx's card holds it: off (or closing), starting, or on. */
 export type Power = "off" | "starting" | "on";
-/** What the queue reads beside the list: whether an answer of cx's is going, and whether a source is installed. */
-/** `installed` says whether the list names a source; undefined where no list says so, as the platform's queue alone does not. */
-export type Computer = { readonly answering: boolean; readonly installed?: (source: string) => boolean | undefined };
+/** What the queue reads beside the list. `installed` says whether the list names a source; undefined where no list says so, as the platform's queue alone does not. */
+export type Computer = { readonly installed?: (source: string) => boolean | undefined };
 
 export const queued = (op: Click["op"]): op is QueueAct => op === "install" || op === "update";
 
 /**
- * The rows, failures first, oldest first, then what waits in the row's order: the first runs and the rest wait their turn, unless cx
- * is answering, when every row waits for the answer to end. The list is read only while cx's computer is on. A failure the list keeps
+ * The rows, failures first, oldest first, then what waits in the row's order: the first runs and the rest wait their turn, whether
+ * or not cx is answering. The list is read only while cx's computer is on. A failure the list keeps
  * for a source that something waits on again is that click's, and is not drawn; nor is a failed update of a package no longer installed,
  * which has nothing to update.
  */
@@ -48,8 +47,7 @@ export function queueOf(list: PackageList | undefined, of: (source: string) => P
   waits.forEach((click, place) => {
     const plugin = of(click.source);
     if (plugin === undefined) return;
-    const stands: Stands = computer.answering ? "after"
-      : place === 0 && !ahead ? "running" : "turn";
+    const stands: Stands = place === 0 && !ahead ? "running" : "turn";
     rows.push({ plugin, act: click.op, stands, source: click.source, id: click.id });
   });
   return rows;
@@ -73,7 +71,6 @@ export const runningRow = (rows: readonly QueueRow[]): QueueRow | undefined => r
 export function standsWords(say: Say, row: QueueRow): string {
   const update = row.act === "update";
   switch (row.stands) {
-    case "after": return say(update ? "pl.updateAfterAnswer" : "pl.installAfterAnswer");
     case "turn": return say(update ? "pl.q.turnUpdate" : "pl.q.turnInstall");
     case "running": return say(update ? "pl.q.updating" : "pl.q.installing");
     case "failed": return say(update ? "pl.fail.updateHere" : "pl.fail.installHere");

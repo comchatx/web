@@ -18,7 +18,7 @@ const settle = async (): Promise<void> => { for (let n = 0; n < 12; n++) await P
 const pages: PluginsPage[] = [];
 afterEach(() => { for (const page of pages.splice(0)) page.leave(); vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); location.hash = ""; });
 
-function world(start: readonly Package[] = [], answering: () => boolean = () => false, starting?: () => boolean) {
+function world(start: readonly Package[] = [], starting?: () => boolean) {
   const box = clickStub(start);
   box.world.hold = true;
   const announced: string[] = [];
@@ -36,7 +36,7 @@ function world(start: readonly Package[] = [], answering: () => boolean = () => 
   // The computer as cx's card holds it: starting while the chat's line says so, and otherwise as the box's list last said.
   const power = (): "off" | "starting" | "on" => (starting?.() === true ? "starting" : box.power());
   const page = new PluginsPage({ power, backend, language: () => "zh", say: (key, values) => say(key as StringKey, values), me: () => ({ kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } }) as Extract<Me, { kind: "signed_in" }>,
-    ask: () => undefined, announce: (words) => { announced.push(words); }, changed, answering, listRead, ...(starting === undefined ? {} : { starting }) });
+    ask: () => undefined, announce: (words) => { announced.push(words); }, changed, listRead, ...(starting === undefined ? {} : { starting }) });
   pages.push(page); document.body.append(page.element);
   return { box, page, say, backend, announced, changed, listRead };
 }
@@ -57,31 +57,20 @@ it("draws the queue first in Yours, before every shelf, its rows in the order th
   expect(rows(page)).toEqual(["Listing writer 正在安装", "Keyword planner 等待安装"]);
 });
 
-it("says every row waits for cx's answer to end while cx answers", async () => {
+it("reads the list again when cx's answer ends, however long past the bound it ran, and draws a row that has landed no more", async () => {
   vi.useFakeTimers();
-  const { box, page } = world([], () => true);
-  await box.installPackage("npm:kp", true);
-  await page.load();
-  await yours(page);
-  expect(rows(page)).toEqual(["Keyword planner cx 回答结束后安装。"]);
-});
-
-it("reads the list again when cx's answer ends, however long past the bound it ran, so no row still says it waits for it", async () => {
-  vi.useFakeTimers();
-  let answering = true;
-  const { box, page } = world([], () => answering);
+  const { box, page } = world();
   const reads = vi.spyOn(box, "packages");
   await box.installPackage("npm:kp", true);
   await page.load();
   await yours(page);
-  expect(rows(page)).toEqual(["Keyword planner cx 回答结束后安装。"]);
+  expect(rows(page)).toEqual(["Keyword planner 正在安装"]);
   // The answer runs past the bound: the page stops reading the list.
   await vi.advanceTimersByTimeAsync(WAIT_BOUND_MS + 10 * REREAD_MS);
   const idle = reads.mock.calls.length;
   await vi.advanceTimersByTimeAsync(10 * REREAD_MS);
   expect(reads.mock.calls.length).toBe(idle);
   // Its end reads the list again, and the row stands where the computer has it.
-  answering = false;
   page.settled();
   await settle();
   expect([reads.mock.calls.length > idle, rows(page)]).toEqual([true, ["Keyword planner 正在安装"]]);
@@ -94,32 +83,33 @@ it("reads the list again when cx's answer ends, however long past the bound it r
   expect([rows(page), reads.mock.calls.length]).toEqual([[], after]);
 });
 
-it("takes a waiting row back at 取消, says so to a screen reader alone, and gives the keyboard to the next row's 取消, else the one before, else the heading", async () => {
+it("takes a waiting row back at 取消, says so to a screen reader alone, and gives the keyboard to the next row's 取消", async () => {
   vi.useFakeTimers();
-  const { box, page, backend, announced, say } = world([], () => true);
-  await pressed(box, ["npm:lw", "npm:kp"]);
+  const { box, page, backend, announced, say } = world();
+  await pressed(box, ["npm:pdf", "npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
+  const pdf = rows(page)[0]!.split(" 正在")[0];
   const toast = page.element.querySelector(".pl-toast")?.textContent ?? "";
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:lw"]')!.click();
   await settle();
   expect([backend.cancelClick.mock.calls, rows(page), announced, focused(), page.element.querySelector(".pl-toast")?.textContent ?? ""])
-    .toEqual([[[box.world.sent[0]!.id]], ["Keyword planner cx 回答结束后安装。"], [say("pl.q.cancelledInstall", { name: "Listing writer" })], "cancel install npm:kp", toast]);
+    .toEqual([[[box.world.sent[1]!.id]], [`${pdf} 正在安装`, "Keyword planner 等待安装"], [say("pl.q.cancelledInstall", { name: "Listing writer" })], "cancel install npm:kp", toast]);
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]')!.click();
   await settle();
-  expect([page.element.querySelector(".pl-queue"), focused()]).toEqual([null, "heading"]);
+  expect(rows(page)).toEqual([`${pdf} 正在安装`]);
 });
 
 it("keeps a row the computer began before 取消 reached it, drawn as it runs, and the keyboard on it", async () => {
   vi.useFakeTimers();
-  const { box, page, announced } = world([], () => true);
+  const { box, page, announced } = world();
   await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
   box.world.started = box.world.sent[1]!.id;
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]')!.click();
   await settle();
-  expect([rows(page), announced, focused()]).toEqual([["Listing writer cx 回答结束后安装。", "Keyword planner cx 回答结束后安装。"], [], "cancel install npm:kp"]);
+  expect([rows(page), announced, focused()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [], "cancel install npm:kp"]);
 });
 
 it("forgets a failed row at 取消, and sends it again at 重试 to the queue's end, said as every press is, the keyboard following it", async () => {
@@ -143,8 +133,8 @@ it("forgets a failed row at 取消, and sends it again at 重试 to the queue's 
 
 it("goes from a card's ring that stands still to the queue, the keyboard on the plugin's row", async () => {
   vi.useFakeTimers();
-  const { box, page, say } = world([], () => true);
-  await pressed(box, ["npm:kp"]);
+  const { box, page, say } = world();
+  await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   location.hash = "#/plugins/discover/plugins/extensions";
   page.show({ kind: "home", view: "discover", filter: "plugins", shelf: "extensions" });
@@ -178,7 +168,7 @@ describe("around a start, the list is read again as on a computer that was on, w
   const pressedOff = async () => {
     vi.useFakeTimers();
     let starting = false;
-    const made = world(installed, () => false, () => starting);
+    const made = world(installed, () => starting);
     const { box, backend } = made;
     await box.updatePackage("npm:lw"); await box.updatePackage("npm:kp");
     const reads = vi.fn(() => box.packages());

@@ -99,7 +99,7 @@ export class CreateOrg {
       void this.ports.backend.leave(false, { work: value }).catch(() => { go.disabled = false; go.textContent = say("door.continue"); failed.hidden = false; });
     } }, say("door.continue"));
     field.addEventListener("input", () => tell(undefined));
-    field.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); go.click(); } });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); go.click(); } });
     this.ports.card([this.ports.cardBox(
       h("div", { class: "cl-header" }, h("h1", { class: "cl-headerTitle" }, say("pay.org.title")), h("p", { class: "cl-headerSubtitle" }, say("work.lead"))),
       h("div", { class: "cl-formField" }, h("label", { class: "cl-formFieldLabel", for: "work-email" }, say("work.email")), field, bad),
@@ -138,7 +138,7 @@ export class CreateOrg {
       paint();
       if (field.value.trim() !== "") { bad.hidden = true; field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); }
     });
-    field.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); press(); } });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); press(); } });
     paint();
     this.#step([
       h("div", { class: "road-step-head" }, h("h1", { class: "cl-headerTitle" }, say("pay.org.title")), h("p", { class: "road-words is-quiet" }, say("pay.org.lead", { most: SEATS.most }))),

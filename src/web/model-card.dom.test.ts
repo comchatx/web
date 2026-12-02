@@ -190,7 +190,7 @@ it("while the computer is off is main's off line: the model it had, nothing open
   draw({ ...VIEW, off: true });
   const off = card.element.querySelector<HTMLButtonElement>(".mp-off")!;
   expect([off.textContent, off.hasAttribute("aria-haspopup"), lists().length]).toEqual(["Claude Opus 5.5", false, 0]);
-  off.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+  expect([off.getAttribute("aria-disabled"), document.getElementById(off.getAttribute("aria-describedby")!)?.textContent]).toEqual(["true", "Model and thinking level can't be changed until cx's computer is on."]);
   off.click();
   expect([card.opened, shown()]).toEqual([false, "Model and thinking level can't be changed until cx's computer is on."]);
 });

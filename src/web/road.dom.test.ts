@@ -793,6 +793,13 @@ describe("the organisation's pages", () => {
     field.value = " 示例贸易 ";
     field.dispatchEvent(new Event("input"));
     expect([root.querySelector<HTMLElement>("#org-bad")!.hidden, plain(root.querySelector(".road-brand-org"))]).toEqual([true, "示例贸易"]);
+    // The Enter that ends a composition takes its letters and leaves the page where it is, as Safari reports it too.
+    for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+      const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      for (const [name, value] of Object.entries(ime)) Object.defineProperty(enter, name, { value });
+      field.dispatchEvent(enter);
+      expect([enter.defaultPrevented, root.querySelector("#org-name")]).toEqual([false, field]);
+    }
     button("返回").click();
     expect(plain(root.querySelector("h1"))).toBe("选择方案");
   });

@@ -79,15 +79,15 @@ export function updatesLine(context: UpdateContext): HTMLElement | undefined {
  * Updates plugins as `pi update` updates a package, asking nothing: each one's warning was said at its install. Each is its own click on
  * its own record, in the order installs go, what a plugin builds on first: each is written down before the next is sent, so the
  * account's row keeps that order, and a sleeping computer keeps them all. None is waited for past its writing, since the queue says how
- * each stands. Answers whether any was written down. Each plugin is walked as `held` records it, so a link the world was given counts
- * on a plugin pressed as on one it builds on.
+ * each stands. Answers whether any was written down; `first` runs as the first is. Each plugin is walked as `held` records it, so a link
+ * the world was given counts on a plugin pressed as on one it builds on.
  */
-export async function sendUpdates(backend: Backend, held: Held, doing: Doing, plugins: readonly Plugin[]): Promise<boolean> {
+export async function sendUpdates(backend: Backend, held: Held, doing: Doing, plugins: readonly Plugin[], first?: () => void): Promise<boolean> {
   let added = false;
   const asked = new Set(plugins.map((plugin) => plugin.id));
   const roots = plugins.map((plugin) => held.catalogue.plugins.find((one) => one.id === plugin.id) ?? plugin);
   for (const plugin of dependencyOrder(held, roots).filter((one) => asked.has(one.id))) {
-    await doing.track({ item: plugin, act: "update" }, async () => { await backend.updatePackage(sourceFor(held, plugin)!); added = true; }).catch(() => undefined);
+    await doing.track({ item: plugin, act: "update" }, async () => { await backend.updatePackage(sourceFor(held, plugin)!); if (!added) first?.(); added = true; }).catch(() => undefined);
   }
   return added;
 }

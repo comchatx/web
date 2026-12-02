@@ -88,7 +88,7 @@ export class HistoryView {
     this.#searchBox.addEventListener("input", () => { this.#search(this.#searchBox.value); });
     // Escape clears the words first, then shuts the list and gives the heading that opened it the focus.
     this.#searchBox.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (this.clearWords()) return;
       this.#set({ ...this.#state, full: false, search: undefined });

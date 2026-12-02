@@ -1005,10 +1005,6 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .cw-say > .cw-newer { margin: var(--space-1) 0 0; }
 .cw-acts { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .cw-acts:empty { display: none; }
-/* Get help carries the address under its words, as cx's card did, and the pair stands beside the state wherever the two fit. */
-.cw-head:has(a[data-act="help"]) .cw-say { flex-basis: 6rem; }
-.cw-acts a[data-act="help"] { flex-direction: column; line-height: var(--leading-tight); }
-.cw-acts a[data-act="help"] .quiet { font-size: var(--size-caption); line-height: var(--leading-tight); }
 /* The band never drops its picture under its presses: the presses keep the bottom line at the left, the words go above them when the
    line is short, the picture keeps the right, and presses, words and picture share one centre line. */
 .cw-foot { flex: none; flex-wrap: nowrap; align-items: center; padding: var(--space-5) var(--space-6); border-top: 1px solid var(--line); }
@@ -1208,8 +1204,8 @@ button.file-open { cursor: pointer; text-align: start; vertical-align: baseline;
 .mp-row:hover, .mp-row:focus-visible, .mp-row[aria-expanded="true"] { background: var(--float-hover); }
 .mp-row:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
 /* A vendor whose list pi has not given yet: its spinner where › stands, and nothing to press. */
-.mp-row[aria-disabled="true"] { cursor: default; }
-.mp-row[aria-disabled="true"]:hover { background: none; }
+:is(.mp-row, .mp-trigger)[aria-disabled="true"] { cursor: default; }
+:is(.mp-row, .mp-trigger)[aria-disabled="true"]:hover { background: none; }
 /* One vendor: its name heads its list, quiet, and is not a row to press. */
 .mp-head { cursor: default; color: var(--quiet); }
 .mp-head:hover { background: none; }

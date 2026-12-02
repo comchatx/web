@@ -32,7 +32,7 @@ function page(role: "admin" | "member", ends: readonly ClickEnd[] = []): Plugins
   } as unknown as Backend;
   const me = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 }, organization: { id: "org", role } } as unknown as Extract<Me, { kind: "signed_in" }>;
   const one = new PluginsPage({ power: () => box.power(), backend, language: () => "zh", say: (key, values) => say(key as StringKey, values), me: () => me,
-    ask: () => undefined, announce: () => undefined, changed: async () => undefined, answering: () => false, listRead: () => undefined });
+    ask: () => undefined, announce: () => undefined, changed: async () => undefined, listRead: () => undefined });
   pages.push(one); document.body.append(one.element);
   return one;
 }

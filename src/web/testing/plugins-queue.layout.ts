@@ -26,11 +26,10 @@ const click = (name: string, op: Click["op"] = "install"): Click => ({ id: `${NA
 const failed = (name: string, op: Click["op"] = "install"): ClickEnd => ({ op, source: source(name), ok: false, reason: "pi_failed", detail: NPM_SAID, at: 1 });
 const installed: readonly Package[] = [{ name: "q7", version: "0.1.0", source: source("Price tracker"), enabled: true } as Package];
 
-/** The states pictured and laid out: what the platform's list says, and whether cx is answering. */
-const STATES: Readonly<Record<string, { readonly list: Omit<PackageList, "packages" | "onImage">; readonly answering?: boolean; readonly route?: "discover" | "record" }>> = {
+/** The states pictured and laid out: what the platform's list says. */
+const STATES: Readonly<Record<string, { readonly list: Omit<PackageList, "packages" | "onImage">; readonly route?: "discover" | "record" }>> = {
   asleep: { list: { asleep: true, waiting: [click("Listing writer"), click("Keyword planner"), click("Price tracker", "update")], ends: [] } },
   awake: { list: { asleep: false, waiting: [click("Listing writer"), click("Keyword planner"), click("Price tracker", "update")], ends: [] } },
-  answering: { list: { asleep: false, waiting: [click("Keyword planner")], ends: [] }, answering: true },
   failed: { list: { asleep: false, waiting: [], ends: [failed("Keyword planner")] } },
   many: { list: { asleep: false, waiting: NAMES.slice(0, 10).map((name) => click(name)), ends: [] } },
   long: { list: { asleep: false, waiting: [click(LONG), click("Price tracker", "update")], ends: [failed(CHINESE)] } },
@@ -46,7 +45,7 @@ afterAll(async () => { await chrome.close(); rmSync(scratch, { recursive: true, 
 
 /** The Plugins page over the state's list, as markup, at Yours, Discover's extensions or Keyword planner's own page. */
 async function drawn(language: "en" | "zh", state: string): Promise<string> {
-  const { list, answering, route } = STATES[state]!;
+  const { list, route } = STATES[state]!;
   const read: PackageList = { packages: installed, onImage: [], ...list };
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" },
@@ -56,7 +55,7 @@ async function drawn(language: "en" | "zh", state: string): Promise<string> {
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text(language, key, values);
   const page = new PluginsPage({ backend, language: () => language, say: (key, values) => say(key as StringKey, values), me: () => ({ kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } }) as Extract<Me, { kind: "signed_in" }>,
-    ask: () => undefined, announce: () => undefined, changed: async () => undefined, answering: () => answering === true, power: () => (list.asleep === true ? "off" : "on") });
+    ask: () => undefined, announce: () => undefined, changed: async () => undefined, power: () => (list.asleep === true ? "off" : "on") });
   document.body.append(page.element);
   location.hash = route === "discover" ? "#/plugins/discover/plugins/extensions" : route === "record" ? "#/plugins/p/q2" : "#/plugins/yours/all";
   await page.load();

@@ -104,9 +104,9 @@ function lineNow(input: LineInput): LineNow {
   const sent = sentOf(stream);
   const mine = stream.items[from];
   // A message pi has not taken waits behind the install or update cx's computer runs, whether the platform keeps it or the computer holds
-  // it; one the platform keeps waits for cx's computer, which has not handed it to pi: nothing of it is being read yet.
+  // it; one the platform keeps for a computer that is not on is not being read, and whether the computer starts is the computer's to say.
   if (last === undefined && mine?.kind === "user" && mine.pending && input.installing !== undefined) return installs(input.installing);
-  if (last === undefined && mine?.kind === "user" && mine.pending && mine.held === true && input.on !== true) return words(sent, "line.starting", { timed: true });
+  if (last === undefined && mine?.kind === "user" && mine.pending && mine.held === true && input.on !== true) return undefined;
   if (last === undefined) return words(sent, "line.sent", { timed: true });
   const drawn = answer(last);
   // pi runs a message's steps at once: the line names the one that began first, and moves on when it ends.

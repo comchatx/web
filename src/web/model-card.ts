@@ -159,13 +159,14 @@ export class ModelCard {
   readonly #card: HTMLElement;
   readonly #trigger: HTMLButtonElement;
   /** The line while the computer is off: a press or a pointer on it says why nothing opens, and the words go with the pointer. */
-  readonly #offLine = tip(h("button", { type: "button", class: "mp-trigger mp-off" }), () => [this.ports.say("model.offChange")], { says: true });
+  readonly #offLine = tip(h("button", { type: "button", class: "mp-trigger mp-off", "aria-disabled": "true", "aria-describedby": "mp-off-why" }), () => [this.ports.say("model.offChange")], { says: true, pressed: true });
+  readonly #offWhy = h("span", { id: "mp-off-why", hidden: true });
   /** The row's name, where the control is a row whole: it stands at the press's left, the model at its right. */
   #lead: HTMLElement | undefined;
   readonly #outside = (event: Event): void => { if (!(event.target instanceof Node && this.element.contains(event.target))) this.close(); };
   /** Escape closes the open menu wherever the keyboard is, before anything under it hears it, and hands the keyboard back to its trigger. */
   readonly #escape = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || !this.#opened) return;
+    if (event.key !== "Escape" || event.isComposing || event.keyCode === 229 || !this.#opened) return;
     event.preventDefault();
     event.stopPropagation();
     this.close();
@@ -238,7 +239,8 @@ export class ModelCard {
       hideTipWithin(this.element);
       this.#offLine.replaceChildren(...(this.#lead === undefined ? this.#line() : [this.#lead, h("span", { class: "cc-chosen" }, ...this.#line())]));
       this.#offLine.setAttribute("aria-label", this.#spoken());
-      this.element.replaceChildren(this.#offLine);
+      this.#offWhy.textContent = say("model.offChange");
+      this.element.replaceChildren(this.#offLine, this.#offWhy);
       this.#plain = true;
       return;
     }

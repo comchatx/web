@@ -59,7 +59,7 @@ export class ThinkingCard {
   readonly #outside = (event: Event): void => { if (!(event.target instanceof Node && this.element.contains(event.target))) this.close(); };
   /** Escape closes the open menu wherever the keyboard is, before anything under it hears it, and hands the keyboard back to its trigger. */
   readonly #escape = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || !this.#opened) return;
+    if (event.key !== "Escape" || event.isComposing || event.keyCode === 229 || !this.#opened) return;
     event.preventDefault();
     event.stopPropagation();
     this.close();

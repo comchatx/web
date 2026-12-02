@@ -74,7 +74,7 @@ export class QuotePick {
     });
     document.addEventListener("selectionchange", () => { this.#dismissed = false; ports.soon(() => this.place()); });
     ports.scroller.addEventListener("scroll", () => this.place(), { passive: true });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape") { if (!this.element.hidden) { this.#spent.add(event); this.#dismissed = true; } this.hide(); } });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) { if (!this.element.hidden) { this.#spent.add(event); this.#dismissed = true; } this.hide(); } });
   }
 
   hide(): void { this.element.hidden = true; }

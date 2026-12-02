@@ -363,8 +363,9 @@ export function metaOf(context: Pick<ItemContext, "held" | "backend" | "language
   // A package that names no maker says so, and one that states no version shows none.
   const made = plugin.author === "" ? [...(unread ? [] : [say("pl.own.by")]), ...(version === undefined ? [] : [version])].join(" · ")
       : version !== undefined ? say("pl.head.meta", { author: plugin.author, version }) : say("pl.head.metaBy", { author: plugin.author });
-  // A record that states the day it was updated says how long ago that was; one that states none says nothing of it.
-  const when = plugin.updated === undefined ? undefined : ago(plugin.updated, context.backend.now(), context.language, say);
+  // Where npm holds the package its publishing is the moment, as the list's card reads it; else the day the record states, if it states one.
+  const updated = plugin.onNpm?.published ?? plugin.updated;
+  const when = updated === undefined ? undefined : ago(updated, context.backend.now(), context.language, say);
   return when === undefined ? made : `${made} · ${say("pl.head.updated", { when })}`;
 }
 

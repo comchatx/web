@@ -62,6 +62,8 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   let row: HeldMessage[] = me.kind === "signed_in" ? [...(me.held ?? [])] : [];
   let heldIds = 0;
   let keepsNext = false;
+  /** How far the page's clock is ahead of the platform's and the box's. */
+  let ahead = 0;
   /** An account read under way answers, when it does, what the account was when it was asked. */
   let slowAccount: Promise<void> | undefined;
   /** The messages that reached pi, through the platform or straight. */
@@ -110,12 +112,12 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
         // A running box that holds a change to the plugins refuses the message, and the platform keeps it.
         if (type === "prompt" && keepsNext) {
           keepsNext = false;
-          const held = { id: (++heldIds).toString(16).padStart(16, "0"), message: String(command["message"]), at: now };
+          const held = { id: (++heldIds).toString(16).padStart(16, "0"), message: String(command["message"]), at: now - ahead };
           row = [...row, held];
           return { held };
         }
         if ((type === "prompt" || type === "steer") && !visit.awake && !boxUp) {
-          const held = { id: hold ?? (++heldIds).toString(16).padStart(16, "0"), message: String(command["message"]), at: now };
+          const held = { id: hold ?? (++heldIds).toString(16).padStart(16, "0"), message: String(command["message"]), at: now - ahead };
           row = [...row, held];
           platformOpen ??= (async (): Promise<Opened> => { asked.push("platform open"); closeElsewhere = false; opening++; try { await options.openAnswered; } finally { opening--; } return opens.shift() ?? { kind: "open" }; })().finally(() => { platformOpen = undefined; });
           const opened = await platformOpen;
@@ -210,6 +212,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     row: () => row,
     /** The next prompt is kept by the platform for a box busy with the plugins: answered 202 with what it kept. */
     keepNext: () => { keepsNext = true; },
+    clockAhead: (ms: number) => { ahead = ms; now += ms; },
     /** Account reads from now on wait until the returned function lets them answer. */
     slowAccount: (): (() => void) => { let answer = (): void => {}; slowAccount = new Promise<void>((done) => { answer = done; }); return () => { slowAccount = undefined; answer(); }; },
   };
@@ -3282,10 +3285,33 @@ describe("what the platform keeps for a box that was not there", () => {
     expect([page.asked.filter((one) => one.startsWith("prompt") || one.endsWith("open")), page.visit.atWork]).toEqual([[], true]);
     // The box takes them from the platform in the order written: each of pi's records takes its echo's place, drawn once.
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    await page.hear("entry", entry(81, { form: "message", role: "user", content: "first", timestamp: 1 }));
-    await page.hear("entry", entry(82, { form: "message", role: "user", content: "second", timestamp: 1 }));
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "first", timestamp: 30 }));
+    await page.hear("entry", entry(82, { form: "message", role: "user", content: "second", timestamp: 30 }));
     expect(held(page)).toEqual([]);
     expect(page.visit.stream.items.slice(-2)).toEqual([expect.objectContaining({ text: "first", pending: false }), expect.objectContaining({ text: "second", pending: false })]);
+  });
+
+  it("keeps a held message drawn through a reload whose stored history holds an older message with pi's stamp, and gives it its own record", async () => {
+    const page = world({ me: { ...ME, machine: "off", held: HELD } as Me });
+    await page.visit.look();
+    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(1, { form: "message", role: "user", content: "earlier", timestamp: 9 }), answered(2, "done")] });
+    expect(held(page)).toEqual(["first", "second"]);
+    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(3, { form: "message", role: "user", content: "first", timestamp: 10 })] });
+    expect([held(page), page.visit.stream.items.flatMap((item) => (item.kind === "user" && !item.pending ? [item.text] : []))]).toEqual([["second"], ["earlier", "first"]]);
+  });
+
+  it.each(["this tab's alone", "another tab's beside it"])("draws each kept message once, %s, when the seller's clock is ahead of the platform's and the box's: pi's record takes its own", async (others) => {
+    const page = await openedAwake();
+    page.clockAhead(60_000);
+    page.keepNext();
+    await page.visit.send("mine");
+    const mine = { id: "0000000000000001", message: "mine", at: 1 };
+    const theirs = others === "this tab's alone" ? [] : [{ id: "00000000000000b2", message: "theirs", at: 2 }];
+    page.setMe({ ...ME, machine: "on", held: [mine, ...theirs] } as Me);
+    await page.visit.look();
+    expect(held(page)).toEqual(["mine", ...theirs.map((one) => one.message)]);
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "mine", timestamp: 20_000 }));
+    expect([held(page), page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.text === "mine" ? [item.pending] : []))]).toEqual([theirs.map((one) => one.message), [false]]);
   });
 
   it("takes a message the platform keeps back from it into the composer, and leaves one the box already took as sent", async () => {

@@ -453,6 +453,17 @@ describe("dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("stays at the Escape that ends an input method's composition, as Safari reports it too, and closes at the next", () => {
+    const { box, opener, open } = made();
+    open(opener);
+    for (const ime of [{ isComposing: true }, { keyCode: 229 }, {}]) {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      for (const [name, value] of Object.entries(ime)) Object.defineProperty(event, name, { value });
+      box.dispatchEvent(event);
+      expect(box.open).toBe(Object.keys(ime).length > 0);
+    }
+  });
+
   it("closes on a press that starts and ends on the dimmed page, and not on its own padding or a drag across its edge", () => {
     const { box, opener, open } = made();
     open(opener);

@@ -390,7 +390,7 @@ export class Visit {
     for (const one of held) {
       if (drawn.has(one.id) || one.refused !== undefined) continue;
       const key = `sent-${this.stream.sent}`;
-      this.stream = waitsForBox(sent(this.stream, one.message, one.at), key);
+      this.stream = waitsForBox(sent(this.stream, one.message, one.at), key, one.at);
       this.#heldIds.set(key, one.id);
     }
   }
@@ -636,7 +636,7 @@ export class Visit {
     // One the person took back while it was on its way is no longer drawn.
     if (at === -1) return;
     this.#heldIds.set(next.key, held.id);
-    this.stream = waitsForBox(this.stream, next.key);
+    this.stream = waitsForBox(this.stream, next.key, held.at);
     this.#queue.splice(at, 1);
     // Only the account's answer says how it ends: the page reads it, as it does while it lists a message it keeps.
     if (!this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());

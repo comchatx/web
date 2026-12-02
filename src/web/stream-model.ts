@@ -1,7 +1,7 @@
 import { DIALOG_ENDED, isOptionCard, readDialogAnswer, readUiRequest, type Dialog, type DialogAnswer, type Notice } from "../shared/dialog.js";
 import { readOptionRecord, type AskForm } from "../shared/option-form.js";
 import { isBalanceRefusal } from "../shared/balance-refusal.js";
-import { BALANCE_PROVIDER } from "../shared/next-ways.js";
+import { BALANCE_PROVIDER } from "../shared/model-offer.js";
 import { isGuideLine, type GuideLine } from "./guide-lines.js";
 
 /** One event of `GET /stream` as the platform sends it: the event's name, its parsed data, and an entry's id, `<epoch>:<seq>`. */
@@ -226,8 +226,8 @@ const EPOCH = /^[0-9a-f]{32}$/;
  * record was stamped; an echo pi recorded no message for — an extension's command — takes nothing and is not taken.
  */
 const echoOf = (items: readonly Item[], at: number): number => {
-  // The platform sends what it kept before anything sent after it, in the order written, on a clock the box's stamp is not read against.
-  const first = items.findIndex((item) => item.kind === "user" && item.pending && item.held === true);
+  // The platform sends what it kept before anything sent after it, in the order written; a record older than a message is another's.
+  const first = items.findIndex((item) => item.kind === "user" && item.pending && item.held === true && (item.at ?? 0) <= at);
   if (first !== -1) return first;
   let found = -1;
   items.forEach((item, index) => {
@@ -707,9 +707,9 @@ export function stamped(state: StreamState, key: string, sentAt: number): Stream
   return { ...state, items: state.items.map((item) => (item.key === key && item.kind === "user" && item.pending ? { ...item, sentAt } : item)) };
 }
 
-/** The echo `key` is a message the platform keeps for the box: pi's record of it is the next of the person's to land. */
-export function waitsForBox(state: StreamState, key: string): StreamState {
-  return { ...state, items: state.items.map((item) => (item.key === key && item.kind === "user" && item.pending ? { ...item, held: true as const } : item)) };
+/** The echo `key` is a message the platform keeps for the box, written there at `at`, the platform's time and not the page's: pi's record of it is the next of the person's to land. */
+export function waitsForBox(state: StreamState, key: string, at: number): StreamState {
+  return { ...state, items: state.items.map((item) => (item.key === key && item.kind === "user" && item.pending ? { ...item, at, held: true as const } : item)) };
 }
 
 /** The person's message withdrawn before it reached the box — the box would not open — so its words go back to them, not into the stream. */

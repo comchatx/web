@@ -92,7 +92,7 @@ const orphaned = (): boolean => { if (tipped === undefined || (tipped.isConnecte
 const pressedAway = (event: Event): void => { if (!orphaned() && tipped !== undefined && !tipped.contains(event.target as Node) && tipBox?.contains(event.target as Node) !== true) hideTip(); };
 const movedAway = (): void => hideTip();
 const pointerMoved = (): void => { orphaned(); };
-const keyed = (event: KeyboardEvent): void => { if (!orphaned() && event.key === "Escape" && tipped !== undefined) { hideTip(); event.preventDefault(); event.stopPropagation(); } };
+const keyed = (event: KeyboardEvent): void => { if (!orphaned() && event.key === "Escape" && !event.isComposing && event.keyCode !== 229 && tipped !== undefined) { hideTip(); event.preventDefault(); event.stopPropagation(); } };
 function listen(on: boolean): void {
   const change = on ? window.addEventListener.bind(window) : window.removeEventListener.bind(window);
   change("pointerdown", pressedAway, true);
@@ -375,7 +375,7 @@ export function dialog(box: HTMLDialogElement, back: HTMLElement, held?: () => b
   scrimCloses(box, () => { if (held?.() !== true) box.close(); });
   box.addEventListener("cancel", (event) => { if (held?.() === true) event.preventDefault(); });
   // Escape closes this box alone: the browser can close a box opened over another together with it, where nothing was pressed between.
-  box.addEventListener("keydown", (event) => { if (event.key === "Escape" && box.open) { event.preventDefault(); event.stopPropagation(); if (held?.() !== true) box.close(); } });
+  box.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229 && box.open) { event.preventDefault(); event.stopPropagation(); if (held?.() !== true) box.close(); } });
   box.addEventListener("close", () => { hideTip(); if (opener !== undefined) giveBack(opener); opener = undefined; });
   return (from) => {
     opener = from;

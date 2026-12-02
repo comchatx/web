@@ -17,15 +17,15 @@ export type FeatureWorld = {
   readonly rows: readonly QueueRow[];
   /** The plugins the Plugins page counts as having a new version, less those in the queue. */
   readonly updates: readonly Plugin[];
-  /** cx is answering: an update waits for the answer to end. */
-  readonly answering: boolean;
+  /** An update press is still being sent: the queue may not hold each of its rows yet. */
+  readonly sending: boolean;
   readonly head: (plugin: Plugin, focus: string) => RowHead;
   readonly tile: (item: Item) => HTMLElement;
   readonly name: (item: Item) => string;
   readonly list: (names: readonly string[]) => string;
   /** Answers whether the platform admitted the press. */
   readonly install: (bundle: Bundle, off: readonly string[], agreed: readonly string[]) => Promise<boolean>;
-  /** Answers whether the platform admitted any of it. */
+  /** Answers at the first update the platform admits, the rest sent behind it; false where it admits none. */
   readonly update: (plugins: readonly Plugin[]) => Promise<boolean>;
   readonly cancel: (row: QueueRow) => Promise<void>;
   /** A bundle's page was left: its members are the account's as shown. */
@@ -170,9 +170,12 @@ export class FeatureCard {
     if ((this.#sent.size > 0 && this.#moved(world) !== before) || (source && !own && offered !== undefined)) this.#draw(true);
   }
 
+  /** Where the queue stands cannot be read: no row says it waits or runs, and each is what the card last knew it to be without. */
+  still(): void { this.update({ ...this.#world, rows: [], sending: false }); }
+
   /** What a sent row's end reads: the queue's rows, and what is installed at which version. */
   #moved(world: FeatureWorld): string {
-    return JSON.stringify([world.rows.map((row) => [row.act, row.plugin.id, row.stands]), world.held.packages.map((one) => [one.source, one.version])]);
+    return JSON.stringify([world.sending, world.rows.map((row) => [row.act, row.plugin.id, row.stands]), world.held.packages.map((one) => [one.source, one.version])]);
   }
 
   #say(key: Parameters<Say>[0], values?: Parameters<Say>[1]): string { return this.ports.say(key, values); }
@@ -316,6 +319,7 @@ export class FeatureCard {
       }
       const done = act === "install" ? installed(this.#world.held, plugin) : newerOf(this.#world.held, plugin) === undefined;
       if (done) return [tip(h("span", { class: "pl-done-mark", role: "img", "aria-label": this.#say("pl.installedName", { name: this.#world.name(plugin) }) }, "✓"), this.#say("pl.installedName", { name: this.#world.name(plugin) }))];
+      if (row === undefined && act === "update" && this.#world.sending) return [h("span", { class: "pl-q-state" }, h("span", { class: "pl-spin pl-still", "aria-hidden": "true" }), h("span", { class: "pl-q-state-word" }, this.#say("pl.q.turnUpdate")))];
     }
     const off = this.#offOf(n);
     const control = switchButton({
@@ -382,11 +386,12 @@ export class FeatureCard {
       return;
     }
     this.#sent.set(n, { act: page.kind === "gain" ? "install" : "update", plugins: new Set(plugins.map((plugin) => plugin.id)) });
-    const words = page.kind === "gain" ? "pl.q.added" : this.#world.answering ? "pl.updateAfterAnswer" : "pl.q.added";
-    if (n === this.#at) { this.#onward(words, words); return; }
+    // The world here was read before the press: until the next one, the rows sent wait for their turn.
+    if (page.kind === "update") this.#world = { ...this.#world, sending: true };
+    if (n === this.#at) { this.#onward("pl.q.added", "pl.q.added"); return; }
     // The seller turned to another page while the write was out: the answer marks the page pressed and draws its rows, and the page in view stays.
     this.#mark(n);
-    this.#told.tell(this.#say(words));
+    this.#told.tell(this.#say("pl.q.added"));
     this.#draw(true);
   }
 

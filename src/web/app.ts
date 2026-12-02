@@ -674,7 +674,7 @@ export class App {
     // A change to the account's packages can change whether History shows titles, so History is read again with it.
     this.#catalogue = new PluginsPage({ say: this.#say, language: () => this.language, backend, me, changed: (updated, installed) => { void this.#history.reread(); void this.#board.read(); if (updated !== undefined) this.#board.updated(updated); if (installed !== undefined) this.#installed(installed); return this.refresh(false); }, ask, announce: (words) => { this.#announce.textContent = words; }, glanced: () => this.#drawSidebar(),
       starting: () => this.#me?.kind === "signed_in" && this.#me.box !== "pending" && this.#visit.computer === "starting",
-      answering: () => this.#visit.running, power: () => (this.#visit.computer === "off" || this.#visit.computer === "closing" ? "off" : this.#visit.computer === "starting" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") { this.#updateStream(); if (this.#feature !== undefined) this.#drawFeature(); } }, written: this.#roadPressed });
+      power: () => (this.#visit.computer === "off" || this.#visit.computer === "closing" ? "off" : this.#visit.computer === "starting" ? "starting" : "on"), listRead: () => { this.#drawLine(this.#lineStarting, Date.now()); if (this.route === "stream") { this.#updateStream(); if (this.#feature !== undefined) this.#drawFeature(); } }, written: this.#roadPressed });
     void backend.catalogue().then((catalogue) => {
       this.#makers = catalogue.words;
       this.#drawComposer();
@@ -829,6 +829,9 @@ export class App {
     document.addEventListener("keydown", (event) => {
       // A page whose element has left the document stops nothing: the key is the page's that is there.
       if (event.key !== "Escape" || !root.isConnected) return;
+      // The Escape that ends an input method's composition is the composition's (229 is how a browser that has already ended it reports
+      // that key); left to the browser, a search field would empty itself at it.
+      if (event.isComposing || event.keyCode === 229) { event.preventDefault(); return; }
       // Escape is first the key of whatever is open: a menu, a card, a search box, a dialog, the sidebar over a narrow page or Quote on a
       // selection that takes it leaves cx at work. What took it on its own element says so by preventing the default; the rest is read
       // here before it is closed. cx's card and its computer's are read with them: they open while cx works too.
@@ -850,9 +853,8 @@ export class App {
       // The model card and the thinking level's hear the key only from inside themselves: open with the focus on their line, they close here.
       if (this.#card.opened) this.#card.close();
       if (this.#thinkingCard.opened) this.#thinkingCard.close();
-      // A key held down is one Stop, and the Escape that ends an input method's composition is the composition's (229 is how a browser
-      // that has already ended it reports that key).
-      if (taken || event.repeat || event.isComposing || event.keyCode === 229 || this.route !== "stream" || !this.#visit.stoppable) return;
+      // A key held down is one Stop.
+      if (taken || event.repeat || this.route !== "stream" || !this.#visit.stoppable) return;
       event.preventDefault();
       this.#stop();
     });
@@ -2828,7 +2830,8 @@ export class App {
     }
     // Lying over the chat, the column is the one thing to reach until it is closed. Dragged over the chat beside the sidebar, the part of
     // the chat still in sight stays in reach (ruled 2026-11-12).
-    this.#page.inert = column.over || column.full;
+    // So is the sidebar lying over a narrow page.
+    this.#page.inert = column.over || column.full || (!this.#wide.matches && this.root.classList.contains("sidebar-shown"));
     this.#sidebar.inert = column.over;
   }
 
@@ -3415,7 +3418,8 @@ export class App {
     const card = this.#feature;
     if (card !== undefined) {
       const world = this.#catalogue.feature();
-      if (world !== undefined && card.open) card.update(world);
+      if (card.open && this.#catalogue.lost()) card.still();
+      else if (world !== undefined && card.open) card.update(world);
       this.#streamView.feature(card.element);
       return;
     }
