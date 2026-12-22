@@ -490,16 +490,38 @@ export function readCard(file: string, text: string): CardRow {
 }
 
 /**
- * Whether a card's file holds an answer whole, as cx-board-tasks writes one: the answer's words under the card's title, or, where the
- * answer's first line is that title as written, the words after it. Line by line as written: only the ends of lines and the blank lines
- * before and after are put aside, since an indent or a blank line inside can change what Markdown draws.
+ * Whether a card's file holds an answer whole, as cx-board-tasks writes one: its words, as written, are the end of the answer, and what
+ * stands before them is nothing, or is one line, or the start of the words' own first line, that reads as the card's title as written or
+ * with its marks off (`titleWords`). Line by line as written: only the ends of lines and the blank lines before and after are put aside,
+ * since an indent or a blank line inside can change what Markdown draws.
  */
 export function holdsAnswer(file: string, text: string, answer: string): boolean {
   const read = front(text);
   const { title, body } = baseOf(file, read?.body ?? text.replace(/^\uFEFF/, ""), oneLine(read?.fields.get("title") ?? ""));
   const words = asWritten(body);
-  const lines = asWritten(answer).split("\n");
-  return words === lines.join("\n") || (lines[0] === title && words === asWritten(lines.slice(1).join("\n")));
+  const whole = asWritten(answer);
+  if (!whole.endsWith(words)) return false;
+  const before = whole.slice(0, whole.length - words.length);
+  if (before === "") return true;
+  // Words that start below the title start on a line of their own; an indent before them would draw otherwise.
+  if (before.includes("\n") && !before.endsWith("\n")) return false;
+  const line = before.trim();
+  return !line.includes("\n") && (line === title || titleWords(line) === title);
+}
+/**
+ * A line's words as cx-board-tasks writes a title, copied from its `plain`: its leading heading, quote and list marks, its emphasis and
+ * code marks and a link's address dropped, a link kept as its words; a line of marks alone is empty.
+ */
+function titleWords(line: string): string {
+  const words = line
+    .replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|~~|`/g, "")
+    .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
+    .replace(/[ \t]+#+[ \t]*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^[-*_=#>~\s]*$/.test(words) ? "" : words;
 }
 /** Words as written, line by line: each line's end put aside, and the blank lines before and after. */
 const asWritten = (words: string): string => words.split(/\r?\n/).map((line) => line.trimEnd()).join("\n").replace(/^\n+|\n+$/g, "");

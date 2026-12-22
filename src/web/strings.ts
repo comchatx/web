@@ -397,7 +397,7 @@ export const STRINGS = Object.freeze({
   "guide.a2": { en: "To give advice for your own power bank, I need more data. Install Keepa API for its and its competitors' price and rank history. Once your Amazon store is connected, I can read its sales and ads, plan in more detail and make the changes for you.", zh: "要针对你这款给出具体建议，数据还不够：建议安装 Keepa 数据接口，补上它和竞品的价格、排名走势；连接你的亚马逊店铺后，我还能读到销量和广告，做更细的策略，并直接替你执行。" },
   "guide.t7": { en: "Let's go to Plugins and install {Amazon SP-API}, {Keepa API} and {Amazon Seller Bundle}, then connect your store.", zh: "我们先去「插件」，装上 {亚马逊卖家接口}、{Keepa 数据接口} 和 {亚马逊卖家整合包}，再连接你的店铺。" },
   "guide.s1": { en: "How can I improve my 20,000 mAh power bank on Amazon US?", zh: "我的 20000 毫安充电宝在亚马逊美国站如何改进和优化？" },
-  // The tutorial's first part (sheet 9, signed 「cq——签」): each step's bubble, a title, one or two lines and the press.
+  // The tutorial's first part (sheet 9, ruled 2026-11-25): each step's bubble, a title, one or two lines and the press.
   "guide.w1.title": { en: "My computer", zh: "我的电脑" },
   "guide.w1.line1": { en: "I work for you on this computer.", zh: "我在这台电脑上替你工作。" },
   "guide.w1.line2": { en: "The plugins you install run here too.", zh: "你装的插件也在这里运行。" },
@@ -1078,8 +1078,8 @@ export const STRINGS = Object.freeze({
   "sw.cardFields": { en: "Card details", zh: "银行卡信息" },
   "sw.cardSave": { en: "Save", zh: "保存" },
   // An organisation's settings window, its 组织 and its 账单: the seats sheet's words (the copy seat's pages of 2026-11-24, and the five
-  // signed on 2026-11-24, 「wm——签」).
-  // A member's own 设置 › 账单: the organisation's plan is its admin's (hive-member sheet 2, signed 「cb——签」).
+  // ruled 2026-11-24).
+  // A member's own 设置 › 账单: the organisation's plan is its admin's (hive-member sheet 2, ruled 2026-11-25).
   "org.planManaged": { en: "Your plan is managed by your organisation", zh: "方案由组织管理" },
   "org.installedBy": { en: "Installed by your organisation", zh: "由组织安装" },
   "org.pluginManaged": { en: "This plugin is managed by your organisation.", zh: "由组织管理。" },

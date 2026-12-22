@@ -37,8 +37,8 @@
 .road-tick.f-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-4); align-items: start; min-height: 0; font-size: inherit; line-height: inherit; cursor: default; }
 .road-tick label { text-wrap: pretty; }
 /* A terms link reads as a link does in the app: the colour for what a person acts on, no underline, the page's ground under the pointer. */
-.road-tick a { color: var(--act); white-space: nowrap; text-decoration: none; }
-.road-tick a:hover { border-radius: var(--radius-small); background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover); color: var(--act-hover); }
+.road-tick a, .cfg-agree a { color: var(--act); white-space: nowrap; text-decoration: none; }
+.road-tick a:hover, .cfg-agree a:hover { border-radius: var(--radius-small); background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover); color: var(--act-hover); }
 /* The missed tick is edged by a shadow, so the focus ring it takes on the press still draws around it. */
 .road-tick input[aria-invalid="true"] { border-radius: var(--radius-small); box-shadow: 0 0 0 1px var(--bad); }
 .road-bad { grid-column: 2; margin: var(--space-2) 0 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }

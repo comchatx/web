@@ -80,7 +80,7 @@ export type SceneInput = {
 
 /**
  * Whether the seller's press may stop the work under way to switch off or restart. An organization member's may not: their computer
- * closes only once no one's work runs (ruled 2026-12-10, 「ko——A」), so the card and the window draw them no such press, which could
+ * closes only once no one's work runs (ruled 2026-12-10), so the card and the window draw them no such press, which could
  * only be refused.
  */
 export const stopsWork = (member: boolean | undefined): boolean => member !== true;

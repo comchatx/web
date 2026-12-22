@@ -150,11 +150,11 @@ it("underlines nothing, at rest or under the pointer, and lays words a person pr
   expect(app).toContainEqual([".tool .more:hover:not(:disabled), .shell .more:hover:not(:disabled)", "color: var(--ink);"]);
   // The sign-in card's links and the road's take the page's ground, as their pages lie on the page's ground alone.
   expect(rules(site("door.css")).find(([selector]) => selector === ".cl-formResendCodeLink:hover:not(:disabled), .cl-backLink:hover, .cl-footerActionLink:hover, .door-help a:hover")?.[1]).toContain("background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover);");
-  for (const [sheet, selector] of [["road.css", ".road-link:hover:not(:disabled)"], ["road.css", ".road-tick a:hover"], ["door.css", ".door-legal a:hover"]]) {
+  for (const [sheet, selector] of [["road.css", ".road-link:hover:not(:disabled)"], ["road.css", ".road-tick a:hover, .cfg-agree a:hover"], ["door.css", ".door-legal a:hover"]]) {
     expect(rules(site(sheet!)).find(([one]) => one === selector)?.[1], selector).toContain("background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover);");
   }
   // The road and the sign-in page read no app.css, so their bare links say no underline themselves, against the browser's own.
-  expect(rules(site("road.css")).find(([one]) => one === ".road-tick a")?.[1]).toContain("text-decoration: none;");
+  expect(rules(site("road.css")).find(([one]) => one === ".road-tick a, .cfg-agree a")?.[1]).toContain("text-decoration: none;");
   expect(rules(site("door.css")).find(([one]) => one === ".door-legal a")?.[1]).toContain("text-decoration: none;");
 });
 
