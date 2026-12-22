@@ -21,10 +21,12 @@ export type BoxReads = {
   readonly organization?: Organization;
 };
 
-const BILLING = "#/settings/billing", TOP_UP = "#/settings/billing/top-up";
+const BILLING = "#/settings/billing";
+export const TOP_UP = "#/settings/billing/top-up";
 /** 订阅, where a line's way to a membership leads. */
 export const OFFER = "#/settings/billing/subscribe";
-const ORGANIZATION_BILLING = "#/organization/billing", ORGANIZATION_TOP_UP = "#/organization/billing/top-up", ORGANIZATION_SEATS = "#/organization/org/seats";
+export const ORGANIZATION_TOP_UP = "#/organization/billing/top-up";
+const ORGANIZATION_BILLING = "#/organization/billing", ORGANIZATION_SEATS = "#/organization/org/seats";
 
 /** A line as drawn: its braced words, where it has a way on, are the link there, inside the one sentence. */
 export const linked = (said: string, href: string | undefined): readonly (string | HTMLElement)[] => {

@@ -3,11 +3,14 @@ import { readOptionRecord, type AskForm } from "../shared/option-form.js";
 import { isBalanceRefusal } from "../shared/balance-refusal.js";
 import { BALANCE_PROVIDER } from "../shared/model-offer.js";
 import { isGuideLine, type GuideLine } from "./guide-lines.js";
+import { readWaiting, type WaitingRow } from "../shared/waiting.js";
+import { BOARD_TAB, boardFilePath } from "../shared/board.js";
 
 /** One event of `GET /stream` as the platform sends it: the event's name, its parsed data, and an entry's id, `<epoch>:<seq>`. */
 export type StreamEvent = { readonly event: string; readonly data: unknown; readonly id?: string };
 
-export type ToolResult = { readonly text: string; readonly isError: boolean };
+/** What a tool returned; `running` where its package says what it began still runs (`details["comchatx.work"].running`). */
+export type ToolResult = { readonly text: string; readonly isError: boolean; readonly running?: true };
 /** A call a tool made to another tool: the tool, the path it was given where it was given one, and whether it ended well. */
 export type Nested = { readonly name: string; readonly path?: string; readonly ok?: true };
 const nestedOf = (value: unknown): Nested => {
@@ -70,6 +73,8 @@ export type Item =
       readonly held?: true;
       /** pi's record of a message this page sent: the key of the echo whose place it took. */
       readonly echo?: string;
+      /** The id of the message, as the page that sent it gave it: pi's queue names it so, and its record keeps it. */
+      readonly id?: string;
     }
   | {
       readonly kind: "assistant";
@@ -109,6 +114,8 @@ export type Item =
 
 export type StreamState = {
   readonly items: readonly Item[];
+  /** The ids of the messages pi's queue holds, as the box last said it. */
+  readonly inPi?: readonly string[];
   /** The life the view holds; a `life` frame that names another clears it. */
   readonly epoch: string | undefined;
   /**
@@ -131,6 +138,8 @@ export type StreamState = {
   readonly charges: readonly Charge[];
   /** The titles in the parts the view holds, the latest per message: each shown as it arrives, whether or not a turn runs. */
   readonly titles: readonly Title[];
+  /** The answers a package said became a card, the latest per message: each stands in the chat as that card's row. */
+  readonly cards: readonly Carded[];
   /** The dialogs a package asked that pi may still wait on, in the order asked: no entry records one, and no life or part holds it. */
   readonly dialogs: readonly Dialog[];
   /**
@@ -144,8 +153,10 @@ export type StreamState = {
 
 /** cx's title on the person's message that began a piece of work: pi's id for that message, and the title; none when it was cleared. */
 export type Title = { readonly target: string; readonly title: string | undefined };
+/** An answer's card: the entry pi wrote the answer under and the card in the person's own board, none once its label is cleared. */
+export type Carded = { readonly target: string; readonly card: { readonly tab: string; readonly file: string } | undefined };
 
-export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), dialogs: Object.freeze([]), answering: Object.freeze([]), notices: Object.freeze([]) });
+export const EMPTY: StreamState = Object.freeze({ items: Object.freeze([]), epoch: undefined, cursor: undefined, from: undefined, earlier: false, sent: 0, turn: undefined, tidying: false, breaks: 0, charges: Object.freeze([]), titles: Object.freeze([]), cards: Object.freeze([]), dialogs: Object.freeze([]), answering: Object.freeze([]), notices: Object.freeze([]) });
 
 /** The cursor of a page with no place in any life: the newest part of the one the platform names. */
 export const NEWEST = "newest";
@@ -225,32 +236,45 @@ const EPOCH = /^[0-9a-f]{32}$/;
  * message at a time and pi answers each only once it has stamped its record, so no later message was passed on before an earlier one's
  * record was stamped; an echo pi recorded no message for — an extension's command — takes nothing and is not taken.
  */
-const echoOf = (items: readonly Item[], at: number): number => {
+const echoOf = (items: readonly Item[], at: number, inPi: readonly string[]): number => {
   // The platform sends what it kept before anything sent after it, in the order written; a record older than a message is another's.
   const first = items.findIndex((item) => item.kind === "user" && item.pending && item.held === true && (item.at ?? 0) <= at);
-  if (first !== -1) return first;
   let found = -1;
-  items.forEach((item, index) => {
-    if (item.kind !== "user" || !item.pending || item.sentAt === undefined || item.sentAt > at) return;
+  // One written before it that pi has already taken is recorded before it.
+  (first === -1 ? items : items.slice(0, first)).forEach((item, index) => {
+    // A message pi's queue holds is read where the steward names it: by stamp, another's could take its record, or it another's.
+    if (item.kind !== "user" || !item.pending || item.sentAt === undefined || item.sentAt > at || anothers(item) || (item.id !== undefined && inPi.includes(item.id))) return;
     const best = items[found];
     if (best === undefined || (best.kind === "user" && (best.sentAt ?? 0) < item.sentAt)) found = index;
   });
-  return found;
+  return found === -1 ? first : found;
 };
 
 const entryIdOf = (data: Record<string, unknown>): { readonly entryId?: string } => (typeof data["entryId"] === "string" && data["entryId"] !== "" ? { entryId: data["entryId"] } : {});
 
-/** A label pi wrote, as the record keeps it: the entry it names and its title, none when cleared. */
-function titleOf(body: Record<string, unknown>): Title | undefined {
+/** The beginning of a label a package writes on an answer that became a card: the card's path in the person's board follows, from its tab. */
+export const CARD_LABEL = "card:";
+
+/**
+ * A label pi wrote, as the record keeps it: the entry's one label, which takes the place of the one before, whatever each was. A title,
+ * or the card an answer became, its label `card:` and the card's path from its tab; a cleared one, or a `card:` naming no card of a tab, is neither.
+ */
+function labelOf(body: Record<string, unknown>): { readonly title: Title; readonly card: Carded } | undefined {
   if (body["form"] !== "other" || body["entryType"] !== "label" || !record(body["fields"])) return undefined;
   const { targetId, label } = body["fields"];
   if (typeof targetId !== "string" || targetId === "") return undefined;
-  return { target: targetId, title: typeof label === "string" && label.trim() !== "" ? label.trim() : undefined };
+  const words = typeof label === "string" ? label.trim() : "";
+  const none = { title: { target: targetId, title: undefined }, card: { target: targetId, card: undefined } };
+  if (words === "") return none;
+  if (!words.startsWith(CARD_LABEL)) return { ...none, title: { target: targetId, title: words } };
+  const [tab, ...rest] = words.slice(CARD_LABEL.length).split("/");
+  const file = rest.join("/");
+  return tab !== undefined && BOARD_TAB.test(tab) && /\.md$/i.test(file) && boardFilePath(file) ? { ...none, card: { target: targetId, card: { tab, file } } } : none;
 }
 
-/** Titles with later ones in: one written again for the same message replaces it, in its place. */
-const named = (titles: readonly Title[], later: readonly Title[]): readonly Title[] =>
-  later.reduce<readonly Title[]>((held, title) => (held.some((one) => one.target === title.target) ? held.map((one) => (one.target === title.target ? title : one)) : [...held, title]), titles);
+/** Labels with later ones in: one written again for the same message replaces it, in its place. */
+const named = <T extends { readonly target: string }>(titles: readonly T[], later: readonly T[]): readonly T[] =>
+  later.reduce<readonly T[]>((held, title) => (held.some((one) => one.target === title.target) ? held.map((one) => (one.target === title.target ? title : one)) : [...held, title]), titles);
 
 function entry(state: StreamState, data: Record<string, unknown>, id: string | undefined): StreamState {
   // The relay sends entries in order within a life, so the last one's id is the place to resume from.
@@ -263,32 +287,41 @@ function entry(state: StreamState, data: Record<string, unknown>, id: string | u
   // Canonical metadata advances the reconnect cursor, but is neither a reply nor a visible chat record; an edit that rewrites is not drawn.
   if (["system", "usage", "context_edit"].includes(word(body["form"]))) return next;
   if (state.items.some((item) => item.key === key)) return next;
-  const title = titleOf(body);
-  // A title is the record's, not a line of the conversation: it is shown as it arrives, a turn under way or not.
-  if (title !== undefined) return { ...next, titles: named(state.titles, [title]) };
+  const label = labelOf(body);
+  // A label is the record's, not a line of the conversation: it is shown as it arrives, a turn under way or not.
+  if (label !== undefined) return { ...next, titles: named(state.titles, [label.title]), cards: named(state.cards, [label.card]) };
   if (body["form"] !== "message") {
     const form = word(body["form"]);
     const visible = recordForView(form, body);
     if (visible === undefined) return next;
     const item: Item = { kind: "record", key, form, body: visible };
-    // An answered option card's record takes the place of the card the page left, by its asking.
+    // An answered option card's record takes the place of every card the page left of its asking, the first, the others going, and
+    // every card of that asking, under whichever id pi asked it, is live no more.
     const ask = readOptionRecord(visible["options"])?.ask;
-    const fold = ask === undefined ? -1 : state.items.findIndex((one) => one.kind === "asked" && one.form?.ask === ask);
-    return { ...next, items: fold === -1 ? landed(state.items, item) : state.items.map((one, at) => (at === fold ? item : one)) };
+    const folded = (one: Item): boolean => ask !== undefined && one.kind === "asked" && one.form?.ask === ask;
+    const fold = state.items.findIndex(folded);
+    const items = fold === -1 ? landed(state.items, item) : state.items.flatMap((one, at) => (at === fold ? [item] : folded(one) ? [] : [one]));
+    if (ask === undefined) return { ...next, items };
+    const gone = new Set(state.dialogs.filter((one) => isOptionCard(one) && one.form.ask === ask).map((one) => one.id));
+    return gone.size === 0 ? { ...next, items }
+      : { ...next, items, dialogs: state.dialogs.filter((one) => !gone.has(one.id)), answering: state.answering.filter((sent) => !gone.has(sent.id)) };
   }
   if (body["role"] === "user") {
     // pi's record of a message this page sent takes its echo's place, in pi's words — a skill, a template or an extension rewrites what
     // was sent — whether the box sends it as it happens or the store brings it in a batch. Any other lands where it arrives.
+    // The record of a message pi's queue held names it by its id, live or replayed; only a run's first message is found by its stamp.
     const at = typeof body["timestamp"] === "number" ? body["timestamp"] : undefined;
-    const echo = at === undefined ? -1 : echoOf(state.items, at);
+    const read = typeof data["read"] === "string" ? data["read"] : undefined;
+    const echo = read !== undefined ? state.items.findIndex((item) => item.kind === "user" && item.pending && item.id === read) : at === undefined ? -1 : echoOf(state.items, at, state.inPi ?? []);
     // One the platform kept was said when it was written, not when the box could hand it to pi.
     const kept = state.items[echo];
     const said = kept?.kind === "user" && kept.held === true && kept.at !== undefined ? kept.at : at;
-    const item: Item = { kind: "user", key, ...entryIdOf(data), text: contentText(body["content"], ""), pending: false, at: said, ...(kept?.kind === "user" ? { echo: kept.key } : {}) };
+    const item: Item = { kind: "user", key, ...entryIdOf(data), text: contentText(body["content"], ""), pending: false, at: said, ...(kept?.kind === "user" ? { echo: kept.key, ...(kept.id === undefined ? {} : { id: kept.id }) } : {}) };
     return { ...next, items: echo === -1 ? landed(state.items, item) : state.items.map((other, at) => (at === echo ? item : other)) };
   }
   if (body["role"] === "tool_result") {
-    const result: ToolResult = { text: contentText(body["content"], "\n"), isError: body["isError"] === true };
+    const work = record(body["details"]) ? body["details"]["comchatx.work"] : undefined;
+    const result: ToolResult = { text: contentText(body["content"], "\n"), isError: body["isError"] === true, ...(record(work) && typeof work["running"] === "string" ? { running: true as const } : {}) };
     const calls = record(body["nestedCalls"]) && Array.isArray(body["nestedCalls"]["calls"]) ? body["nestedCalls"]["calls"].map(nestedOf) : undefined;
     const attached = withToolCall(state.items, word(body["toolCallId"]), (block) => {
       const { nested: _, ...rest } = block;
@@ -432,6 +465,10 @@ function step(state: StreamState, incoming: StreamEvent): StreamState {
     const next = { ...state, turn: running, ...answering, ...(outlive.length !== state.dialogs.length ? { dialogs: outlive } : {}) };
     return !running || state.turn === false ? kept(next) : next;
   }
+  if (incoming.event === "queue") {
+    const rows = readWaiting(data["waiting"]);
+    return rows === undefined ? state : waitingIn(state, rows);
+  }
   if (incoming.event === "ui_request") return asked(state, data);
   if (incoming.event === "dialogs") return data["epoch"] === state.epoch && Array.isArray(data["open"]) ? open(state, data["open"]) : state;
   // The platform's word that a dialog it held ended, by the answer the box took: the card folds by that answer, whoever gave it.
@@ -439,11 +476,15 @@ function step(state: StreamState, incoming: StreamEvent): StreamState {
     const answer = readDialogAnswer(data["answer"]);
     return data["epoch"] === state.epoch && typeof data["id"] === "string" && answer !== undefined ? letGo(state, data["id"], answer) : state;
   }
-  // pi goes with a box that goes to sleep, and what it waited on with it. An option card stands: its package asks it again when the
-  // computer is next on, and the card asked again takes its place.
+  // pi goes with a box that goes to sleep, and what it waited on with it: each question nobody was answering folds where it stood,
+  // 未作答; one whose answer was on its way goes with no fold, since the seller did answer it. An option card stands: its package asks
+  // it again when the computer is next on, and the card asked again takes its place.
   if (incoming.event === "sleep") {
-    const standing = state.dialogs.filter(isOptionCard);
-    return data["dueInMs"] === 0 && standing.length !== state.dialogs.length ? { ...state, dialogs: standing } : state;
+    if (data["dueInMs"] !== 0) return state;
+    const going = state.dialogs.filter((one) => !isOptionCard(one));
+    const folded = going.filter((one) => !state.answering.some((sent) => sent.id === one.id)).reduce((now, one) => foldCard(now, one.id, { cancelled: true }) ?? now, state);
+    const left = new Set(going.map((one) => one.id));
+    return folded.dialogs.some((one) => left.has(one.id)) ? { ...folded, dialogs: folded.dialogs.filter((one) => !left.has(one.id)) } : folded;
   }
   if (incoming.event === "charge") {
     if (data["epoch"] !== state.epoch) return state;
@@ -477,8 +518,21 @@ function asked(state: StreamState, data: Record<string, unknown>): StreamState {
   const read = readUiRequest(data["id"], data["body"]);
   if (read === undefined) return state;
   if (read.method === "notify") return state.notices.some((one) => one.id === read.id) ? state : { ...state, notices: [...state.notices, read] };
-  return state.dialogs.some((one) => one.id === read.id) || hasFold(state, read.id) ? state : { ...state, dialogs: withAsked(state.dialogs, [read]) };
+  return state.dialogs.some((one) => one.id === read.id) || hasFold(state, read.id) || answeredAsking(state, read) ? state : { ...state, dialogs: withAsked(state.dialogs, [read]) };
 }
+
+/**
+ * Whether the package's record of an answer to the dialog's asking is in the conversation: an asking answered has no live card, under
+ * whichever id pi asked it, before or after the record arrives. The record is the one list of askings answered.
+ */
+const answeredAsking = (state: StreamState, dialog: Dialog): boolean => isOptionCard(dialog) && recordedAsk(state, dialog.form.ask);
+
+const recordedAsk = (state: StreamState, ask: string): boolean =>
+  state.items.some((item) => item.kind === "record" && readOptionRecord(item.body["options"])?.ask === ask);
+
+/** Whether the asking `ask` was answered, as the conversation holds it: the package's record of the answer, or this page's fold of the one it sent. */
+export const answeredAsk = (state: StreamState, ask: string): boolean =>
+  recordedAsk(state, ask) || state.items.some((item) => item.kind === "asked" && item.form?.ask === ask);
 
 /**
  * Dialogs heard added to those held, in the order asked: an option card asked again — the same asking, from another start of the computer
@@ -507,7 +561,7 @@ const hasFold = (state: StreamState, id: string): boolean => state.items.some((i
 function open(state: StreamState, named: readonly unknown[]): StreamState {
   const unheard = named.flatMap((one): Dialog[] => {
     const read = record(one) ? readUiRequest(one["id"], one["body"]) : undefined;
-    return read === undefined || read.method === "notify" || state.dialogs.some((held) => held.id === read.id) || hasFold(state, read.id) ? [] : [read];
+    return read === undefined || read.method === "notify" || state.dialogs.some((held) => held.id === read.id) || hasFold(state, read.id) || answeredAsking(state, read) ? [] : [read];
   });
   return unheard.length === 0 ? state : { ...state, dialogs: withAsked(state.dialogs, unheard) };
 }
@@ -552,7 +606,7 @@ function foldCard(state: StreamState, id: string, answer: DialogAnswer): StreamS
   const at = state.items.findIndex((item) => item.kind === "asking" && item.id === id);
   const end = beforeQueued(state.items);
   // An option card whose package's record came first is left as that record: one row a question, whichever arrives first.
-  const recorded = isOptionCard(dialog) && state.items.some((item) => item.kind === "record" && readOptionRecord(item.body["options"])?.ask === dialog.form.ask);
+  const recorded = answeredAsking(state, dialog);
   const items = recorded ? state.items : at >= 0 ? [...state.items.slice(0, at), fold, ...state.items.slice(at + 1)]
     : state.items.some((item) => item.key === key) ? state.items : [...state.items.slice(0, end), fold, ...state.items.slice(end)];
   return { ...state, items, dialogs: state.dialogs.filter((one) => one.id !== id), answering: state.answering.filter((one) => one.id !== id) };
@@ -625,7 +679,8 @@ export function earlier(state: StreamState, answer: { readonly epoch: string; re
   const held = new Set(state.items.map((item) => item.key));
   // A part stored before the view is whole: its titles are older than the view's, which keep theirs over any it names again.
   const titles = named(part.titles, state.titles);
-  return charged({ ...state, items: [...part.items.filter((item) => !held.has(item.key)), ...state.items], from: answer.from, earlier: answer.earlier, titles }, answer.charges ?? [], false);
+  const cards = named(part.cards, state.cards);
+  return charged({ ...state, items: [...part.items.filter((item) => !held.has(item.key)), ...state.items], from: answer.from, earlier: answer.earlier, titles, cards }, answer.charges ?? [], false);
 }
 
 type Part = { readonly epoch: string; readonly entries: readonly unknown[]; readonly from: number; readonly earlier: boolean; readonly charges?: readonly unknown[] };
@@ -663,7 +718,7 @@ export function joined(live: StreamState, away: StreamState): StreamState {
   const held = new Set(live.items.map((item) => item.key));
   const before = away.items.filter((item) => !held.has(item.key) && seqOfKey(item.key) < from);
   const charges = [...away.charges.filter((charge) => charge.seq < from), ...live.charges];
-  return { ...live, items: [...before, ...live.items], from: Math.min(away.from, from), earlier: away.from < from ? away.earlier : live.earlier, titles: named(away.titles, live.titles), charges };
+  return { ...live, items: [...before, ...live.items], from: Math.min(away.from, from), earlier: away.from < from ? away.earlier : live.earlier, titles: named(away.titles, live.titles), cards: named(away.cards, live.cards), charges };
 }
 
 const seqOfKey = (key: string): number => { const seq = Number(key.slice(key.lastIndexOf(":") + 1)); return Number.isSafeInteger(seq) ? seq : Number.POSITIVE_INFINITY; };
@@ -696,15 +751,27 @@ export function readPlace(kept: string | null, account: string): string | undefi
 }
 
 /** A message this page sent, shown at once: pi's record of it arrives only when the turn it began ends. */
-export function sent(state: StreamState, message: string, at: number | undefined = undefined): StreamState {
+export function sent(state: StreamState, message: string, at: number | undefined = undefined, id: string | undefined = undefined): StreamState {
   const held = working(state) || state.items.some((item) => item.kind === "user" && item.pending);
-  const item: Item = { kind: "user", key: `sent-${state.sent}`, text: message, pending: true, at, ...(held ? { queued: true as const } : {}) };
+  const item: Item = { kind: "user", key: `sent-${state.sent}`, text: message, pending: true, at, ...(held ? { queued: true as const } : {}), ...(id === undefined ? {} : { id }) };
   return { ...state, sent: state.sent + 1, items: [...state.items, item] };
+}
+
+/**
+ * The echo `key` in one row with pi's record of it, where the record landed before the answer that says who took the message: the first
+ * record of the same words stamped at `since` or later that is no echo's; of any words where pi answered for it and the echo starts with
+ * `/`, which pi may record as a skill's or a template's. Undefined where none is.
+ */
+export function landedFirst(state: StreamState, key: string, since: number, answered = false): StreamState | undefined {
+  const echo = state.items.find((item) => item.kind === "user" && item.pending && item.key === key);
+  if (echo?.kind !== "user") return undefined;
+  const own = state.items.find((item) => item.kind === "user" && !item.pending && item.echo === undefined && (item.text === echo.text || (answered && echo.text.startsWith("/"))) && item.at !== undefined && item.at >= since);
+  return own === undefined ? undefined : { ...state, items: state.items.flatMap((item): readonly Item[] => (item === echo ? [] : item === own && item.kind === "user" ? [{ ...item, echo: key }] : [item])) };
 }
 
 /** The box took the message the echo `key` shows and passed it to pi at `sentAt`, on its own clock. */
 export function stamped(state: StreamState, key: string, sentAt: number): StreamState {
-  return { ...state, items: state.items.map((item) => (item.key === key && item.kind === "user" && item.pending ? { ...item, sentAt } : item)) };
+  return landedFirst(state, key, sentAt, true) ?? { ...state, items: state.items.map((item) => (item.key === key && item.kind === "user" && item.pending ? { ...item, sentAt } : item)) };
 }
 
 /** The echo `key` is a message the platform keeps for the box, written there at `at`, the platform's time and not the page's: pi's record of it is the next of the person's to land. */
@@ -715,6 +782,33 @@ export function waitsForBox(state: StreamState, key: string, at: number): Stream
 /** The person's message withdrawn before it reached the box — the box would not open — so its words go back to them, not into the stream. */
 export function withdrawn(state: StreamState, key: string): StreamState {
   return { ...state, items: state.items.filter((item) => item.key !== key || item.kind !== "user" || !item.pending) };
+}
+
+/** The key a message another page sent is drawn under while pi holds it: its id's. */
+const WAITING = "waiting-";
+
+/** A message another page sent, drawn from pi's queue: this page can neither take it back nor give its words back. */
+export const anothers = (item: { readonly kind: string; readonly key: string; readonly pending?: boolean }): boolean => item.kind === "user" && item.pending === true && item.key.startsWith(WAITING);
+
+/**
+ * pi's queue, whole, as the box says it at each change: every message in it is drawn waiting, in pi's order, behind the answer under way.
+ * This page's own echo stands until pi's queue names it, then stands where pi's queue puts it; another page's message is drawn from the
+ * queue alone, as typed. One pi took stays in the queue until its record lands, which takes its place; one that leaves before is no
+ * longer pi's — given up, or given back to the page that sent it — and is drawn no more.
+ */
+export function waitingIn(was: StreamState, rows: readonly WaitingRow[]): StreamState {
+  const state = { ...was, inPi: rows.map((row) => row.id) };
+  const listed = new Set(rows.map((row) => row.id));
+  const known = new Set(state.items.flatMap((item) => (item.kind === "user" && item.id !== undefined ? [item.id] : [])));
+  const items = state.items.filter((item) => !anothers(item) || (item.kind === "user" && listed.has(item.id!)));
+  const fresh = new Map(rows.filter((row) => !known.has(row.id)).map((row): [string, Item] => [row.id, { kind: "user", key: `${WAITING}${row.id}`, id: row.id, text: row.words, pending: true, at: row.at, sentAt: row.at, queued: true }]));
+  const held = (item: Item): boolean => item.kind === "user" && item.pending && item.id !== undefined && listed.has(item.id);
+  const inOrder = rows.flatMap((row) => fresh.get(row.id) ?? items.find((item) => held(item) && item.kind === "user" && item.id === row.id) ?? []);
+  const first = items.findIndex(held);
+  const rest = items.filter((item) => !held(item));
+  const at = first === -1 ? rest.length : items.slice(0, first).filter((item) => !held(item)).length;
+  const next = [...rest.slice(0, at), ...inOrder, ...rest.slice(at)];
+  return next.length === state.items.length && next.every((item, index) => item === state.items[index]) ? state : { ...state, items: next };
 }
 
 /** Whether a turn is running: the box's word alone, which a page that has not heard it on this connection does not have. */

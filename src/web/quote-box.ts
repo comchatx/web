@@ -52,6 +52,8 @@ export class QuoteBox {
   readonly element = h("div", { class: "quoted", hidden: true });
   #quotes: readonly Held[] = [];
   #drawn: readonly Held[] = [];
+  /** What the cards standing were drawn from, how far a file has gone up aside. */
+  #stamp = "";
   /** One row for as long as the box lives: a card's progress redraws its cards, not the row, so where it is scrolled stays. */
   readonly #row = h("div", { class: "cards" });
   constructor(readonly ports: QuoteBoxPorts) {}
@@ -87,8 +89,15 @@ export class QuoteBox {
   draw(): void {
     const { say, draft } = this.ports;
     const files = this.ports.files?.cards() ?? [];
-    if (this.#quotes.length === 0 && files.length === 0) { hideTipWithin(this.element); this.element.hidden = true; this.element.replaceChildren(); draft.removeAttribute("aria-describedby"); return; }
+    if (this.#quotes.length === 0 && files.length === 0) { this.#stamp = ""; hideTipWithin(this.element); this.element.hidden = true; this.element.replaceChildren(); draft.removeAttribute("aria-describedby"); return; }
     const when = (quote: Held): string => (quote.time === undefined ? "" : this.ports.when(quote.time));
+    // Cards that would be drawn as they stand are left: a press held across a drawing has no click on a control drawn again.
+    const stamp = JSON.stringify([say("quote.remove"), this.#quotes.map((quote) => [quote, when(quote)]), files.map((card) => ({ ...card, received: 0 }))]);
+    if (stamp === this.#stamp) {
+      for (const card of files) { const at = document.getElementById(`${DESCRIBED}-${card.id}`)?.querySelector(".file-said"); if (at != null) at.textContent = fileSaid(card, say) ?? ""; }
+      return;
+    }
+    this.#stamp = stamp;
     this.element.hidden = false;
     // The cards are drawn again with the page; a card's control holding the focus holds it through that.
     const active = document.activeElement as HTMLElement | null;

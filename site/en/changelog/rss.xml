@@ -1,0 +1,457 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+<channel>
+  <title>ComChatX changelog</title>
+  <link>https://www.comchatx.com/en/changelog/</link>
+  <description>New features and improvements across ComChatX.</description>
+  <language>en</language>
+  <item>
+    <title>Any size for cx's computer</title>
+    <link>https://www.comchatx.com/en/changelog/#computer-any-size</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-any-size</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>In Settings › cx's computer, choose any size, Shared or Dedicated, with its price beside it, then Review changes and Confirm changes. An organisation's admin can change it too.</description>
+  </item>
+  <item>
+    <title>Grow storage yourself</title>
+    <link>https://www.comchatx.com/en/changelog/#storage-your-limit</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#storage-your-limit</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>An account that has paid can make storage larger in Settings › cx's computer and set its Storage limit, up to 500 GB. Storage can't be reduced. An organisation's admin sets it for the organisation.</description>
+  </item>
+  <item>
+    <title>An answer becomes one line</title>
+    <link>https://www.comchatx.com/en/changelog/#answers-as-rows</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#answers-as-rows</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>With Board Inbox installed, cx's finished answer becomes one line in the chat; press it to read the whole answer in the Inbox. While cx's computer is off, the chat shows answers in full.</description>
+  </item>
+  <item>
+    <title>A long paste becomes a file</title>
+    <link>https://www.comchatx.com/en/changelog/#long-paste-file</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#long-paste-file</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Pasted text too long for one message becomes a Pasted text file, sent with your message.</description>
+  </item>
+  <item>
+    <title>Large plugins finish installing</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-long-install</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-long-install</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, a plugin installs however long its download takes, and the page says it's still going. It stops only after 10 minutes without progress.</description>
+  </item>
+  <item>
+    <title>No charge for data not delivered</title>
+    <link>https://www.comchatx.com/en/changelog/#data-no-charge</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#data-no-charge</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A data source call that delivers nothing and states no figure is no longer charged, and money held for a request a platform restart cut off goes back to your balance.</description>
+  </item>
+  <item>
+    <title>Usage by member</title>
+    <link>https://www.comchatx.com/en/changelog/#org-usage-by-member</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-usage-by-member</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>An organisation's admin can view Usage By member, and exports say who spent each charge.</description>
+  </item>
+  <item>
+    <title>A removed member stops at once</title>
+    <link>https://www.comchatx.com/en/changelog/#org-removed-member</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-removed-member</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, removing a member stops their cx on the organisation's computer at once, and their scheduled tasks no longer run.</description>
+  </item>
+  <item>
+    <title>The Organisation plan on Pricing</title>
+    <link>https://www.comchatx.com/en/changelog/#pricing-org-plan</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#pricing-org-plan</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>The Pricing and sign-in pages list the Organisation plan: $20.00 per seat a month.</description>
+  </item>
+  <item>
+    <title>The Buy Box helper acts on what it finds</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-helper-acts</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-helper-acts</guid>
+    <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+    <description>The Buy Box helper finds why an offer is at risk or lost, fixes what your instructions allow and leaves a plan for the rest in the Inbox. Where they're silent, it decides whether to change or ask you; no price goes below your floor. Update Amazon Buy Box Guard in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>The Buy Box page shows its helper</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-helper-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-helper-card</guid>
+    <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+    <description>With cx Helpers installed, the Buy Box page shows the guard's helper: its instructions, scheduled tasks and finished checks. Update Amazon Buy Box Guard in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>The guard follows your rules</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-instructions</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-instructions</guid>
+    <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Rules you give the guard are written under Instructions on its helper's card and followed at every check. A rule for some marketplaces, stores or listings names them.</description>
+  </item>
+  <item>
+    <title>Today's Buy Box from cx's checks</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-today</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-today</guid>
+    <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Until Amazon has today's figure, today shows cx's own checks, such as "4 of 5 checks won", and every marketplace is named, Brazil included.</description>
+  </item>
+  <item>
+    <title>A Buy Box check costs the same every day</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-check-cost</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-check-cost</guid>
+    <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A check costs the same on a guard's first day and its ninetieth. Before, each check read the listing's whole history, which grew every day.</description>
+  </item>
+  <item>
+    <title>Split view on the board</title>
+    <link>https://www.comchatx.com/en/changelog/#board-split</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board-split</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Drag a tab into the board's left or right half, or choose Split view from its menu, to see two tabs side by side. Swap them or close split view any time.</description>
+  </item>
+  <item>
+    <title>Go back to the tab you came from</title>
+    <link>https://www.comchatx.com/en/changelog/#board-way-back</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board-way-back</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When a plugin's page takes you to a card on another tab, an arrow at the start of the address row takes you back to where you were.</description>
+  </item>
+  <item>
+    <title>Organisations have an owner</title>
+    <link>https://www.comchatx.com/en/changelog/#org-owner</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-owner</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Each organisation has one owner, shown in the members list. Only the owner can delete the organisation or transfer ownership to another admin.</description>
+  </item>
+  <item>
+    <title>Admins choose the organisation computer's size</title>
+    <link>https://www.comchatx.com/en/changelog/#org-computer</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-computer</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Admins can now choose the organisation computer's size. While any member's work runs, an admin can stop and switch it off, and only admins change Switch off when idle.</description>
+  </item>
+  <item>
+    <title>Each member's model is their own</title>
+    <link>https://www.comchatx.com/en/changelog/#org-member-models</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-member-models</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>In an organisation, each member's model and thinking level apply to their own chats only. After cx's computer next switches on, what their helpers spend on models is recorded under their name.</description>
+  </item>
+  <item>
+    <title>Invited members get the tutorial</title>
+    <link>https://www.comchatx.com/en/changelog/#member-tutorial</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#member-tutorial</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Members who join an organisation by invitation are now led through the tutorial's steps a member can take.</description>
+  </item>
+  <item>
+    <title>Stopping before a reply: one minimum for every model</title>
+    <link>https://www.comchatx.com/en/changelog/#stop-floor</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#stop-floor</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>If you stop a reply before its first word, or it times out before the reply, and the provider reports no cost, each model call is charged the same minimum, whichever model you use.</description>
+  </item>
+  <item>
+    <title>No more switch-offs for data sent</title>
+    <link>https://www.comchatx.com/en/changelog/#no-egress-stop</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#no-egress-stop</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx's computer is no longer switched off, or kept from switching on, for how much it sends in a day. Data sent is charged as before, at $0.08 per GB.</description>
+  </item>
+  <item>
+    <title>Storage grows sooner</title>
+    <link>https://www.comchatx.com/en/changelog/#storage-grows</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#storage-grows</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, a save that doesn't fit asks for more storage at once, without waiting for 90% full, and files, plugins and conversations can total 3 GB, up from 2 GB.</description>
+  </item>
+  <item>
+    <title>Run more helpers at once</title>
+    <link>https://www.comchatx.com/en/changelog/#more-helpers</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#more-helpers</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, a conversation can have up to 20 helpers working in the background at once, up from 2.</description>
+  </item>
+  <item>
+    <title>Manage scheduled tasks while cx works</title>
+    <link>https://www.comchatx.com/en/changelog/#tasks-while-busy</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#tasks-while-busy</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, you can switch off, delete or run a task set in Scheduled Tasks while cx works.</description>
+  </item>
+  <item>
+    <title>Removing a plugin takes seconds</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-remove-fast</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-remove-fast</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, removing a plugin takes seconds, not minutes. While it switches on, the Plugins pages say so.</description>
+  </item>
+  <item>
+    <title>Model list updated</title>
+    <link>https://www.comchatx.com/en/changelog/#model-list</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#model-list</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, some models join the list and some leave it. A chat on a removed model needs another model before cx can answer.</description>
+  </item>
+  <item>
+    <title>Queued messages show in every tab</title>
+    <link>https://www.comchatx.com/en/changelog/#queue-every-tab</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#queue-every-tab</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, with one chat open in several tabs, messages waiting in line show in every tab, and stopping or taking one back no longer loses another tab's message.</description>
+  </item>
+  <item>
+    <title>The feature card can play a film</title>
+    <link>https://www.comchatx.com/en/changelog/#feature-card-film</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#feature-card-film</guid>
+    <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When a plugin comes with a film, the feature card's last page plays it.</description>
+  </item>
+  <item>
+    <title>Buy Box Guard's page adds figures and Done</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-page</guid>
+    <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+    <description>The page opens with three figures: Buy Box percentage, guarded listings and to-dos. Listings group by store, and Done lists what was settled. Update in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>The Helpers page has a card for each helper</title>
+    <link>https://www.comchatx.com/en/changelog/#helpers-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helpers-page</guid>
+    <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Each card shows a helper's face, name, instructions, scheduled tasks and the job at work, with finished jobs folded under N completed. Update cx Helpers in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>A helper can run a scheduled task</title>
+    <link>https://www.comchatx.com/en/changelog/#helper-runs-task</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helper-runs-task</guid>
+    <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A scheduled task can now run in a helper, outside your chat with cx. On Background tasks, each task shows the face of who runs it.</description>
+  </item>
+  <item>
+    <title>Background tasks lists background commands</title>
+    <link>https://www.comchatx.com/en/changelog/#background-commands</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#background-commands</guid>
+    <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Under scheduled tasks, the page lists cx's background commands and how long each took: ■ stops one, × removes an ended one. Update Scheduled Tasks and Background Commands in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>cx Core Bundle now installs four more plugins</title>
+    <link>https://www.comchatx.com/en/changelog/#bundle-members</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#bundle-members</guid>
+    <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Installing cx Core Bundle now also installs Question Cards, cx Helpers, Scheduled Tasks and Background Commands. If you installed the bundle before, a New plugins card in the chat lists the four; switch off any you don't want, then press Install.</description>
+  </item>
+  <item>
+    <title>Settings has a new layout</title>
+    <link>https://www.comchatx.com/en/changelog/#settings-layout</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#settings-layout</guid>
+    <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Settings now has a title bar, a wider side list with an icon for each item, and larger text; each saved card in Payment method shows its card network's mark.</description>
+  </item>
+  <item>
+    <title>Admins can stop and switch off an organisation's computer</title>
+    <link>https://www.comchatx.com/en/changelog/#admin-stop</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#admin-stop</guid>
+    <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+    <description>While cx is using an organisation's computer, an admin's computer card now offers Stop and switch off, as a personal computer's does. It stops every member's running turn and every helper.</description>
+  </item>
+  <item>
+    <title>Usage now lists cx's computer data transfer</title>
+    <link>https://www.comchatx.com/en/changelog/#computer-traffic</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-traffic</guid>
+    <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Data sent out from cx's computer now has its own line in Usage's chart, table and export. Prices and charges are unchanged.</description>
+  </item>
+  <item>
+    <title>The third size is now Dedicated 1 core, 2 GB</title>
+    <link>https://www.comchatx.com/en/changelog/#dedicated-1-core</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#dedicated-1-core</guid>
+    <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+    <description>In Settings › cx's computer, the third size changes from 2 cores, 4 GB to Dedicated 1 core, 2 GB, also the default for new personal accounts. A computer already on 2 cores, 4 GB keeps running at its price; once you move off it, you can't choose it again.</description>
+  </item>
+  <item>
+    <title>Installing from the chat tells cx</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-card-continues</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-card-continues</guid>
+    <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Press Install on a plugin card in the chat: the first plugin to install tells cx, and cx answers again without a new message from you, charged as usual.</description>
+  </item>
+  <item>
+    <title>Organisation members get an Organisation board</title>
+    <link>https://www.comchatx.com/en/changelog/#org-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-board</guid>
+    <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Members of an organisation now have an Organisation board beside their own, marked when it has something new or waiting.</description>
+  </item>
+  <item>
+    <title>Cancel a plugin waiting to install</title>
+    <link>https://www.comchatx.com/en/changelog/#cancel-queued-install</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#cancel-queued-install</guid>
+    <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+    <description>While a plugin is still waiting to install, press × on its row to take it off the queue; in an organisation, the admin does this.</description>
+  </item>
+  <item>
+    <title>Usage has a new design</title>
+    <link>https://www.comchatx.com/en/changelog/#usage-redesign</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#usage-redesign</guid>
+    <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Settings › Usage now shows the last 7 or 30 days, this month, last month or dates you pick, grouped by type, plugin or model, as a chart or a table, with an export.</description>
+  </item>
+  <item>
+    <title>Settings › cx's computer has a new design</title>
+    <link>https://www.comchatx.com/en/changelog/#computer-settings</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-settings</guid>
+    <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Settings › cx's computer now shows the size, the price, storage use and three load charts; the size you choose is the size it starts and is billed at.</description>
+  </item>
+  <item>
+    <title>Buy Box Guard adds a board page</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-guard-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-guard-page</guid>
+    <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Buy Box Guard adds a Buy Box page to the board: each listing's Buy Box share day by day, with the days that had a problem marked. Checks run only while cx's computer is on, and cost its running time and the data they read.</description>
+  </item>
+  <item>
+    <title>New plugin: Shopify Admin API</title>
+    <link>https://www.comchatx.com/en/changelog/#shopify-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shopify-plugin</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Shopify Admin API is on the shelf: once your store is connected, cx can look up its orders, payouts and inventory.</description>
+  </item>
+  <item>
+    <title>New plugin: Background Commands</title>
+    <link>https://www.comchatx.com/en/changelog/#background-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#background-plugin</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Background Commands is on the shelf: cx carries on with other work while a long command runs.</description>
+  </item>
+  <item>
+    <title>The board adds a Background tasks page</title>
+    <link>https://www.comchatx.com/en/changelog/#background-tasks-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#background-tasks-page</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>With Scheduled Tasks installed, the board's Background tasks page lists the tasks scheduled in the open conversation.</description>
+  </item>
+  <item>
+    <title>More plugins offer Try it</title>
+    <link>https://www.comchatx.com/en/changelog/#more-try-it</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#more-try-it</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Twelve more plugins, among them Background Commands, Shopify Admin API, Scheduled Tasks and cx Helpers, now have Try it on their Overview: press an example to put it in the message box, unsent; a plugin not yet installed is installed first.</description>
+  </item>
+  <item>
+    <title>See which helpers are still working</title>
+    <link>https://www.comchatx.com/en/changelog/#helpers-working</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helpers-working</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When cx is idle but helpers are still working, the line beside cx says how many; click it to open the board's Helpers tab.</description>
+  </item>
+  <item>
+    <title>Change cx's computer size while it's on</title>
+    <link>https://www.comchatx.com/en/changelog/#resize-while-on</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#resize-while-on</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Choose a size in Settings › cx's computer and confirm: the computer restarts at once on the new size, stopping any answer, helper, background command or scheduled task under way. Files and installed plugins stay as they are.</description>
+  </item>
+  <item>
+    <title>Pro is now a monthly card subscription</title>
+    <link>https://www.comchatx.com/en/changelog/#pro-by-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#pro-by-card</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Buying a single month and renewing Pro from your balance are retired. A period you already have runs to its end; subscribe with a card to keep Pro after it. Your balance still pays for usage, and top-ups are unchanged.</description>
+  </item>
+  <item>
+    <title>Usage exports show the provider and cached input</title>
+    <link>https://www.comchatx.com/en/changelog/#usage-export-columns</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#usage-export-columns</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>In exported usage, each model call paid from your balance now names its provider and how much of its input was read from cache; a number the provider didn't report is left blank.</description>
+  </item>
+  <item>
+    <title>Try again under the latest answer</title>
+    <link>https://www.comchatx.com/en/changelog/#retry</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#retry</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When the latest answer errs, drops, is stopped or doesn't finish, Try again appears under it; it sends the same message as a new turn, charged as usual, and keeps the earlier answer above.</description>
+  </item>
+  <item>
+    <title>cx's answers also go to the Inbox</title>
+    <link>https://www.comchatx.com/en/changelog/#answers-to-inbox</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#answers-to-inbox</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When cx finishes answering, the answer goes to the Inbox as a card, unless cx already wrote to the Inbox or asked you something during that turn.</description>
+  </item>
+  <item>
+    <title>Manage plugins while cx's computer is off</title>
+    <link>https://www.comchatx.com/en/changelog/#plugins-while-off</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugins-while-off</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>With the computer off, Plugins still lists Yours and Discover; installing, updating, switching or removing starts cx's computer first, then does it, and the computer is billed as usual once on.</description>
+  </item>
+  <item>
+    <title>cx can open a page it has just made on the board</title>
+    <link>https://www.comchatx.com/en/changelog/#board-opens-new-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board-opens-new-page</guid>
+    <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When cx makes a new page on the board, it can switch the board to it.</description>
+  </item>
+  <item>
+    <title>The Amazon Ads Playbook uses Search Query Performance</title>
+    <link>https://www.comchatx.com/en/changelog/#ads-search-query-performance</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#ads-search-query-performance</guid>
+    <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When your brand is in Brand Registry and your store's connection can read Brand Analytics, the Amazon Ads Playbook uses Search Query Performance to pick search terms: each main search term's traffic across the results page, and your product's share of it.</description>
+  </item>
+  <item>
+    <title>Learn more in the account menu</title>
+    <link>https://www.comchatx.com/en/changelog/#about-menu</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#about-menu</guid>
+    <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Open pricing, the terms, the privacy policy and the usage policy from Learn more in the account menu.</description>
+  </item>
+  <item>
+    <title>Install and update plugins while cx answers</title>
+    <link>https://www.comchatx.com/en/changelog/#install-while-answering</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#install-while-answering</guid>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+    <description>You can install or update plugins while cx is answering, and the answer carries on; a new plugin is ready from the next turn.</description>
+  </item>
+  <item>
+    <title>Models on your own API key or subscription don't draw on your balance</title>
+    <link>https://www.comchatx.com/en/changelog/#own-key-no-balance</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#own-key-no-balance</guid>
+    <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Once you save an API key or sign in to a subscription on a provider's model card, all of that provider's models stop paying from your balance. cx's computer still draws on it.</description>
+  </item>
+  <item>
+    <title>The model menu is grouped by provider</title>
+    <link>https://www.comchatx.com/en/changelog/#model-menu-by-vendor</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#model-menu-by-vendor</guid>
+    <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Under each provider, each way to pay has its own line: balance, subscription or API key, with the rest under More models.</description>
+  </item>
+  <item>
+    <title>cx can suggest plugins in the chat</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-suggestions</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-suggestions</guid>
+    <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+    <description>When cx thinks plugins would help, it puts a card in the chat suggesting one to three, which you can install from the card.</description>
+  </item>
+  <item>
+    <title>cx stops when your own API key or subscription runs out</title>
+    <link>https://www.comchatx.com/en/changelog/#provider-limit-stops</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#provider-limit-stops</guid>
+    <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+    <description>cx stops and shows the provider's own words; it doesn't move to your balance on its own.</description>
+  </item>
+  <item>
+    <title>Fetched data is saved as dated files</title>
+    <link>https://www.comchatx.com/en/changelog/#fetched-data-files</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#fetched-data-files</guid>
+    <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Data cx fetches from a source is saved as files by source and date on cx's computer.</description>
+  </item>
+</channel>
+</rss>

@@ -12,7 +12,8 @@ const SIGNED: Readonly<Record<GuideLine, { readonly zh: string; readonly en: str
   S1: { zh: "我的 20000 毫安充电宝在亚马逊美国站如何改进和优化？", en: "How can I improve my 20,000 mAh power bank on Amazon US?" },
   A1: { zh: "先说几点不看数据也成立的：\n1. 标题开头写清容量和输出功率，例如「20000mAh，22.5W 快充」，买家搜的就是这些词。\n2. 加一张标出接口和尺寸的图。\n3. 差评里最常提的问题，比如重量和充电时长，放在五点描述的前面回答。", en: "A few points hold without any data:\n1. Start the title with the capacity and output, such as \"20,000 mAh, 22.5 W fast charging\": those are the words buyers search for.\n2. Add an image that marks the ports and the size.\n3. Answer what reviews complain about most, such as weight or charging time, in your first bullet points." },
   A2: { zh: "要针对你这款给出具体建议，数据还不够：建议安装 Keepa 数据接口，补上它和竞品的价格、排名走势；连接你的亚马逊店铺后，我还能读到销量和广告，做更细的策略，并直接替你执行。", en: "To give advice for your own power bank, I need more data. Install Keepa API for its and its competitors' price and rank history. Once your Amazon store is connected, I can read its sales and ads, plan in more detail and make the changes for you." },
-  T7: { zh: "我们先去「插件」安装 {Keepa 数据接口}，再装 {亚马逊卖家整合包}，最后在 {亚马逊卖家接口} 里连接你的店铺。", en: "Let's go to Plugins and install {Keepa API}, then {Amazon Seller Bundle}, and last connect your store in {Amazon SP-API}." },
+  // T7 as the tutorial's sixth round signed it: the three installs first, the store last, as the seller presses them.
+  T7: { zh: "我们先去「插件」，装上 {亚马逊卖家接口}、{Keepa 数据接口} 和 {亚马逊卖家整合包}，再连接你的店铺。", en: "Let's go to Plugins and install {Amazon SP-API}, {Keepa API} and {Amazon Seller Bundle}, then connect your store." },
   T10: { zh: "一切就绪。发送这个问题后，我就开始正式分析你的商品。", en: "You’re all set. Once you send this question, I’ll start a real analysis of your product." },
 };
 const straight = (words: string): string => words.replaceAll("’", "'");
@@ -48,11 +49,11 @@ describe("the tutorial's lines", () => {
 describe("a line in runs", () => {
   it("makes each braced name a link and takes the space out where Chinese meets Chinese, as copy rule 5 does", () => {
     expect(guidePieces(text("zh", "guide.t7"))).toEqual([
-      { words: "我们先去「插件」安装 " }, { words: "Keepa 数据接口", href: "#/plugins/n/cx-keepa" },
-      { words: "，再装" }, { words: "亚马逊卖家整合包", href: "#/plugins/b/amazon-seller" },
-      { words: "，最后在" }, { words: "亚马逊卖家接口", href: "#/plugins/n/cx-amazon-sp-api" }, { words: "里连接你的店铺。" },
+      { words: "我们先去「插件」，装上" }, { words: "亚马逊卖家接口", href: "#/plugins/n/cx-amazon-sp-api" },
+      { words: "、" }, { words: "Keepa 数据接口", href: "#/plugins/n/cx-keepa" },
+      { words: "和" }, { words: "亚马逊卖家整合包", href: "#/plugins/b/amazon-seller" }, { words: "，再连接你的店铺。" },
     ]);
-    expect(guidePieces(text("en", "guide.t7")).map((piece) => piece.words).join("")).toBe("Let's go to Plugins and install Keepa API, then Amazon Seller Bundle, and last connect your store in Amazon SP-API.");
+    expect(guidePieces(text("en", "guide.t7")).map((piece) => piece.words).join("")).toBe("Let's go to Plugins and install Amazon SP-API, Keepa API and Amazon Seller Bundle, then connect your store.");
   });
 
   it("leaves a brace it does not know as written", () => {
@@ -61,7 +62,7 @@ describe("a line in runs", () => {
 
   it("grows character by character, a link's words cut where the line is, and is whole once ended", () => {
     const pieces = guidePieces(text("en", "guide.t7"));
-    expect(guideMarkdown(pieces, 33).source).toBe("Let's go to Plugins and install [K](#/plugins/n/cx-keepa)");
+    expect(guideMarkdown(pieces, 33).source).toBe("Let's go to Plugins and install [A](#/plugins/n/cx-amazon-sp-api)");
     expect(guideMarkdown(pieces, 0).source).toBe("");
     expect(guideMarkdown(pieces, guideLength(pieces))).toEqual(guideMarkdown(pieces));
     expect(guideMarkdown(guidePieces("你好，世界"), 3).source).toBe("你好，");

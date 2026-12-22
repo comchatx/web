@@ -83,6 +83,20 @@ it("moves the keyboard to the field on the link's press, by a click, a middle cl
   expect([document.activeElement, right.calls]).toEqual([go, []]);
 });
 
+it("says Copied on a code's Copy once the clipboard took it, and leaves Copy as it was where the browser refused", async () => {
+  const link = { kind: "code" as const, id: "kimi:1", code: "WXYZ", url: "https://www.kimi.com/code/authorize_device", minutes: 15 };
+  const words: string[] = [];
+  for (const took of [true, false]) {
+    const writeText = vi.fn(async () => { if (!took) throw new Error("refused"); });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const device = drawn({ link, steps: [{ kind: "show", line: "Your code:" }, { kind: "link" }] });
+    device.element.querySelector<HTMLButtonElement>("[data-focus=sign-in-copy]")!.click();
+    await Promise.resolve(); await Promise.resolve();
+    words.push(device.element.querySelector("[data-focus=sign-in-copy]")!.textContent ?? "");
+  }
+  expect(words).toEqual([say("signIn.copied"), say("signIn.copy")]);
+});
+
 it("draws the steps a package declares, in its order and its words as text, each kind by what the flow gave, in place of the platform's", () => {
   const declared = drawn({ link: ADDRESS, ask: ASK_ADDRESS, steps: [{ kind: "address", line: MARKUP }, { kind: "link" }, { kind: "field", line: "Paste it." }] });
   expect(declared.parts()).toEqual(["p Finish signing in within 5 minutes.", `p ${MARKUP}`, "a Sign in at auth.openai.com", "p Paste it.", "input text Paste the address", "button Sign in", "button Cancel", "p "]);
@@ -94,8 +108,6 @@ it("draws the steps a package declares, in its order and its words as text, each
   // A code to carry is drawn with Copy under its step; a field the flow does not wait on, and the press with it, are not drawn.
   const device = drawn({ link: { kind: "code", id: "kimi:1", code: "WXYZ", url: "https://www.kimi.com/code/authorize_device", minutes: 15 }, steps: [{ kind: "show", line: "Your code:" }, { kind: "link" }, { kind: "field", line: "Come back." }] });
   expect(device.parts()).toEqual(["p Finish signing in within 15 minutes.", "p Your code:", "code WXYZ", "button Copy", "a Enter the code at www.kimi.com", "p Come back.", "button Cancel", "p "]);
-  device.element.querySelector<HTMLButtonElement>("[data-focus=sign-in-copy]")!.click();
-  expect(device.element.querySelector("[data-focus=sign-in-copy]")!.textContent).toBe(say("signIn.copied"));
   // A code pasted back keeps its own press and no limit, as the platform draws it.
   expect(drawn({ link: CODE, steps: [{ kind: "link", line: "Get it." }, { kind: "field" }] }).parts())
     .toEqual(["p Get it.", "a Get the code at claude.ai", "input text Paste the code", "button Sign in", "button Cancel", "p "]);

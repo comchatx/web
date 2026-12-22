@@ -22,6 +22,8 @@ export type OrgPorts = {
   readonly cardSaid: (at: string) => HTMLElement | undefined;
   /** The organization was deleted. */
   readonly deleted: (name: string) => void;
+  /** The organization was renamed to the name the platform kept. */
+  readonly renamed: (name: string) => void;
   /** Where a question over the window is put. */
   readonly home: () => HTMLElement;
   /** A seat's monthly price as the platform serves it, and the period's last day; each unread where the platform gave none. */
@@ -106,7 +108,8 @@ export class OrgPage {
       ...this.paidLead(w),
       this.#group("name", say("orgs.nameLabel"), [this.#nameRow()]),
       this.#group("seats", held === undefined ? say("seats.g") : `${say("seats.g")} ${say("seats.held", { n: String(held) })}`, [this.#seatsRow(seats, w)]),
-      this.#group("delete", say("orgs.delete"), [this.#deleteRow(seats, w)]),
+      // 删除组织 is the owner's alone; an admin who is not the owner has no such group, as Claude shows none.
+      this.ports.organization()?.owner === true && this.#group("delete", say("orgs.delete"), [this.#deleteRow(seats, w)]),
     ];
   }
 
@@ -150,6 +153,7 @@ export class OrgPage {
     if (name === "" || name === this.#name) { this.#naming = undefined; this.ports.redraw("name-update"); return; }
     await this.#waits.run("name", () => this.ports.backend.renameOrganization(name).then((kept) => {
       this.#renamed = kept;
+      this.ports.renamed(kept);
       this.#naming = undefined;
       this.#said = { what: "renamed", at: "name-update" };
     }, () => { this.#said = { what: "failed", at: "name-update" }; }), this.ports.home().querySelector<HTMLElement>("[data-key='name-save']") ?? undefined);

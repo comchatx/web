@@ -56,10 +56,11 @@ describe("the menu's view", () => {
     expect(onBalance.vendors.map((vendor) => holds(vendor, onBalance.current))).toEqual([false, false, false, true]);
   });
 
-  it("marks the 更多模型 that holds the model in use, and only that one", () => {
+  it("keeps the model in use out of 更多模型, an older version in its series' place", () => {
     const older = cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-4.8" }), WORDS);
     const newest = cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-5.5" }), WORDS);
-    expect([holds(older.vendors[3]!, older.current, true), holds(newest.vendors[3]!, newest.current, true)]).toEqual([true, false]);
+    expect([holds(older.vendors[3]!, older.current, true), holds(newest.vendors[3]!, newest.current, true)]).toEqual([false, false]);
+    expect(older.vendors[3]!.short?.map((one) => one.id)).toContain("anthropic/claude-opus-4.8");
   });
 
   it("keeps a model no row offers as the one in use, said as not served, under the name the box gave it, its way from its record", () => {
@@ -68,10 +69,14 @@ describe("the menu's view", () => {
     expect(cardView([], models({ provider: "anthropic", id: "claude-opus-5-5" }), WORDS).current).toEqual({ provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", way: "key", served: true });
   });
 
-  it("holds the platform's default by provider and id, and says choose on the line while no model is in use", () => {
+  it("holds the platform's default by provider and id with the way that pays it, and says choose on the line while no model is in use, the default while the computer is off", () => {
     const view = cardView(ROWS, models(undefined), WORDS);
-    expect([view.default, label(view, say)]).toEqual([{ provider: "balance", id: "anthropic/claude-haiku-5.5" }, "model.choose"]);
+    expect([view.default, label(view, say)]).toEqual([{ provider: "balance", id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5", way: "platform" }, "model.choose"]);
+    expect(label({ ...view, off: true }, say)).toBe("Claude Haiku 5.5");
     expect(label(cardView(ROWS, models({ provider: "balance", id: "anthropic/claude-opus-5.5" }), WORDS), say)).toBe("Claude Opus 5.5");
+    // A chat not on the default is not drawn as following it, whatever the settings hold.
+    const at = (id: string) => cardView(ROWS, { ...models({ provider: "balance", id }), follows: true }, WORDS).follows;
+    expect([at("anthropic/claude-haiku-5.5"), at("anthropic/claude-opus-5.5")]).toEqual([true, undefined]);
   });
 });
 
@@ -137,6 +142,10 @@ describe("the person's picks", () => {
     await picks.choose("p", "model_refused");
     void picks.choose("p", "taken");
     expect(picks.failed).toBeUndefined();
+    // pi's words on a refusal are kept beside it, until the next pick.
+    const worded = new Picks(async () => { throw Object.assign(new Error("model_refused"), { detail: "Model not found: p/x" }); }, () => undefined);
+    await worded.choose("p", "x");
+    expect([worded.failed, worded.detail]).toEqual(["model.pickRefused", "Model not found: p/x"]);
   });
 
   it("go as the model alone, by the provider that names the way that pays it", async () => {

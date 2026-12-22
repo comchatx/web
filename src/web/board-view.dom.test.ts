@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { afterCursor, BOARD_PART, entryCursor, readCursor, TASKS_TAB, writeCursor, type BoardEntry } from "../shared/board.js";
+import { afterCursor, BOARD_PART, entryCursor, readCursor, TASKS_PACKAGE, TASKS_TAB, writeCursor, type BoardEntry } from "../shared/board.js";
 import { BoardRefused, type BoardRead, type BoardTabAsk } from "./backend.js";
+import { BoardFrame } from "./board-frame.js";
 import { BoardView } from "./board-view.js";
 import type { Off } from "./board-off.js";
 import { text, type StringKey } from "./strings.js";
@@ -12,7 +13,8 @@ const read = (shown: boolean, entries: readonly BoardEntry[], next?: string): Bo
 
 afterEach(() => { document.body.replaceChildren(); });
 
-function world(places: { todo: BoardEntry[] }, options: { readonly shown?: boolean; readonly fail?: boolean; readonly openFile?: (path: string, from: string) => void; readonly quote?: (words: string, from: QuoteFrom) => void } = {}) {
+function world(places: { todo: BoardEntry[] }, options: { readonly shown?: boolean; readonly fail?: boolean; readonly openFile?: (path: string, from: string) => void; readonly quote?: (words: string, from: QuoteFrom) => void; readonly language?: () => "en" | "zh" } = {}) {
+  const language = options.language ?? ((): "en" => "en");
   const asked: string[] = [];
   const backend = {
     board: vi.fn(async (before?: string): Promise<BoardRead> => {
@@ -26,17 +28,92 @@ function world(places: { todo: BoardEntry[] }, options: { readonly shown?: boole
   };
   const changed = vi.fn();
   const view = new BoardView({
-    backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000,
+    backend, say: (key: StringKey, values) => text(language(), key, values), now: () => 1_000,
     time: (time) => `t${time}`, clock: (time) => `c${time}`, day: (time) => (time >= 100 ? "Today" : "Yesterday"), changed,
     ...(options.openFile === undefined ? {} : { openFile: options.openFile }),
     ...(options.quote === undefined ? {} : { quote: options.quote }),
-  }, () => "en");
+  }, language);
   document.body.append(view.head, view.page);
   return { view, backend, asked, changed };
 }
 const cards = (root: ParentNode = document): string[] => [...root.querySelectorAll<HTMLElement>("#board-pending .board-entry")].map((card) => card.dataset["file"]!);
 const words = (selector: string): string[] => [...document.querySelectorAll<HTMLElement>(selector)].filter((one) => !one.closest("[hidden]")).map((one) => one.textContent ?? "");
 const card = (file: string): HTMLElement => document.querySelector<HTMLElement>(`#board-pending [data-file="${file}"]`)!;
+
+describe("the board's named reads", () => {
+  it("reads one at a time: a named read asked while one runs is made whole after it, so two disjoint changes both stand", async () => {
+    const places = { todo: [entry("a.md", "finding", 2), entry("b.md", "finding", 1)] };
+    const { view, backend, asked } = world(places);
+    await view.read();
+    const pending: ((part: BoardRead) => void)[] = [];
+    const boardNamed = vi.fn((_tab: string | undefined, _files: readonly string[]): Promise<BoardRead> => new Promise((done) => pending.push(done)));
+    Object.assign(backend, { boardNamed });
+    const event = (file: string, modified: number) => view.readNamed({ changed: [{ tab: TASKS_TAB, file: `todo/${file}`, modified }], tabs: false });
+    const a = event("a.md", 20), b = event("b.md", 10);
+    expect([boardNamed.mock.calls, asked]).toEqual([[[undefined, ["todo/a.md"]]], ["todo"]]);
+    places.todo = [entry("a.md", "finding", 20), entry("b.md", "finding", 10)];
+    pending[0]!(read(true, [entry("a.md", "finding", 20)]));
+    await Promise.all([a, b]);
+    expect([["a.md", "b.md"].map((f) => card(f).querySelector(".board-meta")?.textContent), asked]).toEqual([["t20", "t10"], ["todo", "todo"]]);
+  });
+
+  it("lays a named reply on the board as it stands when it comes: a late reply for one file never puts an older card over a newer", async () => {
+    const places = { todo: [entry("a.md", "finding", 1)] };
+    const { view, backend } = world(places);
+    await view.read();
+    const pending: ((part: BoardRead) => void)[] = [];
+    Object.assign(backend, { boardNamed: () => new Promise<BoardRead>((done) => pending.push(done)) });
+    const named = (modified: number) => view.readNamed({ changed: [{ tab: TASKS_TAB, file: "todo/a.md", modified }], tabs: false });
+    const older = named(20), newer = named(25);
+    expect(pending).toHaveLength(1);
+    places.todo = [entry("a.md", "finding", 25)];
+    pending[0]!(read(true, [entry("a.md", "finding", 20)]));
+    await Promise.all([older, newer]);
+    expect(card("a.md").querySelector(".board-meta")?.textContent).toBe("t25");
+  });
+
+  it("reads a failed named read's event whole once, so the file it named is fresh at once and stays fresh past another file's event", async () => {
+    const places = { todo: [entry("a.md", "finding", 2), entry("b.md", "finding", 1)] };
+    const { view, backend, asked } = world(places);
+    await view.read();
+    const boardNamed = vi.fn(async (_tab: string | undefined, files: readonly string[]): Promise<BoardRead> => read(true, places.todo.filter((one) => files.includes(`todo/${one.file}`))));
+    boardNamed.mockRejectedValueOnce(new Error("/board answered 503"));
+    Object.assign(backend, { boardNamed });
+    const event = (file: string, modified: number) => view.readNamed({ changed: [{ tab: TASKS_TAB, file: `todo/${file}`, modified }], tabs: false });
+    places.todo = [entry("a.md", "finding", 20), entry("b.md", "finding", 1)];
+    await event("a.md", 20);
+    const time = (file: string) => card(file).querySelector(".board-meta")?.textContent;
+    expect([time("a.md"), asked]).toEqual(["t20", ["todo", "todo"]]);
+    places.todo = [entry("a.md", "finding", 20), entry("b.md", "finding", 10)];
+    await event("b.md", 10);
+    expect([time("a.md"), time("b.md"), boardNamed.mock.calls.length, asked]).toEqual(["t20", "t10", 2, ["todo", "todo"]]);
+  });
+
+  it("leaves the board as drawn and throws nothing where a named read and the whole read after it both fail", async () => {
+    const { view, backend } = world({ todo: [entry("a.md", "finding", 2)] });
+    await view.read();
+    Object.assign(backend, { boardNamed: vi.fn(async (): Promise<BoardRead> => { throw new Error("/board answered 503"); }) });
+    backend.board.mockRejectedValueOnce(new Error("/board answered 503"));
+    await expect(view.readNamed({ changed: [{ tab: TASKS_TAB, file: "todo/a.md", modified: 20 }], tabs: false })).resolves.toBeUndefined();
+    expect([cards(), card("a.md").querySelector(".board-meta")?.textContent, backend.board.mock.calls.length]).toEqual([["a.md"], "t2", 2]);
+  });
+
+  it("reads the files an event named alone and patches them in, a file that left gone; a tab not read, a change of the tabs or a failed read each leave the rest to a whole read", async () => {
+    const { view, backend, asked } = world({ todo: [entry("c.md", "finding", 20), entry("f.md", "finding", 10)] });
+    await view.read();
+    const boardNamed = vi.fn(async (_tab: string | undefined, _files: readonly string[]): Promise<BoardRead> => read(true, [entry("f.md", "finding", 30), entry("g.md", "finding", 15)]));
+    Object.assign(backend, { boardNamed });
+    await view.readNamed({ changed: [{ tab: TASKS_TAB, file: "todo/f.md", modified: 30 }, { tab: TASKS_TAB, file: "todo/g.md", modified: 15 }, { tab: TASKS_TAB, file: "todo/c.md", modified: null }, { tab: "Unread", file: "x.md", modified: 1 }], tabs: false });
+    expect(boardNamed.mock.calls).toEqual([[undefined, ["todo/f.md", "todo/g.md", "todo/c.md"]]]);
+    expect([cards().sort(), card("f.md").querySelector(".board-meta")!.textContent, asked]).toEqual([["f.md", "g.md"], "t30", ["todo"]]);
+    // A named read that fails reads the board whole, as a change of the tabs does.
+    boardNamed.mockRejectedValueOnce(new Error("/board answered 503"));
+    await view.readNamed({ changed: [{ tab: TASKS_TAB, file: "todo/g.md", modified: null }], tabs: false });
+    expect([cards().sort(), asked]).toEqual([["c.md", "f.md"], ["todo", "todo"]]);
+    await view.readNamed({ changed: [], tabs: true });
+    expect(asked).toEqual(["todo", "todo", "todo"]);
+  });
+});
 
 describe("the board's base", () => {
   it("draws every file of 待办 as one list with no group's name, each its time, title and words, with no views, nothing to press but 复制 and nothing to answer, and counts nothing", async () => {
@@ -73,6 +150,21 @@ describe("the board's base", () => {
     const { view, asked } = world({ todo: many });
     await view.read();
     expect([cards().length, asked.length, asked[1]!.startsWith("todo<")]).toEqual([BOARD_PART + 3, 2, true]);
+  });
+
+  it("keeps the first part drawn, with nothing said, where the rest of a first read fails, and draws the whole board at the next read", async () => {
+    const many = Array.from({ length: BOARD_PART + 3 }, (_, n) => entry(`f${String(999 - n)}.md`, "finding", 1_000 - n));
+    const { view, backend } = world({ todo: many });
+    const whole = backend.board.getMockImplementation()!;
+    let tail = "fails";
+    backend.board.mockImplementation(async (before?: string) => { if (before !== undefined && tail === "fails") throw new Error("/board answered 503"); return whole(before); });
+    view.draw();
+    await view.read();
+    const said = (): string[] => words(".board-off [role=status], .board-empty, .board-failed");
+    expect([cards().length, view.shown, view.place, said().filter((one) => one !== "")]).toEqual([BOARD_PART, true, undefined, []]);
+    tail = "answers";
+    await view.read();
+    expect(cards().length).toBe(BOARD_PART + 3);
   });
 
   it("draws a card kept for the keyboard again when its row's words or title change under the same key, and another version as another card", async () => {
@@ -146,6 +238,18 @@ describe("the board's base", () => {
 });
 
 describe("quoting a card the board draws", () => {
+  it("names a drawn card's 引用 in the page's language when the language changes, its file unchanged", async () => {
+    let now: "en" | "zh" = "en";
+    const { view } = world({ todo: [entry("f.md", "finding", 10)] }, { quote: vi.fn(), language: () => now });
+    await view.read();
+    view.draw();
+    const press = card("f.md").querySelector<HTMLButtonElement>(".board-meta .board-quote")!;
+    const before = press.getAttribute("aria-label");
+    now = "zh";
+    view.draw();
+    expect([before, card("f.md").querySelector(".board-meta .board-quote")!.getAttribute("aria-label")]).toEqual(["Quote “Title of f.md”", text("zh", "quote.card", { words: "Title of f.md" })]);
+  });
+
   it("quotes a card whole from 引用 in its corner, by the board's name, and words selected in it with its title; none where no chat takes them", async () => {
     const quote = vi.fn();
     const { view } = world({ todo: [entry("f.md", "finding", 10)] }, { quote });
@@ -232,6 +336,105 @@ describe("the board's tabs", () => {
     expect([view.tab, (document.activeElement as HTMLElement).dataset["file"]]).toEqual(["Reports", "q/deep.md"]);
   });
 
+  describe("the way back after a page shows another tab's card", () => {
+    const plugin = { kind: "third", name: "example-watch" } as const;
+    const back = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('[data-key="board-back"]');
+    const row = (): Element[] => [...[...document.querySelectorAll<HTMLElement>(".board-frame")].find((one) => !one.hidden)!.querySelector(".frame-head")!.children];
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+    const shownBody = (): HTMLElement => [...document.querySelectorAll<HTMLElement>(".board-body")].find((one) => !one.hidden)!;
+    // Reports holds cards; Watch and 待办 hold pages, each under its address row.
+    const three = async () => {
+      const tabs = [TASKS_TAB, "Reports", "Watch"];
+      const others: Record<string, BoardEntry[]> = { Reports: [base("r.md", 5), base("q.md", 7)] };
+      const backend = {
+        board: vi.fn(async (_before?: string, tab = TASKS_TAB): Promise<BoardRead> => ({ shown: true, tab, tabs, entries: others[tab] ?? [], pages: [TASKS_TAB, "Watch"].map((one) => ({ tab: one, by: plugin })) })),
+        boardTab: vi.fn(async (): Promise<void> => {}),
+      };
+      const view = new BoardView({ backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: String, clock: String, day: () => "Today", changed: vi.fn(),
+        frame: { origin: "https://pages.example", appOrigin: "https://app.example", read: vi.fn(async () => ({ html: "<p>page</p>", by: plugin })) }, inSight: () => true }, () => "en");
+      document.body.append(view.head, view.page);
+      await view.read();
+      view.showTab("Reports");
+      return { view, backend };
+    };
+
+    it("draws an arrow alone at the start of the landing tab's address row, named for the tab left; pressed from the keyboard, that tab comes back at its place, the keyboard on its tab, and the key goes", async () => {
+      const { view } = await three();
+      shownBody().scrollTop = 120;
+      view.focusCard("Watch", "w.md", true);
+      expect([view.tab, row()[0] === back(), row()[1]?.classList.contains("frame-reload"), back()?.textContent, back()?.querySelector("svg") !== null, back()?.getAttribute("aria-label"), back()?.hasAttribute("title")])
+        .toEqual(["Watch", true, true, "", true, "Back: Reports", false]);
+      expect(view.head.contains(back())).toBe(false);
+      back()!.focus();
+      back()!.click();
+      expect([view.tab, shownBody().scrollTop, (document.activeElement as HTMLElement).getAttribute("role"), document.activeElement?.textContent, back()?.isConnected ?? false]).toEqual(["Reports", 120, "tab", "Reports", false]);
+    });
+
+    it("leaves the address row as it is when there is no way back, and draws no key on a landing tab that has no address row", async () => {
+      const { view } = await three();
+      view.showTab("Watch");
+      expect(row().map((one) => one.className)).toEqual(["page-icon f-icon frame-reload", "frame-by"]);
+      view.focusCard("Reports", "q.md", true);
+      expect([view.tab, back()?.isConnected ?? false]).toEqual(["Reports", false]);
+    });
+
+    it("draws no key for a card a chat's row opens, nor for a card on the tab already shown", async () => {
+      const { view } = await three();
+      view.focusCard("Watch", "w.md");
+      expect([view.tab, back()?.isConnected ?? false]).toEqual(["Watch", false]);
+      view.focusCard("Watch", "w.md", true);
+      expect(back()?.isConnected ?? false).toBe(false);
+    });
+
+    it("keeps one step: a second page's show names the tab it left, and the first is not kept", async () => {
+      const { view } = await three();
+      view.focusCard("Watch", "w.md", true);
+      view.focusCard(TASKS_TAB, "f.md", true);
+      expect([view.tab, row()[0] === back(), back()?.getAttribute("aria-label")]).toEqual([TASKS_TAB, true, "Back: Watch"]);
+      back()!.click();
+      expect([view.tab, back()?.isConnected ?? false]).toEqual(["Watch", false]);
+    });
+
+    it("goes once the seller chooses a tab by hand, or once the tab it names leaves the strip", async () => {
+      const { view, backend } = await three();
+      view.focusCard("Watch", "w.md", true);
+      document.querySelector<HTMLButtonElement>(".board-tabs [role=tab]")!.click();
+      expect([view.tab, back()?.isConnected ?? false]).toEqual([TASKS_TAB, false]);
+      view.showTab("Reports");
+      view.focusCard("Watch", "w.md", true);
+      expect(back()?.getAttribute("aria-label")).toBe("Back: Reports");
+      backend.board.mockImplementation(async (_before?: string, tab = TASKS_TAB): Promise<BoardRead> => ({ shown: true, tab, tabs: [TASKS_TAB, "Watch"], entries: [], pages: [{ tab: "Watch", by: plugin }] }));
+      await view.read();
+      expect([view.tab, back()?.isConnected ?? false]).toEqual(["Watch", false]);
+    });
+
+    it("stays and works when the seller presses the tab already shown", async () => {
+      const { view } = await three();
+      shownBody().scrollTop = 80;
+      view.focusCard("Watch", "w.md", true);
+      document.querySelector<HTMLButtonElement>(".board-tabs [role=tab][aria-selected=true]")!.click();
+      expect([view.tab, back()?.getAttribute("aria-label")]).toEqual(["Watch", "Back: Reports"]);
+      back()!.click();
+      expect([view.tab, shownBody().scrollTop, back()?.isConnected ?? false]).toEqual(["Reports", 80, false]);
+    });
+
+    it("goes once 「+」 makes a new board and shows it", async () => {
+      const { view } = await three();
+      view.focusCard("Watch", "w.md", true);
+      expect(back()?.getAttribute("aria-label")).toBe("Back: Reports");
+      document.querySelector<HTMLButtonElement>(".board-add")!.click();
+      await settle();
+      expect([view.tab, back()?.isConnected ?? false]).toEqual(["Board 1", false]);
+    });
+
+    it("goes once a file's tab opens in its place", async () => {
+      const { view } = await three();
+      view.focusCard("Watch", "w.md", true);
+      view.openFile("notes/a.md", "chat");
+      expect([view.file, back()?.isConnected ?? false]).toEqual(["notes/a.md", false]);
+    });
+  });
+
   it("goes to 待办 for a tab the board does not hold", async () => {
     const { view } = tabbed({ Reports: [base("r.md", 5)] }, [entry("p.md", "proposal", 10)]);
     await view.read();
@@ -244,6 +447,7 @@ describe("the base's own boards at the strip", () => {
   const card = (file: string, modified: number): BoardEntry => ({ file, place: "todo", modified, readable: false, title: `Title of ${file}`, body: "Words." });
   const own = (boards: Record<string, BoardEntry[]>, options: { readonly pages?: BoardRead["pages"]; readonly keptAt?: number; readonly store?: Map<string, string> } = {}) => {
     const held = new Map(Object.entries(boards));
+    const gone = new Map<string, BoardEntry[]>();
     const refuse: { next: BoardRefused | undefined } = { next: undefined };
     // Held, a change answers only once the test lets it: as a box a few hops away answers.
     const late: { hold: PromiseWithResolvers<void> | undefined } = { hold: undefined };
@@ -259,7 +463,8 @@ describe("the base's own boards at the strip", () => {
         if (refused !== undefined) throw refused;
         if (ask.op === "make") held.set(ask.tab, []);
         if (ask.op === "rename") { held.set(ask.to, held.get(ask.tab)!); held.delete(ask.tab); }
-        if (ask.op === "delete") held.delete(ask.tab);
+        if (ask.op === "restore") { held.set(ask.tab, gone.get(ask.tab)!); gone.delete(ask.tab); }
+        if (ask.op === "delete") { gone.set(ask.tab, held.get(ask.tab)!); held.delete(ask.tab); }
       }),
     };
     const store = options.store ?? new Map<string, string>();
@@ -276,6 +481,79 @@ describe("the base's own boards at the strip", () => {
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
   const note = (): string | null => { const one = document.querySelector<HTMLElement>(".tab-note"); return one === null || one.hidden ? null : one.textContent; };
 
+  it("keeps a board deleted, or made, while a read from before it runs, and reads the board once more", async () => {
+    const { view, backend, held } = own({ [TASKS_TAB]: [], "Board 1": [] });
+    await view.read();
+    // The box tells the page of every tab that comes or goes, and the page reads the board whole, a tab at a time: a slow tab holds it.
+    const slow = { hold: Promise.withResolvers<void>() };
+    const answer = backend.board.getMockImplementation()!;
+    backend.board.mockImplementation(async (before?: string, tab?: string) => { const read = await answer(before, tab); if (tab === "Board 1") await slow.hold.promise; return read; });
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    await settle();
+    const told = view.read();
+    await settle();
+    view.showTab("Board 2");
+    key(tabNamed("Board 2"), "Delete");
+    [...document.querySelector<HTMLDialogElement>("dialog.tab-ask")!.querySelectorAll("button")].find((one) => one.textContent === "Delete")!.click();
+    await settle();
+    expect([names(), held.has("Board 2")]).toEqual([["Board 1", TASKS_TAB], false]);
+    const reads = backend.board.mock.calls.length;
+    slow.hold.resolve();
+    await told;
+    expect([names(), backend.board.mock.calls.length > reads]).toEqual([["Board 1", TASKS_TAB], true]);
+    // A read whose first part was asked before a board is made does not take the board away.
+    slow.hold = Promise.withResolvers<void>();
+    const before = view.read();
+    await settle();
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    await settle();
+    slow.hold.resolve();
+    await before;
+    expect(names()).toEqual(["Board 1", "Board 2", TASKS_TAB]);
+  });
+
+  it("keeps a board made at the plus across a read from before it, and the tab the seller pressed while the box made it", async () => {
+    const { view, backend, late } = own({ [TASKS_TAB]: [], "Board 1": [] });
+    await view.read();
+    const slow = Promise.withResolvers<void>();
+    const answer = backend.board.getMockImplementation()!;
+    backend.board.mockImplementation(async (before?: string, tab?: string) => { const read = await answer(before, tab); if (tab === "Board 1") await slow.promise; return read; });
+    const reading = view.read();
+    await settle();
+    late.hold = Promise.withResolvers<void>();
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    tabNamed("Board 1").click();
+    late.hold.resolve();
+    await settle(); await settle();
+    const reads = backend.board.mock.calls.length;
+    slow.resolve();
+    await reading;
+    expect([view.tab, names(), backend.board.mock.calls.length > reads]).toEqual(["Board 1", ["Board 1", "Board 2", TASKS_TAB], true]);
+  });
+
+  it("keeps a board's new name while a read from before the rename ends, and shows the next read's", async () => {
+    const { view, backend } = own({ [TASKS_TAB]: [], Alpha: [], Zulu: [] });
+    await view.read();
+    // Each read of Zulu waits for the test, so the page is seen between the read from before the rename and the one after it.
+    const gates: PromiseWithResolvers<void>[] = [];
+    const answer = backend.board.getMockImplementation()!;
+    backend.board.mockImplementation(async (before?: string, tab?: string) => { const read = await answer(before, tab); if (tab === "Zulu") { const gate = Promise.withResolvers<void>(); gates.push(gate); await gate.promise; } return read; });
+    const told = view.read();
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
+    view.showTab("Alpha");
+    key(tabNamed("Alpha"), "F2");
+    document.querySelector<HTMLInputElement>(".tab-rename:not([hidden])")!.value = "Bravo";
+    key(document.querySelector<HTMLInputElement>(".tab-rename:not([hidden])")!, "Enter");
+    await settle();
+    expect(names()).toEqual(["Bravo", "Zulu", TASKS_TAB]);
+    gates[0]!.resolve();
+    await vi.waitFor(() => expect(gates).toHaveLength(2));
+    expect(names()).toEqual(["Bravo", "Zulu", TASKS_TAB]);
+    gates[1]!.resolve();
+    await told;
+    expect(names()).toEqual(["Bravo", "Zulu", TASKS_TAB]);
+  });
+
   it("makes 「Board {n}」 at the plus by the lowest number no board has, shows it empty, and gives its tab the keyboard", async () => {
     const { view, backend } = own({ [TASKS_TAB]: [entry("f.md", "finding", 10)], "Board 1": [], "Board 3": [] });
     await view.read();
@@ -286,6 +564,24 @@ describe("the base's own boards at the strip", () => {
     expect(backend.boardTab).toHaveBeenCalledWith({ op: "make", tab: "Board 2" });
     expect([view.tab, names(), document.activeElement]).toEqual(["Board 2", ["Board 1", "Board 2", "Board 3", TASKS_TAB], tabNamed("Board 2")]);
     expect(document.querySelector("#board-pending .board-empty:not([hidden]) > p")!.textContent).toBe(text("en", "board.neverYet"));
+  });
+
+  it("goes to a board made at the plus from a file's tab, and leaves the seller on a tab they pressed while the box answered", async () => {
+    const { view, late } = own({ [TASKS_TAB]: [], "Board 1": [] });
+    await view.read();
+    const selected = (): string | undefined => document.querySelector(".board-tabs [role=tab][aria-selected=true] .tab-label")?.textContent ?? undefined;
+    view.openFile("reports/w46.md", "chat");
+    expect(selected()).toBe("w46.md");
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    await settle();
+    expect([view.tab, selected(), document.activeElement]).toEqual(["Board 2", "Board 2", tabNamed("Board 2")]);
+    // Late, and the seller presses another tab meanwhile: their press stands, and the board made is on the strip.
+    late.hold = Promise.withResolvers<void>();
+    document.querySelector<HTMLButtonElement>(".board-add")!.click();
+    tabNamed("Board 1").click();
+    late.hold.resolve();
+    await settle(); await settle();
+    expect([selected(), names().includes("Board 3")]).toEqual(["Board 1", true]);
   });
 
   it("draws a board made at the plus once the box answers and reads nothing then; a board the box does not make is not drawn, the name said", async () => {
@@ -332,7 +628,7 @@ describe("the base's own boards at the strip", () => {
     expect([ask(), names()]).toEqual([null, ["Reports", "Watch", TASKS_TAB]]);
     late.hold.resolve();
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect([names(), view.tab, held.has("Reports"), backend.board.mock.calls.length - reads, view.page.querySelector(".unseen[role=status]")!.textContent]).toEqual([["Watch", TASKS_TAB], "Watch", false, 0, "Deleted “Reports”."]);
+    expect([names(), view.tab, held.has("Reports"), backend.board.mock.calls.length - reads, view.page.querySelector(".f-toast:not([hidden]) > span")!.textContent]).toEqual([["Watch", TASKS_TAB], "Watch", false, 0, "Deleted “Reports”."]);
   });
 
   it("sends one delete for a board confirmed twice before the box answers the first", async () => {
@@ -427,6 +723,22 @@ describe("the base's own boards at the strip", () => {
     field().dispatchEvent(new FocusEvent("blur"));
     await settle();
     expect([names(), view.tab]).toEqual([["Monthly", TASKS_TAB], "Monthly"]);
+  });
+
+  it("says under the tab a rename the box refused, the old name back: a name taken meanwhile once the field was left, else that it did not go through", async () => {
+    const { view, refuse } = own({ [TASKS_TAB]: [], Reports: [], Watch: [] });
+    await view.read();
+    const field = (): HTMLInputElement => document.querySelector<HTMLInputElement>(".tab-rename:not([hidden])")!;
+    view.showTab("Reports");
+    for (const [refusal, leave, said] of [["name_taken", true, "Name already in use"], ["box_not_running", false, "That did not go through. Try again."], ["too_often", true, "That did not go through. Try again."]] as const) {
+      refuse.next = new BoardRefused(refusal);
+      key(tabNamed("Reports"), "F2");
+      field().value = "Later";
+      field().dispatchEvent(new Event("input"));
+      if (leave) field().dispatchEvent(new FocusEvent("blur")); else key(field(), "Enter");
+      await settle();
+      expect([note(), names().includes("Reports"), document.querySelector(".tab-rename:not([hidden])")], refusal).toEqual([said, true, null]);
+    }
   });
 
   it("says under the field a name taken, a slash or a leading dot, the box's refusal of a name taken meanwhile too, and takes no name for a plugin's", async () => {
@@ -546,7 +858,77 @@ describe("the base's own boards at the strip", () => {
     await settle();
     expect(backend.boardTab).toHaveBeenLastCalledWith({ op: "delete", tab: "Reports", n: 3, newest: 9 });
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect([ask(), names(), view.tab, document.activeElement, view.page.querySelector(".unseen[role=status]")!.textContent]).toEqual([null, ["Watch", TASKS_TAB], "Watch", tabNamed("Watch"), "Deleted “Reports”."]);
+    expect([ask(), names(), view.tab, document.activeElement, view.page.querySelector<HTMLElement>(".f-toast:not([hidden]) > span")!.textContent]).toEqual([null, ["Watch", TASKS_TAB], "Watch", tabNamed("Watch"), "Deleted “Reports”."]);
+  });
+
+  describe("a delete's notice", () => {
+    const notice = (): HTMLElement => document.querySelector<HTMLElement>(".board-page > .f-toast")!;
+    const undo = (): HTMLButtonElement => notice().querySelector("button")!;
+    const remove = async (name: string): Promise<void> => {
+      key(tabNamed(name), "Delete");
+      [...document.querySelectorAll("dialog.tab-ask button")].find((one) => one.textContent === "Delete")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await settle();
+    };
+    const undoKey = (target: Element, init: KeyboardEventInit): KeyboardEvent => { const event = new KeyboardEvent("keydown", { key: "z", bubbles: true, cancelable: true, ...init }); target.dispatchEvent(event); return event; };
+
+    it("brings the board back at 撤销, in its place, shown, with its cards and the keyboard on its tab, and says so", async () => {
+      const store = new Map([["cmx-board-order:acct-1", JSON.stringify(["Watch", "Reports", "Notes"])]]);
+      const { view, backend } = own({ Notes: [], Reports: [card("r.md", 5)], Watch: [] }, { store });
+      await view.read();
+      view.showTab("Reports");
+      await remove("Reports");
+      expect([names(), notice().textContent, undo().textContent]).toEqual([["Watch", "Notes"], "Deleted “Reports”.Undo", "Undo"]);
+      undo().click();
+      await settle();
+      expect(backend.boardTab).toHaveBeenLastCalledWith({ op: "restore", tab: "Reports" });
+      expect([names(), view.tab, document.activeElement, notice().hidden, cards()]).toEqual([["Watch", "Reports", "Notes"], "Reports", tabNamed("Reports"), true, ["r.md"]]);
+      expect(JSON.parse(store.get("cmx-board-order:acct-1")!)).toEqual(["Watch", "Reports", "Notes"]);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(view.page.querySelector(".unseen[role=status]")!.textContent).toBe("Restored “Reports”.");
+    });
+
+    it.each([{ metaKey: true }, { ctrlKey: true }])("does the same at %o with Z in the column, and nothing in a field, with Shift, or once the notice is gone", async (keys) => {
+      const { view, backend } = own({ Reports: [], Watch: [] });
+      await view.read();
+      view.showTab("Reports");
+      await remove("Reports");
+      const field = document.createElement("input");
+      view.page.append(field);
+      expect([undoKey(field, keys).defaultPrevented, undoKey(tabNamed("Watch"), { ...keys, shiftKey: true }).defaultPrevented, backend.boardTab.mock.calls.length]).toEqual([false, false, 1]);
+      expect(undoKey(tabNamed("Watch"), keys).defaultPrevented).toBe(true);
+      await settle();
+      expect([names(), undoKey(tabNamed("Watch"), keys).defaultPrevented, backend.boardTab.mock.calls.length]).toEqual([["Reports", "Watch"], false, 2]);
+    });
+
+    it("stays where the box brings nothing back, 撤销 to be pressed again, and is gone after eight seconds", async () => {
+      const { view, refuse } = own({ Reports: [], Watch: [] });
+      await view.read();
+      view.showTab("Reports");
+      vi.useFakeTimers();
+      try {
+        key(tabNamed("Reports"), "Delete");
+        [...document.querySelectorAll<HTMLElement>("dialog.tab-ask button")].find((one) => one.textContent === "Delete")!.click();
+        await vi.advanceTimersByTimeAsync(0);
+        refuse.next = new BoardRefused("name_taken");
+        undo().click();
+        await vi.advanceTimersByTimeAsync(7_900);
+        expect([names(), notice().hidden]).toEqual([["Watch"], false]);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(notice().hidden).toBe(true);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("is replaced by a second delete, so 撤销 brings the last one back", async () => {
+      const { view, backend } = own({ Notes: [], Reports: [], Watch: [] });
+      await view.read();
+      view.showTab("Notes");
+      await remove("Notes");
+      await remove("Reports");
+      undo().click();
+      await settle();
+      expect(backend.boardTab).toHaveBeenLastCalledWith({ op: "restore", tab: "Reports" });
+      expect([names(), undo().textContent]).toEqual([["Reports", "Watch"], "Undo"]);
+    });
   });
 
   it("draws no plus, no × and no field while cx's computer sleeps and the board is a kept read", async () => {
@@ -629,6 +1011,24 @@ describe("the base's own boards at the strip", () => {
     view.draw();
     expect([view.fresh, !tabNamed("Notes").querySelector<HTMLElement>(".tab-dot")!.hidden, JSON.parse(store.get("cmx-board-seen:acct-1")!)]).toEqual([false, false, { [TASKS_TAB]: 0, Reports: 5, Notes: 7 }]);
   });
+
+  it("refuses a page's rows `changed` for a tab the board's last read could not read, which holds its rows from before, until a read reads it", async () => {
+    const { view, backend, held } = own({ [TASKS_TAB]: [], Notes: [card("n.md", 7)] });
+    await view.read();
+    expect((await view.rows("Notes", undefined, 20)).rows.map((row) => row.file)).toEqual(["n.md"]);
+    held.set("Notes", [card("m.md", 9), card("n.md", 7)]);
+    const live = backend.board.getMockImplementation()!;
+    backend.board.mockImplementation(async (before, tab = TASKS_TAB) => {
+      if (tab === "Notes") throw new Error("board_unreadable");
+      return live(before, tab);
+    });
+    await view.read();
+    const reason = await view.rows("Notes", undefined, 20).then(() => "answered", (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    expect(reason).toBe("changed");
+    backend.board.mockImplementation(live);
+    await view.read();
+    expect((await view.rows("Notes", undefined, 20)).rows.map((row) => row.file)).toEqual(["m.md", "n.md"]);
+  });
 });
 
 describe("a file the board cannot draw", () => {
@@ -664,6 +1064,23 @@ describe("the board while cx's computer is off", () => {
   /** The seller's system asking for less transparency, which takes the glass away: way A. */
   const lessGlass = (less: boolean): void => { vi.stubGlobal("matchMedia", (query: string) => ({ matches: less && query.includes("prefers-reduced-transparency"), media: query, addEventListener: () => {}, removeEventListener: () => {} })); };
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("says a first read lost over a computer that is on as a page that did not load says it, at that read's end, and breathes while 重试's read runs", async () => {
+    const view = new BoardView({
+      backend: { board: vi.fn(async (): Promise<BoardRead> => { throw new TypeError("Failed to fetch"); }) }, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: (time) => `t${time}`, clock: (time) => `c${time}`, day: () => "Today", changed: () => {},
+      computer: { off: () => undefined, wake: vi.fn(), help: "mailto:help@example.com", floor: () => [] },
+    }, () => "en");
+    document.body.append(view.head, view.page);
+    const drawn = (): unknown => [view.place, place().hidden, place().querySelector("[role=status]")!.textContent, words(".board-off .frame-note:not([hidden]) .frame-words, .board-off .frame-note:not([hidden]) button")];
+    view.draw();
+    expect(drawn()).toEqual(["reading", false, "Loading", []]);
+    await view.read();
+    expect(drawn()).toEqual(["lost", false, "This page did not load.", ["This page did not load.", "Try again"]]);
+    place().querySelector<HTMLButtonElement>(".frame-note button")!.click();
+    expect(drawn()).toEqual(["reading", false, "Loading", []]);
+    await view.read();
+    expect(drawn()).toEqual(["lost", false, "This page did not load.", ["This page did not load.", "Try again"]]);
+  });
 
   it("puts the one line and the press in the board's place, the strip standing, and nothing of a board drawn, made or handed over, where there is no glass", async () => {
     lessGlass(true);
@@ -757,14 +1174,14 @@ describe("the board while cx's computer is off", () => {
       off.now = undefined;
       view.draw();
       await vi.advanceTimersByTimeAsync(100);
-      const said = [...document.querySelectorAll<HTMLElement>(".board-page > [role=status]")].map((one) => one.textContent);
+      const said = [...document.querySelectorAll<HTMLElement>(".board-page > .unseen[role=status]")].map((one) => one.textContent);
       expect([said, document.activeElement?.getAttribute("role"), place().hidden]).toEqual([["cx's computer is on"], "tab", true]);
       view.draw();
       await vi.advanceTimersByTimeAsync(100);
-      expect([...document.querySelectorAll<HTMLElement>(".board-page > [role=status]")].map((one) => one.textContent)).toEqual(["cx's computer is on"]);
+      expect([...document.querySelectorAll<HTMLElement>(".board-page > .unseen[role=status]")].map((one) => one.textContent)).toEqual(["cx's computer is on"]);
       // Said once, then gone: a page switched to the other language later reads no line left in this one.
       await vi.advanceTimersByTimeAsync(1500);
-      expect([...document.querySelectorAll<HTMLElement>(".board-page > [role=status]")].map((one) => one.textContent)).toEqual([""]);
+      expect([...document.querySelectorAll<HTMLElement>(".board-page > .unseen[role=status]")].map((one) => one.textContent)).toEqual([""]);
     } finally { vi.useRealTimers(); }
   });
 
@@ -807,11 +1224,11 @@ describe("the board while cx's computer is off", () => {
 
 describe("the strip's order and the plugins' boards", () => {
   const plugin = { kind: "third", name: "example-restock" } as const;
-  type StripOptions = { readonly plugins?: readonly string[]; readonly store?: Map<string, string>; readonly entries?: Map<string, BoardEntry[]>; readonly off?: { now: Off | undefined }; readonly refuse?: boolean };
+  type StripOptions = { readonly plugins?: readonly string[]; readonly store?: Map<string, string>; readonly entries?: Map<string, BoardEntry[]>; readonly off?: { now: Off | undefined }; readonly refuse?: boolean; readonly counts?: BoardRead["counts"] };
   const strip = (boards: readonly string[], options: StripOptions = {}) => {
     const store = options.store ?? new Map<string, string>();
     const backend = {
-      board: vi.fn(async (_before?: string, tab = TASKS_TAB): Promise<BoardRead> => ({ shown: true, tab, tabs: [...boards], entries: [...(options.entries?.get(tab) ?? [])], pages: (options.plugins ?? []).map((one) => ({ tab: one, by: plugin })) })),
+      board: vi.fn(async (_before?: string, tab = TASKS_TAB): Promise<BoardRead> => ({ shown: true, tab, tabs: [...boards], entries: [...(options.entries?.get(tab) ?? [])], pages: (options.plugins ?? []).map((one) => ({ tab: one, by: plugin })), ...(options.counts === undefined ? {} : { counts: options.counts }) })),
       boardTab: vi.fn(async () => { if (options.refuse === true) throw new Error("/board/tab answered 500"); }),
     };
     const storage = { keys: () => [...store.keys()], read: (key: string) => store.get(key) ?? null, write: (key: string, value: string) => { store.set(key, value); }, remove: (key: string) => { store.delete(key); } };
@@ -993,13 +1410,38 @@ describe("the strip's order and the plugins' boards", () => {
   });
 
   it("puts no dot on 插件看板 for a board's last count alone, and keeps the count beside the row's dot", async () => {
-    const store = new Map<string, string>([["cmx-board-counts:acct-1", JSON.stringify({ Restock: [3] })], ["cmx-board-unpinned:acct-1", JSON.stringify(["Restock"])]]);
-    const { view } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"], store });
+    const store = new Map<string, string>([["cmx-board-unpinned:acct-1", JSON.stringify(["Restock"])]]);
+    const { view } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"], store, counts: { Restock: { n: 3 } } });
     await view.read();
     const row = (): HTMLElement => { if (plugs().getAttribute("aria-expanded") !== "true") plugs().click(); return document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!; };
     expect([row().querySelector(".page-count")!.textContent, row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual(["3", true, "Plugin boards"]);
     view.doorMarked("Restock");
     expect([row().querySelector(".page-count")!.textContent, row().querySelector<HTMLElement>(".tab-dot")!.hidden, row().getAttribute("aria-label")]).toEqual(["3", false, "Restock, new"]);
+  });
+
+  it("draws the cards kept for the module's tab under the glass on a cold open with the computer off, though a page draws the tab, and the page it holds from this visit once it has one", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const kept = new Map([[TASKS_TAB, [entry("a.md", "finding", 5), entry("b.md", "finding", 4)]]]);
+    const off = { now: "off" as Off | undefined };
+    const cold = strip([TASKS_TAB], { plugins: [TASKS_TAB], entries: kept, off, counts: { [TASKS_TAB]: { n: 85, words: "29 to answer, 56 to read" } } });
+    cold.page.mockRejectedValue(new Error("/board/page answered 503 box_not_running"));
+    await cold.view.read();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    cold.view.draw();
+    const pending = document.querySelector<HTMLElement>("#board-pending")!;
+    const frame = document.querySelector<HTMLElement>("#board-frame")!;
+    expect([pending.hidden, pending.inert, cards(), frame.hidden, document.querySelector<HTMLElement>(".board-off .off-shape")!.hidden, cold.view.count]).toEqual([false, true, ["a.md", "b.md"], true, true, 85]);
+    document.body.replaceChildren();
+    // A page this visit holds stays what it drew under the glass.
+    const warm = { now: undefined as Off | undefined };
+    const held = strip([TASKS_TAB], { plugins: [TASKS_TAB], entries: kept, off: warm });
+    await held.view.read();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    held.view.draw();
+    warm.now = "off";
+    held.view.draw();
+    expect([document.querySelector<HTMLElement>("#board-pending")!.hidden, document.querySelector<HTMLElement>("#board-frame")!.hidden]).toEqual([true, false]);
+    vi.unstubAllGlobals();
   });
 
   it("takes a plugin's board off the strip and brings it back while the computer is off; the base's own keep no × then", async () => {
@@ -1054,11 +1496,49 @@ describe("the strip's order and the plugins' boards", () => {
     expect([names(), view.tab]).toEqual([["C", "A", "B"], "A"]);
   });
 
+  it("gives a tab not shown its × for a pointer that hovers: it works on that tab, the tab shown stays shown and gets the keyboard back", async () => {
+    const off = { now: undefined as Off | undefined };
+    const { view, backend } = strip([TASKS_TAB, "A", "B", "Ads"], { plugins: ["Ads"], off });
+    await view.read();
+    view.showTab("A");
+    const wrap = (name: string): HTMLElement => tabNamed(name).parentElement!;
+    const cross = (name: string): HTMLButtonElement => wrap(name).querySelector<HTMLButtonElement>(".tab-close")!;
+    const marked = (): string[] => names().filter((name) => wrap(name).classList.contains("closes"));
+    // The × of a tab not shown stays out of a touch screen's strip (its `hidden`), and the class lets a hovering pointer draw it.
+    expect([marked(), cross("B").hidden, cross("A").hidden]).toEqual([[TASKS_TAB, "B", "Ads"], true, false]);
+    const ask = (): HTMLDialogElement | null => document.querySelector<HTMLDialogElement>("dialog.tab-ask");
+    cross("B").click();
+    expect([ask()!.querySelector("h2")!.textContent, view.tab]).toEqual(["Delete “B”?", "A"]);
+    key(ask()!, "Escape");
+    expect([ask(), view.tab, document.activeElement]).toEqual([null, "A", tabNamed("A")]);
+    cross("B").click();
+    document.querySelector<HTMLButtonElement>("dialog.tab-ask .tab-ask-acts button:last-child")!.click();
+    await settle();
+    expect([names(), view.tab, document.activeElement, (backend.boardTab.mock.calls[0] as readonly unknown[] | undefined)?.[0]]).toMatchObject([[TASKS_TAB, "A", "Ads"], "A", tabNamed("A"), { op: "delete", tab: "B" }]);
+    cross("Ads").click();
+    expect([names(), view.tab, document.activeElement]).toEqual([[TASKS_TAB, "A"], "A", tabNamed("A")]);
+    // The computer off: a plugin's board still leaves the strip, the base's own keep no ×, shown or not.
+    plugs().click();
+    document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!.click();
+    view.showTab("A");
+    off.now = "off";
+    view.draw();
+    expect([marked(), cross("A").hidden]).toEqual([["Ads"], true]);
+  });
+
   it("says no board is open where the board has none, and names the pane by its heading", async () => {
     const { view } = strip([]);
     await view.read();
     expect([[...document.querySelectorAll("#board-pending .board-empty > :is(h3, p)")].map((one) => one.textContent), document.querySelector("#board-pending")!.getAttribute("aria-labelledby"), document.getElementById("board-empty-title")?.textContent])
       .toEqual([[text("en", "board.noneOpenTitle"), text("en", "board.neverYet")], "board-empty-title", text("en", "board.noneOpenTitle")]);
+  });
+
+  it("ends a page's show of a card on a board a page draws as a press on its tab does, the keyboard on that tab's button", async () => {
+    const { view } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"] });
+    await view.read();
+    view.showTab(TASKS_TAB);
+    view.focusCard("Restock", "a.md", true);
+    expect([view.tab, document.activeElement === tabNamed("Restock")]).toEqual(["Restock", true]);
   });
 
   it("lets the page of a board off the strip go, and loads it again when it comes back", async () => {
@@ -1091,5 +1571,294 @@ describe("the strip's order and the plugins' boards", () => {
     off.now = undefined;
     await view.read();
     expect(page.mock.calls.length).toBe(reads + 1);
+  });
+});
+
+describe("the module's tab, as its package declares it", () => {
+  it("draws the read naming no tab as the tab cx-board-tasks draws its page on, reads it once, and shows it first", async () => {
+    const asked: (string | undefined)[] = [];
+    const inbox = { tab: "inbox", by: { kind: "ours", name: "cx-board-tasks", package: TASKS_PACKAGE } } as const;
+    const backend = {
+      board: vi.fn(async (_before?: string, tab?: string): Promise<BoardRead> => {
+        asked.push(tab);
+        return { ...read(true, tab === undefined ? [entry("restock.md", "finding", 5)] : [entry("week.md", "finding", 4)]), tabs: ["Reports", "inbox"], pages: [inbox] };
+      }),
+    };
+    const view = new BoardView({ backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: (time) => `t${time}`, clock: (time) => `c${time}`, day: () => "Today", changed: () => {} }, () => "en");
+    document.body.append(view.head, view.page);
+    await view.read();
+    expect([asked, view.tasksTab, view.tab, view.tabOf(TASKS_PACKAGE), view.tabOf("@comchatx/cx-subagents")]).toEqual([[undefined, "Reports"], "inbox", "inbox", "inbox", undefined]);
+  });
+});
+
+describe("a page's rows", () => {
+  const settled = async (): Promise<void> => { for (let n = 0; n < 10; n += 1) await new Promise((done) => setTimeout(done, 0)); };
+
+  it("answers a part of a tab's rows with each file's text from the board's read, and a rows asked while a read is under way the tab after that read, not its first part", async () => {
+    // In the module's order, by name, the last name first.
+    const todo = Array.from({ length: 45 }, (_, k) => entry(`c${99 - k}.md`, "finding", 1_000 - k, { text: `# Card ${k}` }));
+    const { view, backend } = world({ todo });
+    await view.read();
+    const first = await view.rows(TASKS_TAB, undefined, 20);
+    expect([first.rows.length, first.rows[0], first.next]).toEqual([20, { file: "c99.md", modified: 1_000, text: "# Card 0" }, "1:c80.md"]);
+    expect(await view.rows(TASKS_TAB, "1:c60.md", 20)).toEqual({ rows: todo.slice(40).map(({ file, modified, text }) => ({ file, modified, text })) });
+    todo.unshift(entry("z-new.md", "finding", 2_000, { text: "# New" }));
+    let release!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    const answer = backend.board.getMockImplementation()!;
+    backend.board.mockImplementation(async (before?: string) => { if (before !== undefined) await held; return await answer(before); });
+    const reading = view.read();
+    let got: unknown;
+    const asked = view.rows(TASKS_TAB, undefined, 20).then((value) => { got = value; return value; });
+    await settled();
+    expect(got).toBeUndefined();
+    release();
+    await reading;
+    expect([(await asked).rows[0], (await asked).rows.length, (await asked).next]).toEqual([{ file: "z-new.md", modified: 2_000, text: "# New" }, 20, "2:c81.md"]);
+  });
+
+  it("answers no row from before a change a page asked after: a read that fails since leaves the board as drawn and refuses the page's rows `changed`", async () => {
+    const todo = [entry("a.md", "finding", 3, { text: "# Before" })];
+    const { view, backend } = world({ todo });
+    await view.read();
+    expect((await view.rows(TASKS_TAB, undefined, 20)).rows).toEqual([{ file: "a.md", modified: 3, text: "# Before" }]);
+    todo[0] = entry("a.md", "finding", 4, { text: "# After" });
+    backend.board.mockRejectedValueOnce(new Error("/board answered 503"));
+    void view.read();
+    const reason = await view.rows(TASKS_TAB, undefined, 20).then(() => "answered", (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    expect(reason).toBe("changed");
+    await view.read();
+    expect((await view.rows(TASKS_TAB, undefined, 20)).rows).toEqual([{ file: "a.md", modified: 4, text: "# After" }]);
+  });
+
+  it("keeps a series of parts to one read: a part asked after a read since refuses `changed`, so no file comes twice and none is skipped", async () => {
+    const todo = Array.from({ length: 45 }, (_, k) => entry(`c${99 - k}.md`, "finding", 1_000 - k));
+    const { view } = world({ todo });
+    await view.read();
+    const first = await view.rows(TASKS_TAB, undefined, 20);
+    // The cursor's own file goes, and a new file lands ahead of the next part: the next part of the old series would repeat or skip.
+    todo.splice(19, 1);
+    todo.splice(19, 0, entry("c79a.md", "finding", 5_000));
+    await view.read();
+    const reason = await view.rows(TASKS_TAB, first.next, 20).then(() => "answered", (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    expect(reason).toBe("changed");
+    const files: string[] = [];
+    for (let after: string | undefined, part = 0; part < 5; part += 1) { const one = await view.rows(TASKS_TAB, after, 20); files.push(...one.rows.map((row) => row.file)); if (one.next === undefined) break; after = one.next; }
+    expect([files.length, new Set(files).size, files.includes("c79a.md"), files.includes("c80.md")]).toEqual([45, 45, true, false]);
+  });
+
+  it("gives the tab's files as each part found them, and the whole tab in the series read after the board's `files` word for a write, whether that word comes during the read or after it", async () => {
+    const todo = Array.from({ length: 22 }, (_, k) => entry(`c${99 - k}.md`, "finding", 1_000 - k));
+    const { view, backend } = world({ todo });
+    // The box's parts newest first by time, each after the last one's time: a file written between two parts moves ahead of the cursor.
+    let between: (() => void) | undefined;
+    backend.board.mockImplementation(async (before?: string) => {
+      if (before !== undefined) { const write = between; between = undefined; write?.(); }
+      const all = [...todo].sort((a, b) => b.modified - a.modified || (b.file < a.file ? -1 : 1)).filter((one) => afterCursor(entryCursor(one), before === undefined ? undefined : readCursor(before), true));
+      const part = all.slice(0, BOARD_PART);
+      return read(true, part, BOARD_PART < all.length ? writeCursor(entryCursor(part.at(-1)!)) : undefined);
+    });
+    const promote = (file: string, at: number): void => { todo[todo.findIndex((one) => one.file === file)] = entry(file, "finding", at); };
+    const series = async (): Promise<string[]> => {
+      const files: string[] = [];
+      for (let after: string | undefined, part = 0; part < 5; part += 1) { const one = await view.rows(TASKS_TAB, after, 20); files.push(...one.rows.map((row) => row.file)); if (one.next === undefined) break; after = one.next; }
+      return files;
+    };
+    between = () => promote("c79.md", 5_000);
+    await view.read();
+    const found = await series();
+    expect([found.length, found.includes("c79.md")]).toEqual([21, false]);
+    // The write's word comes after the read: the page hears `files` and the board reads again.
+    view.filesChanged();
+    void view.read();
+    const whole = await series();
+    expect([whole.length, new Set(whole).size, whole[0]]).toEqual([22, 22, "c79.md"]);
+    // The word comes while the read that misses the write is still out: it is read once more, not taken as read.
+    between = () => { promote("c78.md", 6_000); view.filesChanged(); void view.read(); };
+    void view.read();
+    const after = await series();
+    expect([after.length, new Set(after).size, after[0]]).toEqual([22, 22, "c78.md"]);
+  });
+
+  it("refuses a series from before a named read laid its files on the tab: the moved file is in the fresh series, never skipped", async () => {
+    let notes = Array.from({ length: 22 }, (_, k) => entry(`n${String(k).padStart(2, "0")}.md`, "finding", 1_000 - k));
+    const backend = {
+      board: vi.fn(async (_before?: string, tab?: string): Promise<BoardRead> => ({ shown: true, tab: tab ?? TASKS_TAB, tabs: [TASKS_TAB, "Notes"], entries: tab === "Notes" ? [...notes] : [] })),
+      boardNamed: vi.fn(async (_tab: string | undefined, files: readonly string[]): Promise<BoardRead> => read(true, notes.filter((one) => files.includes(one.file)))),
+    };
+    const view = new BoardView({ backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: String, clock: String, day: () => "Today", changed: vi.fn() }, () => "en");
+    document.body.append(view.head, view.page);
+    await view.read();
+    const first = await view.rows("Notes", undefined, 20);
+    expect(first.rows.map((row) => row.file).at(-1)).toBe("n19.md");
+    // The oldest file is written again: its named read lays it at the head of the tab, before the series' cursor.
+    notes = [entry("n21.md", "finding", 5_000), ...notes.filter((one) => one.file !== "n21.md")];
+    await view.readNamed({ changed: [{ tab: "Notes", file: "n21.md", modified: 5_000 }], tabs: false });
+    expect(backend.boardNamed).toHaveBeenCalledTimes(1);
+    const reason = await view.rows("Notes", first.next, 20).then((part) => `answered ${[...first.rows, ...part.rows].length}`, (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    expect(reason).toBe("changed");
+    const files: string[] = [];
+    for (let after: string | undefined, part = 0; part < 5; part += 1) { const one = await view.rows("Notes", after, 20); files.push(...one.rows.map((row) => row.file)); if (one.next === undefined) break; after = one.next; }
+    expect([files.length, new Set(files).size, files[0]]).toEqual([22, 22, "n21.md"]);
+  });
+
+  it("answers a page's rows with both files after a named read that failed and read the board whole, then a named read of another", async () => {
+    let notes = [entry("a.md", "finding", 20, { text: "# A before" }), entry("b.md", "finding", 10, { text: "# B before" })];
+    const backend = {
+      board: vi.fn(async (_before?: string, tab?: string): Promise<BoardRead> => ({ shown: true, tab: tab ?? TASKS_TAB, tabs: [TASKS_TAB, "Notes"], entries: tab === "Notes" ? [...notes] : [] })),
+      boardNamed: vi.fn(async (_tab: string | undefined, files: readonly string[]): Promise<BoardRead> => read(true, notes.filter((one) => files.includes(one.file)))),
+    };
+    const view = new BoardView({ backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: String, clock: String, day: () => "Today", changed: vi.fn() }, () => "en");
+    document.body.append(view.head, view.page);
+    const words = async (): Promise<(string | undefined)[]> => (await view.rows("Notes", undefined, 20)).rows.map((row) => row.text);
+    await view.read();
+    // A is written and its named read fails: the board is read whole once, and the page's rows carry A as it is now.
+    notes = [entry("a.md", "finding", 30, { text: "# A after" }), notes[1]!];
+    backend.boardNamed.mockRejectedValueOnce(new Error("/board answered 503"));
+    const whole = backend.board.mock.calls.length;
+    await view.readNamed({ changed: [{ tab: "Notes", file: "a.md", modified: 30 }], tabs: false });
+    expect(backend.board.mock.calls.length).toBeGreaterThan(whole);
+    expect(await words()).toEqual(["# A after", "# B before"]);
+    // B is written and read by name: the rows carry both as they are now.
+    notes = [entry("b.md", "finding", 40, { text: "# B after" }), notes[0]!];
+    await view.readNamed({ changed: [{ tab: "Notes", file: "b.md", modified: 40 }], tabs: false });
+    expect(await words()).toEqual(["# B after", "# A after"]);
+  });
+
+  it("refuses a page's rows while the board is not shown or the tab is not held, and while the computer sleeps, as a list is", async () => {
+    const reason = (promise: Promise<unknown>): Promise<string> => promise.then(() => "answered", (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    const hidden = world({ todo: [entry("a.md", "finding", 3)] }, { shown: false });
+    await hidden.view.read();
+    expect(await reason(hidden.view.rows(TASKS_TAB, undefined, 20))).toBe("no_tab");
+    const shown = world({ todo: [entry("a.md", "finding", 3)] });
+    await shown.view.read();
+    expect(await reason(shown.view.rows("Elsewhere", undefined, 20))).toBe("no_tab");
+    shown.backend.board.mockImplementation(async () => ({ shown: true, keptAt: 5, entries: [entry("a.md", "finding", 3)] }));
+    await shown.view.read();
+    expect(await reason(shown.view.rows(TASKS_TAB, undefined, 20))).toBe("box_not_running");
+  });
+});
+
+describe("the board's first part", () => {
+  const maker = { kind: "ours", name: "cx-board-tasks", package: TASKS_PACKAGE } as const;
+  const first = (more: Partial<BoardRead> = {}): BoardRead => ({
+    shown: true, tab: TASKS_TAB, tabs: [TASKS_TAB, "Reports"], entries: [entry("first.md", "finding", 8), entry("second.md", "finding", 7)],
+    pages: [{ tab: TASKS_TAB, by: maker }], counts: { [TASKS_TAB]: { n: 85, words: "29 to answer, 56 to read" } }, root: "board/the-root", ...more,
+  });
+  const held = <T>() => { let end!: (value: T) => void; const answer = new Promise<T>((done) => { end = done; }); return { end, answer }; };
+
+  it("takes the board's count and its pages' root with its first part, while the rest of the board is still out; a page's rows wait for the whole read", async () => {
+    for (const off of ["off", undefined] as const) {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+      const roots: (string | undefined)[] = [];
+      const show = BoardFrame.prototype.show;
+      const spied = vi.spyOn(BoardFrame.prototype, "show").mockImplementation(function (this: BoardFrame, tab, by) { roots.push(this.ports.root?.()); show.call(this, tab, by); });
+      const answered = held<BoardRead>(), other = held<BoardRead>();
+      const board = vi.fn((_before?: string, tab?: string) => (tab === undefined ? answered.answer : other.answer));
+      const view = new BoardView({
+        backend: { board }, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: String, clock: String, day: () => "Today", changed: vi.fn(), inSight: () => true,
+        frame: { origin: "https://pages.example", appOrigin: "https://app.example", read: vi.fn(async () => ({ html: "<p>A page</p>", by: maker })) },
+        computer: { off: () => off, wake: vi.fn(), help: "mailto:help@example.invalid", floor: () => [] },
+      }, () => "en");
+      document.body.append(view.head, view.page);
+      view.draw();
+      const reading = view.read();
+      answered.end(first(off === "off" ? { keptAt: 30 } : {}));
+      await vi.waitFor(() => expect(board).toHaveBeenCalledWith(undefined, "Reports"));
+      const rows = view.rows(TASKS_TAB, undefined, BOARD_PART);
+      let rowsAnswered = false;
+      void rows.then(() => { rowsAnswered = true; }, () => undefined);
+      await new Promise((done) => setTimeout(done, 0));
+      expect([off, view.count, roots.every((root) => root === undefined || root === "board/the-root"), off === undefined ? roots.at(-1) : "none shown", rowsAnswered]).toEqual([off, 85, true, off === undefined ? "board/the-root" : "none shown", false]);
+      other.end({ shown: true, entries: [] });
+      await reading;
+      if (off === undefined) expect((await rows).rows.map((row) => row.file)).toEqual(["first.md", "second.md"]);
+      spied.mockRestore();
+      vi.unstubAllGlobals();
+      document.body.replaceChildren();
+    }
+  });
+});
+
+describe("a tab a package's page draws, read by its first part", () => {
+  const plugin = { kind: "third", name: "example-guard" } as const;
+  // The box's list, newest first, a part at a time after a cursor, as the steward answers it.
+  const paged = (tabs: Map<string, BoardEntry[]>, pages: NonNullable<BoardRead["pages"]>) => vi.fn(async (before?: string, tab = TASKS_TAB): Promise<BoardRead> => {
+    const all = tabs.get(tab) ?? [];
+    const cursor = before === undefined ? undefined : readCursor(before);
+    const after = cursor === undefined ? all : all.filter((one) => one.modified < cursor.modified || (one.modified === cursor.modified && one.file < cursor.name));
+    const part = after.slice(0, BOARD_PART);
+    const last = part.at(-1);
+    return { shown: true, tab, tabs: [...tabs.keys()].sort(), entries: part, pages, ...(after.length > BOARD_PART && last !== undefined ? { next: writeCursor({ modified: last.modified, name: last.file }) } : {}) };
+  });
+  const files = (n: number, from: number): BoardEntry[] => Array.from({ length: n }, (_, k) => entry(`helper-${String(from - k)}.md`, "finding", from - k, { text: `# Helper ${String(k)}` }));
+  const board = (tabs: Map<string, BoardEntry[]>, pages: NonNullable<BoardRead["pages"]>, store = new Map<string, string>(), framed = true) => {
+    const backend = { board: paged(tabs, pages), boardTab: vi.fn(async () => {}) };
+    const storage = { keys: () => [...store.keys()], read: (key: string) => store.get(key) ?? null, write: (key: string, value: string) => { store.set(key, value); }, remove: (key: string) => { store.delete(key); } };
+    const view = new BoardView({ backend, say: (key: StringKey, values) => text("en", key, values), now: () => 1_000, time: String, clock: String, day: () => "Today", changed: vi.fn(),
+      ...(framed ? { frame: { origin: "https://pages.example", appOrigin: "https://app.example", read: vi.fn(async () => ({ html: "<p>page</p>", by: plugin })) } } : {}), store: storage, account: () => "acct-1", inSight: () => true }, () => "en");
+    document.body.append(view.head, view.page);
+    return { view, backend };
+  };
+  const asks = (backend: { board: ReturnType<typeof paged> }, tab: string): number => backend.board.mock.calls.filter(([, one]) => (one ?? TASKS_TAB) === tab).length;
+
+  it("asks one part of a 600-file tab a package's page draws at a whole read, and every part of a tab cx draws and of a base tab", async () => {
+    const tabs = new Map([[TASKS_TAB, []], ["Helpers", files(600, 100_000)], ["Notes", files(600, 50_000)], ["Reports", files(45, 10_000)]]);
+    const { view, backend } = board(tabs, [{ tab: "Helpers", by: plugin }, { tab: "Notes", by: { kind: "cx" } }]);
+    await view.read();
+    expect([asks(backend, "Helpers"), asks(backend, "Notes"), asks(backend, "Reports"), backend.board.mock.calls.length]).toEqual([1, 30, 3, 35]);
+  });
+
+  it("reads a declared tab whole and draws all 45 of its files as cards where no page's frame is drawn", async () => {
+    const tabs = new Map([[TASKS_TAB, []], ["Helpers", files(45, 100_000)]]);
+    const { view, backend } = board(tabs, [{ tab: "Helpers", by: plugin }], new Map(), false);
+    await view.read();
+    view.showTab("Helpers");
+    expect([asks(backend, "Helpers"), cards().length, new Set(cards()).size]).toEqual([3, 45, 45]);
+  });
+
+  it("hands a page its tab's rows from the box part by part to its end, and refuses `changed` a part asked after a read since", async () => {
+    const tabs = new Map([[TASKS_TAB, []], ["Helpers", files(600, 100_000)]]);
+    const { view, backend } = board(tabs, [{ tab: "Helpers", by: plugin }]);
+    await view.read();
+    const got: string[] = [];
+    let part = await view.rows("Helpers", undefined, 20);
+    got.push(...part.rows.map((row) => row.file));
+    while (part.next !== undefined) { part = await view.rows("Helpers", part.next, 20); got.push(...part.rows.map((row) => row.file)); }
+    expect([got.length, got[0], got.at(-1), new Set(got).size, asks(backend, "Helpers")]).toEqual([600, "helper-100000.md", "helper-99401.md", 600, 31]);
+    // A part of seven: the next starts after its seventh row, which no part of the board's read holds.
+    const seven = await view.rows("Helpers", undefined, 7);
+    expect([(await view.rows("Helpers", seven.next, 7)).rows.map((row) => row.file)[0], seven.rows[0]]).toEqual(["helper-99993.md", { file: "helper-100000.md", modified: 100_000, text: "# Helper 0" }]);
+    const first = await view.rows("Helpers", undefined, 20);
+    await view.read();
+    const reason = await view.rows("Helpers", first.next, 20).then(() => "answered", (error: unknown) => (error instanceof BoardRefused ? error.reason : "other"));
+    expect(reason).toBe("changed");
+  });
+
+  it("dots the tab off the strip once a new file lands in it, from its first part's newest", async () => {
+    const tabs = new Map([[TASKS_TAB, []], ["Helpers", files(600, 100_000)]]);
+    const { view } = board(tabs, [{ tab: "Helpers", by: plugin }]);
+    await view.read();
+    view.showTab("Helpers");
+    const tab = [...document.querySelectorAll<HTMLButtonElement>(".board-tabs [role=tab]")].find((one) => one.querySelector(".tab-label")!.textContent === "Helpers")!;
+    tab.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    const plugs = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>(".board-plugins")!;
+    const row = (): HTMLElement => { if (plugs().getAttribute("aria-expanded") !== "true") plugs().click(); return document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!; };
+    await view.read();
+    expect(row().querySelector<HTMLElement>(".tab-dot")!.hidden).toBe(true);
+    tabs.set("Helpers", [entry("helper-200000.md", "finding", 200_000), ...tabs.get("Helpers")!]);
+    await view.read();
+    view.draw();
+    expect([row().querySelector<HTMLElement>(".tab-dot")!.hidden, row().getAttribute("aria-label")]).toEqual([false, "Helpers, new"]);
+  });
+
+  it("says a tab cx draws holds 45 cards before its delete: it is read whole, as a plugin's tab, which a seller cannot delete, is not", async () => {
+    const tabs = new Map([[TASKS_TAB, []], ["Notes", files(45, 10_000)]]);
+    const { view } = board(tabs, [{ tab: "Notes", by: { kind: "cx" } }]);
+    await view.read();
+    view.showTab("Notes");
+    const tab = [...document.querySelectorAll<HTMLButtonElement>(".board-tabs [role=tab]")].find((one) => one.querySelector(".tab-label")!.textContent === "Notes")!;
+    tab.parentElement!.querySelector<HTMLButtonElement>(".tab-close")!.click();
+    expect(document.querySelector("dialog.tab-ask #board-del-what")!.textContent).toBe("Its 45 cards are deleted too.");
   });
 });

@@ -10,7 +10,7 @@ afterEach(() => { document.body.replaceChildren(); });
 
 const made = (language: "en" | "zh" = "en") => {
   const wake = vi.fn();
-  const place = new BoardOff({ say: (key: StringKey) => text(language, key), wake, help: "mailto:help@example.com", floor: () => [text(language, "box.closedPay").split("{")[0]!, h("a", { href: "#/settings/billing" }, "Top up"), " to continue."] });
+  const place = new BoardOff({ say: (key: StringKey) => text(language, key), wake, again: () => undefined, help: "mailto:help@example.com", floor: () => [text(language, "box.closedPay").split("{")[0]!, h("a", { href: "#/settings/billing" }, "Top up"), " to continue."] });
   document.body.append(place.element);
   return { place, wake };
 };
@@ -35,7 +35,6 @@ describe("the board's place while cx's computer is off", () => {
       off: { said: "cx's computer is off", line: "Switch on to see the board", lineHeard: true, press: "Switch on", help: undefined, shape: false },
       starting: { said: "cx's computer is switching on", line: undefined, lineHeard: true, press: undefined, help: undefined, shape: true },
       failed: { said: "cx's computer didn't switch on", line: "Didn't switch on", lineHeard: false, press: "Try again", help: "Get help", shape: false },
-      refused: { said: "cx's computer can't switch on right now", line: "Can't switch on right now", lineHeard: false, press: "Try again", help: "Get help", shape: false },
       balance: { said: "cx's computer is off", line: "Balance too low. Top up to continue.", lineHeard: true, press: undefined, help: undefined, shape: false },
       unreachable: { said: "Reconnecting", line: "Reconnecting", lineHeard: false, press: undefined, help: undefined, shape: false },
     };
@@ -71,8 +70,8 @@ describe("the board's place while cx's computer is off", () => {
   });
 
   it("reads the corner's kind: on, at work and not read yet draw the board; out of reach while on keeps it", () => {
-    expect((["off", "starting", "failed", "refused", "balance", "unreachableAsleep", "on", "working", "unknown", "unreachable", undefined] as const).map(offOf))
-      .toEqual(["off", "starting", "failed", "refused", "balance", "unreachable", undefined, undefined, undefined, undefined, undefined]);
+    expect((["off", "starting", "failed", "balance", "unreachableAsleep", "on", "working", "unknown", "unreachable", undefined] as const).map(offOf))
+      .toEqual(["off", "starting", "failed", "balance", "unreachable", undefined, undefined, undefined, undefined, undefined]);
   });
   it("lays the glass over the board's shape or over the last board, the line and the press on their own ground, and none where there is no glass", () => {
     const { place } = made();

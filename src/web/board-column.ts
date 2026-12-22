@@ -75,7 +75,14 @@ export type ColumnPorts = {
   readonly openWindow?: () => void;
   /** The column is the whole of a window of its own: always open, never over anything, with no icon, full screen or 在新窗口中打开. */
   readonly windowed?: boolean;
+  /** A press on a board's key in the row: the person's own board's, or the organization's. */
+  readonly pressedKey?: (which: ShownBoard) => void;
 };
+
+/** The board the column shows: the person's own, or their organization's. */
+export type ShownBoard = "own" | "organization";
+/** The organization's key: its mark's letter, its board's number, name and dot, and whether the column shows that board. */
+export type OrganizationKey = { readonly letter: string; readonly count: number; readonly label: string; readonly dot: boolean; readonly shown: boolean };
 
 /**
  * The column on the chat's right whose pages are icons, the board its only one: the row of icons, the divider that drags beside the chat,
@@ -87,6 +94,34 @@ export class BoardColumn {
   readonly #count = h("span", { class: "page-count", "aria-hidden": "true" });
   readonly #dot = h("span", { class: "page-dot", "aria-hidden": "true", hidden: true });
   readonly #icon: HTMLButtonElement;
+  // The organization's board's key, before the board's in the row: the organization's square mark, its board's number and dot.
+  readonly #orgLetter = h("span", {});
+  readonly #orgCount = h("span", { class: "page-count", "aria-hidden": "true" });
+  readonly #orgDot = h("span", { class: "page-dot", "aria-hidden": "true", hidden: true });
+  readonly #orgKey = h("button", { type: "button", class: "page-icon board-key org-key", "aria-controls": "board", hidden: true, onclick: () => this.ports.pressedKey?.("organization") },
+    h("span", { class: "org-key-mark", "aria-hidden": "true" }, this.#orgLetter), this.#orgCount, this.#orgDot) as HTMLButtonElement;
+  #organization: OrganizationKey | undefined;
+  get organizationKey(): HTMLButtonElement { return this.#orgKey; }
+  /** Where the keyboard goes back when the column closes: the board's key that shut it. */
+  set opener(one: HTMLElement | (() => HTMLElement | undefined) | undefined) { this.#opener = one; }
+  organization(key: OrganizationKey | undefined): void { this.#organization = key; }
+  /** The other board's head and page stand in the column out of sight, so its pages live and its number comes in. */
+  hold(head: HTMLElement, page: HTMLElement): void { head.hidden = true; page.hidden = true; this.element.append(head, page); }
+  /** The column shows the other board: its head and page in sight, the one it showed kept out of sight, its pages still live. */
+  swap(head: HTMLElement, page: HTMLElement): void {
+    if (head === this.head) return;
+    this.head.hidden = true;
+    this.page.hidden = true;
+    head.hidden = false;
+    page.hidden = false;
+    // The row of keys goes with the head it stood in, the keyboard kept on the key it was on.
+    const row = this.row.parentElement === this.head ? this.row : undefined;
+    const held = row?.contains(document.activeElement) === true ? document.activeElement as HTMLElement : undefined;
+    head.append(this.#windowButton, this.#fullButton);
+    if (row !== undefined) { head.append(row); held?.focus({ preventScroll: true }); }
+    this.head = head;
+    this.page = page;
+  }
   /** Full screen, in the column's head, just before the board's icon while the column is open. */
   readonly #fullButton = h("button", { type: "button", class: "page-icon f-icon board-full", hidden: true }) as HTMLButtonElement;
   /** 在新窗口中打开, just before full screen while the column is open. */
@@ -114,11 +149,11 @@ export class BoardColumn {
   #landing: (() => void) | undefined;
   readonly #calm: MediaQueryList;
 
-  constructor(readonly ports: ColumnPorts, readonly head: HTMLElement, readonly page: HTMLElement) {
+  constructor(readonly ports: ColumnPorts, public head: HTMLElement, public page: HTMLElement) {
     this.#beside = matchMedia(`(min-width: calc(${SIDEBAR + CHAT_LEAST + COLUMN_LEAST_ROW}rem + 1px))`);
     this.#calm = matchMedia("(prefers-reduced-motion: reduce)");
     this.element = h("aside", { class: "board", id: "board", hidden: true }, head, page);
-    this.#icon = h("button", { type: "button", class: "page-icon board-key", "aria-controls": "board", onclick: () => this.set(!this.#open) }, boardIcon(), this.#count, this.#dot);
+    this.#icon = h("button", { type: "button", class: "page-icon board-key", "aria-controls": "board", onclick: () => { if (this.ports.pressedKey !== undefined) this.ports.pressedKey("own"); else this.set(!this.#open); } }, boardIcon(), this.#count, this.#dot);
     this.row.append(this.#icon);
     head.append(this.#windowButton, this.#fullButton);
     this.#windowButton.addEventListener("click", () => ports.openWindow?.());
@@ -132,6 +167,7 @@ export class BoardColumn {
     this.#width = width > 0 ? width : undefined;
     this.#wantedOver = this.#width !== undefined && ports.store.read(OVER_KEY) === "1";
     tip(this.#icon, () => [ports.say(PAGES[0].name)]);
+    tip(this.#orgKey, () => [ports.say("board.orgBoard")]);
     this.#wireDivider();
     this.#beside.addEventListener("change", () => {
       this.#endDrag(true);
@@ -185,13 +221,14 @@ export class BoardColumn {
   }
 
   /** What opened the column, where the focus goes back when it closes: the board's icon, or a control that opened it, as the line beside cx's desk. */
-  #opener: HTMLElement | undefined;
+  /** What opened the column, or how to find it again where it may be drawn anew while the column is open. */
+  #opener: HTMLElement | (() => HTMLElement | undefined) | undefined;
 
   /**
    * Opens or closes the column. The focus that was in it goes back to what opened it — `from`, a control outside the board that opened
    * it, while that control still shows — else to the board's icon.
    */
-  set(open: boolean, from?: HTMLElement): void {
+  set(open: boolean, from?: HTMLElement | (() => HTMLElement | undefined)): void {
     if (!this.#installed || this.ports.windowed === true) return;
     const held = !open && this.element.contains(document.activeElement);
     if (open && !this.#open) this.#opener = from;
@@ -211,8 +248,9 @@ export class BoardColumn {
   }
 
   #back(): HTMLElement {
-    const opener = this.#opener;
-    return opener !== undefined && opener.isConnected && opener.closest("[hidden]") === null ? opener : this.#icon;
+    const opener = typeof this.#opener === "function" ? this.#opener() : this.#opener;
+    // With no opener, the key of the board the column showed.
+    return opener !== undefined && opener.isConnected && opener.closest("[hidden]") === null ? opener : this.#organization?.shown === true && !this.#orgKey.hidden ? this.#orgKey : this.#icon;
   }
 
   /** Escape over the chat closes the sheet and gives the focus back to what opened it; beside it, inside the board, it does nothing more. */
@@ -247,14 +285,29 @@ export class BoardColumn {
     this.#fullButton.setAttribute("aria-pressed", String(this.full));
     fill(this.#fullButton, icon(...(this.#full ? FULL_EXIT : FULL)));
     this.ports.root.classList.toggle("board-full", this.full);
-    this.#icon.setAttribute("aria-pressed", String(this.#open));
-    this.#icon.classList.toggle("on", this.#open);
+    // The key pressed is the board the column shows.
+    const org = this.#organization;
+    const orgShown = this.#open && org?.shown === true;
+    this.#icon.setAttribute("aria-pressed", String(this.#open && !orgShown));
+    this.#icon.classList.toggle("on", this.#open && !orgShown);
+    // The organization's key stands in the row only on an organization's session.
+    if (org === undefined) this.#orgKey.remove(); else if (this.#orgKey.parentElement !== this.#icon.parentElement) this.#icon.before(this.#orgKey);
+    this.#orgKey.hidden = org === undefined;
+    if (org !== undefined) {
+      this.#orgKey.setAttribute("aria-pressed", String(orgShown));
+      this.#orgKey.classList.toggle("on", orgShown);
+      this.#orgKey.setAttribute("aria-label", org.label);
+      this.#orgLetter.textContent = org.letter;
+      this.#orgCount.textContent = org.count > 0 ? String(org.count) : "";
+      this.#orgCount.hidden = org.count === 0;
+      this.#orgDot.hidden = org.count > 0 || !org.dot;
+    }
     this.#icon.setAttribute("aria-label", name ?? (count > 0 ? say("board.boardPending", { n: count }) : say("board.board")));
     this.#count.textContent = count > 0 ? String(count) : "";
     this.#count.hidden = count === 0;
     // Something landed on a board of the base's own the seller has not seen, while the icon carries no number: the dot.
     this.#dot.hidden = count > 0 || !dot;
-    this.element.setAttribute("aria-label", say("board.board"));
+    this.element.setAttribute("aria-label", say(orgShown ? "board.orgBoard" : "board.board"));
     this.drawWidth();
   }
 

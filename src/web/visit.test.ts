@@ -6,8 +6,11 @@ import { kindOf, turnOf } from "./cx-scene.js";
 import { PlatformBackend } from "./platform-backend.js";
 import { lineOf } from "./step-line.js";
 import { FileUploads } from "./file-uploads.js";
+import { MODEL_GONE } from "../shared/model-gone.js";
 import { OPTION_FORM } from "../shared/option-form.js";
-import { FLOOR_MS, LIFE_WAIT_MS, OPEN_BOUND_MS, OPEN_RETRIES, STOP_WAIT_MS, TURN_WAIT_MS, Visit, WAIT_MS } from "./visit.js";
+import { MESSAGE_ID, QUEUE_STOP, QUEUE_TAKE_BACK } from "../shared/waiting.js";
+import { fitsOneCommand, FLOOR_MS, LIFE_WAIT_MS, OPEN_BOUND_MS, OPEN_RETRIES, STOP_WAIT_MS, TURN_WAIT_MS, Visit, WAIT_MS } from "./visit.js";
+import type { BoardSaid } from "../shared/board.js";
 
 const EPOCH = "a".repeat(32);
 const ME: Me = { kind: "signed_in", account: "acct", email: undefined, name: undefined, box: "provisioned", balance: { available: 1000, open_floor: 10, can_open: true }, money: { currency: "USD", unitsPerMinor: 1 }, spending: undefined };
@@ -20,12 +23,12 @@ const answered = (seq: number, text: string): Readonly<Record<string, unknown>> 
 const stored = Array.from({ length: 80 }, (_, at) => (at % 2 === 0 ? said(at + 1, `question ${at / 2}`) : answered(at + 1, `answer ${(at - 1) / 2}`)));
 
 /** One pi that every page on the conversation sends to: its queue, in its kinds, and the messages its runs read, in the order read. */
-type Pi = { running: boolean; readonly queued: { readonly text: string; readonly kind: "steering" | "followUp" }[]; readonly read: string[] };
+type Pi = { running: boolean; readonly queued: { readonly text: string; readonly kind: "steering" | "followUp"; readonly id?: unknown }[]; readonly read: string[] };
 
 type Connection = { readonly since: string | undefined; readonly hear: (event: StreamEvent) => void; readonly broken: () => void; closed: boolean };
 
 /** The page's world, with the platform, the clock and the tab in the test's hands: every request the page makes is written down in order. */
-function world(options: { readonly me?: Me; readonly kept?: string; readonly opens?: readonly Opened[]; readonly openAnswered?: Promise<void>; readonly closing?: () => Promise<void>; /** How the box answers a close; unset, it closes. */ readonly closeAnswer?: "closed" | "busy" | "unanswered"; /** How the platform answers a restart; unset, it restarts. */ readonly restartAnswer?: "restarted" | "busy" | "fails"; readonly beforeSend?: () => Promise<void>; readonly hold?: (type: string) => Promise<void> | undefined; readonly glance?: () => void; readonly board?: () => void; readonly history?: (epoch: string, before: number) => Promise<EarlierPart>; readonly handles?: string; /** Messages an installed package takes as its commands once pi rests after a stop, whichever command brings them. */ readonly handledAtRest?: readonly string[]; readonly pi?: Pi } = {}) {
+function world(options: { readonly me?: Me; readonly kept?: string; readonly opens?: readonly Opened[]; readonly openAnswered?: Promise<void>; readonly silent?: boolean; closing?: () => Promise<void>; /** How the box answers a close; unset, it closes. */ readonly closeAnswer?: "closed" | "busy" | "unanswered"; /** How the platform answers a restart; unset, it restarts. */ readonly restartAnswer?: "fails"; readonly beforeSend?: () => Promise<void>; readonly hold?: (type: string) => Promise<void> | undefined; readonly glance?: () => void; readonly board?: (said: "board" | "life", named?: BoardSaid) => void; readonly history?: (epoch: string, before: number) => Promise<EarlierPart>; readonly handles?: string; readonly pi?: Pi; /** The platform keeps a message whose open failed or stayed between states, answering 202 with it, as the server does; unset, it gives it back. */ readonly keeps?: boolean } = {}) {
   const asked: string[] = [];
   const connections: Connection[] = [];
   const timers: { at: number; then: () => void; cancelled: boolean }[] = [];
@@ -34,8 +37,12 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   const posted: Readonly<Record<string, unknown>>[] = [];
   /** The messages given back because the person took them back themselves. */
   const taken: string[] = [];
-  /** What pi's queue holds, as its `clear_queue` answers; unset, the answer says nothing of it. */
+  /** What pi's queue holds as the box's clear finds it; unset, what it was sent under a turn and has not recorded. */
   let piHolds: readonly string[] | undefined;
+  /** The page's id for each message, by its words, as the box keeps it beside pi's queue. */
+  const idOf = new Map<string, unknown>();
+  let queued: string[] = [];
+  let turning = false;
   /** Whether cx's actions were offered at each draw the page was asked for. */
   const drawn: boolean[] = [];
   /** What each draw the page asked for covered. */
@@ -46,10 +53,10 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   const switching: { readonly said: boolean; readonly refused: boolean; readonly given: number }[] = [];
   const opens = [...(options.opens ?? [])];
   let now = 0;
-  let rested = false;
   let me = options.me ?? ME;
   let kept = options.kept ?? placeWord(ME.kind === "signed_in" ? ME.account : "", EPOCH) ?? null;
   let commandFails: boolean | readonly string[] = false;
+  let goneFor: readonly string[] = [];
   /** The platform has opened the box for a message it kept, and passes what comes next to pi. */
   let boxUp = false;
   /** The open the platform asked for the messages it keeps, while it is under way: a message sent meanwhile joins it. */
@@ -61,6 +68,8 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   /** The messages the platform keeps for the box, as its row holds them, and the ids it took back. */
   let row: HeldMessage[] = me.kind === "signed_in" ? [...(me.held ?? [])] : [];
   let heldIds = 0;
+  /** The next take-back's answer never reaches the page: `"out"`, the platform took the message out of the row first; `"kept"`, it never got there. */
+  let takeBackLost: "out" | "kept" | undefined;
   let keepsNext = false;
   /** How far the page's clock is ahead of the platform's and the box's. */
   let ahead = 0;
@@ -82,11 +91,13 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   // answers, off once the box closed or routing found none, closing from a close's ask until the box is off, and on otherwise: a box
   // that closes with no close asked, by its own timer or a stop signal, is on to the account until its Machine stops.
   const account = (read: Me): Me => (read?.kind !== "signed_in" || "machine" in read ? read : { ...read, machine: opening > 0 ? "starting" : stopped ? "off" : closeAsking > 0 || closeElsewhere ? "closing" : "on" });
+  /** The platform's word on every stream of the account's pages, as it writes a close's ask and as it takes one back. */
+  const says = (state: "closing" | "on"): void => { if (options.silent !== true) connections.find((one) => !one.closed)?.hear({ event: "machine", data: { kind: "machine", state } }); };
   const visit = new Visit({
     backend: {
       open: async () => { asked.push("open"); closeElsewhere = false; opening++; try { await options.openAnswered; } finally { opening--; } const opened = opens.shift() ?? { kind: "open" }; if (opened.kind === "open" || opened.kind === "opening") stopped = false; return opened; },
-      close: async () => { asked.push("close"); closeAsking++; try { await options.closing?.(); } finally { closeAsking--; } const answer = options.closeAnswer ?? "closed"; if (answer === "closed") stopped = true; return answer; },
-      restart: async () => { asked.push("restart"); if (options.restartAnswer === "fails") throw new Error("restart answered 503"); return options.restartAnswer ?? "restarted"; },
+      close: async () => { asked.push("close"); closeAsking++; says("closing"); try { await options.closing?.(); } finally { closeAsking--; } const answer = options.closeAnswer ?? "closed"; if (answer === "closed") stopped = true; if (answer === "busy") { says("on"); throw new Error("close answered 409"); } return answer; },
+      restart: async () => { asked.push("restart"); if (options.restartAnswer === "fails") throw new Error("restart answered 503"); },
       stream: (since, hear, broken) => {
         asked.push(`stream ${since ?? "-"}`);
         const connection: Connection = { since, hear, broken, closed: false };
@@ -96,9 +107,13 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
       history: async (epoch, before) => { asked.push(`history ${epoch}:${before}`); return options.history?.(epoch, before) ?? { epoch, entries: [], from: before, earlier: false }; },
       takeBack: async (id) => {
         asked.push(`take back ${id}`);
+        if (takeBackLost !== undefined) { if (takeBackLost === "out") row = row.filter((one) => one.id !== id); takeBackLost = undefined; throw new Error("the take-back's answer was lost"); }
+        // The platform takes it out of the row before it answers.
         const was = row.length;
         row = row.filter((one) => one.id !== id);
-        return row.length < was ? "back" : "taken";
+        const back = row.length < was;
+        await options.hold?.("take back");
+        return back ? "back" : "taken";
       },
       command: async (command, hold) => {
         const type = String(command["type"]);
@@ -107,6 +122,26 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
         asked.push(`${type}${said}${command["mode"] === undefined ? "" : ` ${String(command["mode"])}`}`);
         await options.hold?.(type);
         if (commandFails === true || (commandFails !== false && commandFails.includes(type))) throw new Error("command answered 503");
+        if (goneFor.includes(type)) throw new Refused(MODEL_GONE);
+        if (typeof command[MESSAGE_ID] === "string" && command["message"] !== undefined) idOf.set(String(command["message"]), command[MESSAGE_ID]);
+        // The box's own step on pi's queue: cleared, a Stop's run aborted, and every message the clear took sent on but the ones it gives back.
+        if (type === QUEUE_STOP || type === QUEUE_TAKE_BACK) {
+          const named = (id: unknown): boolean => (type === QUEUE_TAKE_BACK ? id === command[MESSAGE_ID] : Array.isArray(command["back"]) && command["back"].includes(id));
+          let took: readonly { readonly text: string; readonly id: unknown }[];
+          const pi = options.pi;
+          if (pi !== undefined) { took = pi.queued.splice(0).map((one) => ({ text: one.text, id: one.id })); if (type === QUEUE_STOP) pi.running = false; }
+          else { took = (piHolds ?? queued).map((text) => ({ text, id: idOf.get(text) })); piHolds = undefined; queued = []; if (type === QUEUE_STOP) turning = false; }
+          for (const { text, id } of took.filter((one) => !named(one.id))) {
+            asked.push(`sent on ${text}`);
+            delivered.push(text);
+            if (pi !== undefined) {
+              if (!pi.running) { pi.running = true; pi.read.push(text); } else pi.queued.push({ text, kind: "steering", id });
+            } else if (turning) queued.push(text);
+            else { turning = true; queued = []; }
+          }
+          const back = took.filter((one) => named(one.id));
+          return { success: true, data: type === QUEUE_TAKE_BACK ? { taken: back.length > 0, ...(back[0] === undefined ? {} : { words: back[0].text }) } : { back: back.map((one) => ({ id: one.id, words: one.text })) } };
+        }
         // The platform keeps a message the box was not there to take, opens the box for it as the page's own open would, and answers once that open is.
         let kept: HeldMessage | undefined;
         // A running box that holds a change to the plugins refuses the message, and the platform keeps it.
@@ -123,6 +158,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
           const opened = await platformOpen;
           // One taken back meanwhile is not sent: the platform answers that it kept it.
           if (!row.includes(held)) return { held };
+          if (options.keeps === true && (opened.kind === "failed" || (opened.kind === "refused" && opened.reason === "lease_held"))) return { held };
           // An open admission refused leaves the message listed as ended, until the page takes it out.
           if (opened.kind === "refused") { row = row.map((one) => (one === held ? { ...held, refused: "" } : one)); throw new Unopened(opened); }
           row = row.filter((one) => one !== held);
@@ -138,22 +174,19 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
           if (kept !== undefined) row = [...row, { ...kept, refused: refusal }];
           throw new Refused(refusal === "" ? undefined : refusal);
         }
-        // pi gives its queue up whole: asked again, it gives what was queued since.
         const pi = options.pi;
         if (pi !== undefined) {
-          if (type === "get_state") return { success: true, data: { pendingMessageCount: pi.queued.length } };
-          if (type === "clear_queue") { const all = pi.queued.splice(0); return { success: true, data: { steering: all.filter((one) => one.kind === "steering").map((one) => one.text), followUp: all.filter((one) => one.kind === "followUp").map((one) => one.text) } }; }
           if (type === "abort") pi.running = false;
           // Steering mode `all`: a run pi starts reads its whole steering queue with the prompt.
           if (type === "prompt" && !pi.running) { pi.running = true; pi.read.push(String(command["message"]), ...pi.queued.filter((one) => one.kind === "steering").map((one) => one.text)); pi.queued.splice(0, pi.queued.length, ...pi.queued.filter((one) => one.kind !== "steering")); }
-          else if (type === "prompt" || type === "steer") pi.queued.push({ text: String(command["message"]), kind: "steering" });
+          else if (type === "prompt" || type === "steer") pi.queued.push({ text: String(command["message"]), kind: "steering", id: command[MESSAGE_ID] });
           return type === "prompt" || type === "steer" ? { sentAt: now } : {};
         }
-        if (type === "get_state") return { success: true, data: { pendingMessageCount: piHolds?.length ?? 0 } };
-        if (type === "clear_queue" && piHolds !== undefined) { const steering = piHolds; piHolds = []; return { success: true, data: { steering, followUp: [] } }; }
         if (type === "prompt" && options.handles !== undefined && command["message"] === options.handles) return { success: true, data: { disposition: "handled" }, sentAt: now };
-        if (type === "abort") rested = true;
-        if (rested && (type === "prompt" || type === "steer") && options.handledAtRest?.includes(String(command["message"])) === true) return { success: true, data: { disposition: "handled" }, sentAt: now };
+        if (type === "abort") turning = false;
+        // Into the queue while a turn runs, or by steer; a prompt at rest starts a turn, which reads the queue with it.
+        if (type === "steer" || (type === "prompt" && turning)) queued.push(String(command["message"]));
+        else if (type === "prompt") { turning = true; queued = []; }
         return type === "prompt" || type === "steer" ? { sentAt: now } : {};
       },
     },
@@ -164,7 +197,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     place: { read: () => kept, write: (word) => { kept = word; } },
     changed: (what) => { whats.push(what); drawn.push(visit.idle); waiting.push(visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []))); switching.push({ said: visit.computer === "starting", refused: visit.blocked !== undefined, given: given.length }); },
     heard: () => { asked.push("heard"); },
-    board: () => { options.board?.(); },
+    board: (said, named) => { options.board?.(said, named); },
     giveBack: (messages, how, why) => { given.push(...messages); whys.push(why); if (how === "asked") taken.push(...messages); },
     ...(options.beforeSend === undefined ? {} : { beforeSend: options.beforeSend }),
   });
@@ -191,6 +224,13 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   const hear = async (event: string, data: unknown): Promise<void> => {
     if (event === "sleep" && typeof data === "object" && data !== null && (data as Record<string, unknown>)["dueInMs"] === 0) closingSaid = true;
     if (event === "life") { closingSaid = false; stopped = false; }
+    const told = typeof data === "object" && data !== null ? (data as Readonly<Record<string, unknown>>) : {};
+    if (event === "turn") turning = told["running"] === true;
+    for (const one of event === "entry" ? [told] : event === "entries" && Array.isArray(told["entries"]) ? told["entries"] : []) {
+      const body = (one as { readonly body?: { readonly role?: unknown; readonly content?: unknown } }).body;
+      const at = body?.role === "user" ? queued.indexOf(String(body.content)) : -1;
+      if (at !== -1) queued.splice(at, 1);
+    }
     live().hear({ event, data }); await settle();
   };
   const end = async (reason: string, status?: number, word?: string): Promise<void> => {
@@ -204,6 +244,8 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     /** A close asked from elsewhere, another tab's or the floor's: routing wrote its ask, so the account says closing until the box is off. */
     closeAsked: () => { closeElsewhere = true; },
     failCommands: (types?: readonly string[]) => { commandFails = types ?? true; },
+    /** The box refuses these commands because the model the seller chose is gone, as the steward does. */
+    goneFor: (types: readonly string[]) => { goneFor = types; },
     piHolds: (messages: readonly string[]) => { piHolds = messages; },
     kept: () => kept,
     /** The box took what the platform kept: its row is empty. */
@@ -212,7 +254,10 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
     row: () => row,
     /** The next prompt is kept by the platform for a box busy with the plugins: answered 202 with what it kept. */
     keepNext: () => { keepsNext = true; },
+    loseTakeBack: (how: "out" | "kept" = "out") => { takeBackLost = how; },
     clockAhead: (ms: number) => { ahead = ms; now += ms; },
+    /** The page's clock. */
+    now: () => now,
     /** Account reads from now on wait until the returned function lets them answer. */
     slowAccount: (): (() => void) => { let answer = (): void => {}; slowAccount = new Promise<void>((done) => { answer = done; }); return () => { slowAccount = undefined; answer(); }; },
   };
@@ -285,7 +330,9 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     expect(board).not.toHaveBeenCalled();
     await page.hear("board", { kind: "board" });
     await page.hear("life", { kind: "life", epoch: EPOCH });
-    expect(board).toHaveBeenCalledTimes(2);
+    // The files the box named are handed on with the event; an event that names none hands none.
+    await page.hear("board", { kind: "board", changed: [{ tab: "Reports", file: "weekly.md", modified: 5 }], tabs: true });
+    expect(board.mock.calls).toEqual([["board", undefined], ["life", undefined], ["board", { changed: [{ tab: "Reports", file: "weekly.md", modified: 5 }], tabs: true }]]);
   });
 
   it("waits on an account whose computer is being set up, and on a platform it cannot reach", async () => {
@@ -475,12 +522,12 @@ describe("the box opens for a message, or for cx, and for nothing that only read
   });
 
   it("gives back every message the platform kept for an open that was refused, and draws what the open came to", async () => {
-    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "global_limit" }] });
+    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "volume_capacity" }] });
     void page.visit.send("one");
     await page.visit.send("two");
     expect(page.given).toEqual(["one", "two"]);
     expect(page.visit.stream.items.some((item) => item.kind === "user" && item.pending)).toBe(false);
-    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "refused", reason: "global_limit" }]);
+    expect([page.visit.link, page.visit.blocked]).toEqual(["asleep", { kind: "refused", reason: "volume_capacity" }]);
     expect(page.asked.filter((one) => one === "platform open" || one === "open")).toEqual(["platform open"]);
   });
 
@@ -546,13 +593,13 @@ describe("the box opens for a message, or for cx, and for nothing that only read
 
   it("ends a start with what a refused open came to, and gives the message back", async () => {
     let answer = (): void => undefined;
-    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "global_limit" }], openAnswered: new Promise((resolve) => { answer = resolve; }) });
+    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "volume_capacity" }], openAnswered: new Promise((resolve) => { answer = resolve; }) });
     const sending = page.visit.send("one");
     await page.settle();
     expect([starting(page), page.visit.blocked]).toEqual([true, undefined]);
     answer();
     await sending;
-    expect([starting(page), page.visit.blocked, page.given]).toEqual([false, { kind: "refused", reason: "global_limit" }, ["one"]]);
+    expect([starting(page), page.visit.blocked, page.given]).toEqual([false, { kind: "refused", reason: "volume_capacity" }, ["one"]]);
     // From the draw that holds the refusal on, none draws the computer switching on.
     const after = page.switching.slice(page.switching.findIndex((draw) => draw.refused));
     expect([page.switching.some((draw) => draw.said), after.length > 0, after.some((draw) => draw.said)]).toEqual([true, true, false]);
@@ -600,6 +647,115 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
     await page.pass(OPEN_BOUND_MS);
     expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
+  });
+
+  it("keeps a start this tab pressed timed from its press through an account read that says starting, and lets the time go as the computer comes on", async () => {
+    const page = await openedAsleep();
+    await page.pass(5_000);
+    const pressed = page.now();
+    const waking = page.visit.wake();
+    await page.settle();
+    expect([page.visit.computer, page.visit.startUntimed, page.visit.startedAt]).toEqual(["starting", false, pressed]);
+    // The computer's window opens meanwhile: its read of the account, asked after the press, says the computer is starting.
+    await page.pass(3_000);
+    page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+    expect([page.visit.machine, page.visit.computer, page.visit.startUntimed, page.visit.startedAt]).toEqual(["starting", "starting", false, pressed]);
+    await page.pass(LIFE_WAIT_MS);
+    await waking;
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.pass(WAIT_MS);
+    expect([page.visit.computer, page.visit.startUntimed, page.visit.startedAt]).toEqual(["on", false, undefined]);
+  });
+
+  it("keeps 「正在开机」 while the account says starting after the Machine started, and draws on at the box's life with no wait of its own", async () => {
+    const pressed = await openedAsleep();
+    const waking = pressed.visit.wake();
+    await pressed.settle();
+    // The platform says starting while its open of the box is under way, whatever Fly says of the Machine.
+    pressed.visit.heardAccount({ ...ME, machine: "starting" } as Me, pressed.visit.asking());
+    expect(pressed.visit.computer).toBe("starting");
+    await pressed.pass(LIFE_WAIT_MS);
+    await waking;
+    // The open answered: its stream's life reads the account, which now says on, with no wait of the page's own.
+    pressed.setMe({ ...ME, machine: "on" } as Me);
+    await pressed.hear("life", { kind: "life", epoch: EPOCH });
+    expect(pressed.visit.computer).toBe("on");
+  });
+
+  /** What the corner, the board's place and the Plugins line read the visit as, the one owner of the start. */
+  const kindNow = (page: Awaited<ReturnType<typeof openedAsleep>>) =>
+    kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
+
+  it.each([
+    ["a failed open", { kind: "failed", step: "box", status: 503, reason: "startup_failed" } as Opened, "failed"],
+    ["a refused open", { kind: "refused", reason: "volume_capacity" } as Opened, "failed"],
+    ["an open no one answered", { kind: "failed", step: "box", status: undefined, reason: undefined } as Opened, "off"],
+  ] as const)("ends a start an account read named starting meanwhile with %s, as it ends one no read named: untimed, the end what is drawn, a read asked before the end older than it", async (_, end, kind) => {
+    const drawn: unknown[] = [];
+    for (const read of [false, true]) {
+      let answer = (): void => undefined;
+      const page = await openedAsleep({ opens: [end], openAnswered: new Promise((resolve) => { answer = resolve; }) });
+      const waking = page.visit.wake();
+      await page.settle();
+      if (read) page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+      const late = page.visit.asking();
+      expect([page.visit.computer, kindNow(page)]).toEqual(["starting", "starting"]);
+      answer();
+      await waking;
+      if (read) page.visit.heardAccount({ ...ME, machine: "starting" } as Me, late);
+      drawn.push([page.visit.computer, page.visit.startedAt, kindNow(page)]);
+    }
+    expect(drawn).toEqual([["off", undefined, kind], ["off", undefined, kind]]);
+  });
+
+  it("ends a start an account read named starting meanwhile at its deadline, as a failed start", async () => {
+    const page = await openedAsleep();
+    const waking = page.visit.wake();
+    await page.settle();
+    page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+    await page.pass(LIFE_WAIT_MS);
+    await waking;
+    await page.pass(OPEN_BOUND_MS - LIFE_WAIT_MS);
+    expect([page.visit.computer, page.visit.startedAt, kindNow(page)]).toEqual(["off", undefined, "failed"]);
+  });
+
+  it("ends a start an account read named starting meanwhile when a later read names the computer on or off, or it is switched off on another page", async () => {
+    const ends: unknown[] = [];
+    for (const end of ["on", "off", "shut"] as const) {
+      const page = await openedAsleep({ openAnswered: new Promise(() => undefined) });
+      void page.visit.wake();
+      await page.settle();
+      page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+      if (end === "shut") page.visit.shutMeanwhile(); else page.visit.heardAccount({ ...ME, machine: end } as Me, page.visit.asking());
+      ends.push([end, page.visit.computer, page.visit.startedAt]);
+    }
+    expect(ends).toEqual([["on", "on", undefined], ["off", "off", undefined], ["shut", "off", undefined]]);
+  });
+
+  it("leaves a start the account named first untimed for its whole life here: a press that joins it, a read after and a message sent give it no time", async () => {
+    const page = world({ me: { ...ME, machine: "starting" } as Me, openAnswered: new Promise(() => undefined) });
+    await page.visit.look();
+    await page.end("box_unavailable", 409);
+    void page.visit.wake();
+    await page.settle();
+    expect([page.visit.computer, page.visit.startUntimed, page.visit.startedAt]).toEqual(["starting", true, undefined]);
+    await page.pass(3_000);
+    page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+    void page.visit.send("hello");
+    await page.settle();
+    await page.pass(2_000);
+    expect([page.visit.computer, page.visit.startUntimed, page.visit.startedAt]).toEqual(["starting", true, undefined]);
+  });
+
+  it("times a start from the Send of the message that woke the computer, the one clock every line reads", async () => {
+    const page = await openedAsleep();
+    await page.pass(2_000);
+    const sent = page.now();
+    void page.visit.send("Good morning");
+    await page.settle();
+    await page.pass(4_000);
+    expect([page.visit.computer, page.visit.startedAt]).toEqual(["starting", sent]);
   });
 
   it("ends 「正在开机」 in a refusal the seller can press again when the opened box is not heard alive within the bound", async () => {
@@ -750,6 +906,24 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     expect(silent.asked.filter((one) => one === "open")).toHaveLength(1);
   });
 
+  it("reads the account once after an open that failed: where it says on the computer is drawn on with no press; where it says off the failure stands", async () => {
+    const failed: Opened = { kind: "failed", step: "box", status: 503, reason: "management_unavailable" };
+    const reads = (page: Awaited<ReturnType<typeof openedAsleep>>): number => page.asked.filter((one) => one === "me").length;
+    const on = await openedAsleep({ opens: [failed] });
+    on.setMe({ ...ME, machine: "on" } as Me);
+    const before = reads(on);
+    await on.visit.wake();
+    await on.settle();
+    expect([reads(on) - before, on.visit.machine, on.visit.blocked, on.asked.filter((one) => one === "open").length]).toEqual([1, "on", undefined, 1]);
+    const off = await openedAsleep({ opens: [failed] });
+    off.setMe({ ...ME, machine: "off" } as Me);
+    const was = reads(off);
+    await off.visit.wake();
+    await off.settle();
+    await off.pass(60_000);
+    expect([reads(off) - was, off.visit.machine, off.visit.blocked]).toEqual([1, "off", failed]);
+  });
+
   it("reads a session another ask is still opening as an open, asks nothing again, and learns pi is up from the life the box names", async () => {
     const page = await openedAsleep({ opens: [{ kind: "opening" }] });
     const sending = page.visit.wake();
@@ -831,11 +1005,20 @@ describe("a start that did not happen", () => {
     expect(page.asked.filter((one) => one === "me")).toHaveLength(before + 1);
     expect([page.visit.canOpen, page.visit.link, page.given]).toEqual([false, "asleep", ["one"]]);
     // Any other refusal is the platform's own: nothing about the account changed.
-    const full = await openedAsleep({ opens: [{ kind: "refused", reason: "global_limit" }] });
+    const full = await openedAsleep({ opens: [{ kind: "refused", reason: "volume_capacity" }] });
     const reads = full.asked.filter((one) => one === "me").length;
     await full.visit.send("one");
     await full.settle();
     expect(full.asked.filter((one) => one === "me")).toHaveLength(reads);
+  });
+
+  it("has the account read again when the open found its computer's disk gone, so the page offers the press that sets it up again", async () => {
+    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "not_provisioned" }] });
+    const before = page.asked.filter((one) => one === "me").length;
+    page.setMe({ ...ME, box: "pending" } as Me);
+    await page.visit.send("one");
+    await page.settle();
+    expect(page.asked.filter((one) => one === "me")).toHaveLength(before + 1);
   });
 
   it("is out of reach, not a failure, when the open had no answer at all: the box stays as last heard and the account is read until the platform answers", async () => {
@@ -860,9 +1043,12 @@ describe("a start that did not happen", () => {
     expect([fell.visit.link, (fell.visit.computer === "closing")]).toEqual(["asleep", false]);
     const asked = await openedAwake();
     const reads = asked.asked.filter((one) => one === "me").length;
-    await asked.visit.sleep();
-    // The press reads the account, and so does the box's answer: off, the stream the box left is let go.
-    expect([asked.visit.link, asked.asked.filter((one) => one === "me").length, asked.connections.every((one) => one.closed)]).toEqual(["asleep", reads + 2, true]);
+    expect(await asked.visit.sleep()).toBe(true);
+    // The close's reply reads the account: off, the stream the box left is let go.
+    expect([asked.visit.link, asked.asked.filter((one) => one === "me").length, asked.connections.every((one) => one.closed)]).toEqual(["asleep", reads + 1, true]);
+    // Nothing on to close: no close is asked, and none is taken.
+    const closes = asked.asked.filter((one) => one === "close").length;
+    expect([await asked.visit.sleep(), asked.asked.filter((one) => one === "close").length]).toEqual([false, closes]);
     // The box says it closes and its stream ends before the press is answered: the read the end asks, after the press, says off and ends
     // the press there, and the box's answer later asks nothing more.
     let closed = (): void => {};
@@ -901,14 +1087,15 @@ describe("a start that did not happen", () => {
 describe("what cx's cards ask of the computer", () => {
   it("says a switch-off did not finish when the box refuses it as busy, and keeps the computer on", async () => {
     const page = await openedAwake({ closeAnswer: "busy" });
-    await page.visit.sleep();
-    expect([page.asked.includes("close"), page.visit.failed, page.visit.link]).toEqual([true, "close", "awake"]);
+    const taken = await page.visit.sleep();
+    expect([taken, page.asked.includes("close"), page.visit.failed, page.visit.link]).toEqual([false, true, "close", "awake"]);
   });
 
   it("ends a switch-off whose request went unanswered at the account's word: closing is drawn closing and read again until it says off", async () => {
     const page = await openedAwake({ closeAnswer: "unanswered" });
     page.setMe({ ...ME, machine: "closing" } as Me);
-    await page.visit.sleep();
+    // A close with no answer is not refused: the platform's word is what ends the key's wait.
+    expect(await page.visit.sleep()).toBe(true);
     const drawn = (): string => kindOf({ pending: false, computer: page.visit.computer, atWork: page.visit.atWork, refusal: page.visit.blocked, floor: false, unreachable: page.visit.unreachable });
     expect([drawn(), page.visit.failed]).toEqual(["closing", undefined]);
     await page.pass(WAIT_MS);
@@ -916,6 +1103,42 @@ describe("what cx's cards ask of the computer", () => {
     page.setMe({ ...ME, machine: "off" } as Me);
     await page.pass(WAIT_MS);
     expect([drawn(), page.visit.link, (page.visit.computer === "closing")]).toEqual(["off", "asleep", false]);
+  });
+
+  it("reads the account every three seconds while it says closing, so off is drawn at the first read after the platform reads it", async () => {
+    const page = await openedAwake({ closeAnswer: "unanswered" });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.sleep();
+    await page.pass(3_000);
+    expect(page.visit.computer).toBe("closing");
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.pass(3_000);
+    expect([page.visit.computer, page.visit.link]).toEqual(["off", "asleep"]);
+  });
+
+  it("reads the account every three seconds while it says closing under the balance floor, ahead of the floor's own read", async () => {
+    const low = { available: 1, open_floor: 10, can_open: false };
+    const page = await openedAwake({ closeAnswer: "unanswered" });
+    page.setMe({ ...ME, balance: low, machine: "closing" } as Me);
+    await page.visit.sleep();
+    await page.pass(3_000);
+    expect(page.visit.computer).toBe("closing");
+    page.setMe({ ...ME, balance: low, machine: "off" } as Me);
+    await page.pass(3_000);
+    expect(page.visit.computer).toBe("off");
+  });
+
+  it("reads the account again three seconds after a read that names no computer while it draws closing", async () => {
+    const page = await openedAwake({ closeAnswer: "unanswered" });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.sleep();
+    page.setMe({ ...ME, machine: undefined } as Me);
+    await page.pass(3_000);
+    expect(page.visit.computer).toBe("closing");
+    const reads = page.asked.filter((one) => one === "me").length;
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.pass(3_000);
+    expect([page.visit.computer, page.asked.filter((one) => one === "me").length]).toEqual(["off", reads + 1]);
   });
 
   it("ends a switch-off whose request ended unanswered at once where the platform already reads the computer off", async () => {
@@ -1008,7 +1231,7 @@ describe("what cx's cards ask of the computer", () => {
   });
 
   it("drops a 关机 pressed while the box was not heard once its open is refused: the next start that comes up is not switched off", async () => {
-    const page = await openedAwake({ opens: [{ kind: "refused", reason: "global_limit" }] });
+    const page = await openedAwake({ opens: [{ kind: "refused", reason: "volume_capacity" }] });
     page.visit.notThere(page.visit.found);
     let over = false;
     void page.visit.sleep().then(() => { over = true; });
@@ -1139,7 +1362,7 @@ describe("what cx's cards ask of the computer", () => {
     expect([lineOf({ stream: page.visit.stream, atWork: page.visit.atWork, starting: false }), page.visit.atWork, page.visit.stoppable]).toEqual([undefined, false, false]);
   });
 
-  it("counts pi at work from a message sent until its turn ends: the switch sends no close before the box names the turn, and cx reads the message", async () => {
+  it("counts pi at work from a message sent until its turn ends, cx reading it meanwhile", async () => {
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => { release = resolve; });
     const page = await openedAwake({ beforeSend: () => held });
@@ -1147,17 +1370,13 @@ describe("what cx's cards ask of the computer", () => {
     await page.settle();
     // Waiting on a pick, before the prompt is on its way: at work, and cx reads what was sent.
     expect([page.visit.atWork, page.visit.idle, turnOf(page.visit.stream, page.visit.atWork)]).toEqual([true, false, "reading"]);
-    await page.visit.sleep();
     release();
     await sending;
     // The box took the prompt and has not yet named its turn.
     expect(page.visit.atWork).toBe(true);
-    await page.visit.sleep();
     await page.hear("turn", { kind: "turn", running: true });
-    await page.visit.sleep();
     await page.hear("turn", { kind: "turn", running: false });
     expect([page.visit.atWork, page.visit.idle]).toEqual([false, true]);
-    expect(page.asked.includes("close")).toBe(false);
   });
 
   it("draws cx idle again once a message is given back, the switch offered, with no other event", async () => {
@@ -1264,17 +1483,18 @@ describe("what cx's cards ask of the computer", () => {
     expect(stopped.visit.link).toBe("asleep");
   });
 
-  it("leaves a switch-off whose close routing answered closing to the account: the press ends at its read, and on is on", async () => {
+  it("leaves a switch-off whose close routing answered closing to the account: on is on at the platform's word", async () => {
     let closed = (): void => {};
     const page = await openedAwake({ closeAnswer: "busy", closing: () => new Promise<void>((resolve) => { closed = resolve; }) });
     page.setMe({ ...ME, machine: "closing" } as Me);
-    // The press ends at the account's answer, though the close has not been answered.
-    await page.visit.sleep();
+    const press = page.visit.sleep();
+    await page.settle();
     await page.end("box_unavailable", 409, "box_closing");
     expect([(page.visit.computer === "closing"), page.visit.asked]).toEqual([true, undefined]);
     // The box refused the close at work: the platform gave the open back, and the account says on at its next read.
     page.setMe({ ...ME, machine: "on" } as Me);
     closed();
+    await press;
     await page.pass(WAIT_MS);
     expect([(page.visit.computer === "closing"), page.visit.failed, page.asked.includes("open")]).toEqual([false, "close", false]);
   });
@@ -1282,21 +1502,24 @@ describe("what cx's cards ask of the computer", () => {
   it("puts an idle box to sleep by the box's own close, and asks nothing more of it", async () => {
     const page = await openedAwake();
     await page.visit.sleep();
-    // The press reads the account, and so does the box's answer.
-    expect(page.asked.slice(-3)).toEqual(["close", "me", "me"]);
+    // The platform's word comes on the stream; the box's answer reads the account.
+    expect(page.asked.slice(-2)).toEqual(["close", "me"]);
     expect([page.visit.link, page.connections.filter((one) => !one.closed)]).toEqual(["asleep", []]);
     await page.pass(60_000);
-    expect(page.asked.slice(-3)).toEqual(["close", "me", "me"]);
+    expect(page.asked.slice(-2)).toEqual(["close", "me"]);
     expect(page.visit.link).toBe("asleep");
   });
 
-  it("asks nothing of a box the box says is at work: no close, no compaction", async () => {
+  it("asks no compaction of a box the box says is at work, and no close of an organization's", async () => {
     const page = await openedAwake();
     await page.hear("turn", { kind: "turn", running: true });
     expect(page.visit.idle).toBe(false);
-    await page.visit.sleep();
     await page.visit.compact();
     expect(page.asked.slice(4)).toEqual([]);
+    const shared = await openedAwake({ me: { ...ME, organization: { id: "org_1", role: "member" } } as unknown as Me });
+    await shared.hear("turn", { kind: "turn", running: true });
+    await shared.visit.sleep();
+    expect(shared.asked).not.toContain("close");
   });
 
   it("compacts with pi's own command, and holds a message sent meanwhile until pi has answered", async () => {
@@ -1335,6 +1558,17 @@ describe("what cx's cards ask of the computer", () => {
     page.failCommands();
     await page.visit.compact();
     expect([page.visit.failed, page.visit.asked, page.visit.link]).toEqual(["compact", undefined, "awake"]);
+  });
+
+  it("keeps a Summarise the box refused for a gone model as its own record with that word, gives the page nothing back, and lets the next answer replace it", async () => {
+    const page = await openedAwake();
+    page.goneFor(["compact"]);
+    await page.visit.compact();
+    expect([page.visit.failed, page.visit.failedWhy, page.visit.asked, page.given, page.whys]).toEqual(["compact", MODEL_GONE, undefined, [], []]);
+    page.goneFor([]);
+    page.failCommands(["compact"]);
+    await page.visit.compact();
+    expect([page.visit.failed, page.visit.failedWhy]).toEqual(["compact", undefined]);
   });
 
   it("asks nothing more while a compaction it asked is unanswered: a second ask is not sent", async () => {
@@ -1420,6 +1654,84 @@ describe("how a stream ends", () => {
     expect([broke.visit.connection, broke.visit.stoppable]).toEqual(["reconnecting", false]);
   });
 
+  it("holds how many helpers the box last said work on this connection, and none on a new one until the box says it again", async () => {
+    const page = await openedAwake();
+    const counts: number[] = [];
+    counts.push(page.visit.helpers);
+    await page.hear("helpers", { kind: "helpers", running: 2 });
+    counts.push(page.visit.helpers);
+    await page.hear("helpers", { kind: "helpers", running: 0 });
+    counts.push(page.visit.helpers);
+    await page.hear("helpers", { kind: "helpers", running: 1 });
+    counts.push(page.visit.helpers);
+    const before = page.connections.length;
+    await page.end("box_silent");
+    await page.pass(60_000);
+    expect([counts, page.connections.length > before, page.visit.helpers]).toEqual([[0, 2, 0, 1], true, 0]);
+  });
+
+  it("holds whether anyone's work runs on the computer as the box last said it on this connection, and none on a new one until the box says it again", async () => {
+    const page = await openedAwake();
+    const said: boolean[] = [page.visit.boxWorks];
+    for (const work of ["turn", "helper", "helper_end", "helper", "idle", "turn"]) {
+      await page.hear("work", { kind: "work", work });
+      said.push(page.visit.boxWorks);
+    }
+    const before = page.connections.length;
+    await page.end("box_silent");
+    await page.pass(60_000);
+    expect([said, page.visit.atWork, page.connections.length > before, page.visit.boxWorks]).toEqual([[false, true, true, false, true, false, true], false, true, false]);
+  });
+
+  /** The line beside cx as the page chooses it, from what the visit holds. */
+  const drawnLine = (page: { readonly visit: Visit }): string | undefined => {
+    const said = lineOf({ stream: page.visit.stream, atWork: page.visit.atWork, starting: page.visit.computer === "starting", on: page.visit.computer === "on", helpers: page.visit.helpers });
+    return said === undefined || said === "keep" ? undefined : said.key;
+  };
+
+  it("holds no helpers from the moment the page closes its stream itself at the account's word that the computer is off, before any reconnect", async () => {
+    const page = await openedAwake();
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.hear("helpers", { kind: "helpers", running: 2 });
+    const old = page.live();
+    await page.hear("machine", { kind: "machine", state: "closing" });
+    const closing = [page.visit.computer, page.visit.helpers];
+    page.visit.heardAccount({ ...ME, machine: "off" } as Me, page.visit.asking());
+    const off = [page.connections.length, old.closed, page.visit.computer, page.visit.helpers];
+    old.hear({ event: "helpers", data: { kind: "helpers", running: 9 } });
+    old.broken();
+    expect([closing, off, page.visit.helpers]).toEqual([["closing", 2], [1, true, "off", 0], 0]);
+  });
+
+  it("says no helpers once an account read alone says the computer is off, nor for a frame that comes after it", async () => {
+    const page = await openedAwake();
+    await page.hear("helpers", { kind: "helpers", running: 2 });
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.visit.look();
+    await page.settle();
+    const off = drawnLine(page);
+    page.live().hear({ event: "helpers", data: { kind: "helpers", running: 3 } });
+    await page.settle();
+    expect([page.visit.computer, off, drawnLine(page)]).toEqual(["off", undefined, undefined]);
+  });
+
+  it("holds no helpers once the stream ends, the computer off or closing, before any new connection", async () => {
+    const counts: number[] = [];
+    for (const [reason, status] of [["box_unavailable", 409], ["box_ended", undefined], ["box_silent", undefined]] as const) {
+      const page = await openedAwake();
+      await page.hear("helpers", { kind: "helpers", running: 2 });
+      await page.end(reason, status);
+      counts.push(page.visit.helpers);
+    }
+    const asleep = await openedAwake();
+    await asleep.hear("helpers", { kind: "helpers", running: 2 });
+    await asleep.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    await asleep.end("box_ended");
+    await asleep.pass(60_000);
+    counts.push(asleep.visit.helpers);
+    expect([counts, asleep.visit.computer]).toEqual([[0, 0, 0, 0], "off"]);
+  });
+
   it("draws a sleeping box's page asleep at the account's read when routing says the box is not running: one stream, and no word of reconnecting", async () => {
     const page = world();
     await page.visit.look();
@@ -1457,15 +1769,19 @@ describe("how a stream ends", () => {
     await page.hear("turn", { kind: "turn", running: true });
     await page.end("max_age");
     await page.end("box_unavailable", 409);
-    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "idle"]);
+    // Off, and the message the box took has no record the page heard: the store is read past its place, and holds pi's record of it.
+    expect([page.visit.link, page.visit.connection, page.asked.at(-1)]).toEqual(["asleep", "open", `stream ${EPOCH}:80`]);
+    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(81, { form: "message", role: "user", content: "a long question", timestamp: 0 })] });
+    await page.end("box_unavailable", 409);
+    expect([page.visit.link, page.visit.connection, page.given]).toEqual(["asleep", "idle", []]);
     const before = page.asked.length;
     const sending = page.visit.send("are you there");
     await page.settle();
     // The message goes to the platform, which opens the box for it; the page listens once it is answered.
-    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:80`]);
+    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:81`]);
     await page.hear("life", { kind: "life", epoch: EPOCH });
     await sending;
-    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:80`, "me", "heard"]);
+    expect(page.asked.slice(before)).toEqual(["prompt are you there steer", "platform open", `stream ${EPOCH}:81`, "me", "heard"]);
   });
 
   it("follows a running turn through a stream the box's side broke: the stream is asked again, and the rest of the answer draws", async () => {
@@ -1516,6 +1832,8 @@ describe("how a stream ends", () => {
     const page = await openedAwake({ opens: [{ kind: "failed", step: "box", status: 503, reason: "indeterminate" }] });
     await page.end("box_ended");
     await page.pass(1_000);
+    // The account read after the failed open names the computer off, so the failure stands.
+    page.setMe({ ...ME, machine: "off" });
     await page.visit.send("hello");
     await page.settle();
     expect([page.visit.link, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
@@ -1534,6 +1852,8 @@ describe("how a stream ends", () => {
     const page = await openedAwake({ opens: [{ kind: "failed", step: "box", status: 503, reason: "indeterminate" }] });
     await page.end("box_ended");
     await page.pass(1_000);
+    // The account read after the failed open names the computer off, so the failure stands.
+    page.setMe({ ...ME, machine: "off" });
     await page.visit.send("hello");
     await page.settle();
     expect([page.visit.link, page.visit.blocked?.kind]).toEqual(["asleep", "failed"]);
@@ -1562,10 +1882,14 @@ describe("how a stream ends", () => {
     await page.end("box_ended");
     await page.pass(1_000);
     await page.end("box_unavailable", 409);
-    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "idle"]);
+    // Off, and the message the box took has no record the page heard: the store is read past its place, and holds pi's record of it.
+    expect([page.visit.link, page.visit.connection]).toEqual(["asleep", "open"]);
+    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(81, { form: "message", role: "user", content: "a long question", timestamp: 0 })] });
+    await page.end("box_unavailable", 409);
+    expect([page.visit.link, page.visit.connection, page.given]).toEqual(["asleep", "idle", []]);
     await page.pass(60_000);
     // Asleep without the person's asking, the account is read once more: the balance may be why.
-    expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`, "me"]);
+    expect(page.asked.slice(before)).toEqual(["me", `stream ${EPOCH}:80`, "me", `stream ${EPOCH}:80`, "me"]);
   });
 
   it("draws the answer to a message the platform opened the box for when the stream ends box_ended just after that open", async () => {
@@ -1743,7 +2067,7 @@ describe("the part of the life before the one the page holds", () => {
     expect(page.asked.filter((one) => one.startsWith("history"))).toHaveLength(1);
   });
 
-  it("takes a failed read for a wait: its line stays, nothing asks again by itself, and the person's next arrival at the top reads", async () => {
+  it("says a failed read as failed, its loading line gone, asks nothing again by itself, and reads at Try again or the person's next arrival at the top", async () => {
     let fails = true;
     const page = world({ history: async (epoch) => { if (fails) throw new Error("/history answered 503"); return { epoch, entries: stored.slice(0, 40), from: 1, earlier: false }; } });
     const reads = (): number => page.asked.filter((one) => one.startsWith("history")).length;
@@ -1751,22 +2075,22 @@ describe("the part of the life before the one the page holds", () => {
     await page.hear("entries", newest);
     await page.visit.loadEarlier();
     await page.pass(60_000);
-    expect([reads(), page.visit.loadingEarlier, page.visit.stream.items.length]).toEqual([1, true, 40]);
+    expect([reads(), page.visit.loadingEarlier, page.visit.earlierFailed, page.visit.stream.items.length]).toEqual([1, false, true, 40]);
     fails = false;
     await page.visit.loadEarlier();
-    expect([reads(), page.visit.loadingEarlier, page.visit.stream.items.length]).toEqual([2, false, 80]);
+    expect([reads(), page.visit.loadingEarlier, page.visit.earlierFailed, page.visit.stream.items.length]).toEqual([2, false, false, 80]);
   });
 
-  it("ends a failed read's wait when a new life comes, which holds nothing earlier, and asks nothing more", async () => {
+  it("lets go of a failed read when a new life comes, which holds nothing earlier, and asks nothing more", async () => {
     const NEXT = "b".repeat(32);
     const page = world({ history: async () => { throw new Error("/history answered 503"); } });
     await page.visit.look();
     await page.hear("entries", newest);
     await page.visit.loadEarlier();
-    expect(page.visit.loadingEarlier).toBe(true);
+    expect(page.visit.earlierFailed).toBe(true);
     await page.hear("entries", { kind: "entries", epoch: NEXT, entries: stored.slice(0, 3), from: 1, earlier: false });
     await page.visit.loadEarlier();
-    expect([page.visit.stream.epoch, page.visit.loadingEarlier, page.asked.filter((one) => one.startsWith("history")).length]).toEqual([NEXT, false, 1]);
+    expect([page.visit.stream.epoch, page.visit.loadingEarlier, page.visit.earlierFailed, page.asked.filter((one) => one.startsWith("history")).length]).toEqual([NEXT, false, false, 1]);
   });
 
   it("is not asked by a page that holds the life from its start", async () => {
@@ -1786,10 +2110,10 @@ describe("a waiting message taken back", () => {
     return page;
   }
   type Page = Awaited<ReturnType<typeof busy>>;
-  const sent = (page: Page): string[] => page.asked.filter((line) => /^(prompt|steer|clear_queue|abort|set_steering_mode)/.test(line));
+  const sent = (page: Page): string[] => page.asked.filter((line) => /^(prompt|steer|clear_queue|abort|set_steering_mode|cx_stop|cx_take_back|sent on)/.test(line));
   const waits = (page: Page): readonly string[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [`${item.text}${item.queued === true ? "" : " (first)"}`] : []));
+  const idOf = (page: Page, words: string): string | undefined => { const item = page.visit.stream.items.find((one) => one.kind === "user" && one.text === words); return item?.kind === "user" ? item.id : undefined; };
   const keyOf = (page: Page, words: string): string => page.visit.stream.items.find((item) => item.kind === "user" && item.pending && item.text === words)!.key;
-  const stamps = (page: Page): readonly (number | undefined)[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.sentAt] : []));
   /** pi's record of a message, stamped as pi stamps it: the moment it was queued. */
   const record = (page: Page, seq: number, content: string, timestamp: number) => page.hear("entry", entry(seq, { form: "message", role: "user", content, timestamp }));
   /** A wait the test ends. */
@@ -1824,40 +2148,31 @@ describe("a waiting message taken back", () => {
     expect([page.delivered, page.visit.atWork, page.given]).toEqual([[], false, ["one", "two"]]);
   });
 
-  it("asks pi's whole queue back for one pi holds, and sends the others again in their order as any message goes", async () => {
+  it("asks the box to take back the one message pi holds by its id, and the box sends the others on in their order", async () => {
     const page = await busy();
     const before = sent(page).length;
-    expect(stamps(page)).toEqual([0, 10, 20]);
+    const three = idOf(page, "three");
     await page.visit.withdraw(keyOf(page, "three"));
     await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "prompt two steer", "prompt four steer"]);
+    expect(sent(page).slice(before)).toEqual(["cx_take_back", "sent on two", "sent on four"]);
+    expect(page.posted.find((one) => one["type"] === "cx_take_back")).toEqual({ type: "cx_take_back", messageId: three });
     expect([page.given, page.taken, waits(page)]).toEqual([["three"], ["three"], ["two", "four"]]);
-    // Each is the box's again, known by its new moment there.
-    expect(stamps(page)).toEqual([40, 40]);
   });
 
-  it("gives nothing back that pi's loop took meanwhile, sends it no second time and draws no ✕ on it again: the queue's answer says which were still its to give", async () => {
+  it("gives nothing back that pi's loop took meanwhile and draws no ✕ on it again: the box answers which it took", async () => {
     const page = await busy();
     page.piHolds(["three", "four"]);
     const before = sent(page).length;
     await page.visit.withdraw(keyOf(page, "two"));
     await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "prompt three steer", "prompt four steer"]);
+    expect(sent(page).slice(before)).toEqual(["cx_take_back", "sent on three", "sent on four"]);
     expect([page.given, waits(page)]).toEqual([[], ["two", "three", "four"]]);
-    // The one the loop took offers no take-back again; the ones given back keep theirs.
     expect(["two", "three", "four"].map((text) => page.visit.late(keyOf(page, text)))).toEqual([true, false, false]);
     await record(page, 81, "two", 0);
     expect(waits(page)).toEqual(["three", "four"]);
-    // One still pi's to give comes back, and the one the loop took is left to its record.
-    const other = await busy();
-    other.piHolds(["three", "four"]);
-    await other.visit.withdraw(keyOf(other, "three"));
-    await other.pass(10);
-    expect(sent(other).slice(before)).toEqual(["clear_queue", "prompt four steer"]);
-    expect([other.taken, waits(other)]).toEqual([["three"], ["two", "four"]]);
   });
 
-  it("does nothing for a message pi has recorded, and nothing when pi gave no message back or did not answer", async () => {
+  it("does nothing for a message pi has recorded, and gives nothing back when the box took none or did not answer", async () => {
     const page = await busy();
     const two = keyOf(page, "two");
     await record(page, 81, "two", 0);
@@ -1867,14 +2182,14 @@ describe("a waiting message taken back", () => {
     page.piHolds([]);
     await page.visit.withdraw(keyOf(page, "three"));
     await page.pass(10);
-    expect([sent(page).slice(before), page.given, waits(page)]).toEqual([["clear_queue"], [], ["three", "four"]]);
-    page.failCommands(["clear_queue"]);
+    expect([sent(page).slice(before), page.given, waits(page)]).toEqual([["cx_take_back"], [], ["three", "four"]]);
+    page.failCommands(["cx_take_back"]);
     await page.visit.withdraw(keyOf(page, "four"));
     await page.pass(10);
-    expect([sent(page).slice(before), page.given, waits(page)]).toEqual([["clear_queue", "clear_queue"], [], ["three", "four"]]);
+    expect([sent(page).slice(before), page.given, waits(page)]).toEqual([["cx_take_back", "cx_take_back"], [], ["three", "four"]]);
   });
 
-  it("waits for a message on its way to the box to be answered before it reads who holds it, so none is both given back and sent", async () => {
+  it("waits for a message on its way to the box to be answered before it asks for it, so none is both given back and sent", async () => {
     const going = gate();
     let hold = false;
     const page = await busy({ hold: (type) => (hold && type === "prompt" ? going.wait : undefined) });
@@ -1890,87 +2205,11 @@ describe("a waiting message taken back", () => {
     going.open();
     await taking;
     await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "prompt two steer", "prompt three steer", "prompt four steer"]);
+    expect(sent(page).slice(before)).toEqual(["cx_take_back", "sent on two", "sent on three", "sent on four"]);
     expect([page.given, waits(page)]).toEqual([["five"], ["two", "three", "four"]]);
   });
 
-  it("holds a message sent meanwhile until the others are on their way again, however long pi takes to answer", async () => {
-    const answering = gate();
-    const chosen = gate();
-    let choosing = false;
-    const page = await busy({ hold: (type) => (type === "clear_queue" ? answering.wait : undefined), beforeSend: () => (choosing ? chosen.wait : Promise.resolve()) });
-    const before = sent(page).length;
-    choosing = true;
-    void page.visit.send("five");
-    await page.settle();
-    const taking = page.visit.withdraw(keyOf(page, "three"));
-    choosing = false;
-    chosen.open();
-    await page.settle();
-    expect(sent(page).slice(before)).toEqual(["clear_queue"]);
-    answering.open();
-    await taking;
-    await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "prompt two steer", "prompt four steer", "prompt five steer"]);
-    expect(waits(page)).toEqual(["two", "four", "five"]);
-  });
-
-  it("takes one out of the messages a Stop kept together before they are handed to pi, the first of them too", async () => {
-    for (const which of ["three", "two"] as const) {
-      const chosen = gate();
-      let choosing = false;
-      const page = await busy({ beforeSend: () => (choosing ? chosen.wait : Promise.resolve()) });
-      choosing = true;
-      const stopping = page.visit.stop();
-      await page.settle();
-      const before = sent(page).length;
-      await page.hear("turn", { kind: "turn", running: false });
-      await stopping;
-      await page.settle();
-      await page.visit.withdraw(keyOf(page, which));
-      expect(page.taken).toEqual([which]);
-      chosen.open();
-      await page.pass(10);
-      expect([which, sent(page).slice(before), waits(page)]).toEqual(which === "three"
-        ? [which, ["prompt two steer", "steer four"], ["two (first)", "four"]]
-        : [which, ["prompt three steer", "steer four"], ["three (first)", "four"]]);
-    }
-  });
-
-  it("lets a Stop in flight say first what pi holds: taken back then, it leaves the messages the Stop kept, and pi's queue is asked for once", async () => {
-    const page = await busy();
-    const before = sent(page).length;
-    const stopping = page.visit.stop();
-    await page.settle();
-    const taking = page.visit.withdraw(keyOf(page, "three"));
-    await page.settle();
-    expect([sent(page).slice(before), page.given]).toEqual([["clear_queue", "abort"], []]);
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    await taking;
-    await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "abort", "prompt two steer", "steer four"]);
-    expect([page.taken, waits(page)]).toEqual([["three"], ["two (first)", "four"]]);
-  });
-
-  it("leaves a Stop that follows nothing to send twice: the others it put back are the page's own until the box takes them", async () => {
-    const chosen = gate();
-    let choosing = false;
-    const page = await busy({ beforeSend: () => (choosing ? chosen.wait : Promise.resolve()) });
-    choosing = true;
-    const before = sent(page).length;
-    await page.visit.withdraw(keyOf(page, "three"));
-    await page.settle();
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    chosen.open();
-    await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "abort", "prompt two steer", "steer four"]);
-    expect(page.given).toEqual(["three"]);
-  });
-  it("is not asked of pi while it tidies mid-run, when its loop holds a message its queue still names: asked once the tidying is over, and one the page still holds goes back at once", async () => {
+  it("is not asked of the box while pi tidies mid-run, when its loop holds a message its queue still names: asked once the tidying is over", async () => {
     const page = await busy();
     const before = sent(page).length;
     await page.hear("compaction", { kind: "compaction", running: true });
@@ -1981,8 +2220,21 @@ describe("a waiting message taken back", () => {
     page.piHolds(["three", "four"]);
     await page.hear("compaction", { kind: "compaction", running: false });
     await page.pass(10);
-    expect(sent(page).slice(before)).toEqual(["clear_queue", "prompt four steer"]);
+    expect(sent(page).slice(before)).toEqual(["cx_take_back", "sent on four"]);
     expect(page.taken).toEqual(["three"]);
+  });
+
+  it("follows a Stop pressed before it: the Stop sends the others on, and the take-back asks the box for the one it names", async () => {
+    const page = await busy();
+    const before = sent(page).length;
+    const stopping = page.visit.stop();
+    const taking = page.visit.withdraw(keyOf(page, "four"));
+    await stopping;
+    await taking;
+    await page.pass(10);
+    // The Stop's step started a run with the first it sent on, and pi's queue holds the rest when the take-back comes.
+    expect(sent(page).slice(before)).toEqual(["cx_stop", "sent on two", "sent on three", "sent on four", "cx_take_back", "sent on three"]);
+    expect([page.taken, waits(page)]).toEqual([["four"], ["two", "three"]]);
   });
 
   it("goes back when nobody holds it: pi at rest with an empty queue will never read it", async () => {
@@ -2002,255 +2254,315 @@ describe("Stop keeps what the person sent", () => {
     for (const message of messages) { await page.visit.send(message); await page.pass(10); }
     return page;
   }
-  const sent = (page: Awaited<ReturnType<typeof busy>>): string[] => page.asked.filter((line) => /^(prompt|steer|clear_queue|abort|set_steering_mode)/.test(line));
-  const echoes = (page: Awaited<ReturnType<typeof busy>>) =>
+  type Page = Awaited<ReturnType<typeof busy>>;
+  const IN_AN_ORGANIZATION = { me: { ...ME, organization: { id: "org_1", role: "member" } } as unknown as Me };
+  const sent = (page: Page): string[] => page.asked.filter((line) => /^(prompt|steer|abort|cx_stop|cx_take_back|sent on)/.test(line));
+  const echoes = (page: Page) =>
     page.visit.stream.items.filter((item) => item.kind === "user" && item.pending).map((item) => item.kind === "user" && [item.text, item.queued === true]);
-  const aborted = entry(81, { form: "message", role: "assistant", content: [], stopReason: "aborted", errorMessage: "This operation was aborted" });
-  /** The stop answered and the stream saying no turn runs: what the page then does with what it kept. */
-  async function stopped(page: Awaited<ReturnType<typeof busy>>): Promise<number> {
-    const stopping = page.visit.stop();
-    await page.settle();
+  /** A wait the test ends. */
+  const gate = (): { readonly wait: Promise<void>; readonly open: () => void } => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve; }); return { wait, open }; };
+  /** The page's id for the message `words`. */
+  const idOf = (page: Page, words: string): string | undefined => { const item = page.visit.stream.items.find((one) => one.kind === "user" && one.text === words); return item?.kind === "user" ? item.id : undefined; };
+  /** Each Stop the page asked of the box, whole. */
+  const stops = (page: Page): readonly unknown[] => page.posted.filter((one) => one["type"] === "cx_stop");
+  /** A Stop to its end: where the page's requests stood before it. */
+  async function stopped(page: Page): Promise<number> {
     const before = sent(page).length;
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
+    await page.visit.stop();
     await page.pass(10);
     return before;
   }
-  const said = (page: Awaited<ReturnType<typeof busy>>): readonly string[] => page.visit.stream.items.slice(80).flatMap((item) => (item.kind === "user" ? [`${item.text}${item.pending ? " (waits)" : ""}`] : []));
+  /** pi's record of a message the person sent. */
+  const recorded = (page: Page, seq: number, content: string) => page.hear("entry", entry(seq, { form: "message", role: "user", content, timestamp: 40 }));
+  const said = (page: Page): readonly string[] => page.visit.stream.items.slice(80).flatMap((item) => (item.kind === "user" ? [`${item.text}${item.pending ? " (waits)" : ""}`] : []));
 
-  it("clears pi's queue, stops, and once the stream says no turn runs puts every unrecorded message before pi together, in order, each in its own bubble", async () => {
-    const page = await busy();
-    const stopping = page.visit.stop();
-    await page.settle();
-    expect(sent(page)).toEqual(["prompt two steer", "prompt three steer", "clear_queue", "abort"]);
-    // The stop's own entries come before the stream says no turn runs; until then nothing is sent again.
-    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [aborted] });
-    expect(sent(page)).toHaveLength(4);
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    await page.pass(10);
-    // pi reads its whole steering queue as a run starts only in mode `all`: the rest are queued while it rests, and the first starts the run.
-    expect(sent(page).slice(4)).toEqual(["prompt two steer", "steer three"]);
-    expect(page.given).toEqual([]);
-    // Pi takes the first as a prompt, so its answer draws below it; the second waits below it until pi records both.
-    expect(echoes(page)).toEqual([["two", false], ["three", true]]);
-  });
-
-  it("hands the kept messages to pi with steer and prompt alone, and asks nothing of pi's steering mode before or after pi has recorded them: the image sets it", async () => {
-    const page = await busy(["two", "three", "four"]);
-    const before = await stopped(page);
-    expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three", "steer four"]);
-    await page.hear("turn", { kind: "turn", running: true });
-    const record = (seq: number, content: string) => page.hear("entry", entry(seq, { form: "message", role: "user", content, timestamp: 40 }));
-    await record(82, "two");
-    await record(83, "three");
-    await record(84, "four");
-    // Each record took its own echo's place: the box's moment for a message handed over again is the one its record is known by.
-    expect(said(page)).toEqual(["two", "three", "four"]);
-    await page.hear("turn", { kind: "turn", running: false });
-    expect(sent(page).slice(before)).toHaveLength(3);
-  });
-
-  it("sends one pi would not take beside the first as a message of its own, after it, and the ones behind it after that, so none is read ahead of one sent before it; it gives nothing back", async () => {
-    const page = await busy(["two", "three", "four"]);
-    page.failCommands(["steer"]);
-    const before = await stopped(page);
-    expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three", "prompt three steer", "prompt four steer"]);
-    expect(page.given).toEqual([]);
-    expect(said(page)).toEqual(["two (waits)", "three (waits)", "four (waits)"]);
-  });
-
-  it("gives back the first alone when its prompt is not answered: the ones beside it were never sent, and go on together", async () => {
-    let armed = false;
-    const page = await busy(["two", "three", "four"], { hold: (type) => (armed && type === "prompt" ? (armed = false, Promise.reject(new Error("command answered 503"))) : undefined) });
-    armed = true;
-    const before = await stopped(page);
-    expect(sent(page).slice(before)).toEqual(["prompt two steer", "prompt three steer", "steer four"]);
-    expect(page.given).toEqual(["two"]);
-    expect(said(page)).toEqual(["three (waits)", "four (waits)"]);
-  });
-
-  it("stops and sends nothing when no message waits, which is what a second stop is: the first one's messages are pi's by then", async () => {
+  it("asks the box to stop in one step, which sends on every message pi held, in order, each in its own bubble: the page sends none again and waits on no turn's end", async () => {
     const page = await busy();
     const before = await stopped(page);
-    await page.hear("turn", { kind: "turn", running: true });
-    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(82, { form: "message", role: "user", content: "two", timestamp: 40 }), entry(83, { form: "message", role: "user", content: "three", timestamp: 40 })] });
-    const first = sent(page).length;
-    expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
+    expect(sent(page).slice(before)).toEqual(["cx_stop", "sent on two", "sent on three"]);
+    expect([stops(page), page.given, said(page)]).toEqual([[{ type: "cx_stop", back: [] }], [], ["two (waits)", "three (waits)"]]);
+  });
+
+  it("stops and asks nothing back once pi has recorded what the last Stop sent on: it is a first stop again", async () => {
+    const page = await busy(["two"]);
     await stopped(page);
-    expect(sent(page).slice(first)).toEqual(["abort"]);
-    expect(page.given).toEqual([]);
-    expect(said(page)).toEqual(["two", "three"]);
+    await page.hear("turn", { kind: "turn", running: true });
+    await recorded(page, 82, "two");
+    const before = await stopped(page);
+    expect([sent(page).slice(before), stops(page).at(-1), page.given, said(page)]).toEqual([["cx_stop"], { type: "cx_stop", back: [] }, [], ["two"]]);
   });
 
-  it("sends nothing again that pi recorded before the stop took hold, however the queue answered: the one left goes as any message does", async () => {
-    const page = await busy();
-    const stopping = page.visit.stop();
-    await page.settle();
-    // In the window between a step and pi's next turn the loop already holds "two": pi records it though clear_queue handed it back.
-    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [
-      entry(81, { form: "message", role: "user", content: "two", timestamp: 5 }),
-      entry(82, { form: "message", role: "assistant", content: [], stopReason: "error", errorMessage: "This operation was aborted" }),
-    ] });
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    await page.pass(10);
-    expect(sent(page).slice(4)).toEqual(["prompt three steer"]);
-    expect(page.visit.stream.items.filter((item) => item.kind === "user" && item.text === "two")).toHaveLength(1);
-  });
-
-  it("holds a message typed during the stop until the kept ones are before pi, then sends it after them", async () => {
-    const page = await busy();
+  it("holds a message typed during the stop until the box has sent on what pi held, then sends it after them", async () => {
+    const answered = gate();
+    const page = await busy(["two", "three"], { hold: (type) => (type === "cx_stop" ? answered.wait : undefined) });
+    const before = sent(page).length;
     const stopping = page.visit.stop();
     await page.settle();
     const later = page.visit.send("four");
     await page.pass(10);
-    expect(sent(page)).toEqual(["prompt two steer", "prompt three steer", "clear_queue", "abort"]);
-    await page.hear("turn", { kind: "turn", running: false });
+    expect(sent(page).slice(before)).toEqual(["cx_stop"]);
+    answered.open();
     await stopping;
     await later;
     await page.pass(10);
-    expect(sent(page).slice(4)).toEqual(["prompt two steer", "steer three", "prompt four steer"]);
+    expect(sent(page).slice(before)).toEqual(["cx_stop", "sent on two", "sent on three", "prompt four steer"]);
   });
 
-  it("ends a stop pi answered once the box has still not said the turn is over after a bound: the message typed under it goes, and Stop is a first stop again", async () => {
-    const page = await busy([]);
-    void page.visit.stop();
-    await page.settle();
-    void page.visit.send("four");
-    await page.pass(STOP_WAIT_MS - 1);
-    expect(sent(page)).toEqual(["abort"]);
-    await page.pass(1);
+  it("gives back, with its reason, a message of this page's the box could not send on after the stop, the chat's model gone meanwhile", async () => {
+    const page = await busy(["two", "three"]);
+    const two = idOf(page, "two");
+    const backend = page.visit.ports.backend as { command: typeof page.visit.ports.backend.command };
+    const command = backend.command.bind(backend);
+    backend.command = async (body, hold) => {
+      const answer = await command(body, hold);
+      return body["type"] === "cx_stop" ? { ...(answer as object), data: { back: [], refused: [{ id: two, words: "two", error: MODEL_GONE }, { id: "f".repeat(16), words: "another tab's", error: MODEL_GONE }] } } : answer;
+    };
+    await stopped(page);
+    expect([page.given, page.whys, echoes(page)]).toEqual([["two"], [MODEL_GONE], [["three", true]]]);
+  });
+
+  it("gives back, with its reason, a message of this page's a take-back could not send on, beside the one it took", async () => {
+    const page = await busy(["two", "three"]);
+    const two = idOf(page, "two");
+    const backend = page.visit.ports.backend as { command: typeof page.visit.ports.backend.command };
+    const command = backend.command.bind(backend);
+    backend.command = async (body, hold) => (body["type"] === "cx_take_back" ? { type: "response", command: "cx_take_back", success: true, data: { taken: true, words: "three", refused: [{ id: two, words: "two", error: MODEL_GONE }] } } : command(body, hold));
+    await page.visit.withdraw(page.visit.stream.items.find((item) => item.kind === "user" && item.text === "three")!.key);
     await page.pass(10);
-    expect([sent(page), page.visit.stoppable]).toEqual([["abort", "prompt four steer"], true]);
-    void page.visit.stop();
-    await page.settle();
-    expect(sent(page).slice(2)).toEqual(["clear_queue", "abort"]);
+    expect([page.given, page.whys, echoes(page)]).toEqual([["two", "three"], [MODEL_GONE, undefined], []]);
   });
 
-  it("sends what pi gave back on as any message goes when the turn is still said to run after the bound: no run is over for a Stop to keep them for", async () => {
-    const page = await busy();
-    page.piHolds(["two", "three"]);
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.pass(STOP_WAIT_MS);
-    await stopping;
-    await page.pass(10);
-    expect(sent(page).slice(2)).toEqual(["clear_queue", "abort", "prompt two steer", "prompt three steer"]);
-    expect(page.taken).toEqual([]);
-  });
-
-  it("sends nothing again when the stop itself was not answered: pi may still be at work", async () => {
+  it("aborts and sends nothing again when the box does not answer the stop: the messages stay pi's", async () => {
     const page = await busy();
     page.failCommands();
-    await page.visit.stop();
-    await page.pass(10);
-    expect(sent(page)).toEqual(["prompt two steer", "prompt three steer", "abort"]);
-    expect(echoes(page)).toEqual([["two", true], ["three", true]]);
-  });
-
-  it("stops waiting on the turn's end when the box goes to sleep, and the kept messages go to the platform, which opens it again", async () => {
-    const page = await busy();
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.end("box_ended");
-    await page.pass(1_000);
-    await page.end("box_unavailable", 409);
-    await stopping;
-    await page.pass(10);
-    expect(page.asked).toContain("platform open");
-  });
-
-  it("gives every kept message back, the ones beside the first too, when the box that slept under the stop will not open for them", async () => {
-    const page = await busy(["two", "three", "four"], { opens: [{ kind: "refused", reason: "global_limit" }] });
-    const reached = page.delivered.length;
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.end("box_ended");
-    await page.pass(1_000);
-    await page.end("box_unavailable", 409);
-    await stopping;
-    await page.pass(10);
-    expect(page.given).toEqual(["two", "three", "four"]);
-    expect(echoes(page)).toEqual([]);
-    expect(page.delivered.slice(reached)).toEqual([]);
-  });
-
-  it("puts no mode back on a computer that slept before pi recorded them: the pi that wakes starts on its own settings", async () => {
-    const page = await busy();
     const before = await stopped(page);
-    expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
-    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
-    await page.end("box_ended");
-    // No close was asked: the account says off at the read after the broken connection's wait, once the Machine stopped.
-    await page.pass(1_000);
-    expect(page.visit.link).toBe("asleep");
-    const waking = page.visit.wake();
-    await page.settle();
-    await page.hear("life", { kind: "life", epoch: EPOCH });
-    await waking;
-    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(82, { form: "message", role: "user", content: "two", timestamp: 40 }), entry(83, { form: "message", role: "user", content: "three", timestamp: 40 })] });
-    expect(said(page)).toEqual(["two", "three"]);
-    expect(sent(page).slice(before + 4)).toEqual([]);
+    expect([sent(page).slice(before), page.given, echoes(page)]).toEqual([["cx_stop"], [], [["two", true], ["three", true]]]);
   });
+
+  it("sends the messages the page had not sent at the stop after the ones the box sent on, in the order written", async () => {
+    let hold: Promise<void> | undefined;
+    let open!: () => void;
+    const page = await busy(["two"], { beforeSend: async () => { await hold; } });
+    hold = new Promise<void>((resolve) => { open = resolve; });
+    void page.visit.send("three");
+    void page.visit.send("four");
+    await page.pass(10);
+    expect(sent(page)).toEqual(["prompt two steer"]);
+    await page.visit.stop();
+    hold = undefined;
+    open();
+    await page.pass(10);
+    expect(sent(page).slice(1)).toEqual(["cx_stop", "sent on two", "prompt three steer", "prompt four steer"]);
+    expect([stops(page), page.given]).toEqual([[{ type: "cx_stop", back: [] }], []]);
+  });
+
   describe("Stop and switch off", () => {
-    it("stops the run, starts none for a message that waited, gives it back where it was written, and puts the computer to sleep once nothing is at work", async () => {
+    it("stops the run in one step with the box, which gives the message that waited back where it was written and starts no run for it, and puts the computer to sleep", async () => {
       const page = await busy(["two"]);
-      const off = page.visit.stopAndSleep();
-      await page.settle();
-      expect(page.asked.includes("close")).toBe(false);
-      await page.hear("turn", { kind: "turn", running: false });
-      await off;
+      const two = idOf(page, "two");
+      await page.visit.stopAndSleep();
       await page.pass(10);
-      expect(sent(page)).toEqual(["prompt two steer", "clear_queue", "abort"]);
+      expect([sent(page), stops(page)]).toEqual([["prompt two steer", "cx_stop"], [{ type: "cx_stop", back: [two] }]]);
       expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([["two"], [], ["close"], "asleep"]);
     });
 
-    it("leaves the computer on when the stop was not taken: cx still works, and a box at work is not closed", async () => {
-      const page = await busy([]);
-      page.failCommands(["abort"]);
+    it.each(["refused", "unanswered"])("closes in one press, plain or not, though the stop is %s and cx still works", async (how) => {
+      for (const press of ["sleep", "stopAndSleep"] as const) {
+        const page = await busy([], { hold: (type) => (how === "unanswered" && type === "cx_stop" ? new Promise<void>(() => undefined) : undefined) });
+        if (how === "refused") page.failCommands(["cx_stop", "abort"]);
+        const off = page.visit[press]();
+        await page.settle();
+        await page.pass(STOP_WAIT_MS);
+        await off;
+        expect([page.asked.filter((one) => one === "close"), page.visit.link, page.visit.failed], press).toEqual([["close"], "asleep", undefined]);
+      }
+    });
+
+    it("stops the run at a plain press too, where it meets one", async () => {
+      const page = await busy(["two"]);
+      await page.visit.sleep();
+      expect([sent(page), page.given, page.visit.link]).toEqual([["prompt two steer", "cx_stop"], ["two"], "asleep"]);
+    });
+
+    it("gives a message pi held back to its box once another tab's press has the computer off, once the store is read to its end with no record of it", async () => {
+      const page = await busy(["two"]);
+      await page.hear("machine", { kind: "machine", state: "closing" });
+      page.setMe({ ...ME, machine: "off" } as Me);
+      await page.pass(WAIT_MS);
+      // Off and nothing said of the message: the store is read past the page's place.
+      expect([page.given, page.asked.at(-1)]).toEqual([[], `stream ${EPOCH}:80`]);
+      await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [] });
+      await page.end("box_unavailable", 409);
+      expect([page.given, echoes(page)]).toEqual([["two"], []]);
+      await page.pass(WAIT_MS);
+      expect(page.given).toEqual(["two"]);
+    });
+
+    /** The store past the page's place, read once the computer is off, ends as the relay ends an off box's stream. */
+    // The next three are main's off-read cases by name: they assert at the end of the off read of the store, where main's asserted at the off.
+    const storeRead = async (page: Page): Promise<void> => {
+      expect([page.visit.connection, page.asked.includes(`stream ${EPOCH}:80`)]).toEqual(["open", true]);
+      await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [] });
+      await page.end("box_unavailable", 409);
+    };
+
+    it("says nothing of a stop or a failure on a member's page whose turn the admin's press cut: the computer reads closing, then off", async () => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
+      await page.hear("sleep", { dueInMs: 0 });
+      await page.hear("machine", { kind: "machine", state: "closing" });
+      expect([page.visit.link, page.visit.failed, page.given]).toEqual(["awake", undefined, []]);
+      page.setMe({ ...IN_AN_ORGANIZATION.me, machine: "off" } as Me);
+      await page.pass(WAIT_MS);
+      await storeRead(page);
+      // No turn runs, the message pi held is back in the box as one taken back, and the page asked nothing of the computer.
+      expect([page.visit.link, page.visit.failed, page.visit.blocked, page.visit.stream.turn, page.given, echoes(page)]).toEqual(["asleep", undefined, undefined, undefined, ["two"], []]);
+      expect(sent(page).filter((one) => one.startsWith("abort") || one.startsWith("cx_"))).toEqual([]);
+      expect(page.asked.includes("close")).toBe(false);
+      // Read off again, nothing more goes back.
+      await page.pass(3 * WAIT_MS);
+      expect(page.given).toEqual(["two"]);
+    });
+
+    it.each([false, true])("gives a message pi held back to its box once when the computer is next read off, though the page never heard it close (the box's sleep heard: %s)", async (sleep) => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
+      expect([page.visit.computer, echoes(page)]).toEqual(["on", [["two", true]]]);
+      // The close was pushed to pages on another process: this one's stream ends, and the account's next answer is already off.
+      page.setMe({ ...IN_AN_ORGANIZATION.me, machine: "off" } as Me);
+      if (sleep) await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+      await page.end("box_ended");
+      await page.pass(3 * WAIT_MS);
+      await storeRead(page);
+      await page.pass(3 * WAIT_MS);
+      expect([page.visit.computer, page.visit.link, page.visit.failed, page.visit.stream.turn, page.asked.includes("close")]).toEqual(["off", "asleep", undefined, undefined, false]);
+      expect([page.given, echoes(page)]).toEqual([["two"], []]);
+    });
+
+    it("keeps a message the platform holds for the next start drawn waiting when the computer reads off, and gives back only the one pi held", async () => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
+      const before = sent(page);
+      page.setMe({ ...IN_AN_ORGANIZATION.me, machine: "off", held: [{ id: "00000000000000c1", message: "kept", at: 1 }] } as Me);
+      await page.end("box_ended");
+      await page.pass(3 * WAIT_MS);
+      await storeRead(page);
+      await page.pass(3 * WAIT_MS);
+      // Nothing is sent again: the words are the writer's to send. Drawn while pi's message still waited, the kept one is drawn behind it.
+      expect([page.given, echoes(page), sent(page)]).toEqual([["two"], [["kept", true]], before]);
+    });
+
+    it("keeps a message pi held drawn waiting while the off read of the store fails, reads the store again, and gives it back once that read ends", async () => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
+      page.setMe({ ...IN_AN_ORGANIZATION.me, machine: "off" } as Me);
+      await page.end("box_ended");
+      await page.pass(3 * WAIT_MS);
+      expect([page.visit.connection, page.asked.filter((one) => one === `stream ${EPOCH}:80`).length]).toEqual(["open", 1]);
+      const read = page.live();
+      read.closed = true;
+      read.broken();
+      await page.settle();
+      expect([page.given, echoes(page), page.visit.connection]).toEqual([[], [["two", true]], "reconnecting"]);
+      await page.pass(20 * WAIT_MS);
+      expect([page.given, echoes(page), page.visit.connection, page.asked.filter((one) => one === `stream ${EPOCH}:80`).length]).toEqual([[], [["two", true]], "open", 2]);
+      await storeRead(page);
+      expect([page.given, echoes(page)]).toEqual([["two"], []]);
+    });
+
+    it("keeps a message pi held drawn waiting while the off read of the store has not ended", async () => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
+      page.setMe({ ...IN_AN_ORGANIZATION.me, machine: "off" } as Me);
+      await page.end("box_ended");
+      await page.pass(3 * WAIT_MS);
+      await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [] });
+      await page.pass(50 * WAIT_MS);
+      expect([page.given, echoes(page), page.visit.connection, page.visit.computer]).toEqual([[], [["two", true]], "open", "off"]);
+    });
+
+    it("gives back nothing pi read: its record from the store takes the message's place", async () => {
+      const page = await busy(["two"]);
+      await page.hear("machine", { kind: "machine", state: "closing" });
+      page.setMe({ ...ME, machine: "off" } as Me);
+      await page.pass(WAIT_MS);
+      await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(81, { form: "message", role: "user", content: "two", timestamp: 1e15 })] });
+      await page.end("box_unavailable", 409);
+      await page.pass(WAIT_MS);
+      expect([page.given, echoes(page), page.visit.stream.items.filter((item) => item.kind === "user" && item.text === "two").length]).toEqual([[], [], 1]);
+    });
+
+    it("closes in one press where the box answers nothing and a message waits with pi: the words go back where they were written", async () => {
+      const page = await busy(["two"], { hold: (type) => (type === "cx_stop" || type === "cx_take_back" || type === "abort" ? new Promise<void>(() => undefined) : undefined) });
+      const off = page.visit.stopAndSleep();
+      for (let n = 0; n < 4; n++) { await page.settle(); await page.pass(STOP_WAIT_MS); }
+      await off;
+      expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([["two"], [], ["close"], "asleep"]);
+    });
+
+    it("leaves an organization's computer on where the stop was not taken, and where the box does not answer for a message pi holds", async () => {
+      const page = await busy([], IN_AN_ORGANIZATION);
+      page.failCommands(["cx_stop", "abort"]);
       await page.visit.stopAndSleep();
       await page.pass(10);
       expect([page.asked.includes("close"), page.visit.link, page.visit.atWork]).toEqual([false, "awake", true]);
+      const held = await busy(["two"], IN_AN_ORGANIZATION);
+      await held.hear("turn", { kind: "turn", running: false });
+      held.failCommands(["cx_stop", "cx_take_back"]);
+      await held.visit.stopAndSleep();
+      await held.pass(10);
+      expect([held.given, echoes(held).map((one) => one && one[0]), held.asked.includes("close"), held.visit.failed]).toEqual([[], ["two"], false, "close"]);
     });
 
-    it("ends at the stop while pi has not answered for the message it holds: no close, the message still waits, and a switch-off after pi answers gives it back first", async () => {
-      const page = await busy(["two"]);
-      page.failCommands(["clear_queue"]);
+    it("closes an organization's computer at its admin's press as a person's: where the stop was not taken, and where pi answers nothing for a message it holds", async () => {
+      const admin = { me: { ...ME, organization: { id: "org_1", role: "admin" } } as unknown as Me };
+      const page = await busy([], admin);
+      page.failCommands(["abort"]);
+      await page.visit.stopAndSleep();
+      await page.pass(10);
+      expect([page.asked.includes("close"), page.visit.link]).toEqual([true, "asleep"]);
+      const held = await busy(["two"], { ...admin, hold: (type) => (type === "abort" || type === "clear_queue" ? new Promise<void>(() => undefined) : undefined) });
+      const off = held.visit.stopAndSleep();
+      for (let n = 0; n < 4; n++) { await held.settle(); await held.pass(STOP_WAIT_MS); }
+      await off;
+      expect([held.given, echoes(held), held.asked.filter((one) => one === "close"), held.visit.link]).toEqual([["two"], [], ["close"], "asleep"]);
+    });
+
+    it("closes an organization's computer where the box took the stop, the turn's end heard after the box's answer", async () => {
+      const page = await busy(["two"], IN_AN_ORGANIZATION);
       const off = page.visit.stopAndSleep();
       await page.settle();
       await page.hear("turn", { kind: "turn", running: false });
       await off;
       await page.pass(10);
-      expect(sent(page)).toEqual(["prompt two steer", "clear_queue", "abort", "clear_queue"]);
-      expect([page.given, echoes(page).map((one) => one && one[0]), page.asked.includes("close"), page.visit.link]).toEqual([[], ["two"], false, "awake"]);
-      await page.visit.sleep();
-      expect([sent(page).slice(4), page.given, page.asked.includes("close"), page.visit.link]).toEqual([["clear_queue"], [], false, "awake"]);
-      page.failCommands([]);
-      await page.visit.sleep();
-      expect([sent(page).slice(5), page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([["clear_queue"], ["two"], [], ["close"], "asleep"]);
+      expect([sent(page), page.given, page.asked.filter((one) => one === "close"), page.visit.failed]).toEqual([["prompt two steer", "cx_stop"], ["two"], ["close"], undefined]);
     });
 
-    it("gives back every message the stopped run left when pi's queue answers empty or short after a lost answer: an empty queue is no word that pi read them, and the close comes after", async () => {
-      for (const [held, queue] of [[["two"], []], [["two", "three"], ["three"]]] as const) {
-        const seen: { given: readonly string[] } = { given: [] };
-        const atClose: (readonly string[])[] = [];
-        const page = await busy(held, { closing: async () => { atClose.push([...seen.given]); } });
-        seen.given = page.given;
-        // The asking reached pi and emptied its queue; its answer did not reach the page, nor did the next one's.
-        page.failCommands(["clear_queue"]);
-        const off = page.visit.stopAndSleep();
-        await page.settle();
-        await page.hear("turn", { kind: "turn", running: false });
-        await off;
-        await page.pass(10);
-        expect([page.given, echoes(page).map((one) => one && one[0]), page.asked.includes("close")]).toEqual([[], [...held], false]);
-        page.failCommands([]);
-        page.piHolds(queue);
-        await page.visit.sleep();
-        expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link], held.join()).toEqual([[...held], [], ["close"], "asleep"]);
-        expect(atClose, held.join()).toEqual([[...held]]);
-      }
+    it("asks the box for the message a stop it did not answer left with pi, gives it back, and only then closes", async () => {
+      let refuse = true;
+      const atClose: (readonly string[])[] = [];
+      const page: Page = await busy(["two"], { hold: (type) => { if (type === "cx_stop" && refuse) { refuse = false; throw new Error("cx_stop answered 503"); } return undefined; }, closing: async () => { atClose.push([...page.given]); } });
+      const two = idOf(page, "two");
+      await page.visit.stopAndSleep();
+      await page.pass(10);
+      expect([sent(page), page.posted.filter((one) => one["type"] === "cx_take_back")]).toEqual([["prompt two steer", "cx_stop", "cx_take_back"], [{ type: "cx_take_back", messageId: two }]]);
+      expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link, atClose, page.visit.failed]).toEqual([["two"], [], ["close"], "asleep", [["two"]], undefined]);
+    });
+
+    it("gives a message back from the page's own copy where the box does not answer for it, and closes in the same press", async () => {
+      const page = await busy(["two"]);
+      page.failCommands(["cx_stop", "cx_take_back"]);
+      await page.visit.stopAndSleep();
+      await page.pass(10);
+      expect(sent(page)).toEqual(["prompt two steer", "cx_stop", "cx_take_back"]);
+      expect([page.given, echoes(page), page.asked.filter((one) => one === "close"), page.visit.link, page.visit.failed]).toEqual([["two"], [], ["close"], "asleep", undefined]);
+    });
+
+    it("lets a question of cx's go, unanswered, and closes", async () => {
+      const page = await busy([]);
+      await page.hear("ui_request", { kind: "ui_request", id: "d1", body: { form: "ui_request", id: "d1", method: "input", title: "Which?" } });
+      expect(page.visit.stream.dialogs.map((one) => one.id)).toEqual(["d1"]);
+      const off = page.visit.stopAndSleep();
+      await page.settle();
+      await page.hear("turn", { kind: "turn", running: false });
+      await off;
+      await page.pass(10);
+      expect([page.posted.filter((one) => one["type"] === "extension_ui_response").map((one) => [one["id"], one["cancelled"]]), page.visit.stream.dialogs, page.asked.filter((one) => one === "close"), page.visit.link]).toEqual([[["d1", true]], [], ["close"], "asleep"]);
     });
   });
 
@@ -2266,347 +2578,135 @@ describe("Stop keeps what the person sent", () => {
       expect([page.asked.slice(before).filter((one) => one === "restart" || one === "open"), page.visit.link, sent(page)]).toEqual([["restart", "open"], "awake", []]);
     });
 
-    it("stops cx's answer first, as Stop and switch off does: the message that waited goes back, and the restart follows once nothing is at work", async () => {
+    it("stops cx's answer first, as Stop and switch off does: the message that waited goes back, and the restart follows", async () => {
       const page = await busy(["two"]);
       const on = page.visit.restart();
       await page.settle();
-      expect(page.asked.includes("restart")).toBe(false);
-      await page.hear("turn", { kind: "turn", running: false });
       await page.settle();
       await page.hear("life", { kind: "life", epoch: EPOCH });
       expect(await on).toBe(true);
-      expect([sent(page), page.given, page.asked.filter((one) => one === "restart")]).toEqual([["prompt two steer", "clear_queue", "abort"], ["two"], ["restart"]]);
+      expect([sent(page), page.given, page.asked.filter((one) => one === "cx_stop" || one === "restart")]).toEqual([["prompt two steer", "cx_stop"], ["two"], ["cx_stop", "restart"]]);
     });
 
-    it("restarts nothing when the stop was not taken, and leaves the computer on when the platform refuses or fails the restart", async () => {
+    it("restarts though the stop was not taken", async () => {
       const page = await busy([]);
-      page.failCommands(["abort"]);
-      expect(await page.visit.restart()).toBe(false);
-      expect([page.asked.includes("restart"), page.visit.link]).toEqual([false, "awake"]);
-      for (const restartAnswer of ["busy", "fails"] as const) {
-        const resting = await openedAwake({ restartAnswer });
-        const before = resting.asked.length;
-        expect(await resting.visit.restart(), restartAnswer).toBe(false);
-        expect([resting.asked.slice(before), resting.visit.link], restartAnswer).toEqual([["restart"], "awake"]);
-      }
+      page.failCommands(["cx_stop", "abort"]);
+      const on = page.visit.restart();
+      await page.settle();
+      await page.settle();
+      await page.hear("life", { kind: "life", epoch: EPOCH });
+      expect([await on, page.asked.filter((one) => one === "restart")]).toEqual([true, ["restart"]]);
+    });
+
+    it("says a restart did not finish where the platform fails the restart, or an organization's computer is at work, and leaves the computer on", async () => {
+      const resting = await openedAwake({ restartAnswer: "fails" });
+      expect(await resting.visit.restart()).toBe(false);
+      expect([resting.asked.filter((one) => one === "restart"), resting.visit.link, resting.visit.failed]).toEqual([["restart"], "awake", "restart"]);
+      const shared = await busy([], IN_AN_ORGANIZATION);
+      shared.failCommands(["cx_stop", "abort"]);
+      expect(await shared.visit.restart()).toBe(false);
+      expect([shared.asked.includes("restart"), shared.visit.failed]).toEqual([false, "restart"]);
     });
   });
 
   describe("a second Stop stops", () => {
-    it("pressed while the first is in flight: the messages it would have kept start no run and go back where they were written, in the order sent", async () => {
+    it("pressed before the first reaches the box: the messages pi holds start no run and go back where they were written, in the order sent", async () => {
       const page = await busy();
+      const ids = [idOf(page, "two"), idOf(page, "three")];
       const first = page.visit.stop();
-      await page.settle();
       const second = page.visit.stop();
       expect(second).toBe(first);
-      await page.hear("turn", { kind: "turn", running: false });
       await first;
+      await page.hear("turn", { kind: "turn", running: false });
       await page.pass(10);
-      expect(sent(page).slice(2)).toEqual(["clear_queue", "abort"]);
+      expect([sent(page).slice(2), stops(page)]).toEqual([["cx_stop"], [{ type: "cx_stop", back: ids }]]);
       expect([page.given, page.taken, echoes(page), page.visit.stoppable, page.visit.atWork]).toEqual([["two", "three"], ["two", "three"], [], false, false]);
     });
 
-    it("can be pressed while the kept messages wait on the way to pi, where no turn runs: nothing of them is sent, and they go back", async () => {
-      let hold: Promise<void> | undefined;
-      const page = await busy(["two", "three"], { beforeSend: async () => { await hold; } });
-      hold = new Promise<void>(() => undefined);
-      await stopped(page);
-      expect([page.visit.running, page.visit.stoppable]).toEqual([false, true]);
-      const before = sent(page).length;
-      await page.visit.stop();
+    it("pressed while the first is with the box takes back, once its answer lands, what pi still holds of the page's, and a message typed under the first, which is never sent", async () => {
+      const answered = gate();
+      const page = await busy(["two", "three"], { hold: (type) => (type === "cx_stop" && page.posted.filter((one) => one["type"] === "cx_stop").length === 1 ? answered.wait : undefined) });
+      const first = page.visit.stop();
+      await page.settle();
+      void page.visit.send("four");
+      await page.settle();
+      void page.visit.stop();
+      answered.open();
+      await first;
       await page.pass(10);
-      expect(sent(page).slice(before)).toEqual(["clear_queue", "abort"]);
-      expect([page.taken, echoes(page), page.visit.stoppable]).toEqual([["two", "three"], [], false]);
-    });
-
-    it("pressed while the kept messages are being handed to pi sends no more of them, asks back the ones pi took, and sends none twice", async () => {
-      let release: (() => void) | undefined;
-      let armed = false;
-      const page = await busy(["two", "three", "four", "five"], { hold: (type) => (armed && type === "steer" && release === undefined ? new Promise<void>((resolve) => { release = resolve; }) : undefined) });
-      armed = true;
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
-      expect([page.visit.running, page.visit.stoppable]).toEqual([false, true]);
-      const second = page.visit.stop();
-      await page.settle();
-      // The command with the box is answered first: until then nobody can say who holds its message.
-      expect(sent(page).slice(before)).toHaveLength(2);
-      release!();
-      await page.settle();
-      // The prompt was answered, so the stop waits for the turn it starts, and for no longer than a turn takes to be named.
-      await page.pass(TURN_WAIT_MS);
-      await second;
-      await page.pass(10);
-      expect(sent(page).slice(before + 2)).toEqual(["clear_queue", "abort"]);
-      expect([page.taken, echoes(page), page.visit.stoppable, page.visit.atWork]).toEqual([["two", "three", "four", "five"], [], false, false]);
-    });
-
-    it("pressed once pi has the kept messages and before its records of them land ends that run: the ones it recorded stay, the rest go back, and none starts a run", async () => {
-      const page = await busy(["two", "three"]);
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt two steer", "steer three"]);
-      expect([page.visit.running, page.visit.stoppable]).toEqual([false, true]);
-      const second = page.visit.stop();
-      await page.settle();
-      // The prompt started a run the stop then ended: its turn frames and the record of the message it took follow.
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.hear("entry", entry(82, { form: "message", role: "user", content: "two", timestamp: 40 }));
       await page.hear("turn", { kind: "turn", running: false });
-      await second;
-      await page.pass(10);
-      expect(sent(page).slice(before + 2)).toEqual(["clear_queue", "abort"]);
+      // The first's step started a run with "two" and queued "three": the second takes back what is still queued.
+      expect([sent(page).slice(2), page.taken, echoes(page).map((one) => one && one[0])]).toEqual([["cx_stop", "sent on two", "sent on three", "cx_stop"], ["three", "four"], ["two"]]);
+    });
+
+    it("pressed while the messages the first sent on still wait asks the box for the page's own back by id: the ones pi's queue still held go back, the one the stopped run read stays, and none starts a run", async () => {
+      const page = await busy(["two", "three"]);
+      const ids = [idOf(page, "two"), idOf(page, "three")];
+      await stopped(page);
+      // The box's step started a run with "two" and queued "three" behind it.
+      expect([page.visit.stoppable, said(page)]).toEqual([true, ["two (waits)", "three (waits)"]]);
+      const before = await stopped(page);
+      expect([sent(page).slice(before), stops(page).at(-1)]).toEqual([["cx_stop"], { type: "cx_stop", back: ids }]);
+      await recorded(page, 82, "two");
+      await page.hear("turn", { kind: "turn", running: false });
       expect([page.taken, said(page), page.visit.stoppable]).toEqual([["three"], ["two"], false]);
     });
 
-    it("pressed under the prompt that starts their run waits for its answer and for the turn it starts, and for no longer than a turn takes to be named when none is", async () => {
-      let release: (() => void) | undefined;
+    it("pressed while a message is on its way to the box waits for its answer before it asks the box, and asks that one back too", async () => {
+      const answered = gate();
       let armed = false;
-      const page = await busy(["two", "three"], { hold: (type) => (armed && type === "prompt" ? new Promise<void>((resolve) => { release = resolve; }) : undefined) });
+      const page = await busy(["two"], { hold: (type) => (armed && type === "prompt" ? answered.wait : undefined) });
       armed = true;
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt two steer"]);
-      void page.visit.stop();
-      await page.settle();
-      expect(sent(page).slice(before)).toHaveLength(1);
-      release!();
-      await page.settle();
-      await page.pass(TURN_WAIT_MS - 1);
-      expect([sent(page).slice(before + 1), page.taken]).toEqual([["clear_queue", "abort"], []]);
-      await page.pass(1);
-      expect([sent(page).slice(before + 1), page.taken, page.visit.stoppable]).toEqual([["clear_queue", "abort"], ["two", "three"], false]);
-    });
-
-    it("gives back what the page had not sent yet too, and a message written after the first", async () => {
-      const page = await busy(["two"]);
-      const first = page.visit.stop();
-      await page.settle();
       void page.visit.send("three");
       await page.settle();
+      const ids = [idOf(page, "two"), idOf(page, "three")];
+      const before = sent(page).length;
+      const first = page.visit.stop();
+      await page.settle();
+      expect(sent(page).slice(before)).toEqual([]);
       void page.visit.stop();
-      await page.hear("turn", { kind: "turn", running: false });
+      answered.open();
       await first;
       await page.pass(10);
-      expect([sent(page).slice(1), page.taken, echoes(page)]).toEqual([["clear_queue", "abort"], ["two", "three"], []]);
+      expect([sent(page).slice(before), stops(page)]).toEqual([["cx_stop"], [{ type: "cx_stop", back: ids }]]);
+      expect([page.taken, echoes(page)]).toEqual([["two", "three"], []]);
+    });
+
+    it("gives back what the page had not sent yet too, a message written after the first", async () => {
+      let hold: Promise<void> | undefined;
+      const page = await busy(["two"], { beforeSend: async () => { await hold; } });
+      await stopped(page);
+      hold = new Promise<void>(() => undefined);
+      void page.visit.send("three");
+      await page.settle();
+      page.piHolds(["two"]);
+      const before = await stopped(page);
+      expect([sent(page).slice(before), page.taken, echoes(page)]).toEqual([["cx_stop"], ["two", "three"], []]);
+      expect(page.asked.some((line) => line.startsWith("prompt three"))).toBe(false);
     });
 
     it("is never a waiting message's own Send now: pressed twice, or under a stop, it is the first stop still", async () => {
       const page = await busy();
+      const before = sent(page).length;
       const first = page.visit.stop("now");
-      await page.settle();
       expect(page.visit.stop("now")).toBe(first);
-      await page.hear("turn", { kind: "turn", running: false });
       await first;
       await page.pass(10);
-      expect(sent(page).slice(4)).toEqual(["prompt two steer", "steer three"]);
-      expect(page.given).toEqual([]);
-    });
-
-    it("is a first stop again once the run that read the kept messages is over, whatever of them pi never recorded", async () => {
-      const page = await busy();
-      await stopped(page);
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.hear("entry", entry(82, { form: "message", role: "user", content: "two", timestamp: 40 }));
-      await page.hear("turn", { kind: "turn", running: false });
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.visit.send("four");
-      await page.pass(10);
-      const before = await stopped(page);
-      expect(sent(page).slice(before).filter((line) => /^(steer|prompt)/.test(line))).toEqual(["prompt three steer", "steer four"]);
-      expect(page.taken).toEqual([]);
+      expect([sent(page).slice(before), stops(page), page.given]).toEqual([["cx_stop", "sent on two", "sent on three"], [{ type: "cx_stop", back: [] }], []]);
     });
   });
 
-  it("sends a command pi took and answered as done no second time at a stop: pi writes no record for it, and it is not a message that waits", async () => {
+  it("asks back no command pi took and answered as done at a Stop that hands back: pi writes no record for it, and it is not a message that waits", async () => {
     const page = await busy(["/told", "three"], { handles: "/told" });
-    const before = await stopped(page);
-    expect(sent(page).slice(before)).toEqual(["prompt three steer"]);
+    const three = idOf(page, "three");
+    await page.visit.stop("off");
+    await page.pass(10);
+    expect([sent(page).slice(2), stops(page), page.given, said(page)]).toEqual([["cx_stop"], [{ type: "cx_stop", back: [three] }], ["three"], ["/told"]]);
   });
 
   it("draws a message pi took as an extension's command as read once pi's answer to it lands, while a message sent beside it still waits", async () => {
     const page = await busy(["/told", "three"], { handles: "/told" });
     expect(page.visit.stream.items.slice(80).flatMap((item) => (item.kind === "user" ? [[item.text, item.pending, item.queued === true]] : []))).toEqual([["/told", false, false], ["three", true, true]]);
-  });
-
-  describe("a kept message an installed package took as its command when the stop handed it to pi", () => {
-    /** "first" and "second" wait behind an answer; the Stop hands "second" to a pi at rest, where the package takes it. */
-    async function handedOver() {
-      const page = await busy(["first", "second"], { handledAtRest: ["second"] });
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt first steer", "steer second"]);
-      // Read at pi's answer: no record will come for it, and it waits for nothing.
-      expect([echoes(page), said(page)]).toEqual([[["first", false]], ["first (waits)", "second"]]);
-      return { page, before };
-    }
-
-    it("is not handed back by a second Stop as a message cx has not read", async () => {
-      const { page, before } = await handedOver();
-      const second = page.visit.stop();
-      await page.settle();
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.hear("turn", { kind: "turn", running: false });
-      await second;
-      await page.pass(10);
-      expect(sent(page).slice(before + 2)).toEqual(["clear_queue", "abort"]);
-      expect([page.taken, page.given, said(page)]).toEqual([["first"], ["first"], ["second"]]);
-    });
-
-    it("is not sent to pi again by a later Stop, behind the messages written since", async () => {
-      const { page } = await handedOver();
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.hear("entry", entry(82, { form: "message", role: "user", content: "first", timestamp: 40 }));
-      await page.hear("turn", { kind: "turn", running: false });
-      await page.hear("turn", { kind: "turn", running: true });
-      await page.visit.send("third");
-      await page.pass(10);
-      await page.visit.send("fourth");
-      await page.pass(10);
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt third steer", "steer fourth"]);
-      expect(page.asked.filter((line) => / second( |$)/.test(line))).toEqual(["prompt second steer", "steer second"]);
-      expect([page.taken, page.given]).toEqual([[], []]);
-    });
-
-    it("is drawn read when pi's answer to it lands, while the message handed over behind it is still on its way", async () => {
-      let release: (() => void) | undefined;
-      let steers = 0;
-      const page = await busy(["first", "second", "last"], { handledAtRest: ["second"], hold: (type) => (type === "steer" && ++steers === 2 ? new Promise<void>((resolve) => { release = resolve; }) : undefined) });
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt first steer", "steer second", "steer last"]);
-      // What the page was last told, not what the visit holds: the drawing is made from the first.
-      expect(page.waiting.at(-1)).toEqual(["first", "last"]);
-      release!();
-      await page.pass(10);
-      expect([sent(page).slice(before + 3), said(page)]).toEqual([[], ["first (waits)", "second", "last (waits)"]]);
-    });
-
-    it("is not among the messages pi holds: when the package takes the one that was to start the run too, nothing is asked back", async () => {
-      const page = await busy(["/told", "second"], { handledAtRest: ["/told", "second"] });
-      const before = await stopped(page);
-      expect(sent(page).slice(before)).toEqual(["prompt /told steer", "prompt second steer"]);
-      expect([echoes(page), said(page)]).toEqual([[], ["/told", "second"]]);
-      await page.pass(60_000);
-      expect(sent(page).slice(before + 2)).toEqual([]);
-      void page.visit.stop();
-      await page.pass(10);
-      expect(sent(page).slice(before + 2).filter((line) => /^(steer|prompt)/.test(line))).toEqual([]);
-      expect([page.taken, page.given]).toEqual([[], []]);
-    });
-  });
-
-  it("puts the messages the page had not sent at the stop before pi with the ones pi gave back, in one request", async () => {
-    let hold: Promise<void> | undefined;
-    let open!: () => void;
-    const page = await busy(["two"], { beforeSend: async () => { await hold; } });
-    hold = new Promise<void>((resolve) => { open = resolve; });
-    void page.visit.send("three");
-    void page.visit.send("four");
-    await page.pass(10);
-    expect(sent(page)).toEqual(["prompt two steer"]);
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    hold = undefined;
-    open();
-    await page.pass(10);
-    expect(sent(page).slice(1)).toEqual(["clear_queue", "abort", "prompt two steer", "steer three", "steer four"]);
-    expect(echoes(page)).toEqual([["two", false], ["three", true], ["four", true]]);
-  });
-
-  it("starts the run with the next kept message when pi took the first as a command that starts none: the ones beside it were not sent yet, and go together", async () => {
-    let hold: Promise<void> | undefined;
-    let open!: () => void;
-    const page = await busy([], { handles: "/told", beforeSend: async () => { await hold; } });
-    hold = new Promise<void>((resolve) => { open = resolve; });
-    for (const message of ["/told", "three", "four"]) void page.visit.send(message);
-    await page.pass(10);
-    const stopping = page.visit.stop();
-    await page.settle();
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    hold = undefined;
-    open();
-    await page.pass(10);
-    await page.pass(10);
-    expect(sent(page)).toEqual([
-      "abort", "prompt /told steer", "prompt three steer", "steer four",
-    ]);
-    expect(page.given).toEqual([]);
-  });
-
-  it("asks pi's queue again after the stop when it did not answer before it, and sends nothing again while the queue is still pi's: it is asked once more as the next message goes", async () => {
-    const page = await busy();
-    page.failCommands(["clear_queue"]);
-    const before = await stopped(page);
-    // pi stopped holding both: they are its own until it gives them up, so sending them again would have cx read each twice.
-    expect([before, sent(page).slice(2)]).toEqual([5, ["clear_queue", "abort", "clear_queue"]]);
-    expect([page.given, echoes(page)]).toEqual([[], [["two", true], ["three", true]]]);
-    page.failCommands([]);
-    await page.visit.send("four");
-    await page.pass(10);
-    expect(sent(page).slice(5)).toEqual(["clear_queue", "prompt two steer", "steer three", "prompt four steer"]);
-    expect(page.given).toEqual([]);
-  });
-
-  it("takes every message the stopped run left when pi's queue answers empty as the next message goes, after a lost answer: after a Stop it goes ahead of that message, and after a Stop and switch off it is back where it was written before that message is sent", async () => {
-    for (const how of ["stop", "off"] as const) {
-      const seen: { given: readonly string[] } = { given: [] };
-      const atPrompt: (readonly string[])[] = [];
-      const page = await busy(["two"], { hold: (type) => { if (type === "prompt") atPrompt.push([...seen.given]); return undefined; } });
-      seen.given = page.given;
-      // The asking reached pi and emptied its queue; its answer did not reach the page, nor did the next one's.
-      page.failCommands(["clear_queue"]);
-      const stopping = page.visit.stop(how);
-      await page.settle();
-      await page.hear("turn", { kind: "turn", running: false });
-      await stopping;
-      await page.pass(10);
-      expect([page.given, echoes(page).map((one) => one && one[0])], how).toEqual([[], ["two"]]);
-      page.failCommands([]);
-      page.piHolds([]);
-      const before = sent(page).length;
-      await page.visit.send("three");
-      await page.pass(10);
-      expect([sent(page).slice(before), page.given, atPrompt.at(-1)], how).toEqual(
-        how === "off" ? [["clear_queue", "prompt three steer"], ["two"], ["two"]] : [["clear_queue", "prompt two steer", "prompt three steer"], [], []],
-      );
-    }
-  });
-
-  it("takes the queue pi gave up after the stop, when only the asking before it failed, as any stop does", async () => {
-    let failed = false;
-    const page = await busy(["two", "three"], { hold: (type) => { if (type === "clear_queue" && !failed) { failed = true; throw new Error("clear_queue answered 503"); } return undefined; } });
-    await stopped(page);
-    expect(sent(page).slice(2)).toEqual(["clear_queue", "abort", "clear_queue", "prompt two steer", "steer three"]);
-  });
-
-  it("sends what pi gave back on as any message goes when the stop was not answered after it: pi may still be at work, and no message is left with nobody", async () => {
-    const page = await busy(["two", "three", "four"]);
-    page.piHolds(["three", "four"]);
-    page.failCommands(["abort"]);
-    await page.visit.stop();
-    page.failCommands([]);
-    await page.pass(10);
-    // pi's loop took "two" before the queue was asked back: its record is on its way, and it is not sent again.
-    expect(sent(page).slice(3)).toEqual(["clear_queue", "abort", "prompt three steer", "prompt four steer"]);
-    expect(page.given).toEqual([]);
-  });
-
-  it("waits for the box to say no turn runs on the connection it holds: a stream that connected again under the stop has not brought the stop's records yet", async () => {
-    let release: (() => void) | undefined;
-    const page = await busy(["two", "three"], { hold: (type) => (type === "abort" ? new Promise<void>((resolve) => { release = resolve; }) : undefined) });
-    const stopping = page.visit.stop();
-    await page.settle();
-    page.visit.connect();
-    await page.settle();
-    release!();
-    await page.pass(10);
-    expect(sent(page).slice(2)).toEqual(["clear_queue", "abort"]);
-    await page.hear("entries", { kind: "entries", epoch: EPOCH, entries: [entry(81, { form: "message", role: "user", content: "two", timestamp: 5 })] });
-    await page.hear("turn", { kind: "turn", running: false });
-    await stopping;
-    await page.pass(10);
-    expect(sent(page).slice(4)).toEqual(["prompt three steer"]);
   });
 });
 
@@ -2757,19 +2857,15 @@ describe("a package's dialog is answered from the page", () => {
     await page.settle();
     await page.hear("turn", { kind: "turn", running: false });
     await stopping;
-    expect(typesOf(page.posted.slice(from))).toEqual(["d-1 true", "abort", "d-2 true"]);
+    expect(typesOf(page.posted.slice(from))).toEqual(["d-1 true", "cx_stop", "d-2 true"]);
     expect(folds(page)).toEqual([["d-1", { cancelled: true }], ["d-2", { cancelled: true }]]);
   });
 
   // pi's abort waits for a dialog the question tool holds, which it hands no signal, and takes what is queued in it into the turn after a
-  // step the stop cut short: the stop waits on no question's answer, and only this page's message in pi's queue goes before it.
-  it.each([[false, ["d-1 true", "abort"]], [true, ["d-1 true", "get_state", "clear_queue", "abort"]]] as const)("sends the stop with two questions held before any answer comes back, a message of the page's in pi's queue (%s) asked back first and none left there for pi to take", async (queued, first) => {
+  // step the stop cut short: the stop waits on no question's answer, and the box clears pi's queue in the same step.
+  it.each([false, true])("sends the stop with two questions held before any answer comes back, and the box's step leaves none of the page's messages in pi's queue (%s) for the stopped run to take", async (queued) => {
     const pi: Pi = { running: true, queued: [], read: [] };
-    let leftAtStop: string[] | undefined;
-    const page = await openedAwake({ pi, hold: (type) => {
-      if (type === "abort") leftAtStop = pi.queued.map((one) => one.text);
-      return type === "extension_ui_response" ? new Promise<void>(() => {}) : undefined;
-    } });
+    const page = await openedAwake({ pi, hold: (type) => (type === "extension_ui_response" ? new Promise<void>(() => {}) : undefined) });
     await page.hear("turn", { kind: "turn", running: true });
     if (queued) { await page.visit.send("two"); await page.pass(10); }
     expect(pi.queued.map((one) => one.text)).toEqual(queued ? ["two"] : []);
@@ -2777,8 +2873,8 @@ describe("a package's dialog is answered from the page", () => {
     const from = page.posted.length;
     void page.visit.stop();
     await page.settle();
-    expect(typesOf(page.posted.slice(from))).toEqual(first);
-    expect(leftAtStop).toEqual([]);
+    // What the clear took goes on after the abort, as the first message of a run of its own.
+    expect([typesOf(page.posted.slice(from)), pi.queued, pi.read]).toEqual([["d-1 true", "cx_stop"], [], queued ? ["two"] : []]);
   });
 
   // The box takes the Skip a Stop sends before or after the turn's end; either way the fold stands where its card stood, above what
@@ -3031,134 +3127,105 @@ describe("a package's dialog is answered from the page", () => {
     await page.pass(1_000);
     expect([page.visit.link, given, page.posted.filter((command) => command["type"] === "extension_ui_response")]).toEqual(["asleep", false, []]);
   });
-});
 
-describe("the messages a Stop kept reach pi in the order written", () => {
-  /**
-   * pi as its queue behaves: a steer joins the queue; a prompt at rest starts a run that reads the prompt and then the whole queue, and
-   * a busy one joins the queue; a run another hand starts reads the queue too. What pi has read, in order, is what it was given.
-   */
-  function fifo() {
-    let now = 1_000_000;
-    let busy = true;
-    let hear!: (event: StreamEvent) => void;
-    let holdSteer = false;
-    let releaseSteer: (() => void) | undefined;
-    const timers: { at: number; then: () => void; cancelled: boolean }[] = [];
-    const queue: string[] = [];
-    const read: string[] = [];
-    const visit = new Visit({
-      backend: {
-        open: async () => ({ kind: "open" }),
-        close: async () => "closed",
-        restart: async () => "restarted",
-        stream: (_since, heard) => { hear = heard; return () => undefined; },
-        history: async (epoch) => ({ epoch, entries: [], from: 1, earlier: false }),
-        takeBack: async () => "taken",
-        command: async (command) => {
-          const type = String(command["type"]);
-          if (type === "get_state") return { success: true, data: { pendingMessageCount: queue.length } };
-          if (type === "clear_queue") return { success: true, data: { steering: queue.splice(0), followUp: [] } };
-          if (type === "abort") { busy = false; return { success: true }; }
-          if (type === "steer") {
-            queue.push(String(command["message"]));
-            if (holdSteer) await new Promise<void>((resolve) => { releaseSteer = resolve; });
-            return { success: true, data: { disposition: "queued" }, sentAt: now };
-          }
-          if (type === "prompt") {
-            const at = busy;
-            if (at) queue.push(String(command["message"]));
-            else { read.push(String(command["message"]), ...queue.splice(0)); busy = true; }
-            return { success: true, data: { disposition: at ? "queued" : "started" }, sentAt: now };
-          }
-          return { success: true };
-        },
-      },
-      account: async () => ME,
-      glance: () => undefined,
-      now: () => now,
-      later: (ms, then) => { const timer = { at: now + ms, then, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true; }; },
-      place: { read: () => null, write: () => undefined },
-      changed: () => undefined,
-      heard: () => undefined,
-      giveBack: () => undefined,
-    });
-    // Each event its own task, as an EventSource gives them: what one starts settles before the next is heard.
-    const settle = async (): Promise<void> => { for (let round = 0; round < 80; round++) await Promise.resolve(); };
-    const pass = async (ms: number): Promise<void> => {
-      const until = now + ms;
-      for (;;) {
-        const due = timers.filter((timer) => !timer.cancelled && timer.at <= until).sort((a, b) => a.at - b.at)[0];
-        if (due === undefined) break;
-        due.cancelled = true;
-        now = due.at;
-        due.then();
-        await settle();
-      }
-      now = until;
-      await settle();
-    };
-    const turn = async (running: boolean): Promise<void> => {
-      if (running && !busy) read.push(...queue.splice(0));
-      busy = running;
-      hear({ event: "turn", data: { kind: "turn", running } });
-      await settle();
-    };
-    return {
-      visit, settle, pass, turn,
-      start: async () => {
-        await visit.look();
-        hear({ event: "life", data: { kind: "life", epoch: EPOCH } });
-        hear({ event: "entries", data: { kind: "entries", epoch: EPOCH, entries: [said(1, "one")], from: 1, earlier: false } });
-        await turn(true);
-      },
-      holdSteer: () => { holdSteer = true; },
-      releaseSteer: async () => { holdSteer = false; releaseSteer?.(); await settle(); },
-      /** All pi was given, read or still queued, in the order it reads it. */
-      given: (): readonly string[] => [...read, ...queue],
-    };
-  }
+  it("answers a plugin card whose install landed under the id pressed, for cx's computer to hand to the card pi asked since, and folds the card standing for the asking", async () => {
+    const page = await openedAwake();
+    const sent = (): unknown[] => page.posted.filter((command) => command["type"] === "extension_ui_response").map((command) => command["id"]);
+    await page.hear("ui_request", option("o-1", "restock"));
+    await page.hear("ui_request", option("o-2", "restock"));
+    expect(await page.visit.answerAgain("restock", "o-1", { value: "yes" })).toBe(true);
+    await page.hear("ui_request", option("o-3", "price"));
+    expect(await page.visit.answerAgain("price", "o-3", { value: "no" })).toBe(true);
+    expect([sent(), page.visit.stream.dialogs]).toEqual([["o-1", "o-3"], []]);
+  });
 
-  for (const kept of [2, 3]) {
-    it(`keeps ${kept} in order when a run starts while the first of them is handed over, its answer still on its way`, async () => {
-      const pi = fifo();
-      await pi.start();
-      for (let at = 0; at < kept; at++) { await pi.visit.send(`kept-${at}`); await pi.pass(1); }
-      const stopping = pi.visit.stop();
-      await pi.settle();
-      void pi.visit.send("after-stop");
-      await pi.settle();
-      await pi.pass(1_000);
-      pi.holdSteer();
-      await pi.turn(false);
-      await pi.turn(true);
-      await pi.releaseSteer();
-      await pi.pass(STOP_WAIT_MS);
-      await stopping;
-      await pi.settle();
-      expect(pi.given()).toEqual([...Array.from({ length: kept }, (_, at) => `kept-${at}`), "after-stop"]);
-    });
-  }
+  it("holds no live card for an asking whose package's answer record is in the conversation: a re-ask after the fold or after the record, and a reconnect's", async () => {
+    const page = await openedAwake();
+    const sent = (): unknown[] => page.posted.filter((command) => command["type"] === "extension_ui_response").map((command) => command["id"]);
+    const held = (): string[] => page.visit.stream.dialogs.map((one) => one.id);
+    const recorded = entry(90, { form: "custom_message", customType: "cx-ask-user-question", display: true, content: "The seller answered your questions:",
+      details: { form: OPTION_FORM, ask: "restock", questions: [{ words: "Restock?" }], answers: [{ chosen: ["Yes"] }] } });
+    await page.hear("ui_request", option("o-1", "restock"));
+    await page.hear("ui_request", option("p-1", "price"));
+    expect(await page.visit.answerAgain("restock", "o-1", { value: "yes" })).toBe(true);
+    // The install's re-ask reaches the page after the fold, before the package's record: it stands until the record comes.
+    await page.hear("ui_request", option("o-2", "restock"));
+    expect(held()).toEqual(["p-1", "o-2"]);
+    await page.hear("entry", recorded);
+    expect(held()).toEqual(["p-1"]);
+    // After the record, a re-ask and a reconnect's held cards of the asking draw nothing live; another asking stands.
+    await page.hear("ui_request", option("o-3", "restock"));
+    await page.hear("dialogs", { kind: "dialogs", epoch: EPOCH, open: [option("o-2", "restock"), option("o-3", "restock"), option("p-1", "price")] });
+    expect([held(), sent()]).toEqual([["p-1"], ["o-1"]]);
+  });
+
+  /** The package's record of the answer to `asking`, as pi writes it. */
+  const recordOf = (seq: number, asking: string) => entry(seq, { form: "custom_message", customType: "cx-ask-user-question", display: true, content: "The seller answered your questions:",
+    details: { form: OPTION_FORM, ask: asking, questions: [{ words: "Restock?" }], answers: [{ chosen: ["Yes"] }] } });
+  const records = (page: { readonly visit: Visit }, asking: string): string[] => page.visit.stream.items.flatMap((item) =>
+    item.kind === "record" && (item.body["options"] as { ask?: unknown } | undefined)?.ask === asking ? ["record"] : item.kind === "asked" && item.form?.ask === asking ? ["folded"] : []);
+
+  it("sends nothing and says nothing for a second Install landing on the re-asked card in the gap before the record, and leaves one fold once it comes", async () => {
+    const page = await openedAwake();
+    const sent = (): unknown[] => page.posted.filter((command) => command["type"] === "extension_ui_response").map((command) => command["id"]);
+    await page.hear("ui_request", option("o-1", "restock"));
+    expect(await page.visit.answerAgain("restock", "o-1", { value: "yes" })).toBe(true);
+    // The install's re-ask reaches the page after the fold: it stands in the gap, and a second Install on it lands there.
+    await page.hear("ui_request", option("o-2", "restock"));
+    expect(await page.visit.answerAgain("restock", "o-2", { value: "other" })).toBeUndefined();
+    await page.hear("entry", recordOf(90, "restock"));
+    expect([sent(), page.visit.stream.dialogs, records(page, "restock")]).toEqual([["o-1"], [], ["record"]]);
+  });
+
+  it("sends nothing and says nothing for a second Install started before the record and landing after it", async () => {
+    const page = await openedAwake();
+    const sent = (): unknown[] => page.posted.filter((command) => command["type"] === "extension_ui_response").map((command) => command["id"]);
+    await page.hear("ui_request", option("o-1", "restock"));
+    expect(await page.visit.answerAgain("restock", "o-1", { value: "yes" })).toBe(true);
+    await page.hear("ui_request", option("o-2", "restock"));
+    await page.hear("entry", recordOf(90, "restock"));
+    expect(await page.visit.answerAgain("restock", "o-2", { value: "other" })).toBeUndefined();
+    expect([sent(), page.visit.stream.dialogs, records(page, "restock")]).toEqual([["o-1"], [], ["record"]]);
+  });
+
+  it("draws a reconnect's retained successor of an answered asking folded by its record, with no live card", async () => {
+    const page = await openedAwake();
+    await page.hear("entry", recordOf(90, "restock"));
+    await page.hear("dialogs", { kind: "dialogs", epoch: EPOCH, open: [option("o-2", "restock"), option("p-1", "price")] });
+    expect([page.visit.stream.dialogs.map((one) => one.id), records(page, "restock")]).toEqual([["p-1"], ["record"]]);
+  });
+
+  it("takes no landed plugin answer with no computer awake, and switches none on for it", async () => {
+    const page = await openedAwake();
+    await page.hear("ui_request", option("o-1", "restock"));
+    await page.hear("sleep", { kind: "sleep", dueInMs: 0 });
+    await page.end("box_ended");
+    await page.pass(1_000);
+    const opens = page.asked.filter((one) => one === "open").length;
+    expect([page.visit.link, await page.visit.answerAgain("restock", "o-1", { value: "yes" })]).toEqual(["asleep", false]);
+    await page.pass(1_000);
+    expect([page.asked.filter((one) => one === "open").length, page.posted.filter((command) => command["type"] === "extension_ui_response")]).toEqual([opens, []]);
+  });
 });
 
 describe("a Stop while a waking box hands this page's message to pi", () => {
   const gate = (): { readonly wait: Promise<void>; readonly open: () => void } => { let open!: () => void; const wait = new Promise<void>((done) => { open = done; }); return { wait, open }; };
   /** A page whose sleeping box the platform opens for its messages, pi already at work, the answer to `late`'s send held until let go. */
   async function waking(late: string, pi: Pi = { running: true, queued: [], read: [] }) {
-    const abort = gate();
+    const stop = gate();
     const reply = gate();
     const opened = gate();
-    const page = await openedAsleep({ pi, openAnswered: opened.wait, hold: (type) => (type === "abort" ? abort.wait : undefined) });
+    const page = await openedAsleep({ pi, openAnswered: opened.wait, hold: (type) => (type === "cx_stop" ? stop.wait : undefined) });
     const command = page.visit.ports.backend.command.bind(page.visit.ports.backend);
     page.visit.ports.backend.command = async (body, hold) => { const answer = await command(body, hold); if (body["message"] === late) await reply.wait; return answer; };
-    return { page, pi, abort, reply, opened };
+    return { page, pi, stop, reply, opened };
   }
   const queue = (pi: Pi): string[] => pi.queued.map((one) => one.text);
 
   // The platform opens the box for both; pi starts a run with the first and queues the second, whose answer is still on its way.
-  it.each([[false, ["first", "second"], []], [true, ["first"], ["second"]]] as const)("asks pi's queue back after the stop once the box answers for a message it took on waking, the first recorded: one Stop (twice: %s) starts the kept run, two hand it back, and neither leaves it in pi", async (twice, read, given) => {
+  it.each([[false, ["first", "second"], []], [true, ["first"], ["second"]]] as const)("asks the box for the page's message back once the box answers for one it took on waking, the first recorded: one Stop (twice: %s) has it sent on to a run of its own, two hand it back, and neither leaves it in pi's queue", async (twice, read, given) => {
     const pi: Pi = { running: false, queued: [], read: [] };
-    const { page, abort, reply, opened } = await waking("second", pi);
+    const { page, stop, reply, opened } = await waking("second", pi);
     void page.visit.send("first");
     await page.settle();
     void page.visit.send("second");
@@ -3175,7 +3242,7 @@ describe("a Stop while a waking box hands this page's message to pi", () => {
     await page.settle();
     reply.open();
     await page.settle();
-    abort.open();
+    stop.open();
     await page.settle();
     await page.hear("turn", { kind: "turn", running: false });
     await stopping;
@@ -3193,13 +3260,13 @@ describe("pi's queue while it holds another page's message", () => {
     return page;
   }
   type Tab = Awaited<ReturnType<typeof tab>>;
-  const acts = (page: Tab): string[] => page.asked.filter((line) => /^(prompt|steer|follow_up|clear_queue|abort)/.test(line));
+  const acts = (page: Tab): string[] => page.asked.filter((line) => /^(prompt|steer|abort|cx_stop|cx_take_back|sent on)/.test(line));
   const queue = (pi: Pi): string[] => pi.queued.map((one) => `${one.kind} ${one.text}`);
   const waits = (page: Tab): string[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []));
   const keyOf = (page: Tab, words: string): string => page.visit.stream.items.find((item) => item.kind === "user" && item.pending && item.text === words)!.key;
   async function says(page: Tab, message: string): Promise<void> { await page.visit.send(message); await page.pass(10); }
 
-  it("offers no take-back: nothing is asked back or sent again, the message stays waiting, and the other page's stays queued once", async () => {
+  it("takes back its own message by its id: the other page's stays queued once, and stays that page's", async () => {
     const pi = busyPi();
     const [a, b] = [await tab(pi), await tab(pi)];
     await says(a, "own");
@@ -3207,57 +3274,232 @@ describe("pi's queue while it holds another page's message", () => {
     const before = acts(a).length;
     await a.visit.withdraw(keyOf(a, "own"));
     await a.pass(10);
-    expect([acts(a).slice(before), queue(pi), a.given, waits(a), waits(b)]).toEqual([[], ["steering own", "steering foreign"], [], ["own"], ["foreign"]]);
+    expect([acts(a).slice(before), queue(pi), a.given, waits(a), waits(b)]).toEqual([["cx_take_back", "sent on foreign"], ["steering foreign"], ["own"], [], ["foreign"]]);
   });
 
-  it("does not tell two pages' same words apart: with the other page's copy queued beside its own, the page takes neither", async () => {
+  it("tells two pages' same words apart by their ids: with the other page's copy queued beside its own, the page takes its own alone", async () => {
     const pi = busyPi();
     const [a, b] = [await tab(pi), await tab(pi)];
     await says(a, "same");
     await says(b, "same");
-    const before = acts(a).length;
+    const theirs = pi.queued[1]!.id;
     await a.visit.withdraw(keyOf(a, "same"));
     await a.pass(10);
-    expect([acts(a).slice(before), queue(pi), a.given, waits(b)]).toEqual([[], ["steering same", "steering same"], [], ["same"]]);
+    expect([pi.queued.map((one) => [one.text, one.id]), a.given, waits(a), waits(b)]).toEqual([[["same", theirs]], ["same"], [], ["same"]]);
   });
 
-  it("leaves another page's follow-ups as follow-ups, and puts its own back as they were, in order, once nothing else is queued", async () => {
-    const pi = busyPi();
-    const a = await tab(pi);
-    await says(a, "own");
-    pi.queued.push({ text: "other-steer", kind: "steering" }, { text: "other-later", kind: "followUp" });
-    await a.visit.withdraw(keyOf(a, "own"));
-    await a.pass(10);
-    expect(queue(pi)).toEqual(["steering own", "steering other-steer", "followUp other-later"]);
-    const alone = busyPi();
-    const page = await tab(alone);
-    for (const message of ["two", "three", "four"]) await says(page, message);
-    await page.visit.withdraw(keyOf(page, "three"));
-    await page.pass(10);
-    expect([queue(alone), page.given, waits(page)]).toEqual([["steering two", "steering four"], ["three"], ["two", "four"]]);
-  });
-
-  it("has each page's Stop end the turn without clearing the queue, the turn's end reaching each in its own event turn: every message stays queued once and the next run reads each once", async () => {
+  it("has each page's Stop leave the other page's message with pi: each is sent on once, and no run reads one twice", async () => {
     const pi = busyPi();
     const [a, b] = [await tab(pi), await tab(pi)];
     await says(a, "mine-A");
     await says(b, "mine-B");
     const [atA, atB] = [acts(a).length, acts(b).length];
-    const stopA = a.visit.stop();
-    await a.settle();
-    const stopB = b.visit.stop();
-    await b.settle();
-    await a.hear("turn", { kind: "turn", running: false });
-    await stopA;
+    await a.visit.stop();
     await a.pass(10);
-    await b.hear("turn", { kind: "turn", running: false });
-    await stopB;
+    await b.visit.stop();
     await b.pass(10);
-    expect([acts(a).slice(atA), acts(b).slice(atB), queue(pi), pi.read]).toEqual([["abort"], ["abort"], ["steering mine-A", "steering mine-B"], []]);
-    // pi reads a prompt ahead of the steering it holds, so the message that starts the next run comes before the ones the Stop left with pi.
-    await says(a, "next");
-    expect([queue(pi), pi.read, waits(a), waits(b)]).toEqual([[], ["next", "mine-A", "mine-B"], ["mine-A", "next"], ["mine-B"]]);
+    // A's Stop started a run with the first and queued the other; B's ended that run and sent its own on into a run of its own.
+    expect([acts(a).slice(atA), acts(b).slice(atB), queue(pi), pi.read]).toEqual([["cx_stop", "sent on mine-A", "sent on mine-B"], ["cx_stop", "sent on mine-B"], [], ["mine-A", "mine-B"]]);
+    expect([a.given, b.given, waits(a), waits(b)]).toEqual([[], [], ["mine-A"], ["mine-B"]]);
   });
+});
+
+describe("messages sent while the platform opens the computer", () => {
+  const gate = (): { readonly wait: Promise<void>; readonly open: () => void } => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve; }); return { wait, open }; };
+  const OPENS = {
+    open: [],
+    fails: [{ kind: "failed", step: "box", status: 503, reason: undefined }],
+    refused: [{ kind: "refused", reason: "volume_capacity" }],
+  } as const satisfies Readonly<Record<string, readonly Opened[]>>;
+  /** A page whose computer is off, and what the platform waits on to open it. */
+  const off = async (kind: keyof typeof OPENS = "open") => {
+    const opened = gate();
+    const page = await openedAsleep({ openAnswered: opened.wait, opens: [...OPENS[kind]] });
+    return { page, opened };
+  };
+  type Page = ReturnType<typeof world>;
+  const waits = (page: Page): readonly string[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []));
+  const opens = (page: Page): number => page.asked.filter((line) => line === "platform open").length;
+  const send = async (page: Page, ...messages: readonly string[]): Promise<void> => { for (const message of messages) { void page.visit.send(message); await page.settle(); } };
+  const ended = async (page: Page, opened: { readonly open: () => void }): Promise<void> => { opened.open(); await page.settle(); await page.pass(10); };
+
+  it("each go to pi once, in the order written", async () => {
+    const { page, opened } = await off();
+    await send(page, "A", "B", "C");
+    await ended(page, opened);
+    expect([page.delivered, page.given, waits(page)]).toEqual([["A", "B", "C"], [], ["A", "B", "C"]]);
+  });
+
+  it.each(["fails", "refused"] as const)("all come back where the open %s, and none of them asks another", async (kind) => {
+    const { page, opened } = await off(kind);
+    await send(page, "A", "B", "C");
+    await ended(page, opened);
+    expect([page.delivered, page.given, waits(page), opens(page)]).toEqual([[], ["A", "B", "C"], [], 1]);
+  });
+
+  it("are the platform's alone where it answers one that it keeps it", async () => {
+    const { page, opened } = await off();
+    await send(page, "A");
+    page.keepNext();
+    await send(page, "B");
+    await ended(page, opened);
+    expect([page.delivered, page.row().map((one) => one.message), waits(page)]).toEqual([["A"], ["B"], ["A", "B"]]);
+  });
+
+  it.each(["a Stop", "a take-back"] as const)("wait behind %s pressed before them, another's answer still out, and go once it is over", async (press) => {
+    const [opened, answer, asked] = [gate(), gate(), gate()];
+    let prompts = 0;
+    const page = await openedAsleep({ openAnswered: opened.wait, hold: (type) => (type === "prompt" && ++prompts === 3 ? answer.wait : type === "cx_stop" || type === "cx_take_back" ? asked.wait : undefined) });
+    await send(page, "A", "B", "X");
+    opened.open();
+    await page.pass(1_000);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: true });
+    page.piHolds(["B"]);
+    void (press === "a Stop" ? page.visit.stop() : page.visit.withdraw(page.visit.stream.items.find((item) => item.kind === "user" && item.text === "B")!.key));
+    await page.settle();
+    const before = page.asked.includes(press === "a Stop" ? "cx_stop" : "cx_take_back");
+    await send(page, "C");
+    const under = page.asked.includes("prompt C steer");
+    asked.open();
+    await page.hear("turn", { kind: "turn", running: false });
+    answer.open();
+    await page.pass(20_000);
+    expect([before, under, page.asked.filter((line) => line === "prompt C steer").length]).toEqual([true, false, 1]);
+  });
+
+  it("keep their own rows where the platform keeps the second, typed with a slash, and pi's record of the first came before the first's answer", async () => {
+    const [first, second] = [gate(), gate()];
+    let prompts = 0;
+    const page = await openedAsleep({ hold: (type) => (type !== "prompt" ? undefined : ++prompts === 1 ? first.wait : prompts === 2 ? second.wait : undefined) });
+    await send(page, "A", "/B");
+    page.visit.retry();
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "A", timestamp: 1_005 }));
+    page.keepNext();
+    second.open();
+    await page.settle();
+    const rows = page.visit.stream.items.flatMap((item) => (item.kind === "user" && ["A", "/B"].includes(item.text) ? [`${item.text}${item.pending ? " (waits)" : ""}`] : []));
+    const kept = page.visit.stream.items.find((item) => item.kind === "user" && item.pending && item.text === "/B");
+    first.open();
+    await page.settle();
+    void page.visit.withdraw(kept?.key ?? "");
+    await page.pass(10);
+    expect([[...rows].sort(), waits(page), page.given]).toEqual([["/B (waits)", "A", "A (waits)"], [], ["/B"]]);
+  });
+
+  it("come back where the computer is switched off while the platform holds them, over a broken stream", async () => {
+    const [opened, back] = [gate(), gate()];
+    const page = await openedAwake({ openAnswered: opened.wait, hold: (type) => (type === "take back" ? back.wait : undefined) });
+    await send(page, "Q");
+    await page.hear("turn", { kind: "turn", running: true });
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "Q", timestamp: 5 }));
+    page.live().broken();
+    await page.settle();
+    await send(page, "C");
+    expect([page.asked.includes("platform open"), waits(page)]).toEqual([true, ["C"]]);
+    const off = page.visit.stop("off");
+    await page.settle();
+    const taking = page.asked.filter((line) => line.startsWith("take back")).length;
+    back.open();
+    await off;
+    opened.open();
+    await page.pass(10);
+    expect([taking, page.delivered.includes("C"), page.given, waits(page)]).toEqual([1, false, ["C"], []]);
+  });
+
+  it("come back where one was written under a Stop, another's answer still out, and a second Stop follows", async () => {
+    const [opened, answer, stop] = [gate(), gate(), gate()];
+    let prompts = 0;
+    const page = await openedAsleep({ openAnswered: opened.wait, hold: (type) => (type === "prompt" && ++prompts === 2 ? answer.wait : type === "cx_stop" ? stop.wait : undefined) });
+    await send(page, "A", "B");
+    opened.open();
+    await page.pass(1_000);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: true });
+    void page.visit.stop();
+    await page.settle();
+    await send(page, "C");
+    void page.visit.stop();
+    stop.open();
+    await page.settle();
+    await page.hear("turn", { kind: "turn", running: false });
+    await page.pass(10);
+    answer.open();
+    await page.pass(20_000);
+    expect([page.delivered, page.given, page.asked.includes("prompt C steer")]).toEqual([["A", "B"], ["C"], false]);
+  });
+
+  it("come back when the open fails under two Stops the box was not there to take: the second is a first again, and takes nothing out of the page's hands", async () => {
+    const [opened, heard] = [gate(), gate()];
+    const page = await openedAsleep({ opens: [{ kind: "failed", step: "box", status: 503, reason: "indeterminate" }], openAnswered: opened.wait });
+    // The platform gave the message up with the open before its word of it reaches the page.
+    const backend = page.visit.ports.backend as { command: typeof page.visit.ports.backend.command };
+    const command = backend.command.bind(backend);
+    backend.command = (body, hold) => command(body, hold).catch(async (error: unknown) => { await heard.wait; throw error; });
+    await send(page, "A");
+    await page.visit.stop();
+    void page.visit.stop();
+    opened.open();
+    await page.settle();
+    heard.open();
+    await page.pass(1_000);
+    expect([page.given, page.visit.stream.items.filter((item) => item.kind === "user" && item.pending).length]).toEqual([["A"], 0]);
+  });
+
+  it("stay the rows pi's records are for, the first taken and the second kept, and a Stop sends neither again", async () => {
+    const { page, opened } = await off();
+    await send(page, "A");
+    page.keepNext();
+    await send(page, "B");
+    await page.pass(1_000);
+    await ended(page, opened);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("turn", { kind: "turn", running: true });
+    const rows = (): readonly unknown[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && !item.text.startsWith("question ") ? [[item.text, item.pending]] : []));
+    const record = (seq: number, content: string) => page.hear("entry", entry(seq, { form: "message", role: "user", content, timestamp: 1_100 }));
+    await record(81, "A");
+    expect(rows()).toEqual([["A", false], ["B", true]]);
+    const stopping = page.visit.stop();
+    await page.settle();
+    await page.hear("turn", { kind: "turn", running: false });
+    await stopping;
+    await page.pass(10);
+    expect([page.delivered, page.given]).toEqual([["A"], []]);
+    await record(82, "B");
+    expect(rows()).toEqual([["A", false], ["B", false]]);
+  });
+
+  it.each([[undefined], ["now"]] as const)("go once under a Stop (%s) pressed before the computer is heard", async (how) => {
+    const { page, opened } = await off();
+    await send(page, "A", "B");
+    const stopping = how === undefined ? page.visit.stop() : page.visit.stop(how);
+    await page.settle();
+    await ended(page, opened);
+    await stopping;
+    expect([page.delivered, page.given]).toEqual([["A", "B"], []]);
+  });
+
+  it("go once or come back once, and ask one open, in 300 orders of sends, the open's end and a Stop before it", async () => {
+    const wrong: string[] = [];
+    for (let seed = 1; seed <= 300; seed++) {
+      let state = seed * 7_919;
+      const pick = (below: number): number => { state = (state * 1_103_515_245 + 12_345) & 0x7fffffff; return Math.floor((state / 0x80000000) * below); };
+      const kind = (["open", "fails", "refused"] as const)[pick(3)]!;
+      const { page, opened } = await off(kind);
+      const all = Array.from({ length: 1 + pick(4) }, (_, n) => `m${n}`);
+      for (const message of all) { void page.visit.send(message); if (pick(2) === 0) await page.settle(); }
+      await page.settle();
+      if (pick(3) === 0) { void page.visit.stop(); await page.settle(); }
+      await ended(page, opened);
+      const expected = kind === "open" ? [all, [], 1] : [[], all, 1];
+      const got = [page.delivered, page.given, opens(page)];
+      if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${seed} ${kind}: ${JSON.stringify(got)}`);
+    }
+    expect(wrong).toEqual([]);
+  }, 30_000);
 });
 
 describe("what the platform keeps for a box that was not there", () => {
@@ -3453,7 +3695,7 @@ describe("a message the platform kept that ended without pi taking it", () => {
   });
 
   it("takes a message whose open admission refused out of the platform once its words are back", async () => {
-    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "global_limit" }] });
+    const page = await openedAsleep({ opens: [{ kind: "refused", reason: "volume_capacity" }] });
     await page.visit.send("one");
     await page.settle();
     expect(page.given).toEqual(["one"]);
@@ -3663,6 +3905,30 @@ describe("the page draws the account's last answer about the computer and keeps 
     expect([page.visit.connection, page.asked.slice(before)]).toEqual(["held", ["me"]]);
   });
 
+  it("sends no close for a computer the account does not say is on", async () => {
+    const page = await openedAwake();
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.look();
+    await page.visit.sleep();
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.visit.look();
+    await page.visit.sleep();
+    expect(page.asked.filter((one) => one === "close")).toEqual([]);
+  });
+
+  it("reads the account as it sends a close from a page with no stream, where no word is pushed, and draws closing before the close answers", async () => {
+    let answer = (): void => {};
+    const page = await openedAwake({ silent: true, closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    await page.end("life_conflict");
+    await page.pass(60_000);
+    const before = page.asked.length;
+    const press = page.visit.sleep();
+    await page.settle();
+    expect([page.visit.connection, page.asked.slice(before), drawn(page)]).toEqual(["held", ["close", "me"], "closing"]);
+    answer();
+    await press;
+  });
+
   it("draws closing in a tab opened while the computer is closing, and listens to nothing", async () => {
     const page = world({ me: { ...ME, machine: "closing" } as Me });
     await page.visit.look();
@@ -3671,14 +3937,15 @@ describe("the page draws the account's last answer about the computer and keeps 
     expect([drawn(page), page.connections.length]).toEqual(["closing", 0]);
   });
 
-  it("ends a 关机 press at the account's answer, though the close's own answer is held, and draws on where the account says on", async () => {
+  it("draws a 关机 from the platform's word though the close's own answer is held, and on where the account later says on", async () => {
     let answer = (): void => {};
     const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
     page.setMe({ ...ME, machine: "on" } as Me);
-    let ended = false;
-    const press = page.visit.sleep().then(() => { ended = true; });
+    const press = page.visit.sleep();
+    await page.settle();
+    expect(drawn(page)).toBe("closing");
     await page.pass(WAIT_MS);
-    expect([ended, page.visit.asked, drawn(page)]).toEqual([true, undefined, "on"]);
+    expect(drawn(page)).toBe("on");
     answer();
     await press;
   });
@@ -3704,25 +3971,67 @@ describe("the page draws the account's last answer about the computer and keeps 
     expect([(page.visit.computer === "closing"), page.visit.asked, drawn(page)]).toEqual([true, undefined, "closing"]);
   });
 
-  it("does not end a 关机 press at an account read that names no computer: it ends at the close's own reply", async () => {
+  it("keeps a pressed 关机 closing through an account read that names no computer", async () => {
     let answer = (): void => {};
     const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
     page.setMe(NAMELESS);
-    let ended = false;
-    const press = page.visit.sleep().then(() => { ended = true; });
+    const press = page.visit.sleep();
     await page.settle();
-    expect([ended, page.visit.asked]).toEqual([false, "close"]);
+    await page.pass(WAIT_MS);
+    expect(drawn(page)).toBe("closing");
     answer();
     await press;
-    expect([ended, page.visit.asked]).toEqual([true, undefined]);
+    expect(drawn(page)).toBe("closing");
+  });
+
+  // Each order below drew another state than the platform's word while the page kept a press of its own.
+  it("keeps a pressed 关机 closing when an account read asked before the platform's word answers on after it", async () => {
+    let answer = (): void => {};
+    const page = await openedAwake({ closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    const read = page.slowAccount();
+    const look = page.visit.look();
+    await page.settle();
+    const press = page.visit.sleep();
+    await page.settle();
+    read();
+    await look;
+    await page.settle();
+    expect(drawn(page)).toBe("closing");
+    page.setMe(NAMELESS);
+    answer();
+    await press;
+    expect(drawn(page)).toBe("closing");
+  });
+
+  it("draws closing in a tab that pressed nothing at the platform's word, with no read, and takes no word it does not know", async () => {
+    const page = await openedAwake();
+    const reads = page.asked.filter((one) => one === "me").length;
+    await page.hear("machine", { kind: "machine", state: "off" });
+    expect(drawn(page)).toBe("on");
+    await page.hear("machine", { kind: "machine", state: "closing" });
+    expect([drawn(page), page.asked.filter((one) => one === "me").length]).toEqual(["closing", reads]);
+    await page.hear("machine", { kind: "machine", state: "on" });
+    expect(drawn(page)).toBe("on");
+  });
+
+  it("stays on at a press until the platform has taken it", async () => {
+    const page = await openedAwake({ silent: true, closing: () => new Promise<void>(() => undefined) });
+    void page.visit.sleep();
+    await page.settle();
+    expect(drawn(page)).toBe("on");
+    await page.hear("machine", { kind: "machine", state: "closing" });
+    expect(drawn(page)).toBe("closing");
   });
 
   it("says no switch-off failed of a computer the account says is closing, though the box's reply came back busy", async () => {
     let answer = (): void => {};
     const page = await openedAwake({ closeAnswer: "busy", closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
     page.setMe({ ...ME, machine: "closing" } as Me);
-    await page.visit.sleep();
+    const press = page.visit.sleep();
+    await page.settle();
     answer();
+    await press;
     await page.settle();
     expect([page.visit.failed, drawn(page)]).toEqual([undefined, "closing"]);
   });
@@ -3736,5 +4045,420 @@ describe("the page draws the account's last answer about the computer and keeps 
     answer();
     await page.settle();
     expect([(page.visit.computer === "closing"), drawn(page)]).toEqual([false, "on"]);
+  });
+});
+
+describe("pi's record of a message that lands before the answer to its send", () => {
+  const gate = (): { readonly wait: Promise<void>; readonly open: () => void } => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve; }); return { wait, open }; };
+  type Page = ReturnType<typeof world>;
+  const record = (page: Page, seq: number, content: string, timestamp: number) => page.hear("entry", entry(seq, { form: "message", role: "user", content, timestamp }));
+  const turn = (page: Page, running: boolean) => page.hear("turn", { kind: "turn", running });
+  const rows = (page: Page): readonly string[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && !item.text.startsWith("question ") ? [`${item.text}${item.pending ? " (waits)" : ""}`] : []));
+  /** The page's next prompt is answered only once the gate opens. */
+  const late = () => {
+    const answer = gate();
+    let armed = true;
+    return { answer, hold: (type: string): Promise<void> | undefined => { if (type !== "prompt" || !armed) return undefined; armed = false; return answer.wait; } };
+  };
+  /** A first Stop, to its end: what the page sends and what the box sends on, pi's queue holding `queued`. */
+  const stops = async (page: Page, queued: readonly string[] = []): Promise<readonly string[]> => {
+    page.piHolds(queued);
+    const from = page.asked.length;
+    await page.visit.stop();
+    await page.pass(10);
+    return page.asked.slice(from).filter((line) => /^(prompt|steer|abort|cx_stop|sent on)/.test(line));
+  };
+
+  it("is one row with it, and a Stop in a later message's turn sends neither again", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    void page.visit.send("A");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 81, "A", 1_005);
+    answer.open();
+    await page.settle();
+    expect(rows(page)).toEqual(["A"]);
+    await turn(page, false);
+    await page.pass(60_000);
+    void page.visit.send("Q");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 83, "Q", 61_005);
+    expect([await stops(page), rows(page)]).toEqual([["cx_stop"], ["A", "Q"]]);
+  });
+
+  it("is one row with it where it was typed with a slash and pi records the skill's words, and a Stop sends neither again", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    void page.visit.send("/skill:a b");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 81, "the skill's own words", 1_005);
+    answer.open();
+    await page.settle();
+    expect(rows(page)).toEqual(["the skill's own words"]);
+    expect([await stops(page), rows(page)]).toEqual([["cx_stop"], ["the skill's own words"]]);
+  });
+
+  it("is not sent again by a Stop in its own turn", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    void page.visit.send("A");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 81, "A", 1_005);
+    answer.open();
+    await page.settle();
+    expect([await stops(page), rows(page)]).toEqual([["cx_stop"], ["A"]]);
+  });
+
+  it("is one row where the platform opened the computer for it and answers after the record", async () => {
+    const { answer, hold } = late();
+    const page = await openedAsleep({ hold });
+    await page.pass(1_000);
+    void page.visit.send("A");
+    await page.settle();
+    void page.visit.wake();
+    await page.settle();
+    await page.pass(1_000);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await turn(page, true);
+    await record(page, 81, "A", 2_500);
+    answer.open();
+    await page.settle();
+    await page.pass(10);
+    expect([rows(page), await stops(page)]).toEqual([["A"], ["cx_stop"]]);
+  });
+
+  it.each([["before", 0], ["after", 1]])("is not sent again by a Stop between its record and its answer, on the platform's road, pressed %s the turn's end", async (_when, over) => {
+    const { answer, hold } = late();
+    const page = await openedAsleep({ hold });
+    await page.pass(1_000);
+    void page.visit.send("A");
+    await page.settle();
+    void page.visit.wake();
+    await page.settle();
+    await page.pass(1_000);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await turn(page, true);
+    await record(page, 81, "A", 2_500);
+    if (over === 1) await turn(page, false);
+    const sentAgain = await stops(page);
+    const from = page.asked.length;
+    answer.open();
+    await page.settle();
+    await page.pass(6_000);
+    expect([sentAgain, page.asked.slice(from).filter((line) => /^(prompt|steer)/.test(line)), page.delivered, page.given, rows(page)]).toEqual([["cx_stop"], [], ["A"], [], ["A"]]);
+  });
+
+  it("takes no same words recorded before the platform kept it, as a page loaded since has them", async () => {
+    const page = await openedAwake();
+    await page.pass(1_000);
+    await record(page, 81, "yes", 990);
+    page.keepNext();
+    await page.visit.send("yes");
+    expect(rows(page)).toEqual(["yes", "yes (waits)"]);
+  });
+
+  it("is one row where the answer says the platform keeps it, so the next message's record is the next message's, and a Stop sends that one no second time", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    page.keepNext();
+    void page.visit.send("B");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 81, "B", 1_005);
+    answer.open();
+    await page.settle();
+    expect(rows(page)).toEqual(["B"]);
+    // The platform's list, read before its row was told, still names it: it is drawn no second time.
+    await page.visit.look();
+    expect(rows(page)).toEqual(["B"]);
+    page.boxTook();
+    await turn(page, false);
+    await page.pass(3_000);
+    void page.visit.send("Q");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 82, "Q", 4_005);
+    expect([rows(page), await stops(page)]).toEqual([["B", "Q"], ["cx_stop"]]);
+  });
+
+  it("is given back by no second Stop where the platform keeps it and still lists it: pi has it", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    page.keepNext();
+    void page.visit.send("B");
+    await page.settle();
+    await turn(page, true);
+    await record(page, 81, "B", 1_005);
+    answer.open();
+    await page.settle();
+    const stopping = [page.visit.stop(), page.visit.stop()];
+    await page.settle();
+    await turn(page, false);
+    await Promise.all(stopping);
+    await page.pass(10);
+    expect([page.given, rows(page)]).toEqual([[], ["B"]]);
+  });
+
+  it("is one row under a seller's clock ahead of the platform's and the box's, where the platform keeps it", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    page.clockAhead(60_000);
+    page.keepNext();
+    void page.visit.send("B");
+    await page.settle();
+    await record(page, 81, "B", 5_000);
+    answer.open();
+    await page.settle();
+    expect(rows(page)).toEqual(["B"]);
+  });
+
+  it("takes neither the same words recorded before the send nor another tab's other words recorded under it", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    await turn(page, true);
+    await record(page, 81, "yes", 990);
+    void page.visit.send("yes");
+    await page.settle();
+    await record(page, 82, "theirs", 1_005);
+    answer.open();
+    await page.settle();
+    expect(rows(page)).toEqual(["yes", "theirs", "yes (waits)"]);
+  });
+
+  it.each([["after", false], ["before", true]])("gives a record one message: the same words sent again in the same instant wait, the first's record landing %s its answer", async (_when, early) => {
+    const { answer, hold } = late();
+    const page = await openedAwake(early ? { hold } : {});
+    await page.pass(1_000);
+    await turn(page, true);
+    void page.visit.send("yes");
+    await page.settle();
+    await record(page, 81, "yes", 1_000);
+    answer.open();
+    await page.settle();
+    void page.visit.send("yes");
+    await page.settle();
+    expect(rows(page)).toEqual(["yes", "yes (waits)"]);
+  });
+
+  it("takes another tab's same words recorded under the send for its own: one row until pi records this one, which the page does not send again at a Stop: the box sends it on from pi's queue", async () => {
+    const { answer, hold } = late();
+    const page = await openedAwake({ hold });
+    await page.pass(1_000);
+    await turn(page, true);
+    void page.visit.send("yes");
+    await page.settle();
+    await record(page, 81, "yes", 1_005);
+    answer.open();
+    await page.settle();
+    expect([rows(page), await stops(page, ["yes"])]).toEqual([["yes"], ["cx_stop", "sent on yes"]]);
+    await record(page, 82, "yes", 1_010);
+    expect(rows(page)).toEqual(["yes", "yes"]);
+  });
+
+  it("sends no message again itself and draws none twice in 300 orders of sends, records and answers, and a Stop loses no unread one", async () => {
+    const wrong: string[] = [];
+    for (let seed = 1; seed <= 300; seed++) {
+      let state = seed * 7_919;
+      const pick = (below: number): number => { state = (state * 1_103_515_245 + 12_345) & 0x7fffffff; return Math.floor((state / 0x80000000) * below); };
+      const answers: { readonly wait: Promise<void>; readonly open: () => void }[] = [];
+      let stopping = false;
+      const page = await openedAwake({ hold: (type) => { if (type !== "prompt" || stopping) return undefined; const answer = gate(); answers.push(answer); return answer.wait; } });
+      await page.pass(1_000);
+      const count = 2 + pick(3);
+      const read: string[] = [];
+      for (let n = 0; n < count; n++) {
+        const message = `m${n}`;
+        const last = n === count - 1;
+        const takes = !last || pick(2) === 0;
+        const kept = takes && pick(4) === 0;
+        if (kept) page.keepNext();
+        void page.visit.send(message);
+        await page.settle();
+        await turn(page, true);
+        const records = async (): Promise<void> => { if (takes) { read.push(message); await record(page, 81 + n, message, 2_000 + n * 1_000); } };
+        if (pick(3) === 0) { await records(); answers.at(-1)!.open(); await page.settle(); } else { answers.at(-1)!.open(); await page.settle(); await records(); }
+        page.boxTook();
+        if (!last) await turn(page, false);
+        await page.pass(100);
+      }
+      const all = Array.from({ length: count }, (_, n) => `m${n}`);
+      const unread = all.filter((message) => !read.includes(message));
+      const drawn = rows(page).map((row) => row.replace(" (waits)", ""));
+      stopping = true;
+      const again = (await stops(page, unread)).filter((line) => /^(prompt|steer) /.test(line));
+      const waiting = rows(page).filter((row) => row.endsWith(" (waits)")).map((row) => row.replace(" (waits)", ""));
+      if (JSON.stringify([drawn, again, waiting]) !== JSON.stringify([all, [], unread])) wrong.push(`${seed}: ${drawn.join(" ")} | ${again.join(" ")} | waiting ${waiting.join(" ")} | unread ${unread.join(" ")}`);
+    }
+    expect(wrong).toEqual([]);
+  }, 30_000);
+});
+
+describe("a message the platform keeps has an opening under way, or it is back in the box", () => {
+  const FAILED: Opened = { kind: "failed", step: "box", status: 503, reason: "indeterminate" };
+  const drawnWaiting = (page: { readonly visit: Visit }): readonly string[] => page.visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.text] : []));
+  const takeBacks = (page: { readonly asked: readonly string[] }): number => page.asked.filter((one) => one.startsWith("take back")).length;
+  /** A page whose message the platform kept when its open failed: the account lists it, the computer off. */
+  const keptAsleep = async (options: Parameters<typeof world>[0] = {}) => {
+    const page = await openedAsleep({ keeps: true, opens: [FAILED], ...options });
+    void page.visit.send("hello");
+    await page.settle();
+    page.setMe({ ...ME, machine: "off", held: [...page.row()] } as Me);
+    return page;
+  };
+
+  it("waits drawn while younger than a start's bound, then goes back into the box, taken out of the platform first", async () => {
+    const page = await keptAsleep();
+    await page.pass(OPEN_BOUND_MS - WAIT_MS);
+    expect([drawnWaiting(page), page.given, takeBacks(page)]).toEqual([["hello"], [], 0]);
+    await page.pass(2 * WAIT_MS);
+    expect([page.given, page.whys, page.taken, page.row(), drawnWaiting(page), takeBacks(page)]).toEqual([["hello"], [undefined], [], [], [], 1]);
+  });
+
+  it("goes back when the platform's answer that it kept it lands after the start's deadline", async () => {
+    const answer = Promise.withResolvers<void>();
+    const page = await keptAsleep({ openAnswered: answer.promise });
+    await page.pass(OPEN_BOUND_MS);
+    answer.resolve();
+    await page.settle();
+    page.setMe({ ...ME, machine: "off", held: [...page.row()] } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.given, page.row(), drawnWaiting(page)]).toEqual([["hello"], [], []]);
+  });
+
+  it("goes back, with no open asked, on a page that reads it with the computer off once it is older than a start's bound", async () => {
+    const page = world({ me: { ...ME, machine: "off", held: [{ id: "00000000000000d1", message: "kept for the box", at: 0 }] } as Me });
+    await page.visit.look();
+    await page.settle();
+    expect([page.given, drawnWaiting(page)]).toEqual([[], ["kept for the box"]]);
+    await page.pass(OPEN_BOUND_MS + WAIT_MS);
+    expect([page.asked.includes("open"), page.given, page.row()]).toEqual([false, ["kept for the box"], []]);
+  });
+
+  it("puts the words in the box once where a read asked after the take-back lists it no more, before the platform's slow answer of given back", async () => {
+    const answer = Promise.withResolvers<void>();
+    let slow = false;
+    const page = await keptAsleep({ hold: (type) => (type === "take back" && slow ? answer.promise : undefined) });
+    slow = true;
+    await page.pass(OPEN_BOUND_MS + WAIT_MS);
+    expect([takeBacks(page), page.row(), page.given]).toEqual([1, [], []]);
+    page.setMe({ ...ME, machine: "off", held: [] } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.given, drawnWaiting(page)]).toEqual([["hello"], []]);
+    answer.resolve();
+    await page.pass(WAIT_MS);
+    expect([page.given, drawnWaiting(page)]).toEqual([["hello"], []]);
+  });
+
+  it("leaves the message the platform's where its take-back fails before the row is touched, and asks again at the next read that lists it", async () => {
+    const second = Promise.withResolvers<void>();
+    let asks = 0;
+    const page = await keptAsleep({ hold: (type) => (type === "take back" && ++asks === 1 ? second.promise : undefined) });
+    page.loseTakeBack("kept");
+    await page.pass(OPEN_BOUND_MS + 2 * WAIT_MS);
+    // The first ask failed with the row whole; the second, asked at a read that still listed it, has taken it out and not answered.
+    expect([page.given, drawnWaiting(page), takeBacks(page)]).toEqual([[], ["hello"], 2]);
+    second.resolve();
+    await page.settle();
+    expect([page.given, drawnWaiting(page), page.row()]).toEqual([["hello"], [], []]);
+  });
+
+  it("settles nothing from an account read whose held list the platform could not read, and asks the message out at the next read that lists it", async () => {
+    const page = await keptAsleep();
+    page.loseTakeBack("kept");
+    await page.pass(OPEN_BOUND_MS - WAIT_MS);
+    while (takeBacks(page) === 0) await page.pass(WAIT_MS);
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.given, drawnWaiting(page), page.row().length, takeBacks(page)]).toEqual([[], ["hello"], 1, 1]);
+    page.setMe({ ...ME, machine: "off", held: [...page.row()] } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.given, drawnWaiting(page), page.row(), takeBacks(page)]).toEqual([["hello"], [], [], 2]);
+  });
+
+  it("puts the words in the box at the next read that lists the message no more where the answer is lost after the row was taken out", async () => {
+    const page = await keptAsleep();
+    page.loseTakeBack("out");
+    await page.pass(OPEN_BOUND_MS + WAIT_MS);
+    expect([page.given, drawnWaiting(page), page.row()]).toEqual([[], ["hello"], []]);
+    page.setMe({ ...ME, machine: "off", held: [] } as Me);
+    await page.pass(WAIT_MS);
+    await page.pass(WAIT_MS);
+    expect([page.given, drawnWaiting(page)]).toEqual([["hello"], []]);
+  });
+
+  it("stays in the chat, and nothing comes back, where pi's record of it lands before the platform answers that it was taken", async () => {
+    const answer = Promise.withResolvers<void>();
+    let slow = false;
+    const page = await keptAsleep({ hold: (type) => (type === "take back" && slow ? answer.promise : undefined) });
+    slow = true;
+    const [kept] = page.row();
+    page.boxTook();
+    page.setMe({ ...ME, machine: "off", held: [kept!] } as Me);
+    await page.pass(OPEN_BOUND_MS + WAIT_MS);
+    expect(takeBacks(page)).toBe(1);
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "hello", timestamp: 5 }));
+    answer.resolve();
+    page.setMe({ ...ME, machine: "off", held: [] } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.given, page.visit.stream.items.filter((item) => item.kind === "user" && item.text === "hello").map((item) => item.kind === "user" && item.pending)]).toEqual([[], [false]]);
+  });
+
+  it("goes back into the box at the seller's 关机, taken out of the platform before the close", async () => {
+    const page = await openedAwake();
+    page.keepNext();
+    await page.visit.send("behind the plugins");
+    await page.settle();
+    expect(await page.visit.sleep()).toBe(true);
+    expect([page.given, page.row(), drawnWaiting(page)]).toEqual([["behind the plugins"], [], []]);
+    expect(page.asked.indexOf("close")).toBeGreaterThan(page.asked.findIndex((one) => one.startsWith("take back")));
+  });
+
+  it("opens nothing after the seller's 关机 whose take-back failed: the message goes back once it is older than a start's bound", async () => {
+    const page = await openedAwake();
+    page.keepNext();
+    await page.visit.send("behind the plugins");
+    await page.settle();
+    const [kept] = page.row();
+    page.loseTakeBack("kept");
+    expect(await page.visit.sleep()).toBe(true);
+    page.setMe({ ...ME, machine: "off", held: [kept!] } as Me);
+    await page.pass(WAIT_MS);
+    expect([page.asked.includes("open"), page.given, drawnWaiting(page)]).toEqual([false, [], ["behind the plugins"]]);
+    await page.pass(OPEN_BOUND_MS);
+    expect([page.asked.includes("open"), page.given, page.row()]).toEqual([false, ["behind the plugins"], []]);
+  });
+
+  it("waits drawn behind the plugins' changes of a box that is on, however long they take", async () => {
+    const page = await openedAwake();
+    page.keepNext();
+    await page.visit.send("behind the plugins");
+    await page.pass(2 * OPEN_BOUND_MS);
+    expect([page.given, drawnWaiting(page), takeBacks(page)]).toEqual([[], ["behind the plugins"], 0]);
+  });
+});
+
+describe("fitsOneCommand", () => {
+  // The body the platform reads for a message: its page's name and the two ids at the lengths the page gives them, around the words.
+  const room = 900_000 - new TextEncoder().encode(JSON.stringify({ client_id: `web-${"0".repeat(36)}`, command: { type: "prompt", message: "", streamingBehavior: "steer", messageId: "0".repeat(16) }, hold_id: "0".repeat(16) })).length;
+
+  it("holds a message whose whole command is 900,000 bytes, and not one of 900,001", () => {
+    expect([fitsOneCommand("a".repeat(room)), fitsOneCommand("a".repeat(room + 1))]).toEqual([true, false]);
+  });
+
+  it("counts a character by its bytes in UTF-8, and a tab or a line end by what JSON makes of it", () => {
+    for (const [one, bytes] of [["表", 3], ["\t", 2], ["\n", 2], ["\"", 2]] as const) {
+      const most = Math.floor(room / bytes);
+      expect([fitsOneCommand(one.repeat(most)), fitsOneCommand(one.repeat(most + 1))], one).toEqual([true, false]);
+    }
   });
 });

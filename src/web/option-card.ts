@@ -196,19 +196,30 @@ export function optionCard(dialog: OptionCard, ports: OptionPorts): HTMLElement 
   return card;
 }
 
-/** What the Plugins page's cards in a plugin card tell it: the first + pressed, by its npm name, and that none of its names could be drawn. */
-export type Heard = { readonly pressed?: (name: string) => void; readonly none?: () => void };
-/** The asking a plugin card answers, where it is still asked; a member's card and one left after a press answer nothing. */
-export type PluginsAsked = { readonly id: string; readonly ask: string; readonly ports: Pick<OptionPorts, "say" | "answer" | "going" | "told"> };
+/**
+ * What the Plugins page's cards in a plugin card tell it: + pressed, by its npm name, which answers with the end its install is to be
+ * told of, or nothing where the card waits on one already or is answered; and that none of its names could be drawn.
+ */
+export type Heard = { readonly pressed?: (name: string) => ((landed: boolean) => void) | undefined; readonly none?: () => void };
+/**
+ * The asking a plugin card answers, where it is still asked; a member's card answers nothing. `again` answers it once a press's install
+ * has landed: the card pi asked again since, else the one pressed; `watching` is the askings whose press waits on its install.
+ */
+export type PluginsAsked = {
+  readonly id: string; readonly ask: string;
+  readonly ports: Pick<OptionPorts, "say" | "answer" | "going" | "told"> & { readonly again: (ask: string, id: string, answer: DialogAnswer) => Promise<boolean | undefined>; readonly watching: Set<string> };
+};
 
 const CLOSE = "M4 4l8 8M12 4l-8 8";
 const PLUG = "M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0V5zM8 11v3";
 
 /**
  * The plugin card, drawn after Claude's own: one compact card, its title band the plug mark, the input's title and, asked, × at its end;
- * under it the Plugins page's row for each plugin it names (`rows`). × puts it away, and the first Install pressed answers it with that
- * plugin; either answers once, and a card with no plugin the page can draw answers that none could be shown. After a press it stands with
- * its rows as the page draws them and no ×; their presses are the page's own and answer nothing.
+ * under it the Plugins page's row for each plugin it names (`rows`). × puts it away at the press, and gives it back in its place, saying
+ * so, where the answer did not go; the first Install to land answers it with that
+ * plugin, at the moment its install has landed; either answers once, and a card with no plugin the page can draw answers that none could
+ * be shown. While a press waits on its install the card stands with no ×, and its other presses are the page's own and answer nothing;
+ * one that fails or is taken back brings × back.
  */
 export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, asked?: PluginsAsked): HTMLElement {
   const id = `ask-${asked?.id ?? "left"}`;
@@ -217,26 +228,52 @@ export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, 
   const unsent = h("p", { class: "quiet dialog-unsent pc-unsent", role: "status", hidden: true });
   let close: HTMLElement | undefined;
   let sent = false;
-  const send = (answer: DialogAnswer): void => {
+  // pi asks the card again when it reloads for the install: what a press began ends on the card drawn for the asking now.
+  const shown = (): HTMLElement => (card.isConnected ? card : [...document.querySelectorAll<HTMLElement>("form.pc")].find((one) => one.dataset["ask"] === asked?.ask) ?? card);
+  const back = (unsaid: boolean): void => {
+    const now = shown();
+    now.querySelector(".pc-close")?.removeAttribute("hidden");
+    const line = now.querySelector<HTMLElement>(".pc-unsent");
+    if (unsaid && line !== null && asked !== undefined) { line.textContent = asked.ports.say("dialog.unsent"); line.hidden = false; }
+  };
+  const send = (answer: DialogAnswer, landed = false, away = false): void => {
     if (asked === undefined || sent || asked.ports.going.has(asked.ask)) return;
     sent = true;
     asked.ports.going.add(asked.ask);
+    // × puts the card away at the press, however long the answer takes; the stream lets it go once taken.
+    const held = away && card.contains(document.activeElement);
     close?.setAttribute("hidden", "");
     unsent.hidden = true;
-    void asked.ports.answer(asked.id, answer).then((taken) => {
+    if (away) card.hidden = true;
+    void (landed ? asked.ports.again(asked.ask, asked.id, answer) : asked.ports.answer(asked.id, answer)).then((taken) => {
+      // Taken, the asking is no longer going: a card pi asks again meanwhile, the answer having reached the one it replaced, stays answerable.
+      asked.ports.going.delete(asked.ask);
+      // An earlier landing or × answered the asking: this one tells cx nothing, and the card says nothing of it.
+      if (taken === undefined) return;
       if (taken) { asked.ports.told(asked.ports.say("value" in answer ? "board.handed" : "form.skipped")); return; }
       sent = false;
-      asked.ports.going.delete(asked.ask);
-      close?.removeAttribute("hidden");
-      unsent.textContent = asked.ports.say("dialog.unsent");
-      unsent.hidden = false;
+      card.hidden = false;
+      back(true);
+      if (held && card.isConnected) close?.focus();
     });
   };
   if (asked !== undefined) {
     const word = asked.ports.say("sw.closeSheet");
-    close = tip(h("button", { type: "button", class: "f-icon pc-close", "aria-label": word, onclick: () => send({ cancelled: true }) }, icon(CLOSE)), word);
+    // A press that is the second or third of a double or triple click, as the browser counts it, puts nothing away: the card under it
+    // is the one that moved up into the place of the card the first press put away.
+    close = tip(h("button", { type: "button", class: "f-icon pc-close", "aria-label": word, onclick: (event: Event) => { if ((event as MouseEvent).detail <= 1) send({ cancelled: true }, false, true); } }, icon(CLOSE)), word);
+    if (asked.ports.watching.has(asked.ask)) close.setAttribute("hidden", "");
   }
-  const heard: Heard = asked === undefined ? {} : { pressed: (name) => send({ value: addedValue(name) }), none: () => send({ value: addedValue(null) }) };
+  const pressed = (name: string): ((landed: boolean) => void) | undefined => {
+    if (asked === undefined || sent || asked.ports.going.has(asked.ask) || asked.ports.watching.has(asked.ask)) return undefined;
+    asked.ports.watching.add(asked.ask);
+    close?.setAttribute("hidden", "");
+    return (landed) => {
+      asked.ports.watching.delete(asked.ask);
+      if (landed) send({ value: addedValue(name) }, true); else back(false);
+    };
+  };
+  const heard: Heard = asked === undefined ? {} : { pressed, none: () => send({ value: addedValue(null) }) };
   fill(card, h("div", { class: "pc-head" }, h("span", { class: "pc-plug", "aria-hidden": "true" }, icon(PLUG)), h("p", { class: "pc-title", id: `${id}-title`, dir: "auto" }, title), close), rows(heard), unsent);
   return card;
 }

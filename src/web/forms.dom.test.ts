@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "./dom.js";
 import { drawnAsABrowserDraws } from "./testing/drawn.js";
-import { choice, dialog, EDGE, GAP, giveBack, hideTip, hideTipWithin, menu, menuRow, ORDER, redrawTip, searchBox, seat, select, switchButton, tip, tipWouldStand, toast, toastStay } from "./forms.js";
+import { choice, dialog, EDGE, GAP, giveBack, hideTip, hideTipWithin, menu, menuPages, menuRow, ORDER, redrawTip, searchBox, seat, select, switchButton, tip, tipWouldStand, toast, toastStay } from "./forms.js";
 
 afterEach(() => { hideTip(); document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -181,6 +181,20 @@ describe("tip", () => {
     document.removeEventListener("keydown", further);
   });
 
+  it("stays with its target through the scrolls that follow its own focus, and goes at a scroll after the seller's next wheel, key or press", () => {
+    const target = tip(h("button"), "Rename");
+    document.body.append(target);
+    vi.spyOn(target, "matches").mockImplementation((selector: string) => selector === ":focus-visible");
+    target.focus();
+    expect(tipBox()?.hidden).toBe(false);
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("scroll"));
+    expect(tipBox()?.hidden).toBe(false);
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
+    window.dispatchEvent(new Event("scroll"));
+    expect(tipBox()?.hidden).toBe(true);
+  });
+
   it("goes when the page scrolls and on a press anywhere but its target or itself", () => {
     const target = tip(h("button"), "Rename");
     document.body.append(target, h("p", { class: "far" }));
@@ -260,8 +274,13 @@ describe("tipWouldStand", () => {
     const target = tip(h("button"), () => [words]);
     document.body.append(target);
     const before = document.body.childElementCount;
+    const set = vi.spyOn(Element.prototype, "setAttribute");
     expect(tipWouldStand(target)).toBeInstanceOf(DOMRect);
     expect([document.body.childElementCount, tipBox()?.hidden ?? true]).toEqual([before, true]);
+    // Measured out of sight by its class: a style attribute is what the page's content security policy refuses; its place is set through the object model, which it allows.
+    expect(set.mock.calls.filter(([name, value]) => name === "style" && String(value).includes("visibility"))).toEqual([]);
+    expect(set.mock.calls.some(([name, value]) => name === "class" && value === "f-tip f-tip-measured")).toBe(true);
+    set.mockRestore();
     words = "";
     expect(tipWouldStand(target)).toBeNull();
     expect(tipWouldStand(h("button"))).toBeNull();
@@ -313,6 +332,43 @@ describe("menu", () => {
     expect(list.hidden).toBe(true);
   });
 
+  it("opens a row's pages by a press or Right, keeps the keys to them, and goes back by Left, Escape or the row; a page pressed closes all", () => {
+    const button = h("button", {}, "Account");
+    const [row, sub] = menuPages("Learn more", "Back", [menuRow("Pricing", () => {}), menuRow("Terms", () => {})]);
+    const list = h("div", { class: "f-menu", role: "menu" }, menuRow("Settings", () => {}), row, sub, menuRow("Sign out", () => {}));
+    document.body.append(button, list);
+    menu(button, list);
+    const on = (): string | null | undefined => document.activeElement?.querySelector(".f-words")?.textContent;
+    const press = (at: string): void => { key(document.activeElement as HTMLElement, at); };
+    button.click();
+    press("End");
+    press("ArrowUp");
+    expect([on(), sub.hidden, row.getAttribute("aria-expanded")]).toEqual(["Learn more", true, "false"]);
+    for (const back of ["ArrowLeft", "Escape"]) {
+      press("ArrowRight");
+      expect([on(), sub.hidden, row.getAttribute("aria-expanded")], back).toEqual(["Pricing", false, "true"]);
+      press("ArrowUp");
+      expect(on(), back).toBe("Terms");
+      press(back);
+      expect([on(), sub.hidden, list.hidden, row.getAttribute("aria-expanded")], back).toEqual(["Learn more", true, false, "false"]);
+    }
+    row.click();
+    expect([sub.hidden, list.hidden]).toEqual([false, false]);
+    row.click();
+    expect([sub.hidden, list.hidden]).toEqual([true, false]);
+    // No room beside the menu: the pages take its place, and their way back is a row of them.
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, innerWidth, 100));
+    row.click();
+    expect([sub.classList.contains("f-in-place"), on()]).toEqual([true, "Pricing"]);
+    press("ArrowUp");
+    expect(on()).toBe("Back");
+    (document.activeElement as HTMLElement).click();
+    expect([sub.classList.contains("f-in-place"), on(), list.hidden]).toEqual([false, "Learn more", false]);
+    row.click();
+    sub.querySelector<HTMLElement>(":scope > :last-child")!.click();
+    expect([list.hidden, sub.hidden, sub.classList.contains("f-in-place"), document.activeElement]).toEqual([true, true, false, button]);
+  });
+
   it("opens on its first row; Up and Down wrap, Home and End", () => {
     const { button, list, rows } = made();
     expect([list.hidden, button.getAttribute("aria-expanded"), button.getAttribute("aria-haspopup")]).toEqual([true, "false", "menu"]);
@@ -347,14 +403,31 @@ describe("menu", () => {
     expect([list.hidden, document.activeElement, tab.defaultPrevented]).toEqual([true, button, false]);
   });
 
-  it("closes on a press outside, the page scrolling, a second press on its button, and when another opens", () => {
+  it("stands through a scroll that leaves its button where it was, as the chat following its own end, and closes at one that moves it", () => {
+    const { button, list } = made();
+    const chat = h("div", { class: "scroller" });
+    document.body.append(chat);
+    const at = (top: number): void => { vi.spyOn(button, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 10, y: top, width: 80, height: 30 })); };
+    at(500);
+    button.click();
+    chat.dispatchEvent(new Event("scroll"));
+    chat.dispatchEvent(new Event("scroll"));
+    expect([list.hidden, button.getAttribute("aria-expanded")]).toEqual([false, "true"]);
+    at(380);
+    chat.dispatchEvent(new Event("scroll"));
+    expect([list.hidden, button.getAttribute("aria-expanded")]).toEqual([true, "false"]);
+  });
+
+  it("closes on a press outside, the page scrolling its button away, a second press on its button, and when another opens", () => {
     const { button, list } = made();
     const other = made();
     button.click();
     pointer(document.body, "pointerdown");
     expect(list.hidden).toBe(true);
     button.click();
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 0, y: -40, width: 80, height: 30 }));
     window.dispatchEvent(new Event("scroll"));
+    vi.mocked(button.getBoundingClientRect).mockRestore();
     expect(list.hidden).toBe(true);
     button.click();
     button.click();
@@ -514,6 +587,33 @@ describe("toast", () => {
     element.dispatchEvent(new FocusEvent("blur"));
     vi.advanceTimersByTime(toastStay("Keepa is on.", false));
     expect(element.hidden).toBe(true);
+  });
+
+  it("draws an act after the words, stays eight seconds with it and while the focus is on it, and goes when hidden, held or not", () => {
+    vi.useFakeTimers();
+    const { element, tell, hide } = toast();
+    document.body.append(element);
+    const press = vi.fn();
+    tell("Deleted “A”.", false, { word: "Undo", press });
+    const button = element.querySelector("button")!;
+    button.click();
+    expect([press.mock.calls.length, element.hidden, element.tabIndex]).toEqual([1, false, -1]);
+    vi.advanceTimersByTime(7_999);
+    expect(element.hidden).toBe(false);
+    button.focus();
+    vi.advanceTimersByTime(60_000);
+    expect(element.hidden).toBe(false);
+    button.blur();
+    vi.advanceTimersByTime(8_000);
+    expect(element.hidden).toBe(true);
+    tell("Deleted “B”.", false, { word: "Undo", press });
+    pointer(element, "pointerenter");
+    hide();
+    expect(element.hidden).toBe(true);
+    // The next one is held by nothing the last one was.
+    tell("Keepa is on.");
+    vi.advanceTimersByTime(toastStay("Keepa is on.", false));
+    expect([element.hidden, element.querySelector("button")]).toEqual([true, null]);
   });
 
   it("counts the pointer's hold and the focus's apart: the pointer leaving does not end a hold the focus still has", () => {

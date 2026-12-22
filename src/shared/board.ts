@@ -8,22 +8,49 @@ export const BOARD_SOURCE = defaultSource(BOARD_PACKAGE);
 /** The module on the base, since 0.3 the Inbox's page for 待办; the box still lists its `todo/` where the account holds it at 0.2.x. */
 export const TASKS_PACKAGE = "@comchatx/cx-board-tasks";
 export const TASKS_SOURCE = defaultSource(TASKS_PACKAGE);
+/** The two other packages whose tab on the board had a Chinese folder name before they named a plain one: the background tasks, and the helpers' cards. */
+export const SCHEDULE_PACKAGE = "@comchatx/cx-schedule";
+export const HELPERS_PACKAGE = "@comchatx/cx-subagents";
 
 /** The steward's own session command for the board: pi never sees it, and only the steward reads and moves the board's files. */
 export const BOARD_VERB = "cx_board";
+/**
+ * The board op of a page's command run on another member's pi, `{ op, pi, hand }`: its own name, so a box on an image from before it
+ * answers it as an op it does not know and never runs it on the presser's pi.
+ */
+export const COMMAND_ON = "command_on";
+/** The board op that ends one person's pi, `{ op, pi }`, as the box's stop ends each: the platform's word when a member is removed. */
+export const PERSON_END = "person_end";
+/**
+ * The board op that removes from the organization's board the card a member no longer there left, `{ op, tab, id, owner }`: in the
+ * scheduler's tab, the task's own card file, where its front matter says it is that task's card and that `owner`'s; nothing else.
+ */
+export const GONE_CARD = "gone_card";
+/** A task's id as a card names it. */
+export const CARD_ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** The tab the scheduler's package keeps its task cards in, each `schedule-<id>.md`, its front matter `kind: "task"`, `type: "schedule"`. */
+export const SCHEDULE_TAB = "background-tasks";
 
-/** The tree's directory of boards, one per person, each holding one directory per tab. */
+/** The tree's directory of boards, one per person and, on an organization's box, one for the organization, each holding one directory per tab. */
 export const BOARD_ROOT = "board";
+/** How an ask of the app's names the organization's board: `board=org` in a read's query, `"board": "org"` in a body. */
+export const ORGANIZATION_BOARD = "org";
 /**
  * A tab is a directory of the person's board, named by it: no slash, no control character, never `.`, `..` or a name that starts with a
  * dot, at most 64 characters. The base draws one per directory, by name, with no knowledge of who writes it.
  */
 export const BOARD_TAB = /^(?!\.)[^/\\\u0000-\u001f\u007f]{1,64}$/u;
+/** A name of pi's commands a board page may call (`cxBoard.command`), as its package declares it. */
+export const COMMAND_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+/** The longest arguments a board page hands a command, the longest sentence it sends (`SAID_MAX`). */
+export const COMMAND_TEXT_MAX = 2_000;
 /**
  * The to-do and question module's tab: the one directory whose `todo/` and `done/` are places, whose files have kinds and whose clicks the
  * platform keeps. A click's key, `<modified>/<name>`, is resolved under it.
  */
 export const TASKS_TAB = "待办";
+/** The module's tab among a part's pages: the one cx-board-tasks draws its page on, else 待办, where its places stand at 0.2.x. */
+export const moduleTab = (pages: readonly { readonly tab: string; readonly by: BoardPageBy }[] | undefined): string => pages?.find((one) => typeof one.by === "object" && one.by.package === TASKS_PACKAGE)?.tab ?? TASKS_TAB;
 export const BOARD_PLACES = ["todo", "done"] as const;
 export type BoardPlace = (typeof BOARD_PLACES)[number];
 
@@ -43,6 +70,11 @@ export const ENTRY_FILE = /^(?:\.\.\/)?(?!\.)[^/\\\0]{1,200}\.md$/;
 export const BASE_FILE = /^(?:(?!\.)[^/\\\0]{1,200}\/){0,15}(?!\.)[^/\\\0]{1,200}\.md$/;
 /** A file the board draws as a card: Markdown. */
 export const CARD_FILE = /\.md$/;
+/**
+ * A file of a person's board that arrived, was rewritten or left since the box last looked: its tab, its path from the tab as a page's
+ * `files` names it, and its new time, `null` where it left.
+ */
+export type BoardChange = { readonly tab: string; readonly file: string; readonly modified: number | null };
 /** A file a part may name: a module's entry, or a base tab's file, a card by `BASE_FILE` or any file by a page's own path rule. */
 const partFile = (file: string): boolean => ENTRY_FILE.test(file) || baseFile(file);
 /**
@@ -105,6 +137,11 @@ export type BoardEntry = {
    * entry's own `from`, the chain of keys the file had, the latest first, at most `BOARD_FROM`.
    */
   readonly from?: readonly BoardCursor[];
+  /**
+   * The file's words as the box read them, for a Markdown file it read whole: each package's page reads its own fields from them, which
+   * the board's card does not carry. None where the box read none, and none in what is kept for a box asleep.
+   */
+  readonly text?: string;
 };
 
 /** One part of a place's entries, newest first; `next` names the file a later part starts after, when there are more. */
@@ -164,6 +201,24 @@ export const boardFilePath = (file: unknown): file is string =>
   typeof file === "string" && file.length <= 1024 && file.split("/").length <= BOARD_FILE_DEPTH && file.split("/").every((part) => FILE_PART.test(part));
 /** A file of a base tab, by its path from the tab: a Markdown card by `BASE_FILE`, or any file a page of the tab may name. A click never names one: only the module's entries are clicked, by `ENTRY_FILE`. */
 export const baseFile = (file: string): boolean => BASE_FILE.test(file) || boardFilePath(file);
+/** What a board event names, read from its data: the files that changed and whether the tabs did; none where it names nothing. */
+export type BoardSaid = { readonly changed: readonly BoardChange[]; readonly tabs: boolean };
+export function readBoardSaid(data: unknown): BoardSaid | undefined {
+  const said = typeof data === "object" && data !== null ? data as Readonly<Record<string, unknown>> : {};
+  const changed = said["changed"];
+  if (!Array.isArray(changed)) return undefined;
+  const files = changed.flatMap((one: unknown): BoardChange[] => {
+    const { tab, file, modified } = (typeof one === "object" && one !== null ? one : {}) as Readonly<Record<string, unknown>>;
+    return typeof tab === "string" && BOARD_TAB.test(tab) && boardFilePath(file) && (modified === null || (typeof modified === "number" && Number.isFinite(modified))) ? [{ tab, file, modified }] : [];
+  });
+  return { changed: files, tabs: said["tabs"] === true };
+}
+/**
+ * A file of the module's tab, by its path from the tab, as the module's list names it where the module draws the tab: `x.md` in `todo/`,
+ * `../x.md` beside it; none for a file in `done/` or deeper.
+ */
+export const listedName = (file: string): string | undefined =>
+  file.startsWith("todo/") ? (file.slice(5).includes("/") ? undefined : file.slice(5)) : file.includes("/") ? undefined : `${BESIDE_TODO}${file}`;
 /**
  * One of a page's own tab's files, as `cxBoard.list` answers it: its path, when it was last written, and its size in bytes; and, for the
  * app alone, its path in the tenant tree, which a box of it opens.
@@ -218,8 +273,13 @@ export function readOpenedFiles(value: unknown): readonly OpenedFile[] | undefin
 }
 /** Who wrote a tab's page, as the box read it: cx, by the page file in the tab's directory, or the package that declares the tab. */
 export type BoardPageBy = "cx" | { readonly package: string };
-/** A tab's page as the box answers it: its HTML, who wrote it, and the ready-made elements where the installed base carries them. */
-export type BoardPage = { readonly html: string; readonly by: BoardPageBy; readonly kit?: { readonly css: string; readonly js: string } };
+/**
+ * A tab's page as the box answers it: its HTML, who wrote it, the ready-made elements where the installed base carries them, and, for a
+ * package's page, the tabs it reaches and the parts it may place: those of the packages its package names directly, required or optional.
+ */
+export type BoardPage = { readonly html: string; readonly by: BoardPageBy; readonly kit?: { readonly css: string; readonly js: string }; readonly reaches?: readonly string[]; readonly parts?: readonly BoardPagePart[] };
+/** A part a package hands out for the pages of the packages that name it (`comchatx.parts`): its owner, its element's name, its script. */
+export type BoardPagePart = { readonly owner: string; readonly name: string; readonly js: string };
 /**
  * Who made a page, as its caption names it: cx, a plugin of ours by its name without our scope, where the page holds no record of its
  * package to name it by, or any other plugin by its npm name.
@@ -228,6 +288,26 @@ export type PageMaker = { readonly kind: "cx" } | { readonly kind: "ours"; reado
 export const pageMaker = (by: BoardPageBy): PageMaker =>
   by === "cx" ? { kind: "cx" } : isOurs(by.package) ? { kind: "ours", name: by.package.startsWith(`${NPM_SCOPE}/`) ? by.package.slice(NPM_SCOPE.length + 1) : by.package, package: by.package } : { kind: "third", name: by.package };
 const readPageBy = (value: unknown): BoardPageBy | undefined => (value === "cx" ? "cx" : record(value) && typeof value["package"] === "string" && PLUGIN_NAME.test(value["package"]) ? { package: value["package"] } : undefined);
+/** The tabs a page reaches, as a head names them: absent, or a list of tabs, each once; `null` where it is neither. */
+export function readReaches(value: unknown): readonly string[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > BOARD_REACHES_MAX || !value.every((one) => typeof one === "string" && BOARD_TAB.test(one)) || new Set(value).size !== value.length) return null;
+  return Object.freeze([...value as string[]]);
+}
+/** The most tabs a page reaches: more than any package requires. */
+export const BOARD_REACHES_MAX = 32;
+/** The most parts one page is handed, and the most bytes of their scripts in all: twice the elements'. */
+export const PARTS_MAX = 16;
+export const PARTS_MAX_BYTES = 2 * KIT_MAX_BYTES;
+/** A part's name: a custom element's, which the owner's name less its scope and a dash begin. */
+export const PART_NAME = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
+/** The parts a head names: absent, or each with a plugin as its owner, a part's name and a script; `null` where they are not so. */
+export function readParts(value: unknown): readonly BoardPagePart[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > PARTS_MAX) return null;
+  const parts = value.map((one) => record(one) && typeof one["owner"] === "string" && PLUGIN_NAME.test(one["owner"]) && typeof one["name"] === "string" && PART_NAME.test(one["name"]) && typeof one["js"] === "string" ? { owner: one["owner"], name: one["name"], js: one["js"] } : undefined);
+  return parts.every((one) => one !== undefined) ? Object.freeze(parts) : null;
+}
 /** A page as the box answered it; nothing where its shape is not there. */
 /** A page's head as the box hands it on before the page's bytes: who made it, and the ready-made elements where the base is whole. */
 export type BoardPageHead = Omit<BoardPage, "html">;
@@ -236,7 +316,10 @@ export function readPageHead(value: unknown): BoardPageHead | undefined {
   const by = readPageBy(value["by"]);
   const kit = value["kit"];
   if (by === undefined || (kit !== undefined && (!record(kit) || typeof kit["css"] !== "string" || typeof kit["js"] !== "string"))) return undefined;
-  return { by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }) };
+  const reaches = readReaches(value["reaches"]);
+  const parts = readParts(value["parts"]);
+  if (reaches === null || parts === null || ((reaches !== undefined || parts !== undefined) && by === "cx")) return undefined;
+  return { by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }), ...(reaches === undefined ? {} : { reaches }), ...(parts === undefined ? {} : { parts }) };
 }
 /**
  * A file's head line as the box hands a read on (`parts/cx-board.md` §2): its size, the time it was written, and the ready-made elements
@@ -406,6 +489,21 @@ export function readCard(file: string, text: string): CardRow {
   };
 }
 
+/**
+ * Whether a card's file holds an answer whole, as cx-board-tasks writes one: the answer's words under the card's title, or, where the
+ * answer's first line is that title as written, the words after it. Line by line as written: only the ends of lines and the blank lines
+ * before and after are put aside, since an indent or a blank line inside can change what Markdown draws.
+ */
+export function holdsAnswer(file: string, text: string, answer: string): boolean {
+  const read = front(text);
+  const { title, body } = baseOf(file, read?.body ?? text.replace(/^\uFEFF/, ""), oneLine(read?.fields.get("title") ?? ""));
+  const words = asWritten(body);
+  const lines = asWritten(answer).split("\n");
+  return words === lines.join("\n") || (lines[0] === title && words === asWritten(lines.slice(1).join("\n")));
+}
+/** Words as written, line by line: each line's end put aside, and the blank lines before and after. */
+const asWritten = (words: string): string => words.split(/\r?\n/).map((line) => line.trimEnd()).join("\n").replace(/^\n+|\n+$/g, "");
+
 /** What the board writes into a file it moves to `done/`: how and when it was done, and the answer when one went. */
 export type DoneMark = { readonly done: DoneWay; readonly doneAt: number; readonly answer?: string };
 
@@ -533,7 +631,7 @@ const readOne = (value: unknown, place: BoardPlace): BoardEntry | undefined => {
   const { file, modified, readable, kind, title, at, body, options, hint, done, doneAt, answer } = value;
   if (value["place"] !== place || typeof file !== "string" || !partFile(file) || typeof modified !== "number" || !Number.isFinite(modified)) return undefined;
   const from = Array.isArray(value["from"]) && value["from"].length > 0 && value["from"].length <= BOARD_FROM ? value["from"].map(readKey) : undefined;
-  const pending = { ...(value["pending"] === true ? { pending: true as const } : {}), ...(from === undefined || from.includes(undefined) ? {} : { from: from as BoardCursor[] }) };
+  const pending = { ...(value["pending"] === true ? { pending: true as const } : {}), ...(from === undefined || from.includes(undefined) ? {} : { from: from as BoardCursor[] }), ...(typeof value["text"] === "string" ? { text: value["text"] } : {}) };
   // A way of being done the board no longer writes — a question kept as timed out — is read as none: the row stays, unmarked.
   if ((done !== undefined && done !== "timed_out" && !DONE_WAYS.includes(done as DoneWay)) || (doneAt !== undefined && typeof doneAt !== "number")) return undefined;
   const marks = { ...(DONE_WAYS.includes(done as DoneWay) ? { done: done as DoneWay } : {}), ...(doneAt === undefined ? {} : { doneAt }) };

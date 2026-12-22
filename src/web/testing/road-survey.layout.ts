@@ -7,6 +7,7 @@ import { type AccountMoney, type Me } from "../backend.js";
 import { dollars } from "../../shared/money.js";
 import { openRoad, type RoadBackend } from "../road.js";
 import { browser } from "./browser.js";
+import { TERMS } from "../canned-money.js";
 
 // The sign-up survey's two pages drawn by the road's own code in the stand-in DOM, three of the first page's options chosen and one of
 // the second's, laid out by Chrome under the start page's stylesheets at a phone's 320, 700 and 1,280, in both languages and themes.
@@ -18,7 +19,7 @@ const UNITS = 1_000_000;
 const me: Me = { kind: "signed_in", account: "a1", email: "chen@example.com", name: undefined, box: "pending", balance: undefined, money: dollars(UNITS), spending: undefined, terms: true };
 const money = { state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { given: 0, paid: 0 }, warning: { below: 0, low: false, model_low: false },
   lots: [{ kind: "sign_up", landed_on: "2026-11-13", units: UNITS, remainder: UNITS, used: 0, ends_on: "2026-11-20", days_left: 7 }],
-  renewal: { price: 10 * UNITS, takes: 0, short: 0 }, next_period: { last_day: "2026-12-12", renews_on: "2026-12-13" } } as AccountMoney;
+  renewal: { price: 10 * UNITS }, next_period: { last_day: "2026-12-12", renews_on: "2026-12-13" } } as AccountMoney;
 
 let chrome: Awaited<ReturnType<typeof browser>>;
 const scratch = mkdtempSync(join(tmpdir(), "cmx-road-survey-"));
@@ -29,7 +30,7 @@ const settled = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) awa
 /** A page of the survey as the road draws it, for the longest name the name field takes. */
 async function drawn(language: "zh" | "en", second: boolean): Promise<string> {
   const backend = {
-    me: async () => me, accountMoney: async () => money, acceptTerms: async () => undefined, setName: async () => undefined, startBox: async () => false,
+    me: async () => me, terms: async () => TERMS, accountMoney: async () => money, acceptTerms: async () => undefined, setName: async () => undefined, startBox: async () => false,
     leave: async () => "ended" as const, features: { checkout: true }, returned: async () => ({ state: "unpaid" as const }),
     spaces: async () => undefined,
   } as unknown as RoadBackend;

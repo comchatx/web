@@ -1,0 +1,37 @@
+{"t":0,"scene":"bg-plain","prompt":"CALL bash {\"command\":\"sleep 150\"}"}
+{"t":774,"frame":{"kind":"life","epoch":"712b40b71f5258b86340268201b64c82"}}
+{"t":774,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":1,"entryId":"3a6f65de","body":{"form":"model_change","provider":"fixture","modelId":"fixture-a"}}}
+{"t":775,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":2,"entryId":"bb34812d","body":{"form":"thinking_level_change","thinkingLevel":"off"}}}
+{"t":775,"frame":{"kind":"turn","running":false}}
+{"t":775,"frame":{"kind":"queue","waiting":[]}}
+{"t":775,"frame":{"kind":"work","work":"idle"}}
+{"t":778,"frame":{"kind":"work","work":"turn"}}
+{"t":778,"frame":{"kind":"turn","running":true}}
+{"t":813,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_start","contentIndex":0,"id":"call-1797414097549","toolName":"bash"}}}
+{"t":813,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_delta","contentIndex":0,"delta":"{\"command\":\"sleep 150\"}"}}}
+{"t":813,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"call-1797414097549","name":"bash","arguments":{"command":"sleep 150"}}}}}
+{"t":815,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"call-1797414097549","toolName":"bash","partial":{"content":[]}}}}
+{"t":816,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":3,"entryId":"e9d35436","body":{"form":"system","counts":{"contentBlocks":0,"sections":7,"toolsAdded":13,"toolsRemoved":0}}}}
+{"t":816,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":4,"entryId":"4d887393","body":{"form":"message","role":"user","content":[{"form":"text","text":"CALL bash {\"command\":\"sleep 150\"}"}],"timestamp":1797414097518}}}
+{"t":817,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":5,"entryId":"c9d3ef4c","body":{"form":"message","role":"assistant","content":[{"form":"tool_call","id":"call-1797414097549","name":"bash","arguments":{"command":"sleep 150"}}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"toolUse","timestamp":1797414097536,"responseId":"scripted","rawStopReason":"tool_calls","durationMs":18,"thinkingLevel":"off"}}}
+{"t":60779,"frame":{"kind":"work","work":"turn"}}
+{"t":120780,"frame":{"kind":"work","work":"turn"}}
+{"t":120878,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":120878,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"Answer to: Still running after 2m0s, so it moved to"}}}
+{"t":120878,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"Answer to: Still running after 2m0s, so it moved to"}}}
+{"t":120881,"frame":{"kind":"work","work":"helper"}}
+{"t":120884,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":6,"entryId":"ab818ec4","body":{"form":"message","role":"tool_result","toolCallId":"call-1797414097549","toolName":"bash","content":[{"form":"text","text":"Still running after 2m0s, so it moved to the background as bg1. You will be notified when it exits; check it with bg_status, or stop it with bg_kill if it shouldn't take this long.\nOutput so far:\n(no output)\nlog: /tmp/pi-bg/84359-bg1.log"}],"isError":false,"durationMs":120030,"timestamp":1797414217592}}}
+{"t":120888,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":7,"entryId":"3c9bba58","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"Answer to: Still running after 2m0s, so it moved to"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1797414217607,"responseId":"scripted","rawStopReason":"stop","durationMs":13,"thinkingLevel":"off"}}}
+{"t":120888,"frame":{"kind":"turn","running":false}}
+{"t":120973,"frame":{"kind":"packages"}}
+{"t":150854,"frame":{"kind":"work","work":"turn"}}
+{"t":150858,"frame":{"kind":"turn","running":true}}
+{"t":150895,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":150895,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"Answer to: Background job finished: bg1 [exit 0, 2m"}}}
+{"t":150896,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"Answer to: Background job finished: bg1 [exit 0, 2m"}}}
+{"t":150898,"frame":{"kind":"work","work":"turn_end"}}
+{"t":150912,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":8,"entryId":"ef7c19fa","body":{"form":"custom_message","customType":"background-job","content":"Background job finished: bg1 [exit 0, 2m30s] sleep 150\n  log: /tmp/pi-bg/84359-bg1.log\nLast lines:\n(no output)","display":true,"details":{"headline":"bg1 exited 0 · 2m30s","last":"(no output)","error":false,"name":"sleep 150"}}}}
+{"t":150912,"frame":{"kind":"entry","epoch":"712b40b71f5258b86340268201b64c82","seq":9,"entryId":"1090d070","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"Answer to: Background job finished: bg1 [exit 0, 2m"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false}},"stopReason":"stop","timestamp":1797414247610,"responseId":"scripted","rawStopReason":"stop","durationMs":26,"thinkingLevel":"off"}}}
+{"t":150913,"frame":{"kind":"turn","running":false}}
+{"t":151262,"frame":{"kind":"ui_request","id":"1bfccac7-d951-4592-831e-65d92ca24c45","body":{"form":"ui_request","id":"1bfccac7-d951-4592-831e-65d92ca24c45","method":"setStatus","statusKey":"pi-scheduler","statusText":"scheduler: active"}}}
+{"t":175014,"frame":{"kind":"sleep","dueInMs":0}}

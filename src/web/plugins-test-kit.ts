@@ -1,6 +1,16 @@
 import type { Power } from "./plugins-queue.js";
 import type { BundleState, Click, HeldBundle, Model, NpmPackage, Package, PackageList, Written } from "./backend.js";
-import { OURS } from "./canned-catalogue.js";
+import { CATALOGUE, OURS } from "./canned-catalogue.js";
+import type { Plugin } from "./catalogue.js";
+import { installsWith } from "../shared/plugin-builds.js";
+import { ESSENTIALS_ID } from "../shared/bundles.js";
+
+const recordOf = (id: string): Plugin | undefined => CATALOGUE.plugins.find((one) => one.id === id);
+const ESSENTIALS_MEMBERS = CATALOGUE.bundles.find((one) => one.id === ESSENTIALS_ID)!.members;
+/** What a press of cx Core Bundle installs where none of it is: its members and what each requires, Jev among them, each once. */
+export const ESSENTIALS_BRINGS: readonly Plugin[] = installsWith(recordOf, ESSENTIALS_MEMBERS.flatMap((id) => recordOf(id) ?? []));
+/** Of those, the packages no member is: what members need of other authors, by npm name. */
+export const ESSENTIALS_NEEDS: readonly string[] = ESSENTIALS_BRINGS.flatMap((one) => (ESSENTIALS_MEMBERS.includes(one.id) || one.box === undefined ? [] : [one.box.package]));
 
 /** npm's read of a package of ours at a version, as the preview answers it: the one version's files the preview holds stand for any. */
 export async function oursAt(name: string, version?: string): Promise<NpmPackage> {

@@ -20,10 +20,10 @@ export function cannedOrganization(spaces: Spaces, state: SeatsState, role: "adm
   const active = spaces.organizations.find((one) => one.id === spaces.active);
   if (active === undefined) return undefined;
   const today = localDay(now);
-  const seats: Seats = state === "none" ? { least: 2, most: 150, inUse: 2, state }
-    : state === "cut_pending" ? { least: 2, most: 150, inUse: 2, state, thisPeriod: 3, nextPeriod: { seats: 2, from: addDays(today, 30) }, on: addDays(today, 30) }
-    : { least: 2, most: 150, inUse: 2, state, thisPeriod: 2, ...(state === "cancelling" ? { on: addDays(today, 29) } : state === "retrying" ? { on: addDays(today, 4) } : {}) };
-  return { id: active.id, role, name: active.name, seats };
+  const seats: Seats = state === "none" ? { least: 2, most: 20, inUse: 2, state }
+    : state === "cut_pending" ? { least: 2, most: 20, inUse: 2, state, thisPeriod: 3, nextPeriod: { seats: 2, from: addDays(today, 30) }, on: addDays(today, 30) }
+    : { least: 2, most: 20, inUse: 2, state, thisPeriod: 2, ...(state === "cancelling" ? { on: addDays(today, 29) } : state === "retrying" ? { on: addDays(today, 4) } : {}) };
+  return { id: active.id, role, name: active.name, seats, board: `acct-${active.id}` };
 }
 
 /** The members page's worlds in the preview (`?members=`): one invitation waiting, two, none, or thirty, which page past twenty. */
@@ -43,6 +43,6 @@ export function cannedMembers(world: MembersWorld, admin: { readonly name?: stri
     : world === "full" ? [invited("zhao@trading.example", 2), invited("chen@trading.example", 1, "admin")]
     : world === "many" ? Array.from({ length: 30 }, (_, n) => invited(`buyer${n + 1}@trading.example`, n % 20))
     : [];
-  const members = { members: [{ id: "user_admin", ...admin, role: "admin" as const, you: true as const }, { id: "user_li", name: "Li Na", email: "li@trading.example", role: "member" as const }], invitations };
+  const members = { members: [{ id: "user_admin", ...admin, role: "admin" as const, you: true as const, person: "acct-user_admin" }, { id: "user_li", name: "Li Na", email: "li@trading.example", role: "member" as const, person: "acct-user_li" }], invitations };
   return { members, seats: world === "full" ? 4 : world === "many" ? 32 : 4 };
 }

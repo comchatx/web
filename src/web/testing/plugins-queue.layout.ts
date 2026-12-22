@@ -28,13 +28,12 @@ const installed: readonly Package[] = [{ name: "q7", version: "0.1.0", source: s
 
 /** The states pictured and laid out: what the platform's list says. */
 const STATES: Readonly<Record<string, { readonly list: Omit<PackageList, "packages" | "onImage">; readonly route?: "discover" | "record" }>> = {
-  asleep: { list: { asleep: true, waiting: [click("Listing writer"), click("Keyword planner"), click("Price tracker", "update")], ends: [] } },
   awake: { list: { asleep: false, waiting: [click("Listing writer"), click("Keyword planner"), click("Price tracker", "update")], ends: [] } },
   failed: { list: { asleep: false, waiting: [], ends: [failed("Keyword planner")] } },
   many: { list: { asleep: false, waiting: NAMES.slice(0, 10).map((name) => click(name)), ends: [] } },
   long: { list: { asleep: false, waiting: [click(LONG), click("Price tracker", "update")], ends: [failed(CHINESE)] } },
-  discover: { list: { asleep: true, waiting: [click(LONG), click(CHINESE), click("Keyword planner")], ends: [] }, route: "discover" },
-  record: { list: { asleep: true, waiting: [click("Keyword planner")], ends: [] }, route: "record" },
+  discover: { list: { asleep: false, waiting: [click(LONG), click(CHINESE), click("Keyword planner")], ends: [] }, route: "discover" },
+  record: { list: { asleep: false, waiting: [click("Listing writer"), click("Keyword planner")], ends: [] }, route: "record" },
 };
 
 let chrome: Awaited<ReturnType<typeof browser>>;
@@ -55,7 +54,7 @@ async function drawn(language: "en" | "zh", state: string): Promise<string> {
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text(language, key, values);
   const page = new PluginsPage({ backend, language: () => language, say: (key, values) => say(key as StringKey, values), me: () => ({ kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } }) as Extract<Me, { kind: "signed_in" }>,
-    ask: () => undefined, announce: () => undefined, changed: async () => undefined, power: () => (list.asleep === true ? "off" : "on") });
+    ask: () => undefined, announce: () => undefined, changed: async () => undefined });
   document.body.append(page.element);
   location.hash = route === "discover" ? "#/plugins/discover/plugins/extensions" : route === "record" ? "#/plugins/p/q2" : "#/plugins/yours/all";
   await page.load();
@@ -67,7 +66,7 @@ async function drawn(language: "en" | "zh", state: string): Promise<string> {
   return html;
 }
 
-type Laid = { readonly document: readonly number[]; readonly rows: number; readonly count: string; readonly out: readonly string[]; readonly under: readonly boolean[]; readonly said: boolean; readonly corners: readonly (readonly number[])[] };
+type Laid = { readonly document: readonly number[]; readonly rows: number; readonly count: string; readonly out: readonly string[]; readonly under: readonly boolean[]; readonly said: boolean; readonly corners: readonly (readonly number[])[]; readonly dead: readonly (readonly string[])[] };
 
 for (const language of ["zh", "en"] as const) for (const state of Object.keys(STATES)) {
   for (const [width, height] of [[320, 760], [360, 760], [1280, 800]] as const) {
@@ -89,9 +88,11 @@ for (const language of ["zh", "en"] as const) for (const state of Object.keys(ST
         });
         const under = rows.map((li) => li.querySelector(".pl-row-end").getBoundingClientRect().top >= li.querySelector(".pl-row").getBoundingClientRect().bottom - 1);
         const said = rows.some((li) => li.textContent.includes("E404"));
-        // Discover's and a record's still ring: in its card's corner, inside the card.
-        const corners = [...document.querySelectorAll(".pl-queued")].map((one) => { const at = one.getBoundingClientRect(), card = (one.closest(".pl-card") ?? one.closest(".pl-head")).getBoundingClientRect(); return [at.left - card.left, card.right - at.right, at.width]; });
-        return { document: [doc.scrollWidth, doc.clientWidth], rows: rows.length, count: document.querySelector(".pl-queue h2 .count")?.textContent ?? "", out, under, said, corners };
+        // Discover's and a record's ring, still or turning: in its card's corner, inside the card.
+        const corners = [...document.querySelectorAll(".pl-queued, .pl-act-doing")].map((one) => { const at = one.getBoundingClientRect(), card = (one.closest(".pl-card") ?? one.closest(".pl-head")).getBoundingClientRect(); return [at.left - card.left, card.right - at.right, at.width]; });
+        // A running row's ×, which takes no press: how it is drawn, the button's own strength, its mark's, and the pointer over it.
+        const dead = rows.filter((li) => li.querySelector(".pl-spin:not(.pl-still)") !== null).map((li) => { const x = li.querySelector(".pl-row-end button:disabled"); return x === null ? ["none"] : [getComputedStyle(x).opacity, getComputedStyle(x.querySelector("svg")).opacity, getComputedStyle(x).cursor]; });
+        return { dead, document: [doc.scrollWidth, doc.clientWidth], rows: rows.length, count: document.querySelector(".pl-queue h2 .count")?.textContent ?? "", out, under, said, corners };
       })()`);
       if (shots !== undefined && language === "zh" && width !== 320) await chrome.shot(join(shots, `queue-${state}-${language}-${width}.png`));
       expect(laid.document[0]).toBe(laid.document[1]);
@@ -101,6 +102,8 @@ for (const language of ["zh", "en"] as const) for (const state of Object.keys(ST
       // Retry and × stand at the row's end at every width, and the row says no reason.
       expect(laid.under.filter(Boolean)).toEqual([]);
       expect(laid.said).toBe(false);
+      // A running row's × keeps its place and looks as a key that takes no press does: its mark faded, no pointer.
+      expect(laid.dead).toEqual(laid.dead.map(() => ["1", "0.45", "default"]));
       for (const [left, right, size] of laid.corners) { expect(left).toBeGreaterThan(0); expect(right).toBeGreaterThanOrEqual(0); expect(size).toBeGreaterThan(0); }
       if (STATES[state]!.route !== undefined) expect(laid.corners.length).toBe(state === "discover" ? 3 : 1);
     });

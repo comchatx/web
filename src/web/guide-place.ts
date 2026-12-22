@@ -21,7 +21,7 @@ const NARROW_TEACH = 160;
 
 export type Box = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly width: number; readonly height: number };
 /** `word` where it is a run of the page's text, not a press or a picture: only words call for a band (guide-band.ts). */
-type Hard = Box & { readonly own: boolean; readonly word: boolean };
+type Hard = Box & { readonly own: boolean; readonly word: boolean; readonly press?: boolean };
 type Surface = { readonly box: Box; readonly holds: boolean; readonly inner: Box | null };
 export type Avoid = { readonly hard: readonly Hard[]; readonly surfaces: readonly Surface[] };
 export type Placed = {
@@ -34,11 +34,17 @@ export type Placed = {
   readonly cover: number;
   /** The bubble's width where it was narrowed to find a clear place. */
   readonly width: number | null;
+  /** How much of a press (not the key) the place covers; 0 where none. */
+  readonly press?: number;
 };
 
 const SURFACES = "[data-zone], dialog[open]";
 const MARKS = "button, a[href], input, textarea, select, svg, img, [role=img], [role=button], [role=link], [role=tab], [tabindex]:not([tabindex='-1'])";
 const MODAL = "dialog:modal";
+// A press the seller can make, other than the step's key, is never covered while a place that covers only words is there: it weighs a
+// hundred times a word.
+const PRESSES = "button, a[href], input, textarea, select, [role=button], [role=link], [role=tab], [role=menuitem], [tabindex]:not([tabindex='-1'])";
+const PRESS = 100;
 
 export const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height, width, height });
 const grow = (r: Box, by: number): Box => box(r.left - by, r.top - by, r.width + 2 * by, r.height + 2 * by);
@@ -82,7 +88,8 @@ export function obstacles(doc: Document, key: Element | null, mine: (el: Element
     const bottom = Math.min(r.bottom, seen.bottom);
     return right - left < 1 || bottom - top < 1 ? null : box(left, top, right - left, bottom - top);
   };
-  const shown = (el: Element | null): el is Element => el !== null && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !mine(el);
+  // A line written for a screen reader alone (`.unseen`) is cut to nothing by its own box, and covers nothing.
+  const shown = (el: Element | null): el is Element => el !== null && el.closest(".unseen") === null && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !mine(el);
   const modal = [...doc.querySelectorAll(MODAL)].find(shown) ?? null;
   const counts = (el: Element): boolean => modal === null || modal.contains(el);
   const own = (el: Element): boolean => {
@@ -102,7 +109,7 @@ export function obstacles(doc: Document, key: Element | null, mine: (el: Element
     if (!shown(el) || !counts(el) || el.closest("svg svg") !== null) continue;
     const b = clip(el.getBoundingClientRect(), el);
     if (b === null) continue;
-    if (el.matches(MARKS)) { hard.push({ ...b, own: own(el), word: false }); continue; }
+    if (el.matches(MARKS)) { hard.push({ ...b, own: own(el), word: false, press: el.matches(PRESSES) && (key === null || (el !== key && !el.contains(key) && !key.contains(el))) }); continue; }
     const holds = key !== null && key !== el && el.contains(key);
     const inner = holds && el.getAttribute("data-zone") === "pane" ? box(b.left + EDGE, b.top + EDGE, b.width - 2 * EDGE, b.height - 2 * EDGE) : null;
     surfaces.push({ box: b, holds, inner });
@@ -117,7 +124,7 @@ type Try = { readonly f: Box; readonly b: Box | null; readonly left: boolean; re
  * then (`level`) higher or lower beside it within its height; then (`card`) just outside the card that holds it, along its edges. At
  * each, the bubble over cx to the right, over it to the left, under it, and last at its side.
  */
-function* places(key: Box, fig: { readonly w: number; readonly h: number }, size: { readonly w: number; readonly h: number }, view: Box, level: boolean, card: Box | null): Generator<Try> {
+function* places(key: Box, fig: { readonly w: number; readonly h: number }, size: { readonly w: number; readonly h: number }, view: Box, level: boolean, card: Box | null, shiftsAlong: readonly number[]): Generator<Try> {
   const cx = key.left + key.width / 2;
   const cy = key.top + key.height / 2;
   const clampX = (x: number): number => Math.max(view.left, Math.min(x, view.right - fig.w));
@@ -140,8 +147,8 @@ function* places(key: Box, fig: { readonly w: number; readonly h: number }, size
   ] : [
     (d) => [box(key.right + GAP + d, cy - fig.h / 2, fig.w, fig.h)],
     (d) => [box(key.left - GAP - d - fig.w, cy - fig.h / 2, fig.w, fig.h)],
-    (d) => [0, -24, 24, -48, 48].map((s) => box(clampX(cx - fig.w / 2 + s), key.top - GAP - d - fig.h, fig.w, fig.h)),
-    (d) => [0, -24, 24, -48, 48].map((s) => box(clampX(cx - fig.w / 2 + s), key.bottom + GAP + d, fig.w, fig.h)),
+    (d) => shiftsAlong.map((s) => box(clampX(cx - fig.w / 2 + s), key.top - GAP - d - fig.h, fig.w, fig.h)),
+    (d) => shiftsAlong.map((s) => box(clampX(cx - fig.w / 2 + s), key.bottom + GAP + d, fig.w, fig.h)),
   ];
   const gap = (f: Box): number => Math.hypot(Math.max(0, key.left - f.right, f.left - key.right), Math.max(0, key.top - f.bottom, f.top - key.bottom));
   // Each at the whole pixels it is drawn at, so what is judged clear is what is drawn.
@@ -178,43 +185,49 @@ export function placeBeside(options: {
   readonly tip?: Box | null;
   /** Where cx stands already and stays (at its desk): only its bubble is placed. */
   readonly at?: Box;
+  /** The key is an entry as wide as the drawer it is in: cx may stand anywhere along it, so its bubble has the drawer's width. */
+  readonly drawer?: boolean;
 }): Placed | null {
   const { key, fig, measure, avoid, view, at } = options;
+  const shiftsAlong = options.drawer === true ? [0, -24, 24, -48, 48, -72, 72, -96, 96, -120, 120] : [0, -24, 24, -48, 48];
   const touch = grow(key, 4);
   const tipped = options.tip === null || options.tip === undefined ? null : grow(options.tip, 2);
   const parts = (p: Try): Box[] => (p.b === null ? [p.f] : [p.f, p.b]);
   const inside = (p: Try): boolean => parts(p).every((r) => r.left >= view.left && r.top >= view.top && r.right <= view.right && r.bottom <= view.bottom);
-  const judge = (p: Try, firm: boolean): { readonly cover: number; readonly across: boolean } => {
+  const judge = (p: Try, firm: boolean): { readonly cover: number; readonly across: boolean; readonly press: number } => {
     let cover = 0;
     let across = false;
+    let press = 0;
     for (const r of at !== undefined ? (p.b === null ? [] : [p.b]) : parts(p)) {
       const g = grow(r, 2);
-      for (const o of avoid.hard) cover += (o.own ? 3 * WORD : WORD) * inter(g, o);
+      for (const o of avoid.hard) { const a = inter(g, o); cover += (o.own ? 3 * WORD : WORD) * a * (o.press === true ? PRESS : 1); if (o.press === true) press += inter(r, o); }
       if (!firm && tipped !== null) cover += WORD * inter(r, tipped);
       for (const s of avoid.surfaces) {
         const a = inter(r, s.box);
         if (a === 0) continue;
         if (!s.holds) cover += a;
-        else if (s.inner !== null) cover += Math.max(0, r.width * r.height - inter(r, s.inner));
+        // Less than half a pixel is the numbers' own rounding: cx and its bubble wholly inside the pane cover none of what is outside it.
+        else if (s.inner !== null) { const out = r.width * r.height - inter(r, s.inner); cover += out < 0.5 ? 0 : out; }
         else if (a < r.width * r.height - 0.5) across = true;
       }
     }
-    return { cover, across };
+    return { cover, across, press };
   };
   const card = avoid.surfaces.filter((s) => s.holds && s.inner === null).map((s) => s.box).sort((a, b) => a.width * a.height - b.width * b.height)[0] ?? null;
-  const find = (size: { readonly w: number; readonly h: number }, firm: boolean): (Try & { readonly cover: number }) | null => {
-    let across: (Try & { readonly cover: number }) | null = null;
-    let least: (Try & { readonly cover: number }) | null = null;
-    const sets = at !== undefined ? [around(at, size, view)] : ([[false, null], [true, null], ...(card === null ? [] : [[false, card] as const])] as const).map(([level, edge]) => places(key, fig, size, view, level, edge));
+  type Found = Try & { readonly cover: number; readonly press: number };
+  const find = (size: { readonly w: number; readonly h: number }, firm: boolean): Found | null => {
+    let across: Found | null = null;
+    let least: Found | null = null;
+    const sets = at !== undefined ? [around(at, size, view)] : ([[false, null], [true, null], ...(card === null ? [] : [[false, card] as const])] as const).map(([level, edge]) => places(key, fig, size, view, level, edge, shiftsAlong));
     for (const set of sets) {
       for (const p of set) {
         // Standing at its desk, cx may be on the key (its own computer, itself): only the bubble keeps off it.
         const free = at !== undefined ? (p.b === null ? [] : [p.b]) : parts(p);
         if (!inside(p) || free.some((r) => inter(r, touch) > 0) || (firm && tipped !== null && free.some((r) => inter(r, tipped) > 0))) continue;
         const j = judge(p, firm);
-        if (j.cover === 0 && !j.across) return { ...p, cover: 0 };
-        if (j.cover === 0) across ??= { ...p, cover: 0 };
-        if (least === null || j.cover < least.cover) least = { ...p, cover: j.cover };
+        if (j.cover === 0 && !j.across) return { ...p, cover: 0, press: 0 };
+        if (j.cover === 0) across ??= { ...p, cover: 0, press: 0 };
+        if (least === null || j.cover < least.cover) least = { ...p, cover: j.cover, press: j.press };
       }
     }
     return across ?? least;
@@ -230,9 +243,72 @@ export function placeBeside(options: {
       const p = find(measure(w), firm);
       if (p !== null && (p.cover === 0 || best === null)) { best = p; width = w; }
     }
-    const placed = best === null ? null : { figure: best.f, bubble: best.b, left: best.left, under: best.under, side: best.side, cover: best.cover, width };
+    const placed = best === null ? null : { figure: best.f, bubble: best.b, left: best.left, under: best.under, side: best.side, cover: best.cover, width, press: best.press };
     if (placed !== null && placed.cover === 0) return placed;
     if (held === null || (placed !== null && placed.cover < held.cover)) held = placed;
   }
   return held;
+}
+
+/** Where `placeOutside` puts cx: `hard` is how much of a word, a press or a picture it covers, 0 where none. */
+export type Outside = Placed & { readonly hard: number };
+
+/**
+ * cx beside a key on a card that floats over the page (the computer's window). cx stands outside the card, at
+ * the side of it the key is nearer to, at the key's height or lower down that side; with `foot`, under the card too. Neither cx nor its
+ * bubble touches the card, and the bubble stands at cx: over it, under it or at its side. The first place clear of everything, the bubble
+ * narrowed to find one; else the place that covers least.
+ */
+export function placeOutside(options: {
+  readonly key: Box;
+  readonly card: Box;
+  readonly fig: { readonly w: number; readonly h: number };
+  readonly measure: (width: number | null) => { readonly w: number; readonly h: number };
+  readonly avoid: Avoid;
+  readonly view: Box;
+  readonly foot: boolean;
+}): Outside | null {
+  const { key, card, fig, measure, avoid, view } = options;
+  const off = grow(card, 2);
+  const level = key.top + key.height / 2 - fig.h / 2;
+  const left = key.left - card.left <= card.right - key.right;
+  const whole = (f: Box): Box => box(Math.round(f.left), Math.round(f.top), f.width, f.height);
+  const beside: Box[] = [];
+  for (let y = level; y <= card.bottom - fig.h + 2; y += 4) beside.push(whole(box(left ? card.left - GAP - fig.w : card.right + GAP, y, fig.w, fig.h)));
+  beside.push(whole(box(left ? card.left - GAP - fig.w : card.right + GAP, card.bottom - fig.h + 1, fig.w, fig.h)));
+  const under: Box[] = options.foot ? [0, -12, 12, -24, 24, -36, 36, -48, 48].map((dx) => whole(box(key.left + key.width / 2 - fig.w / 2 + dx, card.bottom + GAP, fig.w, fig.h))) : [];
+  const find = (size: { readonly w: number; readonly h: number }, figures: readonly Box[]): (Try & { readonly cover: number; readonly hard: number; readonly press: number }) | null => {
+    let least: (Try & { readonly cover: number; readonly hard: number; readonly press: number }) | null = null;
+    for (const f of figures) {
+      for (const p of around(f, size, view)) {
+        const parts = p.b === null ? [p.f] : [p.f, p.b];
+        if (!parts.every((r) => r.left >= view.left && r.top >= view.top && r.right <= view.right && r.bottom <= view.bottom && inter(r, off) === 0)) continue;
+        let hard = 0;
+        let press = 0;
+        let ground = 0;
+        for (const r of parts) {
+          const g = grow(r, 2);
+          for (const o of avoid.hard) { const a = inter(g, o); hard += a; if (o.press === true) press += a; }
+          for (const s of avoid.surfaces) if (!s.holds) ground += inter(r, s.box);
+        }
+        const cover = hard * WORD + ground;
+        if (cover === 0) return { ...p, cover, hard, press };
+        if (least === null || cover < least.cover) least = { ...p, cover, hard, press };
+      }
+    }
+    return least;
+  };
+  const natural = measure(null);
+  for (const figures of options.foot ? [beside, under] : [beside]) {
+    let best = find(natural, figures);
+    let width: number | null = null;
+    for (let w = Math.min(natural.w, view.width); natural.w > 0 && !(best !== null && best.cover === 0); ) {
+      w = Math.round(w * 0.85);
+      if (w < NARROW_TEACH) break;
+      const p = find(measure(w), figures);
+      if (p !== null && (p.cover === 0 || best === null)) { best = p; width = w; }
+    }
+    if (best !== null && (best.hard === 0 || figures === under)) return { figure: best.f, bubble: best.b, left: best.left, under: best.under, side: best.side, cover: best.cover, width, press: best.press, hard: best.hard };
+  }
+  return null;
 }

@@ -170,6 +170,8 @@ export function openDoor(win: DoorWindow, features: DoorFeatures = FEATURES): Do
   win.addEventListener("hashchange", draw);
   const readAll = read(win, "/door", (body) => ({ invitation: readInvitation(body) })).then(async (answered) => {
     invitation = answered?.invitation;
+    // A link with a coupon left brings the invited trial itself: its amount is said exact, without 最多 / "up to".
+    if (invitation?.state === "open" && invitation.direct !== true) for (const word of doc.querySelectorAll<HTMLElement>("[data-up-to]")) word.hidden = true;
     // A link past its holder's coupons brings the direct trial: the page's trial lines drop the invited one, so every figure on it is this
     // visitor's; and the note says that trial, read from `/terms` for this visitor alone.
     if (invitation?.state !== "open" || invitation.direct !== true) { draw(); return; }

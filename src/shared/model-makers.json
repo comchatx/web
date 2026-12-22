@@ -94,6 +94,17 @@
       "card": "google",
       "key": true
     },
+    "google-ai-ultra": {
+      "name": "Google AI Ultra plan",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "carried": false,
+      "card": "google",
+      "key": false,
+      "signIn": {
+        "name": "Google AI Ultra plan",
+        "subscription": true
+      }
+    },
     "google-vertex": {
       "name": "Google Vertex AI",
       "baseUrl": "https://aiplatform.googleapis.com",
@@ -495,7 +506,8 @@
     "google": {
       "name": "Google",
       "providers": [
-        "google"
+        "google",
+        "google-ai-ultra"
       ],
       "hosts": [
         "amazon-bedrock",
@@ -504,7 +516,6 @@
         "github-copilot",
         "google-vertex",
         "huggingface",
-        "nvidia",
         "opencode",
         "opencode-go",
         "openrouter",
@@ -615,6 +626,7 @@
         "cloudflare-ai-gateway",
         "cloudflare-workers-ai",
         "huggingface",
+        "nvidia",
         "opencode",
         "openrouter",
         "radius",
@@ -631,11 +643,9 @@
       "hosts": [
         "amazon-bedrock",
         "baseten",
-        "cloudflare-ai-gateway",
-        "cloudflare-workers-ai",
         "fireworks",
-        "github-copilot",
         "huggingface",
+        "nvidia",
         "opencode",
         "opencode-go",
         "openrouter",
@@ -651,21 +661,12 @@
         "openrouter"
       ]
     },
-    "nex-agi": {
-      "name": "Nex AGI",
-      "providers": [],
-      "hosts": [
-        "openrouter"
-      ]
-    },
     "nvidia": {
       "name": "NVIDIA",
       "providers": [],
       "hosts": [
         "amazon-bedrock",
         "baseten",
-        "cloudflare-ai-gateway",
-        "cloudflare-workers-ai",
         "huggingface",
         "nvidia",
         "opencode",
@@ -701,7 +702,6 @@
         "opencode-go",
         "openrouter",
         "radius",
-        "together",
         "vercel-ai-gateway"
       ]
     },
@@ -744,8 +744,7 @@
       "name": "PrismML",
       "providers": [],
       "hosts": [
-        "openrouter",
-        "together"
+        "openrouter"
       ]
     },
     "qwen": {
@@ -782,6 +781,7 @@
       "name": "RadixArk",
       "providers": [],
       "hosts": [
+        "huggingface",
         "openrouter"
       ]
     },
@@ -789,6 +789,7 @@
       "name": "Recursive",
       "providers": [],
       "hosts": [
+        "opencode",
         "openrouter",
         "radius",
         "vercel-ai-gateway"
@@ -801,7 +802,6 @@
         "baseten",
         "huggingface",
         "openrouter",
-        "together",
         "vercel-ai-gateway"
       ]
     },
@@ -809,6 +809,7 @@
       "name": "Reka",
       "providers": [],
       "hosts": [
+        "huggingface",
         "openrouter"
       ]
     },
@@ -826,15 +827,16 @@
       ],
       "hosts": []
     },
-    "ricursiveai": {
-      "name": "Ricursive",
-      "providers": [],
-      "hosts": [
-        "openrouter"
-      ]
-    },
     "sakana": {
       "name": "Sakana AI",
+      "providers": [],
+      "hosts": [
+        "openrouter",
+        "vercel-ai-gateway"
+      ]
+    },
+    "scaledown": {
+      "name": "ScaleDown",
       "providers": [],
       "hosts": [
         "openrouter",
@@ -845,10 +847,10 @@
       "name": "StepFun",
       "providers": [],
       "hosts": [
-        "huggingface",
         "nvidia",
         "opencode-go",
         "openrouter",
+        "together",
         "vercel-ai-gateway"
       ]
     },
@@ -870,7 +872,9 @@
       "hosts": [
         "cloudflare-ai-gateway",
         "cloudflare-workers-ai",
+        "fireworks",
         "huggingface",
+        "nvidia",
         "openrouter",
         "together",
         "vercel-ai-gateway"
@@ -882,13 +886,6 @@
         "together"
       ],
       "hosts": []
-    },
-    "unbiased": {
-      "name": "Unbiased",
-      "providers": [],
-      "hosts": [
-        "openrouter"
-      ]
     },
     "upstage": {
       "name": "Upstage",
@@ -961,6 +958,7 @@
     "ant-ling": "inclusionai",
     "bytedance": "bytedance-seed",
     "deepseek-ai": "deepseek",
+    "google-ai-ultra": "google",
     "kimi-coding": "moonshotai",
     "meta-llama": "meta",
     "minimax-cn": "minimax",
@@ -1009,6 +1007,10 @@
         "name": "DeepSeek Flash"
       },
       {
+        "id": "~deepseek/deepseek-flash-latest:tee",
+        "name": "DeepSeek Flash Latest (TEE)"
+      },
+      {
         "id": "~deepseek/deepseek-pro-latest",
         "name": "DeepSeek Pro"
       },
@@ -1019,8 +1021,20 @@
     ],
     "google": [
       {
+        "id": "~google/gemini-carbon-latest",
+        "name": "Gemini Carbon"
+      },
+      {
         "id": "~google/gemini-flash-latest",
         "name": "Gemini Flash"
+      },
+      {
+        "id": "~google/gemini-hydrogen-latest",
+        "name": "Gemini Hydrogen"
+      },
+      {
+        "id": "~google/gemini-neon-latest",
+        "name": "Gemini Neon"
       },
       {
         "id": "~google/gemini-pro-latest",
@@ -1031,6 +1045,10 @@
       {
         "id": "~moonshotai/kimi-latest",
         "name": "Kimi"
+      },
+      {
+        "id": "~moonshotai/kimi-pro-latest",
+        "name": "Kimi Pro"
       }
     ],
     "openai": [
@@ -1055,10 +1073,10 @@
         "name": "GPT Terra"
       }
     ],
-    "unbiased": [
+    "recursive": [
       {
-        "id": "~unbiased/pareto-latest",
-        "name": "Pareto"
+        "id": "~recursive/flint-latest:free",
+        "name": "Flint Latest (free)"
       }
     ],
     "x-ai": [
@@ -1071,6 +1089,10 @@
       {
         "id": "~z-ai/glm-flash-latest",
         "name": "GLM Flash"
+      },
+      {
+        "id": "~z-ai/glm-flash-latest:tee",
+        "name": "GLM Flash Latest (TEE)"
       },
       {
         "id": "~z-ai/glm-latest",

@@ -6,6 +6,10 @@
  */
 
 /* ---- Ours ---- */
+/* The sign-in page keeps the sizes it had before the product took Claude's (signed 2026-12-15 for the product's pages, not this one): it
+   reads the product's theme for the site's homepage and the vendor's card alike, so the three values that moved are set back here. The road
+   loads this file too, and follows the product. */
+[data-page="login"]:not(:has(#road)) { --size-small: var(--size-note); --leading-small: var(--leading-note); --row: 2.2rem; }
 /* The door is the official site's homepage (its stylesheets come first); the door's column stands where the site's drawn card stood,
    a dialog's width (forms.css .f-dialog), since the theme holds no widths. */
 .door-column { width: 100%; max-width: 30rem; display: flex; flex-direction: column; gap: var(--space-7); }
@@ -104,9 +108,10 @@
   color: var(--ink); font-size: var(--size-small); font-weight: var(--weight-regular); line-height: var(--leading-small); white-space: normal; pointer-events: none;
 }
 .cl-identityPreviewEditButton:hover::after, .cl-identityPreviewEditButton:focus-visible::after { display: block; }
-.cl-otpCodeField { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
-/* The six boxes share the column: at their own width where it holds them, narrower where a phone's does not, so nothing scrolls in the card. */
-.cl-otpCodeFieldInputContainer { align-self: stretch; }
+.cl-otpCodeField { display: flex; flex-direction: column; gap: var(--space-4); }
+/* Every part of the code field takes the column. The six boxes share it, at their own width where it holds them, narrower where a phone's
+   does not, so nothing scrolls in the card. The vendor draws the refused line out of flow in a holder of its own with no name, which takes
+   the row with the rest; the line takes the holder's whole width, so it reads across under the boxes with its icon inside the row. */
 .cl-otpCodeFieldInputs { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, calc(var(--space-8) + var(--space-5)))); gap: var(--space-4); }
 .cl-otpCodeFieldInput {
   position: relative; margin: 0; padding: 0; max-height: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
@@ -115,7 +120,7 @@
 .cl-otpCodeFieldInput[data-feedback="success"] { border-color: var(--ink); }
 /* The vendor sets the resend line beside the boxes in the form, not inside the field; it stands as close under them as the field's own gap. */
 .cl-formResendCodeLink { align-self: flex-start; justify-content: flex-start; margin-top: calc(var(--space-4) - var(--space-6)); text-align: start; }
-.cl-otpCodeFieldErrorText { margin: 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
+.cl-otpCodeFieldErrorText { inset-inline: 0; margin: 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
 .cl-formResendCodeLink, .cl-backLink { padding: 0; border: none; background: none; color: var(--act); font-size: var(--size-small); line-height: var(--leading-small); text-decoration: none; }
 .cl-formResendCodeLink:hover:not(:disabled), .cl-backLink:hover, .cl-footerActionLink:hover, .door-help a:hover { border-radius: var(--radius-small); background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover); color: var(--act-hover); }
 .cl-formResendCodeLink:disabled { border: none; background: none; color: var(--quiet); }

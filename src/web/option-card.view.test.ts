@@ -378,20 +378,112 @@ it("takes a pager's tip away when the card draws itself again, as a pick draws i
   hideTip();
 });
 
-it("gives a plugin card back as it was when its answer did not go, × and all, saying so, and lets the next press answer", async () => {
-  const sent: DialogAnswer[] = [];
+it("sends a plugin card nothing at a press: the install's end answers it once landed, on the card asked since, and a second press while one waits answers nothing", async () => {
+  const sent: [string, string, DialogAnswer][] = [];
   let taken = false;
+  const watching = new Set<string>();
+  const ports = { say, answer: async () => true, going: new Set<string>(), told: () => undefined, watching, again: async (ask: string, id: string, answer: DialogAnswer) => { sent.push([ask, id, answer]); return taken; } };
   let heard: Heard = {};
-  const card = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-1", ask: "p-1", ports: { say, answer: async (_id, answer) => { sent.push(answer); return taken; }, going: new Set(), told: () => undefined } });
-  document.body.append(card);
-  heard.pressed!("pi-web-access");
+  const first = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-1", ask: "p-1", ports });
+  document.body.append(first);
+  const ended = heard.pressed!("pi-web-access")!;
+  expect([heard.pressed!("other-plugin"), first.querySelector<HTMLElement>(".pc-close")!.hidden, sent]).toEqual([undefined, true, []]);
+  // pi reloaded for the install and asked the card again: the card drawn for it stands with no × while the press waits.
+  let again: Heard = {};
+  const second = pluginsCard("Install one?", (given) => { again = given; return document.createElement("div"); }, { id: "d-2", ask: "p-1", ports });
+  first.replaceWith(second);
+  expect([second.querySelector<HTMLElement>(".pc-close")!.hidden, again.pressed!("other-plugin")]).toEqual([true, undefined]);
+  // The answer did not go: the card asked now is given back, × and all, saying so, and its next press is watched as the first was.
+  ended(true);
   await settle();
-  const close = card.querySelector<HTMLButtonElement>(".pc-head > button.f-icon")!;
-  expect([close.hidden, card.querySelector(".dialog-unsent")?.textContent]).toEqual([false, "Your answer was not sent."]);
+  expect([sent, second.querySelector<HTMLElement>(".pc-close")!.hidden, second.querySelector(".dialog-unsent")?.textContent]).toEqual([[["p-1", "d-1", { value: addedValue("pi-web-access") }]], false, "Your answer was not sent."]);
   taken = true;
-  heard.pressed!("pi-web-access");
-  heard.pressed!("pi-web-access");
+  again.pressed!("pi-web-access")!(true);
   await settle();
-  expect(sent).toEqual([{ value: addedValue("pi-web-access") }, { value: addedValue("pi-web-access") }]);
+  expect(sent.at(-1)).toEqual(["p-1", "d-2", { value: addedValue("pi-web-access") }]);
+  second.remove();
+});
+
+it("says nothing at a landing whose asking was already answered, and gives nothing back: the first to land answered cx", async () => {
+  const told: string[] = [];
+  const ports = { say, answer: async () => true, going: new Set<string>(), told: (words: string) => { told.push(words); }, watching: new Set<string>(), again: async () => undefined };
+  let heard: Heard = {};
+  const card = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-2", ask: "p-1", ports });
+  document.body.append(card);
+  heard.pressed!("other-plugin")!(true);
+  await settle();
+  expect([told, card.querySelector<HTMLElement>(".dialog-unsent")!.hidden, ports.going.size]).toEqual([[], true, 0]);
+  card.remove();
+});
+
+it("leaves a plugin card pi asks again while the landed answer goes to the one it replaced answerable: its × puts it away", async () => {
+  const sent: string[] = [];
+  let took!: (taken: boolean) => void;
+  const ports = { say, going: new Set<string>(), told: () => undefined, watching: new Set<string>(),
+    answer: async (id: string) => { sent.push(id); return true; }, again: (_ask: string, id: string) => { sent.push(id); return new Promise<boolean>((done) => { took = done; }); } };
+  let heard: Heard = {};
+  const first = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-1", ask: "p-1", ports });
+  document.body.append(first);
+  heard.pressed!("pi-web-access")!(true);
+  // The stream was behind: the answer went to the card pressed, and pi asks again while it is on its way, and takes it.
+  const second = pluginsCard("Install one?", () => document.createElement("div"), { id: "d-2", ask: "p-1", ports });
+  first.replaceWith(second);
+  took(true);
+  await settle();
+  expect(second.querySelector<HTMLElement>(".pc-close")!.hidden).toBe(false);
+  second.querySelector<HTMLButtonElement>(".pc-close")!.click();
+  await settle();
+  expect(sent).toEqual(["d-1", "d-2"]);
+  second.remove();
+});
+
+it("puts a plugin card away at its ×'s press, before the answer is taken, answers cx once however often it is pressed, and gives it back in its place where the answer did not go", async () => {
+  const sent: string[] = [];
+  let took!: (taken: boolean) => void;
+  const ports = { say, going: new Set<string>(), told: () => undefined, watching: new Set<string>(), again: async () => true,
+    answer: (id: string) => { sent.push(id); return new Promise<boolean>((done) => { took = done; }); } };
+  const card = pluginsCard("Install one?", () => document.createElement("div"), { id: "d-1", ask: "p-1", ports });
+  const after = document.createElement("p");
+  document.body.append(card, after);
+  const close = card.querySelector<HTMLButtonElement>(".pc-close")!;
+  close.focus();
+  close.click();
+  expect([card.hidden, card.isConnected, sent]).toEqual([true, true, ["d-1"]]);
+  for (let press = 0; press < 4; press++) close.click();
+  expect(sent).toEqual(["d-1"]);
+  // Lost or refused: the card stands where it stood, says so, and its × takes the keyboard back as it held it.
+  took(false);
+  await settle();
+  expect([card.hidden, card.nextElementSibling === after, close.hidden, card.querySelector(".dialog-unsent")?.textContent, document.activeElement === close]).toEqual([false, true, false, "Your answer was not sent.", true]);
+  close.click();
+  expect([card.hidden, sent]).toEqual([true, ["d-1", "d-1"]]);
+  took(true);
+  await settle();
+  expect([card.hidden, card.querySelector<HTMLElement>(".dialog-unsent")!.hidden]).toEqual([true, true]);
+  card.remove();
+  after.remove();
+});
+
+it("puts away no plugin card at a press that is a double or triple click's later one, which falls on the card that moved up: a press of its own does", () => {
+  const sent: string[] = [];
+  const ports = { say, going: new Set<string>(), told: () => undefined, watching: new Set<string>(), again: async () => true, answer: async (id: string) => { sent.push(id); return true; } };
+  const card = pluginsCard("Install one?", () => document.createElement("div"), { id: "d-2", ask: "p-2", ports });
+  document.body.append(card);
+  const close = card.querySelector<HTMLButtonElement>(".pc-close")!;
+  for (const detail of [2, 3]) close.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+  expect([card.hidden, sent]).toEqual([false, []]);
+  close.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect([card.hidden, sent]).toEqual([true, ["d-2"]]);
+  card.remove();
+});
+
+it("brings a plugin card's × back, sending nothing, where its press's install failed or was taken back", () => {
+  const sent: DialogAnswer[] = [];
+  const ports = { say, answer: async (_id: string, answer: DialogAnswer) => { sent.push(answer); return true; }, going: new Set<string>(), told: () => undefined, watching: new Set<string>(), again: async (_ask: string, _id: string, answer: DialogAnswer) => { sent.push(answer); return true; } };
+  let heard: Heard = {};
+  const card = pluginsCard("Install one?", (given) => { heard = given; return document.createElement("div"); }, { id: "d-1", ask: "p-1", ports });
+  document.body.append(card);
+  heard.pressed!("pi-web-access")!(false);
+  expect([sent, card.querySelector<HTMLElement>(".pc-close")!.hidden, card.querySelector<HTMLElement>(".dialog-unsent")!.hidden, typeof heard.pressed!("pi-web-access")]).toEqual([[], false, true, "function"]);
   card.remove();
 });

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
 import { MODEL_GONE_ENTRY } from "../shared/model-gone.js";
-import { cxSays, EMPTY, reduce, type StreamEvent, type StreamState } from "./stream-model.js";
+import { cxSays, EMPTY, reduce, sent, type StreamEvent, type StreamState } from "./stream-model.js";
 import { droppedName } from "./model-card.js";
 import { StreamView } from "./stream-view.js";
 import { catalogueWith } from "./catalogue.js";
@@ -129,6 +129,19 @@ it("draws the row of a card a script wrote even where the script failed after th
   page.update(state(...events));
   // The script's one step stands as failed, and the card it wrote has its row under it.
   expect([[...page.element.querySelectorAll(".told-card .told-title")].map((one) => one.textContent), page.element.querySelector(".tool")?.className]).toEqual([["Restock?"], "tool error"]);
+  page.element.remove();
+});
+
+it("draws a card of the organization's board with the organization's mark in the board's stead, and says which board shows it", () => {
+  const calls = [{ id: "c1/1", name: "write", status: "ok", arguments: { path: "board/acct-org/待办/refund.md", content: "x" } }];
+  const events = [entry(1, { form: "message", role: "user", content: "Refund?" }),
+    entry(2, { form: "message", role: "assistant", content: [{ form: "tool_call", id: "c1", name: "codemode", arguments: { code: "…" } }], stopReason: "toolUse" }),
+    entry(3, { form: "message", role: "tool_result", toolCallId: "c1", toolName: "codemode", content: [{ form: "text", text: "ok" }], nestedCalls: { calls, complete: true } })];
+  const page = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", card: () => ({ title: "Refund?", state: "toAnswer", organization: "E" }) });
+  document.body.append(page.element);
+  page.update(state(...events));
+  const row = page.element.querySelector(".told-card")!;
+  expect([row.querySelector(".org-key-mark")?.textContent, row.querySelector(".told-title")?.textContent, row.getAttribute("aria-label")?.endsWith("show on the organisation board")]).toEqual(["E", "Refund?", true]);
   page.element.remove();
 });
 
@@ -277,9 +290,9 @@ it("draws a line cx says for the tutorial as its answers are drawn, its plugins 
   expect([...a1!.querySelectorAll(":scope > .markdown > *")].map((one) => one.tagName)).toEqual(["P", "OL"]);
   expect(a1!.querySelectorAll("ol > li")).toHaveLength(3);
   expect(a1!.querySelector("p")!.textContent).toBe("先说几点不看数据也成立的：");
-  expect(t7!.textContent!.trim()).toBe("我们先去「插件」安装 Keepa 数据接口，再装亚马逊卖家整合包，最后在亚马逊卖家接口里连接你的店铺。");
+  expect(t7!.textContent!.trim()).toBe("我们先去「插件」，装上亚马逊卖家接口、Keepa 数据接口和亚马逊卖家整合包，再连接你的店铺。");
   expect([...t7!.querySelectorAll("a")].map((one) => [one.textContent, one.getAttribute("href"), one.getAttribute("target")])).toEqual([
-    ["Keepa 数据接口", "#/plugins/n/cx-keepa", null], ["亚马逊卖家整合包", "#/plugins/b/amazon-seller", null], ["亚马逊卖家接口", "#/plugins/n/cx-amazon-sp-api", null],
+    ["亚马逊卖家接口", "#/plugins/n/cx-amazon-sp-api", null], ["Keepa 数据接口", "#/plugins/n/cx-keepa", null], ["亚马逊卖家整合包", "#/plugins/b/amazon-seller", null],
   ]);
   // Not an answer to any reader of answers: an answer drawn with the same rows has its row under it, the line none.
   const rows = { quoted: () => undefined, filed: () => undefined, under: () => h("div", { class: "under-row" }), waiting: () => h("div", { class: "under-row" }) };
@@ -288,6 +301,19 @@ it("draws a line cx says for the tutorial as its answers are drawn, its plugins 
   beside.update(cxSays([entry(1, { form: "message", role: "assistant", content: [{ form: "text", text: "Done." }], stopReason: "stop" })].reduce(reduce, EMPTY), { key: "t7", line: "T7" }));
   expect([beside.element.querySelectorAll(".item.assistant .under-row").length, beside.element.querySelectorAll("[data-said='guide'] .under-row").length]).toEqual([1, 0]);
   expect(beside.element.querySelectorAll("[data-said='guide'].assistant, [data-said='guide'] .actions")).toHaveLength(0);
+});
+
+it("names T7 by its words with its links' names in them: no name of its own over them and no link hidden from a reader", () => {
+  for (const language of ["zh", "en"] as const) {
+    const page = new StreamView({ say: (key, values) => text(language, key, values), now: () => 0, day: () => "今天" });
+    document.body.append(page.element);
+    page.update(cxSays(EMPTY, { key: "t7", line: "T7" }));
+    const t7 = page.element.querySelector<HTMLElement>("article[data-said='guide']")!;
+    const links = [...t7.querySelectorAll("a")];
+    const said = t7.textContent!.replace(/\s+/g, " ").trim();
+    expect([links.length, links.every((one) => said.includes(one.textContent!)), [t7, ...t7.querySelectorAll("*")].filter((one) => one.hasAttribute("aria-label") || one.hasAttribute("aria-labelledby") || one.getAttribute("aria-hidden") === "true").length]).toEqual([3, true, 0]);
+    page.element.remove();
+  }
 });
 
 it("draws the growing and whole greeting", () => {
@@ -350,4 +376,246 @@ it("holds one mark at a time for its whole moment: a second landing marks for as
   expect(marked()).toEqual([false, true]);
   vi.advanceTimersByTime(1);
   expect(marked()).toEqual([false, false]);
+});
+
+it("draws Retry under the newest answer that stopped while the box would send, sends that turn's message, and leaves an older answer's row as main draws it", async () => {
+  const { MessageRows } = await import("./message-rows.js");
+  const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text("en", key, values);
+  const made = new MessageRows({ say, clock: () => "10:12", fullDate: () => "", said: () => undefined, saidFar: async () => undefined, grew: () => undefined, quote: () => undefined, jump: () => undefined, copy: async () => true, cancel: () => undefined, sendNow: () => undefined, announce: () => undefined, later: () => undefined });
+  const rows = { board: (pairs: Parameters<typeof made.board>[0]) => made.board(pairs), quoted: (quotes: Parameters<typeof made.quoted>[0]) => made.quoted(quotes), filed: (names: readonly string[]) => made.filed(names), under: (message: Parameters<typeof made.under>[0]) => made.under(message), waiting: (message: Parameters<typeof made.waiting>[0]) => made.waiting(message) };
+  let may = true;
+  const send = vi.fn();
+  const page = new StreamView({ say, now: () => 0, day: () => "Today", again: { may: () => may, send }, rows });
+  document.body.append(page.element);
+  const user = (seq: number, words: string): StreamEvent => entry(seq, { form: "message", role: "user", content: words, timestamp: seq });
+  const errored = entry(2, { form: "message", role: "assistant", content: [], stopReason: "error", errorMessage: "503 overloaded", timestamp: 2 });
+  const stopped = entry(2, { form: "message", role: "assistant", content: [{ form: "text", text: "Half an ans" }], stopReason: "aborted", errorMessage: "Request aborted", timestamp: 2 });
+  const row = (seq: number): HTMLElement | null => page.element.querySelector<HTMLElement>(`[data-key='${EPOCH}:${seq}'] .actions`);
+  const names = (seq: number): readonly string[] => [...(row(seq)?.querySelectorAll("button") ?? [])].map((one) => one.getAttribute("aria-label") ?? "");
+
+  page.update(state(user(1, "Why did returns rise?"), errored));
+  expect([row(2)!.className, names(2)]).toEqual(["actions answer-actions again", ["Try again"]]);
+  row(2)!.querySelector<HTMLButtonElement>("button.again")!.click();
+  expect(send).toHaveBeenCalledWith("Why did returns rise?");
+  // The box would not send: no Retry, and an answer that wrote nothing has no row, as main draws it.
+  may = false;
+  page.update(state(user(1, "Why did returns rise?"), errored));
+  expect(row(2)).toBeNull();
+  may = true;
+  // Sent again: the older answer is no longer the newest, and has no row, its time with it.
+  page.update(state(user(1, "Why did returns rise?"), errored, user(3, "Why did returns rise?")));
+  expect(row(2)).toBeNull();
+  // A Stop that wrote words: Copy, then Retry; once a message follows, its row is main's, Copy and its time, shown on hover.
+  page.update(state(user(1, "Why did returns rise?"), stopped));
+  expect([row(2)!.className, names(2)]).toEqual(["actions answer-actions again", ["Copy", "Try again"]]);
+  page.update(state(user(1, "Why did returns rise?"), stopped, user(3, "Why did returns rise?")));
+  expect([row(2)!.className, names(2)]).toEqual(["actions answer-actions", ["Copy"]]);
+});
+
+it("takes Retry off the answer it stood under when the page goes on with the same items: a press's own message, and a box that would not send", async () => {
+  const { MessageRows } = await import("./message-rows.js");
+  const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text("en", key, values);
+  const made = new MessageRows({ say, clock: () => "10:12", fullDate: () => "", said: () => undefined, saidFar: async () => undefined, grew: () => undefined, quote: () => undefined, jump: () => undefined, copy: async () => true, cancel: () => undefined, sendNow: () => undefined, announce: () => undefined, later: () => undefined });
+  const rows = { board: (pairs: Parameters<typeof made.board>[0]) => made.board(pairs), quoted: (quotes: Parameters<typeof made.quoted>[0]) => made.quoted(quotes), filed: (names: readonly string[]) => made.filed(names), under: (message: Parameters<typeof made.under>[0]) => made.under(message), waiting: (message: Parameters<typeof made.waiting>[0]) => made.waiting(message) };
+  let may = true;
+  const page = new StreamView({ say, now: () => 0, day: () => "Today", again: { may: () => may, send: () => undefined }, rows });
+  document.body.append(page.element);
+  const asked = entry(1, { form: "message", role: "user", content: "Why did returns rise?", timestamp: 1 });
+  const names = (seq: number): readonly string[] | null => {
+    const row = page.element.querySelector<HTMLElement>(`[data-key='${EPOCH}:${seq}'] .actions`);
+    return row === null ? null : [row.className, ...[...row.querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? "")];
+  };
+  // Each later state keeps the answer's own item: only what Retry depends on changes.
+  const stopped = state(asked, entry(2, { form: "message", role: "assistant", content: [{ form: "text", text: "Half an ans" }], stopReason: "aborted", timestamp: 2 }));
+  page.update(stopped);
+  expect(names(2)).toEqual(["actions answer-actions again", "Copy", "Try again"]);
+  page.update(sent(stopped, "Why did returns rise?"));
+  expect(names(2)).toEqual(["actions answer-actions", "Copy"]);
+  const errored = state(asked, entry(2, { form: "message", role: "assistant", content: [], stopReason: "error", errorMessage: "503 overloaded", timestamp: 2 }));
+  page.update(errored);
+  expect(names(2)).toEqual(["actions answer-actions again", "Try again"]);
+  may = false;
+  page.update(errored);
+  expect(names(2)).toBeNull();
+  may = true;
+  page.update(errored);
+  page.update(sent(errored, "Why did returns rise?"));
+  expect(names(2)).toBeNull();
+});
+
+describe("an answer a package said became a card", () => {
+  const ided = (seq: number, entryId: string, body: Record<string, unknown>): StreamEvent => ({ event: "entry", id: `${EPOCH}:${seq}`, data: { epoch: EPOCH, seq, entryId, body } });
+  const label = (seq: number, target: string, words: string): StreamEvent => entry(seq, { form: "other", entryType: "label", fields: { targetId: target, label: words } });
+  const run = [entry(1, { form: "message", role: "user", content: "Price check?", timestamp: 1 }),
+    ided(2, "a2", { form: "message", role: "assistant", content: [{ form: "text", text: "Looking first." }, { form: "tool_call", id: "c1", name: "bash", arguments: { command: "ls" } }], stopReason: "toolUse" }),
+    entry(3, { form: "message", role: "tool_result", toolCallId: "c1", toolName: "bash", content: [{ form: "text", text: "ok" }], isError: false }),
+    ided(4, "a4", { form: "message", role: "assistant", content: [{ form: "thinking", thinking: "weighing" }, { form: "text", text: "The price **held**." }, { form: "text", text: "More words." }], stopReason: "stop" })];
+  const page = (card: (one: { readonly tab: string; readonly file: string }) => { readonly title: string; readonly state: "toRead" } | null | undefined) => {
+    const opened: unknown[] = [];
+    const rows = { quoted: () => undefined, filed: () => undefined, under: () => h("div", { class: "under-row" }), waiting: () => h("div", { class: "under-row" }) };
+    const view = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", rows, card: (one) => card(one) ?? undefined, answerCard: (one) => card(one), openCard: (one) => opened.push(one) });
+    document.body.append(view.element);
+    return { view, opened };
+  };
+  const last = (view: StreamView): HTMLElement => [...view.element.querySelectorAll<HTMLElement>(".item.assistant")].at(-1)!;
+  const words = (view: StreamView): string => [...view.element.querySelectorAll(".item.assistant > .markdown")].map((one) => one.textContent?.trim()).join("|");
+
+  it("stands as the card's row where its words stood, its thinking kept, the words before its step kept, and no Copy row under it", () => {
+    const { view, opened } = page(({ tab, file }) => (tab === "inbox" && file === "price.md" ? { title: "Price held", state: "toRead" } : undefined));
+    view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+    const answered = last(view);
+    expect([words(view), answered.querySelector(".thinking") !== null, [...answered.querySelectorAll(".told-card .told-title")].map((one) => one.textContent), answered.querySelectorAll(".under-row").length]).toEqual([["Looking first."].join("|"), true, ["Price held"], 0]);
+    (answered.querySelector(".told-card") as HTMLElement).click();
+    expect(opened).toEqual([{ tab: "inbox", file: "price.md" }]);
+    view.element.remove();
+  });
+
+  it("swaps its words for the row when the label comes a pull after the answer's end, and back when the label is cleared", () => {
+    const { view } = page(() => ({ title: "Price held", state: "toRead" }));
+    view.update(state(...run));
+    expect([words(view), last(view).querySelectorAll(".told-card").length]).toEqual(["Looking first.|The price held.|More words.", 0]);
+    view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+    expect([words(view), last(view).querySelectorAll(".told-card").length]).toEqual(["Looking first.", 1]);
+    view.update(state(...run, label(5, "a4", "card:inbox/price.md"), label(6, "a4", "")));
+    expect(words(view)).toBe("Looking first.|The price held.|More words.");
+    view.element.remove();
+  });
+
+  it("keeps its words while the board has no such card, and for a label of any other beginning", () => {
+    for (const [said, card] of [["card:inbox/gone.md", undefined], ["Price question", { title: "x", state: "toRead" as const }], ["card:../escape.md", { title: "x", state: "toRead" as const }]] as const) {
+      const { view } = page(() => card);
+      view.update(state(...run, label(5, "a4", said)));
+      expect([said, words(view), last(view).querySelectorAll(".told-card").length]).toEqual([said, "Looking first.|The price held.|More words.", 0]);
+      view.element.remove();
+    }
+  });
+
+  it("keeps the words a stopped run wrote, its 「已停止」 and its Retry, though its card stands in the Inbox: no label names it", () => {
+    const rows = { quoted: () => undefined, filed: () => undefined, under: (row: { readonly again?: () => void }) => h("div", { class: row.again === undefined ? "under-row" : "under-row again" }), waiting: () => h("div", { class: "under-row" }) };
+    const view = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", rows, card: () => ({ title: "Price check", state: "toRead" }), again: { may: () => true, send: () => undefined } });
+    document.body.append(view.element);
+    view.update(state(run[0]!, ided(2, "a2", { form: "message", role: "assistant", content: [{ form: "text", text: "The price was" }], stopReason: "aborted" })));
+    const answered = last(view);
+    expect([words(view), answered.querySelector(".stop")?.textContent, answered.querySelectorAll(".under-row.again").length, answered.querySelectorAll(".told-card").length]).toEqual(["The price was", "Stopped", 1, 0]);
+    view.element.remove();
+  });
+
+  it("keeps the height the words gave up as room below, so nothing above moves, lights the row for a moment, and gives the room to the next message", () => {
+    vi.useFakeTimers();
+    let title = "Price held";
+    const { view } = page(() => ({ title, state: "toRead" }));
+    // The page watches the answer written: its draft, then its record in the draft's place.
+    view.update(reduce(state(...run.slice(0, 3)), { event: "delta", data: { body: { form: "message_delta", event: "text_delta", delta: "The price" } } }));
+    view.update(state(...run));
+    const answered = last(view);
+    answered.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 800, 300);
+    const measured = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect { return this.querySelector(".answer-card") !== null ? new DOMRect(0, 0, 800, 40) : measured.call(this); };
+    try {
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+      const room = view.element.querySelector<HTMLElement>(".stream-room")!;
+      const lit = (): readonly boolean[] => [last(view).classList.contains("revealed"), last(view).querySelector(".answer-card")!.classList.contains("revealed")];
+      expect([room.style.height, room.hidden, lit(), room === view.element.lastElementChild]).toEqual(["260px", false, [false, true], true]);
+      // Drawn again within the moment, as the board answers, the row keeps its light; after it, none.
+      vi.advanceTimersByTime(800);
+      const before = last(view).querySelector(".answer-card");
+      title = "Price held, seen";
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+      expect([last(view).querySelector(".answer-card") === before, lit()]).toEqual([false, [false, true]]);
+      vi.advanceTimersByTime(800);
+      expect(lit()).toEqual([false, false]);
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+      expect(room.style.height).toBe("260px");
+      // A message arriving from elsewhere takes the room back as much as one sent here.
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md"), entry(7, { form: "message", role: "user", content: "From the other window", timestamp: 7 })));
+      expect(room.style.height).toBe("0px");
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+      view.update(sent(state(...run, label(5, "a4", "card:inbox/price.md")), "Next question"));
+      expect([room.style.height, room.hidden]).toEqual(["0px", true]);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = measured;
+      vi.useRealTimers();
+      view.element.remove();
+    }
+  });
+
+  it("is reached where its words were: a landing on it, from History's search or a quote of its words, lights the row; the line beside cx's desk leads to the row and gives it the keyboard", () => {
+    vi.useFakeTimers();
+    try {
+      const { view } = page(() => ({ title: "Price held", state: "toRead" }));
+      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+      const key = `${EPOCH}:4`;
+      expect([view.reveal(key), last(view).classList.contains("revealed")]).toEqual([true, true]);
+      vi.advanceTimersByTime(1600);
+      expect([view.revealStep(key), document.activeElement === last(view).querySelector(".told-card")]).toEqual([true, true]);
+      view.element.remove();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("is heard by a screen reader as the words while they stream, then as the row, named by the card's title and where it stands", () => {
+    const { view } = page(() => ({ title: "Price held", state: "toRead" }));
+    view.update(state(...run));
+    expect([view.element.getAttribute("role"), view.element.getAttribute("aria-live"), words(view)]).toEqual(["log", "polite", "Looking first.|The price held.|More words."]);
+    view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+    expect(last(view).querySelector(".told-card")!.getAttribute("aria-label")).toBe(text("en", "board.toldOpen", { title: "Price held", state: text("en", "board.toRead") }));
+    view.element.remove();
+  });
+
+  it("only takes its row, with no room kept and no light, where the page caught up on the answer rather than watched it written", () => {
+    const { view } = page(() => ({ title: "Price held", state: "toRead" }));
+    view.update(state(...run));
+    last(view).getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 800, 300);
+    view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
+    const room = view.element.querySelector<HTMLElement>(".stream-room")!;
+    expect([last(view).querySelectorAll(".told-card").length, room.hidden, last(view).querySelector(".answer-card")!.classList.contains("revealed")]).toEqual([1, true, false]);
+    view.element.remove();
+  });
+
+  it("opens the card the latest label names, though two cards' rows read the same", () => {
+    const { view, opened } = page(() => ({ title: "Report", state: "toRead" }));
+    const first = state(...run, label(5, "a4", "card:inbox/a.md"));
+    view.update(first);
+    view.update(reduce(first, label(6, "a4", "card:inbox/b.md")));
+    last(view).querySelector<HTMLElement>(".answer-card .told-card")!.click();
+    expect(opened).toEqual([{ tab: "inbox", file: "b.md" }]);
+    view.element.remove();
+  });
+
+  it.each([["a title", "Price history"], ["a card: naming no card", "card:bad"], ["an empty one", ""]])("gives the words back when a later label is %s", (_, next) => {
+    const { view } = page(() => ({ title: "Report", state: "toRead" }));
+    const carded = state(...run, label(5, "a4", "card:inbox/a.md"));
+    view.update(carded);
+    expect(words(view)).toBe("Looking first.");
+    view.update(reduce(carded, label(6, "a4", next)));
+    expect(words(view)).toBe("Looking first.|The price held.|More words.");
+    view.element.remove();
+  });
+
+  it.each([["a stopped answer", 4, "aborted"], ["a failed one", 4, "error"], ["one cut by its length", 4, "length"], ["a step's words before its tools", 2, undefined]] as const)("keeps the words of %s whatever label it bears", (_, at, stop) => {
+    const { view } = page(() => ({ title: "Report", state: "toRead" }));
+    const ended = stop === undefined ? run : [...run.slice(0, 3), ided(4, "a4", { form: "message", role: "assistant", content: [{ form: "text", text: "Keep these words" }], stopReason: stop, ...(stop === "error" ? { errorMessage: "overloaded" } : {}) })];
+    view.update(state(...ended, label(5, at === 2 ? "a2" : "a4", "card:inbox/a.md")));
+    expect([words(view).includes(at === 2 ? "Looking first." : "Keep these words"), view.element.querySelector(".answer-card")]).toEqual([true, null]);
+    view.element.remove();
+  });
+
+  it("stands as a row named by the answer's first line till the board and its card are read", () => {
+    let row: { readonly title: string; readonly state: "toRead" } | null | undefined = null;
+    const { view } = page(() => row);
+    view.update(state(...run, label(5, "a4", "card:inbox/a.md")));
+    expect([words(view), last(view).querySelector(".told-title")?.textContent]).toEqual(["Looking first.", "The price held.More words."]);
+    row = { title: "Price held", state: "toRead" };
+    view.update(state(...run, label(5, "a4", "card:inbox/a.md")));
+    expect(last(view).querySelector(".told-title")?.textContent).toBe("Price held");
+    row = undefined;
+    view.update(state(...run, label(5, "a4", "card:inbox/a.md")));
+    expect([words(view), last(view).querySelector(".answer-card")]).toEqual(["Looking first.|The price held.|More words.", null]);
+    view.element.remove();
+  });
+
+  it("is not a title: the label names no row of the history", () => {
+    const read = state(...run, label(5, "a4", "card:inbox/price.md"), label(6, "u1", "Price question"));
+    // An entry has one label: the answer's clears any title it had, and the message's any card.
+    expect([read.titles, read.cards]).toEqual([[{ target: "a4", title: undefined }, { target: "u1", title: "Price question" }], [{ target: "a4", card: { tab: "inbox", file: "price.md" } }, { target: "u1", card: undefined }]]);
+  });
 });

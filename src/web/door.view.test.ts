@@ -76,7 +76,7 @@ it("passes the Chinese door every key the drawing's Chinese holds, and the Engli
   const vendor = vendorOf();
   await openDoor(doorWindow({ vendor }).win).mount();
   expect(leaves(loaded(vendor).localization)).toEqual(leaves(VENDOR_WORDS.zh));
-  expect(leaves(VENDOR_WORDS.zh)).toHaveLength(47);
+  expect(leaves(VENDOR_WORDS.zh)).toHaveLength(49);
   expect(leaves(VENDOR_WORDS.en)).toEqual(leaves(VENDOR_WORDS.zh));
   pageIn("en");
   const english = vendorOf();
@@ -246,22 +246,25 @@ it("draws a lapsed invitation's note, and nothing for a state the platform does 
 const shown = (node: Element): string => { const copy = node.cloneNode(true) as Element; for (const gone of copy.querySelectorAll("[hidden]")) gone.remove(); return (copy.textContent ?? "").replace(/\s+/g, " ").trim(); };
 const trialLines = (): readonly string[] => [shown(document.querySelector(".trial-words")!), shown([...document.querySelectorAll(".faq-a p")].find((one) => /\$1\.00/.test(one.textContent ?? ""))!)];
 
-it("says only the direct trial on a page opened by a member's link past its coupons, its note as for any open link, in both languages", async () => {
+it("says the invited trial as each visitor gets it: up to $5.00 with no link, $5.00 by a link with a coupon left, only the direct trial past its coupons, in both languages", async () => {
   const BY = "wang***@wangshop.example";
   const pages = { zh: BODY, en: /<body[^>]*>([\s\S]*)<\/body>/.exec(readFileSync(join(import.meta.dirname, "site", "login.en.html"), "utf8"))![1]! };
   const said = {
-    zh: { invited: ["直接注册送 $1.00 试用余额，通过邀请链接注册送 $5.00，7 天内有效，每个账户只送一次", expect.stringContaining("。直接注册赠 $1.00 试用余额，凭邀请注册赠 $5.00，7 天内有效。")],
+    zh: { plain: ["直接注册送 $1.00 试用余额，通过邀请链接注册最多送 $5.00，7 天内有效，每个账户只送一次", expect.stringContaining("。直接注册赠 $1.00 试用余额，凭邀请注册最多赠 $5.00，7 天内有效。")],
+      invited: ["直接注册送 $1.00 试用余额，通过邀请链接注册送 $5.00，7 天内有效，每个账户只送一次", expect.stringContaining("。直接注册赠 $1.00 试用余额，凭邀请注册赠 $5.00，7 天内有效。")],
       direct: ["注册送 $1.00 试用余额，7 天内有效，每个账户只送一次", expect.stringContaining("。注册赠 $1.00 试用余额，7 天内有效。")] },
-    en: { invited: ["$1.00 of trial balance when you sign up directly, or $5.00 through an invitation link, good for 7 days, once per account", expect.stringContaining(" Signing up directly gives you $1.00 of trial balance, and signing up with an invitation gives you $5.00, good for 7 days.")],
+    en: { plain: ["$1.00 of trial balance when you sign up directly, or up to $5.00 through an invitation link, good for 7 days, once per account", expect.stringContaining(" Signing up directly gives you $1.00 of trial balance, and signing up with an invitation gives you up to $5.00, good for 7 days.")],
+      invited: ["$1.00 of trial balance when you sign up directly, or $5.00 through an invitation link, good for 7 days, once per account", expect.stringContaining(" Signing up directly gives you $1.00 of trial balance, and signing up with an invitation gives you $5.00, good for 7 days.")],
       direct: ["$1.00 of trial balance when you sign up, good for 7 days, once per account", expect.stringContaining(" Signing up gives you $1.00 of trial balance, good for 7 days.")] },
   } as const;
   for (const language of ["zh", "en"] as const)
-    for (const trial of [undefined, "invited", "direct"] as const) {
+    for (const trial of ["none", undefined, "invited", "direct"] as const) {
       document.body.innerHTML = pages[language];
       pageIn(language);
-      const { win } = doorWindow({ door: answer(200, { invitation: { state: "open", by: BY, ...(trial === undefined ? {} : { trial }) } }) });
+      const { win } = doorWindow({ door: answer(200, trial === "none" ? {} : { invitation: { state: "open", by: BY, ...(trial === undefined ? {} : { trial }) } }) });
       await openDoor(win).read;
-      expect(trialLines(), `${language} ${trial}`).toEqual(said[language][trial === "direct" ? "direct" : "invited"]);
+      expect(trialLines(), `${language} ${trial}`).toEqual(said[language][trial === "none" ? "plain" : trial === "direct" ? "direct" : "invited"]);
+      if (trial === "none") { expect(document.querySelectorAll("#door-note p").length).toBe(0); continue; }
       const lines = [...document.querySelectorAll("#door-note p")].map((one) => one.textContent);
       const lead = say(language, "note.invited", { who: BY });
       const past = say(language, "note.invited.past", { direct: "$1.00", days: 7 });
@@ -286,7 +289,7 @@ it("says only the direct trial on a page opened by a member's link past its coup
   for (const door of [{ invitation: { state: "lapsed", trial: "direct" } }, {}]) {
     freshPage();
     await openDoor(doorWindow({ door: answer(200, door) }).win).read;
-    expect(trialLines()).toEqual(said.zh.invited);
+    expect(trialLines()).toEqual(said.zh.plain);
   }
   expect(readInvitation({ invitation: { state: "open", trial: "direct" } })).toEqual({ state: "open", direct: true });
   expect(readInvitation({ invitation: { state: "open", trial: "invited" } })).toEqual({ state: "open" });

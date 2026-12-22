@@ -377,22 +377,23 @@ export class HistoryView {
     else if (!state.titled) {
       const lines = linesOf(rows);
       if (!state.full) keepRows("history", Math.min(lines.length, SHOWN));
-      this.#refill( state.full && state.loading === "earlier" && rowsShape(2), h("ul", { class: "history-messages alone" }, ...this.#lines(state.full ? lines : lines.slice(0, SHOWN), state.full, (line) => [
+      this.#refill( state.full && this.#before(state.loading, state.failed), h("ul", { class: "history-messages alone" }, ...this.#lines(state.full ? lines : lines.slice(0, SHOWN), state.full, (line) => [
         cut(h("button", { type: "button", "data-key": `line:${line.line.at}`, "aria-current": reading === line.line.at ? "true" : undefined, onclick: (event) => { this.#press(event, line.line.at, line.row); } }, line.line.line), line.line.line)])));
     }
     else {
       const list = state.full ? [...rows].reverse() : newestShown(rows);
       if (!state.full) keepRows("history", list.length);
       this.#refill(
-        state.full && state.loading === "earlier" && rowsShape(2),
+        state.full && this.#before(state.loading, state.failed),
         h("ul", {}, ...this.#days(list, state.full, (row) => this.#row(row, row.at === open, row.at === current, reading, fresh(row)))));
     }
     // The way to the chat is the list's last row, whatever the list holds, so it stands right after the latest title.
     this.#list.append(this.#chat());
     this.#setTop(!state.full && this.#shutAtNewest ? this.#newestTop() : listTop);
     if (held !== undefined && !this.element.contains(document.activeElement)) this.element.querySelector<HTMLElement>(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
-    // A part shorter than the list's room brings the next with it, so there is always something to scroll up through.
-    if (state.full && search === undefined && state.next !== undefined && state.loading === undefined && this.#list.clientHeight > 0 && this.#list.scrollHeight <= this.#list.clientHeight + NEAR_TOP_PX) void this.#earlier();
+    // A part shorter than the list's room brings the next with it, so there is always something to scroll up through; one that failed
+    // waits for its Try again.
+    if (state.full && search === undefined && state.next !== undefined && state.loading === undefined && !state.failed && this.#list.clientHeight > 0 && this.#list.scrollHeight <= this.#list.clientHeight + NEAR_TOP_PX) void this.#earlier();
     // The row being read is in view in the list; with none, a title arriving, or a return to the latest message, shows the newest.
     const row = this.#list.querySelector<HTMLElement>(".history-row[aria-current]");
     if (row !== null && row.dataset["key"] !== this.#revealed) this.#reveal(row);
@@ -459,6 +460,14 @@ export class HistoryView {
     ];
   }
 
+  /**
+   * What stands above the rows while the part before them is read: its shape; where that read failed, the retry key alone, which reads it
+   * again, the rows already there saying the rest.
+   */
+  #before(loading: "first" | "earlier" | undefined, failed: boolean): Child {
+    return loading === "earlier" ? rowsShape(2) : failed && h("button", { type: "button", class: "link", "data-key": "earlier-retry", onclick: () => { void this.#earlier(); } }, this.ports.say("status.retry"));
+  }
+
   #drawFound(rows: readonly FoundRow[], words: string, loading: "first" | "earlier" | undefined, failed: boolean): void {
     const say = this.ports.say;
     if (loading === "first") { this.#refill( rowsShape(SHOWN)); return; }
@@ -467,14 +476,14 @@ export class HistoryView {
     if (!this.#state.titled) {
       const hits = rows.flatMap((row) => row.matched.map((hit) => ({ line: hit, row: row.at }))).sort((a, b) => seqOf(b.line.at) - seqOf(a.line.at));
       this.#refill(
-        loading === "earlier" && rowsShape(2),
+        this.#before(loading, failed),
         h("ul", { class: "history-messages alone" }, ...this.#lines(hits, true, (hit) => [
           cut(h("button", { type: "button", "data-key": `line:${hit.line.at}`, onclick: (event) => { this.#press(event, hit.line.at, hit.row); } }, ...this.#whose(hit.line.who), ...marked(hit.line.stretch, words)), hit.line.stretch)])));
       return;
     }
     // The days the row of the messages before the first title holds are the platform's to say: the list may not reach that far back.
     this.#refill(
-      loading === "earlier" && rowsShape(2),
+      this.#before(loading, failed),
       h("ul", {}, ...this.#days([...rows].reverse(), true, (row) => {
         const title = row.title ?? say("history.first");
         return [

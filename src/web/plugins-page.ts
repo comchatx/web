@@ -1,30 +1,30 @@
 import { linked, OFFER } from "./box-words.js";
-import { ComputerOff, ComputerPending, MONEY_AS, isMember, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmPackage, type PackageList, type Provider, type Words } from "./backend.js";
+import { ComputerOff, ComputerPending, MONEY_AS, isMember, refusalOf, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmPackage, type PackageList, type Provider, type Words, type Written } from "./backend.js";
 import type { Money } from "../shared/money.js";
 import { isOurs } from "../shared/package-names.js";
 import { declaredBy, nameIn, vendorIn, type Bundle, type Catalogue, type Plugin, type Way } from "./catalogue.js";
 import { fill, h, placed, refocus, svg, type Child } from "./dom.js";
-import { ART, LINES, LOGOS, ownMark } from "./plugin-marks.js";
+import { ART, drawnLogo, LINES, ownMark } from "./plugin-marks.js";
 import { drawMark } from "./mark-shapes.js";
 import { cardWord, PROVIDERS } from "../shared/model-makers.js";
-import { failedInstalls, linkedBy, sharedEnds,
-  PER_SHELF, SHELVES, cardOf, href, holds, inYours, installed, installsOf, isBundle, matches, membersOf, mine, modelOf, offered,
+import { failedInstalls, installsIn, linkedBy, sharedEnds,
+  PER_SHELF, SHELVES, cardOf, href, whole, broughtBy, inYours, pressedAs, installed, installsOf, isBundle, matches, membersOf, mine, modelOf, offered,
   needsOf, readsOn, shown, sourceFor, sourceOf, type Filter, type Held, type HomeRoute, type Item, type Route, bannerOf, cameWith, route,
   skillWordsIn, vendorConnected, drawnCatalogue, openingWays, wayWord, type PlatformModel, type Standing, oursNewest,
-  servedVendors, soughtOf, THIRD, YOURS_SHELVES, asAsked, filesMissing, isThird, madeByUs, type Third, type YoursShelf, inOrder, ofKind, type Shelf,
+  soughtOf, THIRD, YOURS_SHELVES, asAsked, removalsIn, removalHeld, filesMissing, isThird, madeByUs, type Third, type YoursShelf, inOrder, ofKind, type Shelf,
 } from "./plugins-model.js";
 import { packageProvider, PLUGIN_PROVIDERS } from "../shared/provider-packages.js";
 import { factsLine, isPiPackage, linksLine, namesMaker, piMark } from "./plugins-card.js";
-import { Doing, doingName, endSaid, failureToast, type About, type Told } from "./plugins-doing.js";
-import { choice, hideTipWithin, menu, menuRow, searchBox, select, switchButton, tip, toast, type Menu } from "./forms.js";
-import { heldOff, iconAct, moreMenu, rowMark, rowShell } from "./plugins-row.js";
+import { Doing, doingName, endSaid, failureToast, failureWords, NotOpened, removalWaits, sentences, updateRefused, waitLook, type About, type Told } from "./plugins-doing.js";
+import { choice, hideTipWithin, menu, menuRow, searchBox, select, switchButton, tip, toast, type Menu, type ToastAct } from "./forms.js";
+import { heldForRemoval, iconAct, moreMenu, moreWaits, rowIcon, rowMark, rowShell } from "./plugins-row.js";
 import type { Band } from "./guide-band.js";
 import type { Heard } from "./option-card.js";
 import { newDot, offered as updatesOffered, rowUpdate, sendUpdates, updatesLine, type UpdateContext } from "./plugins-update.js";
 import type { FeatureWorld } from "./feature-card.js";
-import { cancelPlace, installRow, queued, queueOf, queueRow, queueSection, retryPlace, runningRow, updateHeld, type Power, type QueueContext, type RowHead, type QueueRow, type Stands } from "./plugins-queue.js";
-import { Clicks, REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
-import { ItemPage, ago, recordShape, cardsFor, heldWhy, here, type FailedRow, type ItemContext, type KeptReads, type Whereabouts, type Tab } from "./plugins-item.js";
+import { cancelPlace, installRow, queued, queueOf, queueRow, queueSection, retryPlace, rowKey, runningRow, updateHeld, type Power, type QueueContext, type RowHead, type QueueRow } from "./plugins-queue.js";
+import { Clicks, REREAD_MS } from "./plugins-clicks.js";
+import { ItemPage, ago, recordShape, cardsFor, here, type FailedRow, type ItemContext, type KeptReads, type Whereabouts, type Tab } from "./plugins-item.js";
 import { authored, galleryPlugin, npmNameOf, thirdInitial, thirdMark, withGallery, type Declared } from "./plugins-npm.js";
 import { icon } from "./spend-chart.js";
 import { bar, block, busyMark, keepRows, ringed, rowsFor, skeleton, spinner, Waits } from "./waiting.js";
@@ -52,6 +52,8 @@ const drawable = (listed: NpmListed): boolean => packageProvider(`npm:${listed.n
 /** A list of pi's gallery is its kind, its order and the words searched: each is its own list, read from its first step. */
 const thirdKey = (third: Third, sought: string): string => `${third.kind}/${third.order}/${sought.trim()}`;
 
+/** A chat card's + pressed: the end its install is to be told of, or nothing where the card answers none. */
+type Pressed = () => ((landed: boolean) => void) | undefined;
 /** The record page drawn, and what it was drawn from, so a redraw the seller did not ask for keeps it whole. */
 /** Why the installed list is not known: still on its way, cx's computer not set up yet or off, or a read that failed. */
 type ListWhy = "listing" | "pending" | "off" | "failed";
@@ -74,10 +76,16 @@ export type PluginsPagePorts = {
   readonly cards?: () => HTMLElement;
   /** What the sidebar draws of the page — its dot of plugins with a new version — changed with a read that came in after the page was drawn. */
   readonly glanced?: () => void;
+  /** The page drew what a read brought before the load ended: a + it draws can be what the tutorial points at. */
+  readonly drewEarly?: () => void;
   /** cx's computer is starting, as the chat's line says it is: the installed list's place says so while it waits. */
   readonly starting?: () => boolean;
-  /** cx's computer as cx's card holds it: off or starting, every install and update waits for it to be on. */
+  /** cx's computer as cx's card holds it: off or starting, an install or update pressed starts it, and is sent once it is on. */
   readonly power?: () => Power;
+  /** Switches cx's computer on for a press, by 开机's own road. */
+  readonly wake?: () => Promise<boolean>;
+  /** Why it did not come on, in 开机's own words, with the way on where it has one; nothing where a switch-off ended the start. */
+  readonly offWhy?: () => { readonly key: StringKey; readonly act?: ToastAct } | undefined;
   /** A list was read: what the line above the message box names may have changed. */
   readonly listRead?: () => void;
   /** A press was written down: the queue holds what it asked from now, before any list read after it, which a busy computer answers late. */
@@ -91,7 +99,6 @@ export function line(name: string): SVGSVGElement | undefined {
 }
 
 /** How many marks have been drawn, so each drawing's own names differ from every other's. */
-let drawings = 0;
 /** A card not read yet, in a card's own frame and size: the mark, the name, two lines of what it does, the byline. */
 const cardShape = (): HTMLElement => h("div", { class: "f-card pl-card pl-card-open" }, block(h("span", { class: "tile" })),
   h("span", { class: "pl-card-text" }, bar(5), h("span", { class: "pl-about" }, bar(12, "small"), bar(8, "small")), h("span", { class: "pl-meta" }, bar(4, "small"))));
@@ -113,14 +120,10 @@ export function tile(item: Item, big = false, language: Language = "en"): HTMLEl
   // A pi package draws pi's own mark: the image its manifest may name is from elsewhere, which the page does not load.
   if (!isBundle(item) && isPiPackage(item)) { element.classList.add("pl-logo"); element.append(piMark()); return element; }
   const mark = item.mark;
-  const logo = mark !== undefined && "logo" in mark ? ownMark(LOGOS, mark.logo) : undefined;
+  const logo = mark !== undefined && "logo" in mark ? drawnLogo(mark.logo) : undefined;
   if (logo !== undefined) {
     element.classList.add("pl-logo");
-    // The logos are the repository's own drawings, never a record's or a person's words.
-    const drawn = svg("svg", { viewBox: logo.viewBox, fill: "currentColor", "fill-rule": logo.fillRule ?? "nonzero" });
-    // A mark that names parts of itself (Poolside's mask) names them anew in each drawing, so no drawing reads another's, hidden or gone.
-    drawn.innerHTML = logo.body.replaceAll("_R_0_", `_${++drawings}_`);
-    element.append(drawn);
+    element.append(logo);
     return element;
   }
   if (mark !== undefined && "draw" in mark) {
@@ -155,8 +158,6 @@ const EMPTY: Held = { catalogue: { plugins: [], bundles: [], words: {} }, packag
  * the same shelves. A card or a row is one link onto its record's page. What the person holds is read from the backend, each read on
  * its own, so one that fails leaves only its own part empty.
  */
-/** Where a row stands with cx's computer on and the row not ended. */
-const ON: readonly Stands[] = ["running", "turn"];
 
 export class PluginsPage {
   readonly element = h("div", { class: "pl-page" });
@@ -166,8 +167,6 @@ export class PluginsPage {
   #money: Money | undefined;
   #loaded = false;
   #asked = false;
-  /** What the load's list read answered: the box's list, or the platform's queue alone (`unlisted`), or nothing (`#why`). */
-  #listRead: PackageList | undefined;
   /** A read of the account's own failed (its sources or its model plugins): what the account holds and does is not known either. */
   #modelsUnread = false;
   #sourcesUnread = false;
@@ -179,8 +178,8 @@ export class PluginsPage {
   /** The providers are out still: a model's record, drawn from them, stands as its shape until they answer. */
   #providing = false;
   #retry = false;
-  /** A press of Try again whose read has not ended: the line's place says the list is on its way, and there is nothing in it to press again. */
-  #readingAgain = false;
+  /** 重试's own read, while it is out: the list's place says it is on its way until that read ends, whatever other read ends first. */
+  #readingAgain: Promise<void> | undefined;
   /**
    * The failure line as last drawn, kept while what it says stands: a draw the seller did not ask for — a word from cx's computer, a read
    * answering — leaves the button under the pointer, so a press begun on it is the click it ends as.
@@ -260,19 +259,20 @@ export class PluginsPage {
     // Written down, a click is drawn as the seller asked on every surface at once, from the row's waiting list its answer carried: the
     // list read after it settles how it ends.
     const row = clicks.findLast((click) => click.waiting !== undefined)?.waiting;
-    if (row !== undefined) { this.#answered = { waiting: row, at: ++this.#heard }; this.#held = { ...this.#held, packages: asAsked(this.#held.packages, row) }; }
+    if (row !== undefined) { this.#answered = { waiting: row, at: ++this.#heard }; this.#held = { ...this.#held, packages: asAsked(this.#held.packages, row, this.#on()), installing: installsIn(row), removing: removalsIn(row, this.#on()) }; }
+    if (about !== undefined) this.#held = pressedAs(this.#held, about.item, clicks.filter((click) => click.op === "install").map((click) => click.source));
     if (about !== undefined && clicks.length > 0) this.#doing.written(about.item);
     if (row !== undefined) this.ports.written?.();
     return waits ? this.#clicks.ended(clicks) : Promise.resolve("done");
   };
+  /** An update written down is drawn from the row its answer carried, as an install's is, so its record is the queue's from the write on, drawn then. */
+  readonly #updateWritten = (written: Written): void => { void this.#ended([written], undefined, false); this.#doing.changed(); };
   /** The shelf of Yours an address landed on: marked while this stands, and brought into view once, when it is first drawn. */
   #landed: { readonly shelf: "models"; seen: boolean; since?: number } | undefined;
   #landedTimer: ReturnType<typeof setTimeout> | undefined;
   #queueTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The newest list that said what waits; the entries the queue held at the last read, and since when it has held them unchanged. */
-  #worded: PackageList | undefined;
+  /** The entries the queue held at the last read. */
   #queued: readonly QueueRow[] = [];
-  #queuedSince = 0;
   #pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** An address lands once each time the seller comes to it: the reads answering later, or a redraw, show the same address and land nothing. */
   #lands = true;
@@ -294,7 +294,9 @@ export class PluginsPage {
     globalThis.document?.addEventListener?.("keydown", () => { this.#keyed = true; }, true);
     globalThis.document?.addEventListener?.("pointerdown", () => { this.#keyed = false; }, true);
     // The control a click replaced is found again by the place it holds, so the keyboard stays where the seller pressed.
-    this.#doing.members = (bundle) => membersOf(this.#held, bundle);
+    // A removal written down is under way on cx's computer until the list says it ended: every surface draws it as its own press.
+    this.#doing.removing = (item) => !isBundle(item) && removalHeld(this.#held, item);
+    this.#doing.brought = (bundle) => membersOf(this.#held, bundle).filter((plugin) => { const source = sourceFor(this.#held, plugin); return source !== undefined && broughtBy(this.#held, bundle, source); });
     this.#doing.changed = () => { const keep = this.#focused(); this.draw(); if (this.#route.kind === "plugin" || this.#route.kind === "bundle") this.#page?.page.again(); keep?.(); };
     this.#toast.element.classList.add("pl-toast");
     // A window's width changes how tall a card is, so the size held under a line is measured again.
@@ -349,8 +351,9 @@ export class PluginsPage {
 
   /**
    * The world the page is drawn from, read afresh; a read that fails leaves its part empty and says so. `early`, where given, is handed
-   * the world as soon as the catalogue is in, every part not yet read drawn as not known, and again once every read but the installed
-   * list is in: the list is cx's computer's to answer and the slowest read.
+   * the world as soon as the catalogue is in, every part not yet read drawn as not known; again once what a card's + or ✓ is drawn from is
+   * in, the catalogue, the installed list, the data sources, the model plugins and the account's presses, where another read is still out;
+   * and again once every read but the installed list is in: the list is cx's computer's to answer and the slowest read.
    */
   async #readHeld(withAccount = true, early?: (read: HeldRead) => void, newestLater?: (newest: Readonly<Record<string, string>>) => void,
     providedLater?: (provide: (held: Held) => Held) => void): Promise<HeldRead> {
@@ -372,51 +375,66 @@ export class PluginsPage {
     const providing = backend.providers().catch(() => undefined);
     let provided: { readonly providers: readonly Provider[] | undefined } | undefined;
     void providing.then((providers) => { provided = { providers }; });
+    type Parts = {
+      readonly catalogue: Catalogue; readonly sources: Held["sources"]; readonly models: Held["models"]; readonly served?: Held["served"] | undefined; readonly accounts?: Held["accounts"] | undefined;
+      readonly sells?: Held["sells"] | undefined; readonly account?: Awaited<ReturnType<typeof standing>> | undefined; readonly bundles?: Awaited<ReturnType<Backend["bundleState"]>> | undefined;
+    };
+    const worldOf = ({ catalogue, sources, models, served, accounts, sells, account, bundles }: Parts, list: PackageList, why: ListWhy | undefined, newest: Readonly<Record<string, string>>): HeldRead => {
+      // A switch cx's computer has not done yet is drawn done, as the seller asked, and so is a removal while it is not on: it does it when
+      // it wakes. With it on, a removal is under way until the list says it ended.
+      const packages = asAsked(list.packages, list.waiting ?? [], this.#on());
+      const providers = provided?.providers;
+      const held: Held = { catalogue: drawnCatalogue(catalogue, packages, sources, list.onImage), packages, onImage: list.onImage, sources, models, newest, ...(served === undefined ? {} : { served }), ...(accounts === undefined ? {} : { accounts }), ...(providers === undefined ? {} : { providers }), ...(sells === undefined ? {} : { sells }), ...(account === undefined ? {} : account), ...(bundles === undefined ? {} : { pressed: bundles.held }), ...(list.ends === undefined ? {} : { failedInstalls: failedInstalls(list.ends) }), ...(list.waiting === undefined ? {} : { installing: installsIn(list.waiting), removing: removalsIn(list.waiting, this.#on()) }), ...(isMember(this.ports.me()) ? { member: true as const } : {}), ...(this.ports.me()?.organization !== undefined ? { shared: true as const } : {}), ...(list.asleep ? { kept: true as const } : {}) };
+      // A computer that is off or not set up yet is no failure: the list is said to wait for it. Only a list that failed is offered again.
+      return { held, modelsUnread, sourcesUnread, why, retry: why === "failed", list, provided: provided !== undefined };
+    };
+    const sourcesRead = read(backend.sources(), () => { sourcesUnread = true; });
+    const modelsRead = read(backend.modelPlugins(), () => { modelsUnread = true; });
+    // What the account's presses brought: unread, Yours keeps only the bundles whose list is whole, and no bundle's Remove is offered.
+    const bundlesRead = Promise.resolve().then(() => backend.bundleState()).catch(() => undefined);
     const reads = Promise.all([
-      catalogueRead.then((answer) => this.#withNpmWords(answer)), read(backend.sources(), () => { sourcesUnread = true; }),
-      // What the platform does not offer is not asked for: a read with no route behind it would leave the whole page unread.
-      this.#features.modelPlugins ? read(backend.modelPlugins(), () => { modelsUnread = true; }) : [], backend.models().catch(() => undefined),
+      catalogueRead.then((answer) => this.#withNpmWords(answer)), sourcesRead, modelsRead, backend.models().catch(() => undefined),
       // The providers are a model's record's alone: where they can come in on their own, nothing else waits for them.
       backend.accounts().catch(() => undefined), providedLater === undefined ? providing : undefined,
       backend.sells().catch(() => undefined),
-      withAccount ? standing().catch(() => undefined) : undefined,
-      // What the account's presses brought: unread, Yours keeps only the bundles whose list is whole, and no bundle's Remove is offered.
-      this.#features.bundles ? Promise.resolve().then(() => backend.bundleState()).catch(() => undefined) : undefined,
+      withAccount ? standing().catch(() => undefined) : undefined, bundlesRead,
       // Unread, the rule is told again: its "Don't show again" holds once the choices are read.
       Promise.resolve().then(() => backend.ruleSeen()).catch(() => false),
     ] as const);
     // The catalogue alone: what no read has answered yet, the list too, is drawn as not known, so no card says + or ✓ and nothing is said to have failed.
+    let plusDrawn = false;
     if (early !== undefined) {
       const catalogue = await catalogueRead.catch(() => undefined);
       if (catalogue !== undefined) {
-        const held: Held = { catalogue: drawnCatalogue(catalogue, this.#features, [], [], undefined, [], undefined), packages: [], onImage: [], sources: [], models: [], newest: {}, ...(isMember(this.ports.me()) ? { member: true as const } : {}) };
+        const held: Held = { catalogue: drawnCatalogue(catalogue, [], []), packages: [], onImage: [], sources: [], models: [], newest: {}, ...(isMember(this.ports.me()) ? { member: true as const } : {}), ...(this.ports.me()?.organization !== undefined ? { shared: true as const } : {}) };
         early({ held, modelsUnread: true, sourcesUnread: true, why: "listing", retry: false, list: NO_PACKAGES, provided: false });
+        // A card's + or ✓ waits on no read beside its own: what the account sells, its money and the models come in after.
+        const behind = await Promise.race([reads.then(() => undefined, () => undefined), Promise.all([sourcesRead, modelsRead, bundlesRead, listing])]);
+        if (behind !== undefined) {
+          const [sources, models, bundles, { list, why }] = behind;
+          early(worldOf({ catalogue, sources, models, bundles }, list, why, {}));
+          plusDrawn = true;
+        }
       }
     }
     const [catalogue, sources, models, served, accounts, , sells, account, bundles, ruleSeen] = await reads;
     this.#ruleSeen = ruleSeen;
-    const vendorsOf = (providers: readonly Provider[] | undefined): Held["models"] => this.#features.modelPlugins ? models : servedVendors(catalogue, served, providers, accounts);
     if (providedLater !== undefined) {
-      void providing.then((providers) => providedLater((held) => ({ ...held, models: vendorsOf(providers), ...(providers === undefined ? {} : { providers }) })));
+      void providing.then((providers) => providedLater((held) => ({ ...held, models, ...(providers === undefined ? {} : { providers }) })));
     }
     const drawn = async (list: PackageList, why: ListWhy | undefined): Promise<HeldRead> => {
-      const packages = asAsked(list.packages, list.waiting ?? []);
+      const packages = asAsked(list.packages, list.waiting ?? [], this.#on());
       return drawnAt(list, why, await this.#newest(catalogue, packages));
     };
     // Every read in, npm's newest versions not yet: no update is offered until npm answers.
-    const drawnAt = (list: PackageList, why: ListWhy | undefined, newest: Readonly<Record<string, string>>): HeldRead => {
-      // A removal or a switch cx's computer has not done yet is drawn done, as the seller asked: it does it when it wakes.
-      const packages = asAsked(list.packages, list.waiting ?? []);
-      const providers = provided?.providers;
-      const held: Held = { catalogue: drawnCatalogue(catalogue, this.#features, packages, sources, served, list.onImage, accounts), packages, onImage: list.onImage, sources, models: vendorsOf(providers), newest, ...(served === undefined ? {} : { served }), ...(accounts === undefined ? {} : { accounts }), ...(providers === undefined ? {} : { providers }), ...(sells === undefined ? {} : { sells }), ...(account === undefined ? {} : account), ...(bundles === undefined ? {} : { pressed: bundles.held }), ...(list.ends === undefined ? {} : { failedInstalls: failedInstalls(list.ends) }), ...(isMember(this.ports.me()) ? { member: true as const } : {}), ...(list.asleep ? { kept: true as const } : {}) };
-      // A computer that is off or not set up yet is no failure: the list is said to wait for it. Only a list that failed is offered again.
-      return { held, modelsUnread, sourcesUnread, why, retry: why === "failed", list, provided: provided !== undefined };
-    };
-    if (early !== undefined) early(listed === undefined ? drawnAt(NO_PACKAGES, "listing", {}) : drawnAt(listed.list, listed.why, {}));
+    const drawnAt = (list: PackageList, why: ListWhy | undefined, newest: Readonly<Record<string, string>>): HeldRead =>
+      worldOf({ catalogue, sources, models, served, accounts, sells, account, bundles }, list, why, newest);
+    // Drawn with its + already, the list is in: the whole world is drawn next, with nothing between.
+    if (early !== undefined && !plusDrawn) early(listed === undefined ? drawnAt(NO_PACKAGES, "listing", {}) : drawnAt(listed.list, listed.why, {}));
     const answer = await listing;
     if (newestLater === undefined) return drawn(answer.list, answer.why);
     // npm's newest versions draw only the updates offered: the world is answered with the list, and they come in on their own.
-    this.#newestRead = this.#newest(catalogue, asAsked(answer.list.packages, answer.list.waiting ?? [])).then(newestLater, () => undefined);
+    this.#newestRead = this.#newest(catalogue, asAsked(answer.list.packages, answer.list.waiting ?? [], this.#on())).then(newestLater, () => undefined);
     return drawnAt(answer.list, answer.why, {});
   }
 
@@ -435,7 +453,17 @@ export class PluginsPage {
   /** What Update reads and does on this page. */
   #updates(): UpdateContext {
     const rows = this.#rows();
-    return { held: this.#held, say: this.ports.say, language: this.ports.language(), list: (names) => this.#list(names), doing: this.#doing, update: (plugins, at) => { void this.#update(plugins, at); }, inQueue: (plugin) => this.#updateHeld(plugin, rows) };
+    return { held: this.#counted(this.#held), say: this.ports.say, language: this.ports.language(), list: (names) => this.#list(names), doing: this.#doing, update: (plugins, at) => { void this.#update(plugins, at); }, inQueue: (plugin) => this.#updateHeld(plugin, rows) };
+  }
+
+  /**
+   * The list the updates are counted from. One the platform kept while cx's computer runs a change may be behind it, so how many are new
+   * is not said; while the computer is off nothing changes what it holds, so the list kept of it is counted as the list it answers is.
+   */
+  #counted(held: Held): Held {
+    if (held.kept !== true || this.#on()) return held;
+    const { kept: _kept, ...counted } = held;
+    return counted;
   }
 
   /**
@@ -444,11 +472,18 @@ export class PluginsPage {
    */
   /** Answers whether the platform admitted any of the updates. */
   async #update(plugins: readonly Plugin[], at: string): Promise<boolean> {
-    if (!this.#on()) return false;
-    const added = await sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins);
+    const waits = this.#on() ? undefined : this.#doing.hold(plugins, "update");
+    if (waits !== undefined) { const on = await this.#open(); waits.came(on); if (!on) return false; }
+    const added = await sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins, this.#updateWritten);
+    // Said at the write, as the platform admits it: the read after it, npm's newest included, can end after the queue has already emptied.
+    if (added) this.#tell(this.#say("pl.q.added"));
+    waits?.over();
     await this.load();
     void this.ports.changed();
-    if (added) this.#tell(this.#say("pl.q.added"));
+    // One the platform refused has no queue row to say it, and a row of 我的 draws no line: the toast says it as its record would.
+    const refused = plugins.filter((plugin) => this.#doing.failed(plugin)?.act === "update");
+    const said = sentences(refused.map((plugin) => updateRefused(this.ports.say, this.ports.language(), this.#held, plugin, this.#doing.failed(plugin)!.reason)));
+    if (said !== "") this.#tell(said, true);
     // A line gone with what it asked for gives the keyboard to the row it stood under, or on a page to the header; Update all gives it to the first row.
     if (document.activeElement === document.body || document.activeElement === null) (placed(this.element, at) ?? this.#rowOf(plugins[0]!) ?? placed(this.element, HEADING))?.focus({ preventScroll: true });
     return added;
@@ -461,14 +496,13 @@ export class PluginsPage {
    */
   settled(): void {
     if (!this.#loaded || (this.#rows().length === 0 && !this.#underWay())) return;
-    this.#queuedSince = Date.now();
     void this.load();
   }
 
   newDot(): readonly Child[] {
-    if (isMember(this.ports.me()) || !this.#on()) return [];
+    if (isMember(this.ports.me())) return [];
     const rows = this.#rows();
-    return newDot(this.ports.say, this.ports.language(), this.#loaded && !this.#early ? this.#held : this.#glanced ?? (this.#loaded ? this.#held : EMPTY), this.#doing, (plugin) => this.#updateHeld(plugin, rows));
+    return newDot(this.ports.say, this.ports.language(), this.#counted(this.#loaded && !this.#early ? this.#held : this.#glanced ?? (this.#loaded ? this.#held : EMPTY)), this.#doing, (plugin) => this.#updateHeld(plugin, rows));
   }
 
   /**
@@ -482,11 +516,11 @@ export class PluginsPage {
     // An install or an update waiting or running is read as the page reads it, again on its own time until it ends, so the line beside
     // cx names it wherever the seller is.
     if ((list.waiting ?? []).some((click) => queued(click.op))) void this.load();
-    const packages = asAsked(list.packages, list.waiting ?? []);
+    const packages = asAsked(list.packages, list.waiting ?? [], this.#on());
     // An update already asked for is nothing left to press: its package is not counted.
     const asked = new Set((list.waiting ?? []).filter((click) => click.op === "update").map((click) => click.source));
     const newest = Object.entries(await this.#newest(catalogue, packages)).filter(([name]) => !asked.has(`npm:${name}`));
-    this.#glanced = { ...EMPTY, catalogue: drawnCatalogue(catalogue, this.#features, packages, [], undefined, list.onImage, undefined), packages, onImage: list.onImage, newest: Object.fromEntries(newest), ...(list.asleep ? { kept: true as const } : {}) };
+    this.#glanced = { ...EMPTY, catalogue: drawnCatalogue(catalogue, packages, [], list.onImage), packages, onImage: list.onImage, newest: Object.fromEntries(newest), ...(list.asleep ? { kept: true as const } : {}) };
   }
 
   /**
@@ -548,7 +582,7 @@ export class PluginsPage {
 
   /** cx's computer was heard: a list its being off, or not yet set up, kept unread is read now. */
   heard(): void {
-    if (this.#why === "off" || this.#why === "pending") void this.load();
+    if (this.#onScreen() && (this.#why === "off" || this.#why === "pending" || this.#held.kept === true)) void this.load();
   }
 
   async load(): Promise<void> {
@@ -557,7 +591,7 @@ export class PluginsPage {
     this.#asked = true;
     this.#npmFailed.clear();
     // What the packages made for ComChatX declare places them on Discover, on Yours and on their own pages alike.
-    if (this.#made === undefined) void this.#readMade();
+    if (this.#made === undefined || this.#made.state === "failed") void this.#readMade();
     else if (this.#made.state === "ready" && this.#made.unread.length > 0) void this.#readDeclared(this.#made);
     const first = !this.#loaded;
     if (first) this.draw();
@@ -566,11 +600,12 @@ export class PluginsPage {
     const early = !first ? undefined : (read: HeldRead): void => {
       if (at <= this.#drawn) return;
       this.#held = read.held;
-      [this.#listRead, this.#modelsUnread, this.#sourcesUnread, this.#why, this.#retry] = [read.list, read.modelsUnread, read.sourcesUnread, read.why, read.retry];
+      [this.#listed, this.#modelsUnread, this.#sourcesUnread, this.#why, this.#retry] = [read.list, read.modelsUnread, read.sourcesUnread, read.why, read.retry];
       this.#money = me.money;
       this.#loaded = true;
       this.#early = true;
       this.draw();
+      this.ports.drewEarly?.();
     };
     // What npm says the installed packages' newest versions are, and our own packages at the versions their heads show, draw only the
     // updates offered and a record's words: the page is drawn whole with the list, and each draws again when it answers.
@@ -598,13 +633,12 @@ export class PluginsPage {
     // Until npm answers this load, its last word on the newest versions stands: a page drawn again keeps the updates it offered.
     const last = newest ?? (this.#loaded && !this.#early ? this.#held.newest : held.newest);
     const read: Held = last === undefined ? held : { ...held, newest: last };
-    const kept = answered !== undefined && answered.at > (this.#heardAt.get(list) ?? 0) ? { ...read, packages: asAsked(read.packages, answered.waiting) } : read;
+    const kept = answered !== undefined && answered.at > (this.#heardAt.get(list) ?? 0) ? { ...read, packages: asAsked(read.packages, answered.waiting, this.#on()), installing: installsIn(answered.waiting), removing: removalsIn(answered.waiting, this.#on()), ...(this.#held.pressed === undefined ? {} : { pressed: this.#held.pressed }) } : read;
     const flipped = this.#loaded && (this.#held.kept === true) !== (kept.kept === true);
     this.#held = provide === undefined ? kept : provide(kept);
     this.#providing = !provided && provide === undefined;
     whole = true;
-    this.#readingAgain = false;
-    this.#listRead = list;
+    this.#listed = list;
     this.#modelsUnread = modelsUnread;
     this.#sourcesUnread = sourcesUnread;
     this.#why = why;
@@ -613,7 +647,7 @@ export class PluginsPage {
     this.#loaded = true;
     this.#early = false;
     clearTimeout(this.#pendingTimer);
-    if (why === "pending") this.#pendingTimer = setTimeout(() => { if (this.#why === "pending" && this.element.isConnected !== false) void this.load(); }, PENDING_AGAIN_MS);
+    if (why === "pending") this.#pendingTimer = setTimeout(() => { if (this.#why === "pending" && this.#onScreen()) void this.load(); }, PENDING_AGAIN_MS);
     // A list that carries no word of clicks, and a read that failed, clear nothing and draw nothing of any click.
     let late: readonly About[] = [];
     const listed = why === undefined;
@@ -629,24 +663,24 @@ export class PluginsPage {
     const told = this.feature() !== undefined;
     this.#owed = !told && this.#underWay();
     if (listed) this.#doing.listed(this.#held);
-    if (listed && list.waiting !== undefined) this.#worded = list;
     // An entry that left the queue landed or failed, which changes what the rest of the app reads: the sidebar's counts, the sources bar.
     // An update that left the queue ended well where the list keeps an end of it that did: a click on a source takes its old end away.
     const rows = this.#rows().filter((row) => row.id !== undefined);
     const now = rows.map((row) => row.id!);
     const left = listed ? this.#queued.filter((row) => !now.includes(row.id!)) : [];
-    if (left.length > 0) void this.ports.changed(left.flatMap((row) => (row.act === "update" && list.ends?.some((end) => end.op === "update" && end.ok && end.source === row.source) ? npmNameOf(row.source) ?? [] : [])), list.packages.length);
-    if (listed && now.join(" ") !== this.#queued.map((row) => row.id).join(" ")) this.#queuedSince = Date.now();
-    // A list the platform answers from what it kept, as it does while a change runs, says nothing of where a row stands: a row last seen
-    // with the computer on stands so until the computer's own list or the row's end says otherwise, and the page's reads go on for it.
-    if (listed) this.#queued = rows.map((row) => { const seen = this.#queued.find((one) => one.id === row.id); return list.asleep && seen !== undefined && ON.includes(seen.stands) ? { ...row, stands: seen.stands } : row; });
+    if (left.length > 0) void this.ports.changed(left.flatMap((row) => ((row.act === "update" || row.act === "install") && list.ends?.some((end) => end.op === row.act && end.ok && end.source === row.source) ? npmNameOf(row.source) ?? [] : [])), list.packages.length);
+    // The rows as this read says them, to know next time what left: where a row stands is the list's word, a kept list's included.
+    if (listed) this.#queued = rows;
     // cx's computer runs what the queue holds one by one and says each only to a read: on, with something in the queue that has not
-    // failed, the list is read again as often as a click of the page's is, until it no longer says so, or until the queue has stood
-    // unchanged as long as a click is waited for, when the next opening reads it. Off or starting there is no list to read, and the
-    // start's end reads it, whether or not anyone looks at the page.
+    // failed, the list is read again as often as a click of the page's is, until it no longer says so. Off, the list is the one the
+    // platform kept, where nothing runs and nothing changes, and it is not read again; starting, it is, and the start's end reads the
+    // computer's own, whether or not anyone looks at the page.
     clearTimeout(this.#queueTimer);
-    const runs = (listed && this.#rows().some((row) => row.stands !== "failed")) || (this.#owed && this.#on());
+    // An item's end, a removal's included, is read again until the list is the computer's own: a kept list can still name what has gone.
+    const ends = listed && this.#on() && (list.asleep === true || (list.waiting ?? []).length > 0);
+    const runs = (listed && this.#power() !== "off" && this.#rows().some((row) => row.stands !== "failed")) || (this.#owed && this.#on()) || ends;
     if (runs) this.#again();
+    if (listed) this.#watched();
     if (listed || this.#underWay()) this.ports.listRead?.();
     this.draw();
     // Whether the list is the computer's or the one the platform kept changes the sidebar's words, which are drawn where the app draws.
@@ -713,10 +747,11 @@ export class PluginsPage {
     const from = this.#route;
     if (moved && from.kind === "home" && route.kind !== "home") this.#listAt = { key: JSON.stringify(from), top: this.element.parentElement?.scrollTop ?? 0, left: "", sought };
     if (moved && from.kind !== "home" && route.kind === "home" && this.#listAt !== undefined) this.#listAt = { ...this.#listAt, left: this.#addressOf(from) };
-    // A removal lands on the list by its own rule, which places the keyboard once the list read after it answers.
-    const returned = moved && route.kind === "home" && from.kind !== "home" && this.#removed === undefined && this.#listAt?.key === JSON.stringify(route) ? this.#listAt : undefined;
-    // Back on the list a record was opened from, its search is as it was left, and so are its results.
-    if (returned !== undefined && named === undefined) this.#sought = returned.sought;
+    // Back on the list a record was opened from, its search is as it was left, and so are its results, a removal's landing included.
+    const back = moved && route.kind === "home" && from.kind !== "home" && this.#listAt?.key === JSON.stringify(route) ? this.#listAt : undefined;
+    if (back !== undefined && named === undefined) this.#sought = back.sought;
+    // A removal places the keyboard by its own rule, once the list read after it answers; any other return comes back to the card left.
+    const returned = this.#removed === undefined ? back : undefined;
     // Another kind or order on the bar is the same page: it does not go back to the top, though its lists start under the bar again.
     const resorted = moved && route.kind === "home" && from.kind === "home" && JSON.stringify({ ...route, third: undefined }) === JSON.stringify({ ...from, third: undefined });
     const left = moved && (route.kind !== from.kind || (route.kind === "home" && from.kind === "home" ? route.view !== from.view : "id" in route && "id" in from && route.id !== from.id));
@@ -856,8 +891,10 @@ export class PluginsPage {
     this.#menus.clear();
     this.#drawPage();
     if (opened !== undefined) this.#menus.get(opened)?.open();
-    this.#inChat = this.#inChat.filter((one) => !one.was || one.box.isConnected);
-    for (const one of this.#inChat) if (one.box.isConnected) { one.was = true; one.draw(); }
+    // Shown, the page has put the chat aside, its plugin cards with it: their rows are drawn as they stand, to be in the chat when it is back.
+    const aside = this.element.isConnected === true;
+    if (!aside) this.#inChat = this.#inChat.filter((one) => !one.was || one.box.isConnected);
+    for (const one of this.#inChat) if (aside || one.box.isConnected) { one.was = true; one.draw(); }
   }
 
   /**
@@ -866,7 +903,7 @@ export class PluginsPage {
    * chevron opens the row to the description whole, the facts Discover's card prints and the way to its page. The first Install pressed
    * is `heard.pressed`'s, before the page's own install; with every name read and none drawn, `heard.none` is told.
    */
-  /** cx's computer's power as the chat's rows were last drawn: where it moves, they are drawn again, their keys held off or let go. */
+  /** cx's computer's power as the chat's rows were last drawn: where it moves, they are drawn again. */
   #chatPower: Power | undefined;
   powered(): void {
     const now = this.#power();
@@ -890,13 +927,14 @@ export class PluginsPage {
       if (at !== undefined) box.querySelector<HTMLElement>(`[data-focus="${CSS.escape(at)}"]`)?.focus();
     };
     this.#inChat.push({ box, draw, was: false });
-    if (!this.#asked) void this.load();
+    // A card drawn where what is installed is not known asks for it, as the page does when it is opened, unless a read is already out.
+    if (!this.#asked || (!this.#listAnswered() && this.#loads === this.#drawn)) void this.load();
     draw();
     return box;
   }
 
   /** One row of a plugin card: the chevron, mark, name and line as one press that opens it, then the page's control; opened, what Discover's card says of it. */
-  #chatRow(name: string, plugin: Plugin, open: Set<string>, draw: () => void, pressed?: () => void): HTMLElement {
+  #chatRow(name: string, plugin: Plugin, open: Set<string>, draw: () => void, pressed?: Pressed): HTMLElement {
     const say = this.ports.say;
     const language = this.ports.language();
     const about = this.#about(plugin);
@@ -1046,10 +1084,10 @@ export class PluginsPage {
   #context(item: Item | undefined): ItemContext {
     const held = this.#held;
     return {
-      held, power: () => this.#power(), queued: (one: Item) => this.#inQueue(one), failedRow: (plugin: Plugin) => this.#failedRow(plugin), inQueue: (plugin: Plugin) => this.#updateHeld(plugin), kept: this.#kept, standing: (one: Item) => this.#standing(one), modelsUnread: this.#modelsUnread, sourcesUnread: this.#sourcesUnread, ...(this.#why !== undefined ? { unreadSaid: { key: this.#unreadSaid(), retry: this.#retry }, unreadSays: this.#unreadElsewhere() } : {}), backend: this.ports.backend, cards: this.ports.cards, language: this.ports.language(), money: this.#money, ...this.#rule, say: this.ports.say, ask: this.ports.ask,
+      held, power: () => this.#power(), wake: () => this.#open(), queued: (one: Item) => this.#inQueue(one), failedRow: (plugin: Plugin) => this.#failedRow(plugin), inQueue: (plugin: Plugin) => this.#updateHeld(plugin), kept: this.#kept, standing: (one: Item) => this.#standing(one), modelsUnread: this.#modelsUnread, sourcesUnread: this.#sourcesUnread, ...(this.#why !== undefined ? { unreadSaid: { key: this.#unreadSaid(), retry: this.#retry }, unreadSays: this.#unreadElsewhere() } : {}), backend: this.ports.backend, cards: this.ports.cards, language: this.ports.language(), money: this.#money, ...this.#rule, say: this.ports.say, ask: this.ports.ask,
       reload: async () => { const removed = this.#removed; await this.load(); if (removed !== undefined && removed === this.#removed) { removed.read = true; this.#keyboardLands(); } void this.ports.changed(); }, row: (plugin: Plugin) => this.#row(plugin, plugin.section), tile: (item, big) => tile(item, big, this.ports.language()), back: this.#back(),
-      head: (plugin: Plugin) => this.#head(plugin, `card ${href.item(plugin)}`), land: (words: string) => { if (words !== "") this.#tell(words); this.#removed = { at: item === undefined ? "" : href.item(item), read: false }; const from = this.#list0; location.hash = from?.kind === "home" ? href.home(from.view, from.filter, from.shelf) : "#/plugins"; }, tell: (words: string, about?: About, failed = false) => this.#tellAway(words, about, failed),
-      list: (names: readonly string[]) => this.#list(names), ...this.#balance(), doing: this.#doing, features: this.#features, help: this.ports.backend.links.help, ended: this.#ended,
+      head: (plugin: Plugin) => this.#head(plugin, `card ${href.item(plugin)}`), land: (words: string) => { if (words !== "") this.#tell(words); this.#removed = { at: item === undefined ? "" : href.item(item), read: false }; const from = this.#list0; location.hash = from?.kind === "home" ? this.#listHref(from) : "#/plugins"; }, tell: (words: string, about?: About, failed = false) => this.#tellAway(words, about, failed),
+      list: (names: readonly string[]) => this.#list(names), ...this.#balance(), doing: this.#doing, help: this.ports.backend.links.help, ended: this.#ended,
       announce: this.ports.announce,
       update: (plugins: readonly Plugin[], at: string) => { void this.#update(plugins, at); },
     };
@@ -1123,7 +1161,12 @@ export class PluginsPage {
     return failureToast(this.ports.say, this.ports.language(), (names) => this.#list(names), this.#held, about, about === undefined ? undefined : this.#doing.failed(about.item), plain);
   }
   /** Says words in the toast for as long as they take to read; words that report a failure or name an act stay longer. */
-  #tell(words: string, asks = false): void { this.#toast.tell(words, asks); }
+  #tell(words: string, asks = false, act?: ToastAct): void { this.#toast.tell(words, asks, act); }
+
+  /** A list's own address: its view, kind and order, as the seller left it. */
+  #listHref(from: HomeRoute): string {
+    return from.view === "discover" && from.shelf !== undefined ? href.shelf(from.shelf, from.third?.order ?? THIRD.order) : from.third === undefined ? href.home(from.view, from.filter, from.shelf) : href.third(from.third);
+  }
 
   /** Where a record's back link goes: the record before it on the trail, named; else the list it was opened from, named as the Plugins page; else Discover. */
   #back(): { readonly href: string; readonly name: string } {
@@ -1132,7 +1175,7 @@ export class PluginsPage {
     if (from === undefined) return { href: "#/plugins/discover", name: this.#say("pl.discover") };
     // The way back names the view it goes to, Discover or Yours; the list's kind and order are part of where the seller was, as browser
     // Back keeps them.
-    if (from.kind === "home") return { href: from.view === "discover" && from.shelf !== undefined ? href.shelf(from.shelf, from.third?.order ?? THIRD.order) : from.third === undefined ? href.home(from.view, from.filter, from.shelf) : href.third(from.third), name: this.#say(from.view === "yours" ? "pl.yours" : "pl.discover") };
+    if (from.kind === "home") return { href: this.#listHref(from), name: this.#say(from.view === "yours" ? "pl.yours" : "pl.discover") };
     const item = from.kind === "plugin" ? this.#plugin(from.id, from.npm) : this.#held.catalogue.bundles.find((one) => one.id === from.id);
     if (item === undefined) return { href: "#/plugins/discover", name: this.#say("pl.discover") };
     return { href: `${href.item(item)}${from.tab === undefined ? "" : `/${from.tab}`}`, name: this.#name(item) };
@@ -1186,20 +1229,21 @@ export class PluginsPage {
   /** While the reads are out, the bar stands and the body draws the shelves' shape: Discover's cards, Yours' rows. */
   #shelves(route: HomeRoute): readonly Child[] {
     if (!this.#loaded) return [route.view === "discover" ? cardsShape(this.#say("stream.loading"), route.shelf !== undefined ? 1 : SHELVES[route.filter].length) : rowsShape(this.#say(this.#listing()))];
-    return route.view === "discover" ? this.#discover(route) : this.#yours(route.filter);
+    // Ours read in part or not at all is the page's state, not a view's: said once, at the body's head, in every view of Discover and Yours.
+    return [this.#oursUnread(), ...(route.view === "discover" ? this.#discover(route) : this.#yours(route.filter))];
   }
   /**
    * What is held could not be read: said once, the same on Discover and Yours, with one way to read again; where cx's computer is off, that
    * it shows when the computer starts, with no way to read again, since a read answers the same until then.
    */
-  #unreadLine(): HTMLElement {
+  #unreadLine(key = this.#unreadSaid(), retry = this.#retry): HTMLElement {
     // The list on its way is said to a screen reader alone: the cards beside it already stand with neither + nor ✓.
-    if (this.#why === "listing" || (this.#readingAgain && this.#waits.has("read-again"))) return skeleton(this.#say(this.#listing()));
-    const said = `${this.ports.language()} ${this.#unreadSaid()} ${this.#retry}`;
+    if (this.#why === "listing" || this.#readingAgain !== undefined) return skeleton(this.#say(this.#listing()));
+    const said = `${this.ports.language()} ${key} ${retry}`;
     if (this.#unreadKept?.said === said) return this.#unreadKept.line;
     // The chat's line for an account without a computer has its way to 订阅, a link as the chat draws it.
-    const line = h("div", { class: "pl-empty pl-unread", role: "status" }, h("p", { class: "f-empty" }, ...linked(this.#say(this.#unreadSaid()), OFFER)),
-      this.#retry && h("button", { type: "button", class: "pl-retry", onclick: this.#waits.press("read-again", () => this.#readAgain()) }, this.#say("pl.tryAgain")));
+    const line = h("div", { class: "pl-empty pl-unread", role: "status" }, h("p", { class: "f-empty" }, ...linked(this.#say(key), OFFER)),
+      retry && h("button", { type: "button", class: "pl-retry", onclick: this.#waits.press("read-again", () => this.#readAgain()) }, this.#say("pl.tryAgain")));
     this.#unreadKept = { said, line };
     return line;
   }
@@ -1208,7 +1252,7 @@ export class PluginsPage {
    * off; or that the read failed.
    */
   #unreadSaid(): StringKey {
-    if (!this.#on() && this.#why !== "listing" && this.#why !== "pending") return "pl.unreadAsleep";
+    if (!this.#on() && this.#why !== undefined && this.#why !== "listing" && this.#why !== "pending") return "pl.unreadAsleep";
     switch (this.#why) {
       case "listing": return this.#listing();
       case "pending": return "box.closedFree";
@@ -1224,9 +1268,10 @@ export class PluginsPage {
   async #readAgain(): Promise<void> {
     // The pressed line goes with its turning button: the list's place says it is on its way until the read ends.
     this.#unreadKept = undefined;
-    this.#readingAgain = true;
+    const mine = this.load();
+    this.#readingAgain = mine;
     this.draw();
-    await this.load();
+    await mine.finally(() => { if (this.#readingAgain === mine) { this.#readingAgain = undefined; this.draw(); } });
     const into = this.#retry ? this.element.querySelector<HTMLElement>("button.pl-retry") : this.element.querySelector<HTMLElement>(".pl-body a, .pl-body button");
     into?.focus();
   }
@@ -1237,9 +1282,9 @@ export class PluginsPage {
    * that read did not answer.
    */
   #whole(item: Item): boolean | undefined {
-    const models = this.#modelsUnread && this.#features.modelPlugins;
+    const models = this.#modelsUnread;
     if (isBundle(item) ? !this.#listAnswered() || (models && installsOf(this.#held, item).some((one) => one.model !== undefined)) : item.model === undefined ? !this.#listAnswered() : models) return undefined;
-    return isBundle(item) ? holds(this.#held, item) : installed(this.#held, item);
+    return isBundle(item) ? whole(this.#held, item) : installed(this.#held, item);
   }
   /** Where a record stands: ✓ where it is held, waiting where the queue holds its install, else absent; unknown where its read did not answer. */
   #standing(item: Item): Whereabouts | undefined {
@@ -1249,9 +1294,11 @@ export class PluginsPage {
     return whole === undefined ? undefined : "absent";
   }
   /** The box's own list answered: neither a failed read nor the platform's queue alone (`unlisted`) says what is installed. */
-  #listAnswered(): boolean { return this.#why === undefined && this.#listRead?.unlisted !== true; }
+  #listAnswered(): boolean { return this.#why === undefined && this.#listed?.unlisted !== true; }
+  /** The page or a plugin card in the chat is in the document: a read the computer held back is asked again for whichever draws a key. */
+  #onScreen(): boolean { return this.element.isConnected !== false || this.#inChat.some((one) => one.box.isConnected); }
   /** What a record's page is drawn from beside what is held, so that a read answering otherwise draws it again. */
-  /** What a record page draws from beside the world: the reads, and the power its plugin keys are held off by. */
+  /** What a record page draws from beside the world: the reads, and the power. */
   #reads(): string { return `${this.#why ?? ""} ${this.#listAnswered()} ${this.#modelsUnread} ${this.#sourcesUnread} ${this.#power()}`; }
   /** The plugin a source names, from the catalogue or npm's gallery. */
   #ofSource(source: string): Plugin | undefined {
@@ -1263,14 +1310,24 @@ export class PluginsPage {
    */
   /** cx's computer: the page's own word on it, never read from a list, which a computer that never answered one keeps none of. */
   #power(): Power { return this.ports.power?.() ?? "on"; }
-  /** The one power decision every door reads: a change to the plugins is sent, and Yours drawn, only with cx's computer on. */
+  /** The one power decision every door reads: a change to the plugins is sent only with cx's computer on, a press while not on starting it first. */
   #on(): boolean { return this.#power() === "on"; }
-  #heldWhy(item: Item): string | undefined { return heldWhy(this.#power(), item, (key) => this.#say(key)); }
-  /** `key` held off while cx's computer is not on (`heldWhy`); else as it was drawn. */
-  #heldKey<T extends HTMLElement>(item: Item, key: T): T { const why = this.#heldWhy(item); return why === undefined ? key : heldOff(key, why); }
 
-  /** The list the queue is read from: one that carries no word of clicks says nothing of it, and the last that did stands. */
-  #queueList(): PackageList | undefined { return this.#listed?.waiting === undefined ? this.#worded ?? this.#listed : this.#listed; }
+  /**
+   * cx's computer switched on for a press, by 开机's own road: one start, whoever asked for it, and one answer for every press that waits on
+   * it. One that does not come on drops them, each key as it was, and the page's own line says why, once.
+   */
+  #opening: Promise<boolean> | undefined;
+  #open(): Promise<boolean> {
+    return this.#opening ??= (this.ports.wake?.() ?? Promise.resolve(false)).then((on) => {
+      const why = on ? undefined : this.ports.offWhy?.();
+      if (why !== undefined) this.#tell(this.#say(why.key), true, why.act);
+      return on;
+    }).finally(() => { this.#opening = undefined; });
+  }
+
+  /** The list the queue is read from: the newest read, one that carries no word of clicks saying nothing waits until the next does. */
+  #queueList(): PackageList | undefined { return this.#listed; }
 
   /** Whether Update is held back for a plugin, by the queue and the list it is read from. */
   #updateHeld(plugin: Plugin, rows: readonly QueueRow[] = this.#rows()): boolean { return updateHeld(this.#queueList(), rows, plugin, sourceFor(this.#held, plugin)); }
@@ -1280,29 +1337,45 @@ export class PluginsPage {
     if (this.#why !== undefined || listed === undefined) return [];
     const answered = this.#answered;
     const list = answered !== undefined && answered.at > (this.#heardAt.get(listed) ?? 0) ? { ...listed, waiting: answered.waiting } : listed;
-    return queueOf(list, (source) => this.#ofSource(source), { installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)) });
+    // Where a row stands is the list's word alone: a click the platform answered 取消 had started runs by the next read that says so.
+    return queueOf(list, (source) => this.#ofSource(source), { installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)), on: this.#on() });
   }
   /** The queue as the newest list says it, for the chat. */
   queue(): readonly QueueRow[] { return this.#rows(); }
+  /**
+   * The plugins whose install the list says ended well: in, though the packages it was answered with can be the older ones still, until
+   * the next read names them.
+   */
+  landed(): readonly string[] { return this.#why !== undefined ? [] : (this.#queueList()?.ends ?? []).flatMap((end) => (end.ok && end.op === "install" ? this.#ofSource(end.source)?.id ?? [] : [])); }
+  /** The newest read of the installed list failed: the queue, and so what was pressed, is not known until a read answers. */
+  get listFailed(): boolean { return this.#why === "failed"; }
+  /** Where a pressed install stands by the queue's read: in the queue and not failed, landed, or neither, as one that failed or was taken back. */
+  installStands(item: Item): "coming" | "landed" | undefined {
+    return this.#installRows(item).length > 0 ? "coming" : this.landed().includes(item.id) ? "landed" : undefined;
+  }
+  /** `hash` names another view than the one shown, which is about to be shown: what stands here is not that view's. */
+  behind(hash: string): boolean { return JSON.stringify(route(hash) ?? HOME) !== JSON.stringify(this.#route); }
   /** The feature card's 更新 is being sent, until the list read after its last write. */
   #sending = false;
   /** Something was under way and the newest read, failed, refused or answered in part, does not say where it stands. */
   #owed = false;
   /** The newest list that answered holds something in the queue, or where it stands or a press of the feature card's is not heard of yet. */
   #underWay(): boolean { return this.#queued.length > 0 || this.#owed || this.#sending; }
-  /** The list is read again at the page's pace, within the queue's bound; a load that throws is one more read that failed. */
+  /** The list is read again at the page's pace; a load that throws is one more read that failed. */
   #again(): void {
-    if (Date.now() - this.#queuedSince < WAIT_BOUND_MS) this.#queueTimer = setTimeout(() => { void this.load().catch(() => this.#again()); }, REREAD_MS);
+    this.#queueTimer = setTimeout(() => { void this.load().catch(() => this.#again()); }, REREAD_MS);
   }
-  /** Where a row of the queue stands cannot be read: the computer is not on, or no read has said it past the queue's bound. */
-  lost(): boolean { return !this.#on() || (this.#owed && Date.now() - this.#queuedSince >= WAIT_BOUND_MS); }
+  /** The newest list answered is cx's computer's own, not the one the platform kept of it: what it says runs, runs now. */
+  get computerListed(): boolean { return this.#listAnswered() && this.#listed?.asleep === false; }
+  /** Where a row of the queue stands cannot be read: the computer is not on. */
+  lost(): boolean { return !this.#on(); }
   /**
    * What the feature card at the end of the chat reads and does, once the page has read the world whole: the held bundles, the updates
    * Update offers, the queue, and the presses the page's own controls make.
    */
   feature(): FeatureWorld | undefined {
     // The card reads what is held, the updates and the queue together: it is offered only where the list, the queue and the model plugins answered.
-    if (!this.#loaded || this.#early || !this.#listAnswered() || (this.#modelsUnread && this.#features.modelPlugins)) return undefined;
+    if (!this.#loaded || this.#early || !this.#listAnswered() || this.#modelsUnread || !this.#on()) return undefined;
     return {
       held: this.#held, rows: this.#rows(), updates: updatesOffered(this.#updates()), sending: this.#sending,
       head: (plugin, focus) => this.#head(plugin, focus), tile: (item) => tile(item, false, this.ports.language()), name: (item) => this.#name(item), list: (names) => this.#list(names),
@@ -1310,20 +1383,28 @@ export class PluginsPage {
       update: async (plugins) => {
         if (!this.#on()) return false;
         this.#sending = true;
-        this.#queuedSince = Date.now();
         return new Promise<boolean>((answer) => {
           const first = (): void => { answer(true); void this.load().then(() => this.ports.changed()); };
-          void sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins, first)
+          void sendUpdates(this.ports.backend, linkedBy(this.#held, this.#theirUses), this.#doing, plugins, this.#updateWritten, first)
             .then((added) => { answer(added); return this.load(); }).then(() => { this.#sending = false; return this.ports.changed(); });
         });
+      },
+      // A dropped plugin goes by the remove card's own removal with no card to press, one at a time, each answered at its write; the
+      // card says what its press did, so the removal's own end says nothing more.
+      remove: async (plugins, kept) => {
+        for (const plugin of plugins) {
+          const cards = this.#cards(undefined, false, undefined, true);
+          if (!(await remove({ ...cards, run: (work, _told, failed, about) => cards.run(work, "", failed, about) }, plugin, true, kept))) return false;
+        }
+        return true;
       },
       cancel: (row) => this.#cancel(row),
       shown: async (bundle) => { await Promise.resolve().then(() => this.ports.backend.showBundle(bundle.id)).catch(() => undefined); },
       words: (words) => this.#words(words), ask: (sentence) => this.ports.ask(sentence, [sentence.length, sentence.length]),
     };
   }
-  /** 重试 pressed elsewhere than the page, under a message in the chat. */
-  retry(row: QueueRow): Promise<void> { return this.#retryRow(row); }
+  /** 重试 pressed elsewhere than the page, under a message in the chat: a refusal is told where it was pressed, by `tell`. */
+  retry(row: QueueRow, tell: (words: string) => void): Promise<void> { return this.#retryRow(row, tell); }
   /** What cx's computer installs or updates now, for the line above the message box: the queue's running row, by the newest list. */
   installing(): { readonly name: string; readonly act: "install" | "update" } | undefined {
     const row = this.lost() ? undefined : runningRow(this.#rows());
@@ -1332,26 +1413,39 @@ export class PluginsPage {
   #queueContext(): QueueContext {
     return {
       say: this.ports.say, language: this.ports.language(), head: (plugin, focus) => this.#head(plugin, focus),
-      cancel: (row) => void this.#cancel(row), retry: (row) => void this.#retryRow(row), member: this.#held.member === true,
+      cancel: (row) => void this.#waits.run(`cancel ${rowKey(row)}`, () => this.#cancel(row), placed(this.element, cancelPlace(row))),
+      cancelling: (row, control) => this.#waits.ring(`cancel ${rowKey(row)}`, control),
+      retry: (row) => void this.#retryRow(row), member: this.#held.member === true, busy: (plugin) => this.#doing.busy(plugin),
     };
   }
   /**
    * 取消: a row that waits takes its click back, a failed one its failure, and the row leaves; nothing is said but to a screen reader,
    * and the keyboard goes to the next row's 取消, else the one before it, else the page's heading. A click the computer has begun stays,
-   * drawn as it runs; one the platform could not take back stays as it was.
+   * drawn as it runs; one the platform could not take back stays as it was, and the toast says so.
    */
+  /** × on a row's failed removal: the platform forgets the end, as a failed install's × has it, and the keyboard goes to the row's ⋮. */
+  async #putAway(plugin: Plugin): Promise<void> {
+    const source = sourceFor(this.#held, plugin);
+    try { if (source !== undefined) await this.ports.backend.forgetFailure(source); } catch { this.#tell(this.#say("pl.toastNotDone"), true); return; }
+    this.#doing.forget(href.item(plugin));
+    await this.load();
+    void this.ports.changed();
+    placed(this.element, `more ${href.item(plugin)}`)?.focus({ preventScroll: true });
+  }
   async #cancel(row: QueueRow): Promise<void> {
     const rows = this.#rows();
     const at = rows.findIndex((one) => one.act === row.act && one.source === row.source);
     const next = rows[at + 1] ?? rows[at - 1];
     let gone = false;
+    let started = false;
     try {
       if (row.stands === "failed") { await this.ports.backend.forgetFailure(row.source); gone = true; }
-      else if (row.id !== undefined) gone = (await this.ports.backend.cancelClick(row.id)) !== "started";
-    } catch { gone = false; }
+      else if (row.id !== undefined) { started = (await this.ports.backend.cancelClick(row.id)) === "started"; gone = !started; }
+    } catch { gone = false; this.#tell(this.#say("pl.toastNotDone"), true); }
     await this.load();
     void this.ports.changed();
-    if (!gone) { placed(this.element, cancelPlace(row))?.focus({ preventScroll: true }); return; }
+    // A row that runs offers no 取消: the keyboard goes to the row itself.
+    if (!gone) { (started ? placed(this.element, `queue ${row.act} ${row.source}`) : placed(this.element, cancelPlace(row)))?.focus({ preventScroll: true }); return; }
     this.ports.announce(this.#say(row.act === "update" ? "pl.q.cancelledUpdate" : "pl.q.cancelledInstall", { name: this.#name(row.plugin) }));
     ((next === undefined ? undefined : placed(this.element, cancelPlace(next))) ?? placed(this.element, HEADING))?.focus({ preventScroll: true });
   }
@@ -1359,24 +1453,45 @@ export class PluginsPage {
    * 重试: a new click, so the row goes to the queue's end and waits its turn as a new press would, and is said as every press is; the
    * keyboard follows it. An install is pressed again as Install is, its card asked again; an update as Update is.
    */
-  async #retryRow(row: QueueRow): Promise<void> {
+  async #retryRow(row: QueueRow, tell = (words: string): void => { this.#tell(words, true); }): Promise<void> {
     if (row.act === "install") { await install(this.#cards(row.plugin), row.plugin); (placed(this.element, `queue ${row.act} ${row.source}`) ?? placed(this.element, retryPlace(row)))?.focus({ preventScroll: true }); return; }
-    if (!this.#on()) return;
+    // 重试 turns from the press until the queue is read again: through the computer's start where it is off, the update's write, and the read.
+    const waits = this.#doing.hold([row.plugin], "update");
+    const on = this.#on() || await this.#open();
+    waits.came(on);
+    if (!on) return;
     try {
       await this.ports.backend.updatePackage(row.source);
       this.#tell(this.#say("pl.q.added"));
-    } catch { /* The row stays failed, its 重试 where it was. */ }
+    } catch (error) {
+      // The row stays failed, its 重试 where it was, and the surface pressed says this press was refused too.
+      tell(updateRefused(this.ports.say, this.ports.language(), this.#held, row.plugin, refusalOf(error)));
+    }
     await this.load();
+    waits.over();
     void this.ports.changed();
     (placed(this.element, `queue ${row.act} ${row.source}`) ?? placed(this.element, retryPlace(row)))?.focus({ preventScroll: true });
   }
   /** A shelf's count, drawn once the world is read whole: until then what the shelf holds can still change. */
   /** A shelf's count, drawn only once the page holds ours whole: a list still being read is not counted as if it were all. */
   #count(n: number): Child { return !this.#early && this.#held.catalogue.oursRead === undefined && h("span", { class: "count" }, String(n)); }
-  /** Where ours could not be read, Discover and Yours say so, with Try again, rather than drawing one of ours as someone else's. */
-  #oursUnread(said = this.#held.catalogue.oursRead === "failed"): Child {
+  /**
+   * Where ours could not be read, or were read in part, Discover and Yours say so, with Try again, rather than drawing one of ours as
+   * someone else's or leaving the part standing as if it were all: the line stays until a read answers whole.
+   */
+  #oursUnread(said = this.#held.catalogue.oursRead !== undefined): Child {
     return said && h("div", { class: "pl-empty", role: "status" }, h("p", { class: "f-empty" }, this.#say("pl.npm.unreachable")),
-      this.#waits.ring("ours-again", h("button", { type: "button", "data-focus": "ours-again", onclick: this.#waits.press("ours-again", () => this.load()) }, this.#say("pl.tryAgain"))));
+      this.#waits.ring("ours-again", h("button", { type: "button", "data-focus": "ours-again", onclick: this.#waits.press("ours-again", () => this.#oursAgain()) }, this.#say("pl.tryAgain"))));
+  }
+  /** Where the packages made for ComChatX by someone else could not be read: said in ComChatX's section, with Try again, which reads them again. */
+  #madeUnread(): Child {
+    return this.#made?.state === "failed" && h("div", { class: "pl-empty", role: "status" }, h("p", { class: "f-empty" }, this.#say("pl.us.unread")),
+      this.#waits.ring("made-again", h("button", { type: "button", "data-focus": "made-again", onclick: this.#waits.press("made-again", async () => { await this.#readMade(); this.draw(); }) }, this.#say("pl.tryAgain"))));
+  }
+  /** Try again under ours unread: the catalogue kept is let go, so the load reads ours anew. */
+  #oursAgain(): Promise<void> {
+    void this.ports.backend.catalogue(true).catch(() => undefined);
+    return this.load();
   }
   #shown(items: readonly Item[]): readonly Item[] { return items.filter((item) => matches(item, this.ports.language(), this.#sought)); }
 
@@ -1385,10 +1500,10 @@ export class PluginsPage {
     return [h("p", { class: "back" }, h("a", { href: "#/plugins" }, `← ${this.#say("nav.plugins")}`)), h("p", { class: "quiet" }, this.#say("pl.unknown"))];
   }
 
-  /** A list's address with nothing at it: a filter or a shelf of bundles where none is offered, or shelves of Discover that offer nothing. */
+  /** A list's address with nothing at it: shelves of Discover that offer nothing. */
   #bare(route: HomeRoute): boolean {
-    if (!this.#features.bundles && (route.filter === "bundles" || route.shelf === "bundles")) return true;
-    return route.view === "discover" && (route.shelf !== undefined ? [route.shelf] : SHELVES[route.filter]).every((shelf) => offered(this.#held, shelf).length === 0);
+    // Ours read in part or not at all cannot say an address holds nothing: the list is drawn, with the line that says so.
+    return route.view === "discover" && this.#held.catalogue.oursRead === undefined && (route.shelf !== undefined ? [route.shelf] : SHELVES[route.filter]).every((shelf) => offered(this.#held, shelf).length === 0);
   }
 
   /** That nothing matches is said of the words typed, and only where some were. */
@@ -1435,16 +1550,18 @@ export class PluginsPage {
     const section = (...body: readonly Child[]): HTMLElement => h("section", { class: "pl-section", "aria-labelledby": "pl-sec-ours" }, h("h2", { class: "pl-section-title", id: "pl-sec-ours" }, this.#say("pl.section.ours")), ...body);
     if (bar.kind !== "all") {
       const items = this.#shown(inOrder(SHELVES.plugins.filter((shelf) => shelf !== "models").flatMap((shelf) => this.#upper(shelf)).filter((item) => ofKind(item, bar.kind)), bar.order, this.ports.language()));
-      return items.length > 0 && section(h("div", { class: "pl-cards" }, ...items.flatMap(card)));
+      // A read of the packages made for ComChatX that failed stands under every kind: what it would add is not known.
+      const unread = this.#madeUnread();
+      return (items.length > 0 || unread !== false) && section(unread, items.length > 0 && h("div", { class: "pl-cards" }, ...items.flatMap(card)));
     }
     const lists = SHELVES[route.filter].map((shelf) => ({ shelf, items: this.#shown(inOrder(this.#upper(shelf), bar.order, this.ports.language())) })).filter((one) => one.items.length > 0);
     const banner = bannerOf(held);
     const showBanner = banner !== undefined && !searching && route.filter !== "plugins";
-    const unread = this.#oursUnread();
+    const unread = this.#madeUnread();
     if (lists.length === 0 && !showBanner && unread === false) return false;
     return section(
-      unread,
       showBanner && this.#banner(banner),
+      unread,
       ...lists.map(({ shelf, items }) => h("section", { class: "pl-shelf" },
         h("div", { class: "pl-shelf-head" },
           h("h3", {}, this.#say(`pl.shelf.${shelf}`), this.#count(items.length)),
@@ -1457,8 +1574,10 @@ export class PluginsPage {
   #shelfWhole(shelf: Shelf, bar: Third): readonly Child[] {
     const items = this.#shown(inOrder(this.#upper(shelf), bar.order, this.ports.language()));
     const back = h("p", { class: "back" }, h("a", { href: bar.order === THIRD.order ? "#/plugins/discover" : href.third({ kind: "all", order: bar.order }) }, `← ${this.#say("pl.discover")}`));
-    if (items.length === 0) return [back, this.#unreadElsewhere() && this.#unreadLine(), this.#sought.trim() !== "" && this.#nothing()];
-    return [back, this.#unreadElsewhere() && this.#unreadLine(), h("section", { class: "pl-shelf" },
+    // Where the packages made for ComChatX could not be read, a shelf may lack some: its line says so, and nothing is said to match none.
+    const unread = this.#madeUnread();
+    if (items.length === 0) return [back, this.#unreadElsewhere() && this.#unreadLine(), unread !== false ? unread : this.#sought.trim() !== "" && this.#nothing()];
+    return [back, this.#unreadElsewhere() && this.#unreadLine(), unread, h("section", { class: "pl-shelf" },
       h("div", { class: "pl-shelf-head" }, h("h2", {}, this.#say(`pl.shelf.${shelf}`), this.#count(items.length))),
       h("div", { class: "pl-cards" }, ...items.flatMap((item) => [this.#card(item), ...this.#under(item)])))];
   }
@@ -1480,7 +1599,7 @@ export class PluginsPage {
     return h("div", { class: "pl-npm-bar" }, kind, sort.button);
   }
 
-  /** The packages made for ComChatX by someone else, every step of them; the page is drawn again once they answer. A read that fails draws none, and is read again at the next visit. */
+  /** The packages made for ComChatX by someone else, every step of them; the page is drawn again once they answer. A read that fails is said in ComChatX's section, and is read again at Try again or the next visit. */
   async #readMade(): Promise<void> {
     this.#made = { packages: [], declared: new Map(), unread: [], state: "loading" };
     const packages: NpmListed[] = [];
@@ -1500,7 +1619,7 @@ export class PluginsPage {
       this.#made = { packages: [], declared: new Map(), unread: [], state: "failed" };
     }
     if (this.#made.packages.length > 0) { this.draw(); if (this.#route.kind === "home" && this.#route.view === "discover") this.#seek(); }
-    if (this.#made.state === "failed") this.#made = undefined;
+    else if (this.#made.state === "failed") this.draw();
   }
 
   /**
@@ -1595,7 +1714,7 @@ export class PluginsPage {
             // A press installs where the seller stands, as a card's + does; while it is written down the button turns and takes no press.
             : whole === false && this.#held.member !== true && (busy !== undefined
               ? h("button", { type: "button", class: "primary pl-busy", "aria-disabled": "true", "aria-busy": "true", "aria-label": this.#say(`pl.doing.${busy.act}Name`, { name: this.#name(bundle) }), "data-focus": BANNER_ACT }, spinner())
-              : this.#heldKey(bundle, h("button", { type: "button", class: "primary", "data-focus": BANNER_ACT, "data-card": cardFor(this.#held, "install", bundle), onclick: this.#heldWhy(bundle) === undefined ? () => void install(this.#cards(bundle, false, BANNER_ACT), bundle) : undefined }, `+ ${this.#say("pl.install")}`))),
+              : h("button", { type: "button", class: "primary", "data-focus": BANNER_ACT, "data-card": cardFor(this.#held, "install", bundle), onclick: () => void install(this.#cards(bundle, false, BANNER_ACT), bundle) }, `+ ${this.#say("pl.install")}`)),
           h("a", { class: "button", href: href.item(bundle) }, this.#say("pl.view")))),
       this.#bannerArt(bundle));
   }
@@ -1705,35 +1824,34 @@ export class PluginsPage {
    * A card's +, ✓ or the click still out, standing where + was, in words; ✓ is drawn once the world read again says it is installed, or
    * at once for an install that waits for cx's computer.
    */
-  #act(item: Item, pressed?: () => void, pill = false): readonly Child[] {
+  #act(item: Item, pressed?: Pressed, pill = false): readonly Child[] {
     const whole = this.#whole(item);
     const busy = this.#doing.busy(item);
     const name = this.#say("pl.installName", { name: this.#name(item) });
     // While what is installed is still being read, the place of + or ✓ draws its shape, as a card not read yet does.
     const waiting = this.#why === "listing" ? [block(h("span", { class: "pl-act pl-act-shape", "aria-hidden": "true" }))] : [];
-    // Where the queue holds the record its corner says so, a bundle's too while what it installs waits; a press still being written down
+    // Where the queue holds the record its corner says so, a bundle's too while what its press brought waits; a press still being written down
     // turns its ring. An installed plugin keeps ✓ while it updates: Discover says nothing of a new version (ruled 2026-11-13).
     const queued = whole === true ? undefined : this.#inQueue(item);
     const shown = whole === true && busy?.act === "update" ? undefined : busy;
-    const held = this.#heldWhy(item);
-    const add = (): HTMLElement => h("button", { type: "button", class: pill ? "pc-add" : "pl-act", "aria-label": name, "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "install", item), onclick: held === undefined ? () => { pressed?.(); void this.#add(item); } : undefined }, pill ? this.#say("pl.install") : "+");
-    // The pill says its own word; + is named by its tip. Held off, either's tip says why, the pill's before it, at its row's end.
-    const key = (): HTMLElement => (held !== undefined ? heldOff(add(), held, pill ? "before" : "above") : pill ? add() : tip(add(), name));
+    const add = (): HTMLElement => h("button", { type: "button", class: pill ? "pc-add" : "pl-act", "aria-label": name, "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "install", item), onclick: () => void this.#add(item, pressed?.()) }, pill ? this.#say("pl.install") : "+");
+    // The pill says its own word; + is named by its tip.
+    const key = (): HTMLElement => (pill ? add() : tip(add(), name));
     return queued !== undefined ? [queued] : shown !== undefined ? [busyMark(this.ports.say, this.ports.language(), item, shown, "card")] : whole === true ? this.#done(item, false, `act ${href.item(item)}`) : whole === false && this.#held.member !== true ? [key()] : waiting;
   }
   /**
    * A card whose install waits in the queue holds a ring that stands still in ✓'s place, named for the queue and going to its row; while
    * cx's computer runs it, the ring turns. A failed install is + again, with no line: it is not installed, and the queue says so. A
-   * bundle's card is drawn so for what it installs. Nothing reads as installed before it lands (ruled 2026-11-09).
+   * bundle's card is drawn so for what its press brought. Nothing reads as installed before it lands (ruled 2026-11-09).
    */
   /** A plugin's failed row in the queue, with the queue's own 重试 and ✕, for its page's head. */
   #failedRow(plugin: Plugin): FailedRow | undefined {
     const row = this.#rows().find((one) => one.stands === "failed" && one.plugin.id === plugin.id);
     return row === undefined ? undefined : { row, retry: () => void this.#retryRow(row), cancel: () => void this.#cancel(row) };
   }
-  /** The queue's installs of a record, or of what a bundle installs, that have not failed. */
+  /** The queue's installs of a record, or of what a bundle's own press brought, that have not failed. */
   #installRows(item: Item): readonly QueueRow[] {
-    return this.#rows().filter((row) => row.act === "install" && row.stands !== "failed" && (isBundle(item) ? installsOf(this.#held, item).some((plugin) => plugin.id === row.plugin.id) : row.plugin.id === item.id));
+    return this.#rows().filter((row) => row.act === "install" && row.stands !== "failed" && (isBundle(item) ? broughtBy(this.#held, item, row.source) : row.plugin.id === item.id));
   }
   #inQueue(item: Item): HTMLElement | undefined {
     const rows = this.#installRows(item);
@@ -1766,7 +1884,7 @@ export class PluginsPage {
   #cards(focus?: Item, retried = false, at?: string, atWrite = false): CardContext {
     // A click on a package that sells a source has switched it by the time it is answered, however it then ends: the sidebar follows a click that waits or failed too.
     const reload = async (): Promise<void> => { await this.load(); void this.ports.changed(); };
-    return cardsFor({ held: this.#held, power: () => this.#power(), backend: this.ports.backend, cards: this.ports.cards, language: this.ports.language(), money: this.#money, ...this.#rule, say: this.ports.say, list: (names) => this.#list(names), tile: (item, big) => tile(item, big, this.ports.language()), head: (plugin) => this.#head(plugin, `card ${href.item(plugin)}`), ...this.#balance(), ended: this.#ended },
+    return cardsFor({ held: this.#held, power: () => this.#power(), wake: () => this.#open(), backend: this.ports.backend, cards: this.ports.cards, language: this.ports.language(), money: this.#money, ...this.#rule, say: this.ports.say, list: (names) => this.#list(names), tile: (item, big) => tile(item, big, this.ports.language()), head: (plugin) => this.#head(plugin, `card ${href.item(plugin)}`), ...this.#balance(), ended: this.#ended },
       (work, told, failed, about) => {
         const fail = async (): Promise<false> => {
           // A click on a record leaves its failure on the record, in brick, until it is tried again; a toast would be gone in a moment.
@@ -1798,13 +1916,20 @@ export class PluginsPage {
         // A press from the feature card is answered by its write alone, admitted or refused; the reads after it go on behind.
         if (about === undefined) {
           const after = async (): Promise<true> => { const done = await drawn(); if (told !== "") this.#tell(told); return done; };
-          return atWrite ? work().then(() => { void after(); return true; }, () => { void fail(); return false; }) : work().then(after, fail);
+          const not = (error: unknown): Promise<false> | false => (error instanceof NotOpened ? false : fail());
+          return atWrite ? work().then(() => { void after(); return true; }, (error: unknown) => { void not(error); return false; }) : work().then(after, not);
         }
         // A click is answered once it is written down, asleep or awake; what is said of it waits for its end, and a failure then stands on its record.
         const from = here();
         return new Promise<boolean>((resolve) => {
           let written = false;
-          this.#doing.track(about, work, () => { written = true; if (atWrite) resolve(true); void drawn().then(resolve); }).then(async (how) => {
+          // A press that waits for cx's computer waits 25 to 60 s: the keyboard a closed card or menu left nowhere goes back to the control
+          // that was pressed, now waiting, or to the row it stood on.
+          const pressed = (): HTMLElement | undefined => (at !== undefined ? placed(this.element, at) : undefined) ?? (focus === undefined ? undefined : placed(this.element, `act ${href.item(focus)}`) ?? placed(this.element, `more ${href.item(focus)}`) ?? this.#rowOf(focus));
+          const lost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+          const tracked = this.#doing.track(about, work, () => { written = true; if (atWrite) resolve(true); void drawn().then(resolve); });
+          if (about.wake !== undefined && lost()) pressed()?.focus({ preventScroll: true });
+          tracked.then(async (how) => {
             if (!written && how === "unsaid") { if (atWrite) resolve(false); await reload(); resolve(false); return; }
             // Said as soon as it is known: an install's or an update's sentence is its write's, never the list's read after it.
             const said = endSaid(how, told);
@@ -1812,7 +1937,9 @@ export class PluginsPage {
             // An install is answered at its write, which `drawn` already read the world after: it has no end of its own to read again for.
             if (!written) resolve(await drawn()); else if ((how === "done" || how === "unsaid") && about.act !== "install") await reload();
             if (said !== "" && !written) this.#tell(said);
-          }, async () => {
+          }, async (error: unknown) => {
+            // cx's computer did not come on: the press is dropped, the control as it was with the keyboard it had, and `#open` has said why.
+            if (error instanceof NotOpened) { this.draw(); if (lost() || (focus !== undefined && document.activeElement === this.#rowOf(focus))) pressed()?.focus({ preventScroll: true }); resolve(false); return; }
             if (!written) { if (atWrite) resolve(false); resolve(await fail()); return; }
             await reload();
             // A failure after the write is told once where the seller now is, unless a line in view says it, and the record keeps it: a
@@ -1834,8 +1961,23 @@ export class PluginsPage {
   }
 
   /** + installs at once what has nothing to tell; anything else opens the install card, which says what installs and what it buys from. */
-  async #add(item: Item): Promise<void> {
-    await install(this.#cards(item), item);
+  async #add(item: Item, ended?: (landed: boolean) => void): Promise<void> {
+    const written = await install(this.#cards(item), item);
+    if (ended === undefined) return;
+    if (!written) { ended(false); return; }
+    this.#watches.push({ item, ended });
+    this.#watched();
+  }
+  /** The chat card's presses that wait on their install, each told once how it ended, by the read the queue and ✓ are drawn from. */
+  readonly #watches: { readonly item: Item; readonly ended: (landed: boolean) => void }[] = [];
+  #watched(): void {
+    if (this.#why !== undefined || this.#queueList()?.waiting === undefined || this.#queueList()?.ends === undefined) return;
+    for (const watch of [...this.#watches]) {
+      const stands = this.installStands(watch.item);
+      if (stands === "coming") continue;
+      this.#watches.splice(this.#watches.indexOf(watch), 1);
+      watch.ended(stands === "landed");
+    }
   }
 
   /** Yours, in Discover's shelves and order: a row per held bundle and per installed plugin; on, off and remove are on the record's own page. */
@@ -1843,21 +1985,23 @@ export class PluginsPage {
     if (this.#made === undefined) void this.#readMade();
     const held = this.#withMade(this.#held);
     if (this.#why === "listing") return [rowsShape(this.#say(this.#listing()))];
-    if (this.#why !== undefined || !this.#on()) return [this.#unreadLine()];
-    const none = [h("div", { class: "pl-empty" }, h("p", { class: "f-empty" }, this.#say("pl.noneYours")))];
-    // What waits in the queue is in it, not on a shelf, until it lands; a bundle joins its shelf once nothing it installs is in the queue.
+    if (this.#why !== undefined) return [this.#unreadLine()];
+    // A member installs nothing: their empty list says whom to ask.
+    const none = [h("div", { class: "pl-empty" }, h("p", { class: "f-empty" }, this.#say(this.#held.member === true ? "pl.noneYoursMember" : "pl.noneYours")))];
+    // What waits in the queue is in it, not on a shelf, until it lands; a bundle joins its shelf once nothing its press brought is in the queue.
+    // The search filters the shelves under it, not the queue: words typed on Discover, which Yours shares, never hide what is under way.
     const rows = this.#rows();
-    const queue = this.#sought.trim() === "" && filter === "all" ? queueSection(this.#queueContext(), rows) : undefined;
-    const waiting = (bundle: Bundle): boolean => rows.some((row) => row.act === "install" && row.stands !== "failed" && installsOf(held, bundle).some((plugin) => plugin.id === row.plugin.id));
-    // A bundle stays while its members' removals are under way, its row saying so until cx's computer has ended them.
+    const queue = filter === "all" ? queueSection(this.#queueContext(), rows) : undefined;
+    const waiting = (bundle: Bundle): boolean => rows.some((row) => row.act === "install" && row.stands !== "failed" && broughtBy(held, bundle, row.source));
+    // A bundle stays while its Remove is under way, its row saying so until cx's computer has ended it.
     const removing = (item: Item): boolean => isBundle(item) && this.#doing.busy(item) !== undefined;
-    if (held.catalogue.plugins.every((plugin) => !installed(held, plugin)) && held.catalogue.bundles.every((bundle) => !inYours(held, bundle) && !removing(bundle))) { keepRows("yours", 0); return [this.#oursUnread(), ...(queue === undefined ? (held.catalogue.oursRead === "failed" || !this.#listAnswered() || (this.#modelsUnread && this.#features.modelPlugins) ? [] : none) : [queue])]; }
+    if (held.catalogue.plugins.every((plugin) => !installed(held, plugin)) && held.catalogue.bundles.every((bundle) => !inYours(held, bundle) && !removing(bundle))) { keepRows("yours", 0); return [...(queue === undefined ? (held.catalogue.oursRead !== undefined ? [] : !this.#listAnswered() ? [this.#on() ? this.#unreadLine("pl.unread", true) : this.#unreadLine("pl.unreadAsleep", false)] : this.#modelsUnread ? [this.#unreadLine("pl.unread", true)] : none) : [queue])]; }
     const lists = YOURS_SHELVES[filter].map((shelf) => ({ shelf, items: this.#shown(mine(held, shelf, removing)).filter((item) => !isBundle(item) || !waiting(item)) })).filter((one) => one.items.length > 0);
     if (filter === "all" && this.#sought.trim() === "") keepRows("yours", lists.reduce((sum, one) => sum + one.items.length, 0));
     // Something is installed, so a filter that holds none of it draws no sentence: "nothing installed" would be false, and no search was typed to quote.
-    if (lists.length === 0) return this.#sought.trim() === "" ? [this.#oursUnread(), queue] : [this.#nothing()];
+    if (lists.length === 0) return this.#sought.trim() === "" ? [queue] : [queue, this.#nothing()];
     // How many have a new version is said atop the whole of Yours, after the queue, not over what a search left.
-    return [this.#oursUnread(), queue, this.#sought.trim() === "" && held.member !== true && updatesLine(this.#updates()), ...this.#yoursShelves(lists)];
+    return [queue, this.#sought.trim() === "" && held.member !== true && updatesLine(this.#updates()), ...this.#yoursShelves(lists)];
   }
   #yoursShelves(lists: readonly { readonly shelf: YoursShelf; readonly items: readonly Item[] }[]): readonly Child[] {
     return lists.map(({ shelf, items }) => h("section", { class: shelf === this.#landed?.shelf ? "pl-shelf pl-landed" : "pl-shelf", id: shelf === "models" ? "models" : undefined },
@@ -1870,7 +2014,7 @@ export class PluginsPage {
 
   /**
    * A bundle's row, one row's height in every state: its count is the members that are on, out of every member, or its size where all are
-   * on (ruled 2026-11-13); ⋮ holds 移除. While its members' installs or removals are under way, it turns.
+   * on (ruled 2026-11-13); ⋮ holds 移除. While its own press is under way, it turns.
    */
   #bundleRow(bundle: Bundle): HTMLElement {
     const all = installsOf(this.#held, bundle);
@@ -1879,7 +2023,8 @@ export class PluginsPage {
     const name = this.#name(bundle);
     return this.#drawRow(bundle, [], [`${this.#say("pl.by", { name: bundle.author })} · ${this.#words(bundle.about)}`],
       [h("span", { class: "pl-count" }, on.length === all.length ? this.#say("pl.members", { count: all.length }) : this.#say("pl.membersSome", { n: on.length, count: all.length })),
-        busy !== undefined ? busyMark(this.ports.say, this.ports.language(), bundle, busy, "row") : this.#held.member === true ? [] : this.#moreOf(bundle, name)].flat());
+        busy?.act === "remove" && busy.opens !== undefined ? moreWaits(doingName(this.ports.say, this.ports.language(), bundle, busy), `more ${href.item(bundle)}`)
+          : busy !== undefined ? busyMark(this.ports.say, this.ports.language(), bundle, busy, "row") : this.#held.member === true ? [] : this.#moreOf(bundle, name)].flat());
   }
 
   /**
@@ -1892,10 +2037,13 @@ export class PluginsPage {
     return rowShell(tile(item, false, this.ports.language()), name, marks, line, end);
   }
 
-  /** ⋮ at a row's end: its menu holds 移除, which asks the remove card as the record's own page does. */
+  /**
+   * ⋮ at a row's end: its menu holds 移除, which asks the remove card as the record's own page does, closing the menu and giving the keyboard
+   * to ⋮ first, so a card closed, or a removal that waits on ⋮ for cx's computer, holds it there.
+   */
   #moreOf(item: Item, name: string): readonly Child[] {
     const slot = `more ${href.item(item)}`;
-    const { controls: [button, list], menu } = moreMenu(this.#say("pl.head.more"), this.#say("pl.head.remove"), () => { void remove(this.#cards(item), item); }, slot, undefined, this.#heldWhy(item));
+    const { controls: [button, list], menu } = moreMenu(this.#say("pl.head.more"), this.#say("pl.head.remove"), () => { menu.close(false); button.focus(); void remove(this.#cards(item), item); }, slot);
     this.#menus.set(slot, menu);
     const card = cardFor(this.#held, "remove", item);
     if (card !== undefined) (button as HTMLElement).setAttribute("data-card", card);
@@ -1908,8 +2056,10 @@ export class PluginsPage {
    * files' fact, and its line; the switch alone says whether it is on (sheet 1). A row of the queue carries no marks: what holds a plugin is said once it is installed.
    */
   #head(plugin: Plugin, focus: string): RowHead {
+    // A name the row's ellipsis cuts reads whole in a tip, by pointer and keyboard, as a cut name does elsewhere.
+    const link = h("a", { class: "pl-row-link", href: href.item(plugin), "data-focus": focus }, h("strong", {}, this.#name(plugin))), whole = this.#name(plugin);
     return { tile: tile(plugin, false, this.ports.language()),
-      name: h("span", { class: "pl-row-name" }, h("a", { class: "pl-row-link", href: href.item(plugin), "data-focus": focus }, h("strong", {}, this.#name(plugin))), ...this.#own(plugin, true)),
+      name: h("span", { class: "pl-row-name" }, tip(link, () => (link.scrollWidth > link.clientWidth + 1 ? [whole] : [])), ...this.#own(plugin, true)),
       line: this.#line(plugin) };
   }
 
@@ -1963,26 +2113,39 @@ export class PluginsPage {
     // A model has no switch: it is on while it is installed. A switch whose click is out turns its ring and takes no second change.
     // A member turns nothing: an installed plugin that is off says so where its switch would be.
     const turns = has && plugin.model === undefined && !member;
-    const on = readsOn(held, plugin);
+    // A press of its own, its computer on, is drawn as it asked until the list says it ended.
+    const on = this.#doing.asked(plugin) ?? readsOn(held, plugin);
     // After the write the keyboard is back on the switch it pressed, by the slot the switch carries.
     const slot = `switch ${href.item(plugin)}`;
-    const heldBy = this.#heldWhy(plugin);
-    const toggle = turns && switchButton({ label: name, on, off: heldBy !== undefined, turn: (to) => { void (to ? turnOn(this.#cards(plugin, false, slot), plugin) : turnOff(this.#cards(plugin, false, slot), plugin)); } });
+    const toggle = turns && switchButton({ label: name, on, turn: (to) => { void (to ? turnOn(this.#cards(plugin, false, slot), plugin) : turnOff(this.#cards(plugin, false, slot), plugin)); } });
+    // A 移除 that waits for cx's computer turns ⋮ alone, as on the record's own page; the switch is held as it was until the removal is out.
+    const waitsOn = removalWaits(busy);
     if (toggle !== false) {
-      // Held off, its tip stands before it, as a row's end has the row above's keys over it.
-      if (heldBy !== undefined) heldOff(toggle.element, heldBy, "before");
       toggle.element.setAttribute("data-focus", slot);
       // Its name says what is being done while the click is written down, as the record page's switch does.
-      if (busy !== undefined && busy.act !== "update") { toggle.busy(true); toggle.element.setAttribute("aria-label", doingName(say, language, plugin, busy)); }
+      if (busy !== undefined && busy.act !== "update") {
+        if (waitsOn) heldForRemoval(toggle.element);
+        else { toggle.busy(true); toggle.element.setAttribute("aria-label", doingName(say, language, plugin, busy)); waitLook(toggle.element, busy); }
+      }
     }
     // Not installed, a removal cx's computer has not ended turns where + stands, as the bundle's head turns, until the list says it ended.
     const waits = has ? undefined : busy ?? this.#doing.pending(plugin);
-    // A vendor the platform serves is installed by no route where vendors are not plugins: its row, as its head, holds no control.
-    const plus = this.#standing(plugin) === "absent" && waits === undefined && (plugin.model === undefined || this.#features.modelPlugins) && (member ? h("span", { class: "quiet" }, say("pl.side.notInstalled")) : iconAct("plus", say("pl.installName", { name }), () => void this.#add(plugin), { focus: `act ${href.item(plugin)}`, ...(heldBy === undefined ? {} : { held: heldBy, at: "before" as const }) }));
+    const plus = this.#standing(plugin) === "absent" && waits === undefined && (member ? h("span", { class: "quiet" }, say("pl.side.notInstalled")) : iconAct("plus", say("pl.installName", { name }), () => void this.#add(plugin), { focus: `act ${href.item(plugin)}` }));
     if (plus !== false && !member) { const card = cardFor(held, "install", plugin); if (card !== undefined) plus.setAttribute("data-card", card); }
     const ring = has ? busy : waits;
+    // A removal that failed is said on its row as a failed install is on the queue's: the mark, one line with no reason, Try again where a
+    // second try can, and ×, which puts it away. The plugin's own page keeps the reason; the switch and ⋮ stand again once it is put away.
+    const failed = has && busy === undefined ? this.#doing.failed(plugin) : undefined;
+    if (failed?.act === "remove") {
+      const again = !member && failureWords(say, language, (names) => names.join(", "), held, plugin, failed).retry;
+      return this.#drawRow(plugin, [...this.#own(plugin, true), ...ways, ...this.#marks(plugin)], line,
+        [h("span", { class: "pl-q-state pl-q-state-bad", role: "alert" }, rowIcon("alert"), h("span", { class: "pl-q-state-word" }, say("pl.fail.remove", { name }))),
+          again && iconAct("again", say("pl.q.retryRemove", { name }), () => void remove(this.#cards(plugin), plugin), { focus: `again ${href.item(plugin)}` }),
+          iconAct("close", say("pl.q.putAway", { name }), () => void this.#putAway(plugin), { focus: `away ${href.item(plugin)}` })]);
+    }
     return this.#drawRow(plugin, [...this.#own(plugin, true), ...ways, ...this.#marks(plugin)], line,
-      [spend, update?.end, ring !== undefined && ring.act !== "update" && !turns && busyMark(say, language, plugin, ring, "row"), toggle !== false && toggle.element, member && has && plugin.model === undefined && !on && h("span", { class: "quiet" }, say("pl.switch.off")), plus, ...(has && !member ? this.#moreOf(plugin, name) : [])]);
+      [spend, update?.end, ring !== undefined && ring.act !== "update" && !turns && !waitsOn && busyMark(say, language, plugin, ring, "row"), toggle !== false && toggle.element, member && has && plugin.model === undefined && !on && h("span", { class: "quiet" }, say("pl.switch.off")), plus,
+        ...(has && !member ? (waitsOn ? [moreWaits(doingName(say, language, plugin, busy!), `more ${href.item(plugin)}`)] : this.#moreOf(plugin, name)) : [])]);
   }
 }
 

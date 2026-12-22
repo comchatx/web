@@ -1,0 +1,920 @@
+<!doctype html>
+<!-- Flex Board's film, which the feature card's last page shows: a seller asks cx for a board, cx draws it, asks to install Scheduled
+     Tasks, and the board updates the next morning. The platform frames this page on its second site with its film frame put ahead of
+     it (the window, its bar and one clock: window.Film), the theme's values on the root, and its own words in cxBoard.context.words.
+     It loads nothing. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Flex Board</title>
+<style>
+.fb {
+  --pad: calc(var(--film-u) * 1.2);
+}
+.fb-name {
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.fb-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  min-width: 0;
+}
+.fb-figline {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.fb-fig {
+  font-size: var(--film-figure);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.fb-glyph {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fb-glyph-up {
+  fill: currentColor;
+  stroke: none;
+  width: 0.7em;
+  height: 0.7em;
+}
+.fb-swap {
+  display: inline-grid;
+}
+.fb-swap > * {
+  grid-area: 1 / 1;
+  opacity: var(--in, 1);
+  translate: 0 calc(var(--y, 0) * var(--film-u));
+}
+.fb-delta {
+  opacity: var(--in, 1);
+  translate: 0 calc(var(--y, 0) * var(--film-u));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  padding: 0.05em 0.45em 0.05em 0.3em;
+  border-radius: var(--radius-round);
+  background: var(--act-wash);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+}
+.fb-delta .fb-glyph {
+  color: var(--act);
+}
+.fb-delta.is-bad {
+  background: var(--bad-wash);
+}
+.fb-delta.is-bad .fb-glyph {
+  color: var(--bad);
+}
+.fb-time {
+  opacity: var(--in, 1);
+  transform: translateY(calc(var(--y, 0) * var(--film-u)));
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-left: -0.5em;
+  translate: -100% 0;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.fb-time .fb-glyph {
+  color: var(--warn);
+  stroke-width: 1.7;
+}
+.fb-code {
+  white-space: nowrap;
+}
+.fb-mark {
+  display: block;
+  width: 2em;
+  height: auto;
+}
+.fb-chart {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.fb-notes {
+  position: relative;
+  flex: none;
+  height: 1.4em;
+}
+.fb-plotbox {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.fb-plot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fb-plot path {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+.fb-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.fb-plot .fb-band {
+  fill: var(--act);
+  opacity: 0.12;
+}
+.fb-line {
+  stroke: var(--act);
+  stroke-width: calc(var(--film-u) * 0.2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fb-line-fresh {
+  stroke-width: calc(var(--film-u) * 0.4);
+}
+.fb-ahead {
+  stroke: var(--act);
+  stroke-width: calc(var(--film-u) * 0.16);
+  stroke-linecap: round;
+  stroke-dasharray: 1 6;
+}
+.fb-now {
+  stroke: var(--edge);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: var(--dot, 1);
+}
+.fb-dot,
+.fb-halo {
+  position: absolute;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+.fb-dot {
+  box-sizing: border-box;
+  border: 0.14em solid var(--raised);
+  background: var(--act);
+  opacity: var(--dot, 1);
+}
+.fb-halo {
+  width: 1.56em;
+  height: 1.56em;
+  background: var(--act);
+  opacity: calc(0.2 * var(--dot, 1));
+}
+.fb-ticks {
+  position: relative;
+  height: 1.3em;
+  margin-top: 0.2em;
+  color: var(--quiet);
+}
+.fb-tick {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  justify-items: center;
+}
+.fb-tick.is-first {
+  translate: 0 0;
+  justify-items: start;
+}
+.fb-tick.is-last {
+  translate: -100% 0;
+  justify-items: end;
+}
+.fb-tick.is-now {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+.fb-bar {
+  position: relative;
+  display: block;
+  height: 0.45em;
+  border-radius: var(--radius-round);
+  background: var(--line);
+}
+.fb-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--bad) calc(var(--low, 0) * 100%), var(--act));
+}
+.fb-num {
+  font-weight: var(--weight-strong);
+  justify-items: end;
+}
+.fb-num > .is-low {
+  color: var(--bad);
+}
+.fb-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4em;
+  min-height: 0;
+}
+.fb-row {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) 1.5em;
+  gap: 0.5em;
+  align-items: center;
+  height: 1.4em;
+  flex: none;
+}
+.fb-row .fb-bar::after {
+  content: "";
+  position: absolute;
+  left: var(--safe);
+  top: -0.6em;
+  bottom: -0.6em;
+  border-left: 1px dashed var(--edge);
+}
+.fb-alerts {
+  opacity: var(--in, 1);
+  translate: 0 calc(var(--y, 0) * var(--film-u));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25em;
+  min-height: 0;
+  overflow: hidden;
+}
+.fb-alert {
+  opacity: var(--in, 1);
+  translate: 0 calc(var(--y, 0) * var(--film-u) + var(--shift, 0px));
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  flex: none;
+  height: 1lh;
+  white-space: nowrap;
+}
+.fb-alert::before {
+  content: "";
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 50%;
+  background: var(--bad);
+  flex: none;
+}
+.fb-left {
+  margin-left: auto;
+  color: var(--bad);
+  font-weight: var(--weight-strong);
+  justify-items: end;
+}
+.fb-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--pad) * 0.6);
+  padding: var(--pad);
+  opacity: var(--in, 1);
+  translate: calc(var(--x, 0) * var(--film-u)) calc(var(--y, 0) * var(--film-u));
+}
+.fb-ask {
+  margin: 0;
+  font-size: 1.15em;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.fb-untyped {
+  visibility: hidden;
+}
+.is-typing .fb-typed {
+  box-shadow: calc(var(--film-u) / 6) 0 0 var(--raised), calc(var(--film-u) / 3) 0 0 var(--act);
+}
+.is-typing .fb-typed:empty {
+  display: inline-block;
+  height: 1lh;
+  vertical-align: top;
+}
+.fb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fb-send {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--act-hover) calc(var(--press, 0) * 100%), var(--act));
+  color: var(--act-ink);
+}
+.fb-q {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: var(--weight-strong);
+}
+.fb-q .fb-glyph {
+  color: var(--quiet);
+  width: 1.15em;
+  height: 1.15em;
+}
+.fb-keys {
+  display: flex;
+  gap: 0.5em;
+  justify-content: flex-end;
+}
+.fb-key {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 4.2em;
+  height: 2.2em;
+  padding: 0 0.9em;
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--film-u) / 2);
+}
+.fb-key-yes {
+  --shade: color-mix(in srgb, var(--act-hover) calc(var(--press, 0) * 100%), var(--act));
+  border-color: var(--shade);
+  background: var(--shade);
+  color: var(--act-ink);
+  font-weight: var(--weight-strong);
+}
+.fb-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+.fb-hero .fb-stat {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5em;
+}
+.fb-restock .fb-stat {
+  flex: none;
+}
+.fb-prompt {
+  left: 50%;
+  top: 50%;
+  width: 86%;
+  translate: -50% -50%;
+  transform: translateY(calc(var(--y, 0) * var(--film-u)));
+  gap: var(--pad);
+}
+.fb-chat {
+  left: 4%;
+  top: 4.5%;
+  bottom: 4.5%;
+  width: 32%;
+  justify-content: space-between;
+}
+.fb-said {
+  align-self: flex-end;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.45em 0.7em 0;
+  border-bottom: 0.45em solid transparent;
+  border-radius: var(--film-corner);
+  background: var(--wash);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 99);
+  overflow: hidden;
+}
+.fb-box {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  height: 2.4em;
+  padding: 0 0.35em;
+  border: 1px solid var(--edge);
+  border-radius: var(--film-corner);
+}
+.fb-box .fb-send {
+  width: 1.6em;
+  height: 1.6em;
+}
+.fb-board {
+  position: absolute;
+  left: 40%;
+  width: 56%;
+  top: 0;
+  bottom: 0;
+  clip-path: inset(0 -100cqw 0 -100cqw);
+}
+.film-window ~ .film-stage .fb-board {
+  clip-path: inset(0 -7.143% 0 -100cqw);
+}
+@container film (max-width: 460px) {
+  .film-window ~ .film-stage .fb-board {
+    clip-path: inset(0 calc(1px - 4cqw) 1px -100cqw);
+  }
+}
+.fb-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 3cqh;
+  padding: 4.5cqh 0;
+  transform: translateY(calc(var(--open, 0px) - var(--scroll, 0px)));
+}
+.fb-cards > .film-card {
+  position: relative;
+  flex: none;
+}
+.fb-hero {
+  height: max(40cqh, var(--film-u) * 13);
+}
+.fb-cover {
+  height: max(34cqh, var(--film-u) * 10.5);
+}
+.fb-restock {
+  height: max(36cqh, var(--film-u) * 11.5);
+}
+@container film (min-width: 500px) {
+  .fb-restock {
+    height: 38cqh;
+  }
+}
+@container film (width > 460px) {
+  .film-window ~ .film-stage .fb-restock {
+    height: 40cqh;
+  }
+}
+.fb-question {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4.5cqh;
+  gap: var(--pad);
+}
+.fb-q {
+  padding-inline-end: max(0px, 40px - 4cqw - var(--pad));
+}
+@container film (max-width: 400px) {
+  .fb-restock {
+    height: max(42cqh, var(--film-u) * 11.5);
+  }
+}
+@container film (max-width: 460px) {
+  .fb-chat {
+    top: 40px;
+  }
+  .fb-board {
+    top: 36px;
+  }
+  .fb-cards {
+    padding-top: 4px;
+  }
+  .fb-question {
+    top: 4px;
+  }
+}
+@container film (max-width: 460px) {
+  .film-window ~ .film-stage {
+    --fb-gap: 6px;
+  }
+  .film-window ~ .film-stage .fb-prompt {
+    top: calc(50% + var(--film-top) / 2);
+  }
+  .film-window ~ .film-stage .fb-chat {
+    top: calc(var(--film-top) + var(--fb-gap));
+  }
+  .film-window ~ .film-stage .fb-board {
+    top: var(--film-top);
+  }
+  .film-window ~ .film-stage .fb-cards {
+    padding-top: var(--fb-gap);
+  }
+  .film-window ~ .film-stage .fb-question {
+    top: var(--fb-gap);
+  }
+}
+@container film (max-width: 400px) {
+  .film-window ~ .film-stage .fb-restock {
+    height: max(var(--film-u) * 12.6, 100cqh - var(--film-top) - var(--fb-gap) - max(34cqh, var(--film-u) * 10.5) - 3cqh - 4.5cqh);
+  }
+}
+.fb-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--film-u) * 1.25);
+  height: calc(var(--film-u) * 1.9);
+  transform: translate(var(--x, 0), var(--y, 0));
+  opacity: var(--in, 0);
+}
+.fb-pointer svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fb-pointer path {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.is-still .fb-pointer {
+  display: none;
+}
+</style>
+</head>
+<body>
+<script>
+(() => {
+  "use strict";
+  const { query, lang, theme, run } = window.Film;
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  const bezier = (x1, y1, x2, y2) => {
+    const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+    return (x3) => {
+      if (x3 <= 0) return 0;
+      if (x3 >= 1) return 1;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 20; i++) {
+        const mid = (lo + hi) / 2;
+        if (at(x1, x2, mid) < x3) lo = mid;
+        else hi = mid;
+      }
+      return at(y1, y2, (lo + hi) / 2);
+    };
+  };
+  const FIELD = bezier(0.4, 0, 0.2, 1);
+  const QUART = bezier(0.165, 0.84, 0.44, 1);
+  const SCROLL = bezier(0.76, 0, 0.24, 1);
+  const quart = (n) => 1 - (1 - clamp(n)) ** 4;
+  const rise = (u, at, gone = Infinity) => {
+    const p = clamp((u - at) * 2.5), q = clamp((u - gone) * 4);
+    return { o: p * (1 - q), y: (1 - p) ** 2 * 0.5 };
+  };
+  const comes = (u, at) => {
+    const c = clamp((u - at) / 0.8);
+    return { o: Math.min(1, c * 4), x: (1 - quart(c)) * 16 };
+  };
+  const asks = (u, at, gone) => {
+    const p = clamp((u - at) / 0.5), q = clamp((u - gone) / 0.45);
+    return { o: Math.min(1, p * 3) * (1 - q), y: -(1 - quart(p)) * 1.5 - q * 2.5 };
+  };
+  const press = (u, at) => u < at ? clamp(1 + (u - at) / 0.06) : clamp(1 - (u - at) / 0.3);
+  const along = (u, [from, to], curve2) => curve2(clamp((u - from) / (to - from)));
+  const mix = (a, b, p) => a + (b - a) * p;
+  const T = {
+    ptrIn: [0.3, 1],
+    focus: 1.05,
+    type: [1.4, 3.4],
+    hop: [3.5, 3.85],
+    send: 3.95,
+    boxOut: 4,
+    chat: 4.3,
+    ptrOut: [4.25, 4.95],
+    hero: 4.9,
+    cover: 5.7,
+    restock: 6.5,
+    scroll: [7.4, 8.4],
+    back: [9.3, 10.3],
+    open: 10.4,
+    ask: 10.5,
+    ptrIn2: [10.6, 11.3],
+    press: 11.4,
+    askOut: 11.7,
+    close: 12.15,
+    ptrOut2: [12, 12.7],
+    sun: 12.9,
+    slide: [13.3, 14.5],
+    tick: 13.9,
+    figure: 14.1,
+    up: 14.5,
+    days: 14.8,
+    scroll2: [15.9, 16.9],
+    fell: 17,
+    up2: 17.4,
+    still: 17.8,
+    length: 20.5
+  };
+  const MOMENT = { 1: 3.45, 2: 9, q: 11.3, 3: T.still };
+  const given = window.cxBoard?.context?.words ?? {};
+  const OWN = {
+    zh: { ask: "做一个看板，每天早上九点更新店铺数据，预警库存提醒我备货", daily: "日销量", cover: "供货天数", restock: "需补货", days: (n) => `${n} 天` },
+    en: { ask: "Make a board that updates my store data at 9 every morning and reminds me to restock when stock runs low", daily: "Daily sales", cover: "Days of supply", restock: "To restock", days: (n) => `${n} days` }
+  };
+  const MARK = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii02MyAtNjMgMTI2IDEyNiI+CiAgPCEtLSBUaGUgcHJvZHVjdCdzIG1hcmssIHNyYy93ZWIvc2l0ZS9hc3NldHMvZmF2aWNvbi5zdmcgYXQgNzYzMDAyNzhhLCBpbiBpdHMgc2hhcGUgdW5jaGFuZ2VkIGFuZCBpbiB0aGUgbG9nbydzIGNvbG91cnMgZm9yIGEgbGlnaHQgZ3JvdW5kCiAgICAgICAodGhlIHRoZW1lJ3MgbG9nby1mb3Jlc3QgYW5kIGxvZ28tc2FuZCk7IGZpeGVkLCBhcyB0aGUgc2l0ZSdzIHBhZ2VzIGRvIG5vdCBmb2xsb3cgdGhlIHN5c3RlbSdzIGRhcmsgbW9kZS4gLS0+CiAgPGRlZnM+CiAgICA8bWFzayBpZD0ibXgiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ii02MyIgeT0iLTQxIiB3aWR0aD0iMTI2IiBoZWlnaHQ9IjgyIj4KICAgICAgPHJlY3QgeD0iLTYzIiB5PSItNDEiIHdpZHRoPSIxMjYiIGhlaWdodD0iODIiIGZpbGw9IndoaXRlIi8+CiAgICAgIDxyZWN0IHg9Ii0yMy43NyIgeT0iLTYuMjUiIHdpZHRoPSI0Ny41NCIgaGVpZ2h0PSIxMi41IiBmaWxsPSJibGFjayIgdHJhbnNmb3JtPSJyb3RhdGUoNDUpIi8+CiAgICAgIDxyZWN0IHg9Ii0yMy43NyIgeT0iLTYuMjUiIHdpZHRoPSI0Ny41NCIgaGVpZ2h0PSIxMi41IiBmaWxsPSJibGFjayIgdHJhbnNmb3JtPSJyb3RhdGUoLTQ1KSIvPgogICAgPC9tYXNrPgogICAgPG1hc2sgaWQ9Im13IiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSItNjMiIHk9Ii00MSIgd2lkdGg9IjEyNiIgaGVpZ2h0PSI4MiI+CiAgICAgIDxwb2x5Z29uIHBvaW50cz0iLTcwLC03MCA3MCw3MCAtNzAsNzAiIGZpbGw9IndoaXRlIi8+CiAgICA8L21hc2s+CiAgPC9kZWZzPgogIDxnIG1hc2s9InVybCgjbXgpIj4KICAgIDxjaXJjbGUgc3Ryb2tlPSIjMUU0QTM4IiBjeD0iLTE5IiBjeT0iMCIgcj0iMzAiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTUiLz4KICAgIDxjaXJjbGUgc3Ryb2tlPSIjQkU5MjU3IiBjeD0iMTkiIGN5PSIwIiByPSIzMCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxNSIvPgogICAgPHBhdGggZmlsbD0iI0JFOTI1NyIgZD0iTSAwIC0zMi4zMyBBIDM3LjUgMzcuNSAwIDAgMCAwIDMyLjMzIEEgMzcuNSAzNy41IDAgMCAwIDAgLTMyLjMzIFoiLz4KICAgIDxnIG1hc2s9InVybCgjbXcpIj4KICAgICAgPGNpcmNsZSBzdHJva2U9IiMxRTRBMzgiIGN4PSItMTkiIGN5PSIwIiByPSIzMCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxNSIvPgogICAgICA8cGF0aCBmaWxsPSIjMUU0QTM4IiBkPSJNIDAgLTMyLjMzIEEgMzcuNSAzNy41IDAgMCAwIDAgMzIuMzMgQSAzNy41IDM3LjUgMCAwIDAgMCAtMzIuMzMgWiIvPgogICAgPC9nPgogIDwvZz4KPC9zdmc+Cg==";
+  const MARK_DARK = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii02MyAtNjMgMTI2IDEyNiI+CiAgPCEtLSBUaGUgcHJvZHVjdCdzIG1hcmssIHNyYy93ZWIvc2l0ZS9hc3NldHMvZmF2aWNvbi5zdmcgYXQgNzYzMDAyNzhhLCBpbiBpdHMgc2hhcGUgdW5jaGFuZ2VkIGFuZCBpbiB0aGUgbG9nbydzIGNvbG91cnMgZm9yIGEgZGFyayBncm91bmQKICAgICAgICh0aGUgdGhlbWUncyBsb2dvLWZvcmVzdCBhbmQgbG9nby1zYW5kKTsgZml4ZWQsIGFzIHRoZSBzaXRlJ3MgcGFnZXMgZG8gbm90IGZvbGxvdyB0aGUgc3lzdGVtJ3MgZGFyayBtb2RlLiAtLT4KICA8ZGVmcz4KICAgIDxtYXNrIGlkPSJteCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iLTYzIiB5PSItNDEiIHdpZHRoPSIxMjYiIGhlaWdodD0iODIiPgogICAgICA8cmVjdCB4PSItNjMiIHk9Ii00MSIgd2lkdGg9IjEyNiIgaGVpZ2h0PSI4MiIgZmlsbD0id2hpdGUiLz4KICAgICAgPHJlY3QgeD0iLTIzLjc3IiB5PSItNi4yNSIgd2lkdGg9IjQ3LjU0IiBoZWlnaHQ9IjEyLjUiIGZpbGw9ImJsYWNrIiB0cmFuc2Zvcm09InJvdGF0ZSg0NSkiLz4KICAgICAgPHJlY3QgeD0iLTIzLjc3IiB5PSItNi4yNSIgd2lkdGg9IjQ3LjU0IiBoZWlnaHQ9IjEyLjUiIGZpbGw9ImJsYWNrIiB0cmFuc2Zvcm09InJvdGF0ZSgtNDUpIi8+CiAgICA8L21hc2s+CiAgICA8bWFzayBpZD0ibXciIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9Ii02MyIgeT0iLTQxIiB3aWR0aD0iMTI2IiBoZWlnaHQ9IjgyIj4KICAgICAgPHBvbHlnb24gcG9pbnRzPSItNzAsLTcwIDcwLDcwIC03MCw3MCIgZmlsbD0id2hpdGUiLz4KICAgIDwvbWFzaz4KICA8L2RlZnM+CiAgPGcgbWFzaz0idXJsKCNteCkiPgogICAgPGNpcmNsZSBzdHJva2U9IiM0RThCNkYiIGN4PSItMTkiIGN5PSIwIiByPSIzMCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxNSIvPgogICAgPGNpcmNsZSBzdHJva2U9IiNEOEIxODMiIGN4PSIxOSIgY3k9IjAiIHI9IjMwIiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjE1Ii8+CiAgICA8cGF0aCBmaWxsPSIjRDhCMTgzIiBkPSJNIDAgLTMyLjMzIEEgMzcuNSAzNy41IDAgMCAwIDAgMzIuMzMgQSAzNy41IDM3LjUgMCAwIDAgMCAtMzIuMzMgWiIvPgogICAgPGcgbWFzaz0idXJsKCNtdykiPgogICAgICA8Y2lyY2xlIHN0cm9rZT0iIzRFOEI2RiIgY3g9Ii0xOSIgY3k9IjAiIHI9IjMwIiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjE1Ii8+CiAgICAgIDxwYXRoIGZpbGw9IiM0RThCNkYiIGQ9Ik0gMCAtMzIuMzMgQSAzNy41IDM3LjUgMCAwIDAgMCAzMi4zMyBBIDM3LjUgMzcuNSAwIDAgMCAwIC0zMi4zMyBaIi8+CiAgICA8L2c+CiAgPC9nPgo8L3N2Zz4K";
+  const words = {
+    ...OWN[lang],
+    title: given["@comchatx/cx-board"] ?? "",
+    yes: given.yes ?? "",
+    no: given.no ?? "",
+    question: (given.install ?? "").replace("{name}", given["@comchatx/cx-schedule"] ?? "")
+  };
+  document.title = words.title;
+  const SAFE = 21, MOST = 60, LOW = 12, HIGH = 40;
+  const SPREAD = [1.6, 2.4, 3.1, 3.8, 4.4, 5, 5.6];
+  const SKUS = ["EX-03", "EX-05", "EX-04", "EX-02", "EX-01"];
+  const DAYS = ["20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "1", "2", "3", "4"], ENDS = ["10", "11"];
+  const SOLD = [21, 24, 23, 26, 22, 25, 27, 24, 27, 22, 29, 26, 25, 28, 31];
+  const AHEAD = [[28.4, 28.9, 29.3, 29.8, 30.1, 30.5, 30.9], [31.2, 31.6, 32, 32.3, 32.6, 33, 33.3]];
+  const COVER = [{ "EX-03": 9, "EX-05": 13, "EX-04": 21, "EX-02": 34, "EX-01": 46 }, { "EX-03": 8, "EX-05": 12, "EX-04": 20, "EX-02": 33, "EX-01": 45 }];
+  const low = (n) => SKUS.filter((sku) => COVER[n][sku] < SAFE);
+  const NEWLY = low(1).filter((sku) => !low(0).includes(sku));
+  const NAMED = [...NEWLY, ...low(0)];
+  const SVG = "http://www.w3.org/2000/svg";
+  function make(space, tag, attrs, kids) {
+    const el = space === null ? document.createElement(tag) : document.createElementNS(space, tag);
+    for (const [key, value] of Object.entries(attrs ?? {})) el.setAttribute(key, value);
+    el.append(...kids.filter((kid) => kid !== null));
+    return el;
+  }
+  const h = (tag, attrs, ...kids) => make(null, tag, attrs, kids);
+  const s = (tag, attrs, ...kids) => make(SVG, tag, attrs, kids);
+  const glyph = (name, ...shapes) => s("svg", { class: `fb-glyph fb-glyph-${name}`, viewBox: "0 0 16 16", "aria-hidden": "true" }, ...shapes);
+  const GLYPH = {
+    send: () => glyph("send", s("path", { d: "M8 12.5v-9M4 7.5l4-4 4 4" })),
+    inbox: () => glyph("inbox", s("path", { d: "M2.5 9.5l2-6h7l2 6v3h-11zM2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2" })),
+    sun: () => glyph("sun", s("circle", { cx: 8, cy: 8, r: 2.8 }), s("path", { d: "M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2" })),
+    up: () => glyph("up", s("path", { d: "M8 4l4.5 7.5h-9z" }))
+  };
+  function pieces(points) {
+    return points.slice(1).map((c, i) => {
+      const a = points[i - 1] ?? points[i], b = points[i], d = points[i + 2] ?? c;
+      return `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (d[0] - b[0]) / 6} ${c[1] - (d[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+    });
+  }
+  const curve = (points, move = true) => (move ? `M${points[0][0]} ${points[0][1]}` : "") + pieces(points).join("");
+  const set = (el, name, value) => el.style.setProperty(name, typeof value === "number" ? value.toFixed(3) : value);
+  const put = (el, { o = 1, x: x2 = 0, y: y2 = 0 }) => {
+    set(el, "--in", o);
+    set(el, "--x", x2);
+    set(el, "--y", y2);
+    el.style.visibility = o > 0 ? "" : "hidden";
+  };
+  const swapper = (cls, before, after) => {
+    const was = h("span", {}, before), now = h("span", {}, after);
+    return { el: h("span", { class: `${cls} fb-swap` }, was, now), was, now };
+  };
+  const AFTER = 0.2;
+  const swap = (pair, u, at) => {
+    put(pair.was, { o: 1 - clamp((u - at) * 4) });
+    put(pair.now, rise(u, at + AFTER));
+  };
+  const typed = h("span", { class: "fb-typed" }), untyped = h("span", { class: "fb-untyped" });
+  const ask = h("p", { class: "fb-ask" }, typed, untyped);
+  const send = h("span", { class: "fb-send" }, GLYPH.send());
+  const prompt = h(
+    "section",
+    { class: "film-card fb-card fb-prompt" },
+    ask,
+    h("div", { class: "fb-foot" }, h("img", { class: "fb-mark", src: theme === "dark" ? MARK_DARK : MARK, alt: "" }), send)
+  );
+  const said = h("p", { class: "fb-said" }, words.ask);
+  const chat = h("section", { class: "film-card fb-card fb-chat" }, said, h("div", { class: "fb-box" }, h("span", { class: "fb-send" }, GLYPH.send())));
+  const W = 1e3, H = 400, NOW = 13, COUNT = NOW + 1 + AHEAD[0].length;
+  const x = (i) => i / (COUNT - 1) * W, y = (v) => H - (v - LOW) / (HIGH - LOW) * H;
+  const HERE = x(NOW);
+  const delta = (n, bad) => h("span", { class: `fb-delta${bad ? " is-bad" : ""}` }, GLYPH.up(), String(n));
+  const sold = swapper("fb-fig", String(SOLD[NOW]), String(SOLD[NOW + 1])), soldUp = delta(SOLD[NOW + 1] - SOLD[NOW], false);
+  const clipPast = s("rect", { x: 0, y: -H, width: 0, height: 3 * H }), clipAhead = s("rect", { x: HERE, y: -H, width: W - HERE, height: 3 * H });
+  const line = s("path", { class: "fb-line" }), fresh = s("path", { class: "fb-line fb-line-fresh" });
+  const bands = [s("path", { class: "fb-band" }), s("path", { class: "fb-band" })], ahead = s("path", { class: "fb-ahead" }), nowLine = s("path", { class: "fb-now", d: `M${HERE} 0V${H}` });
+  const week = s("g", { "clip-path": "url(#fb-ahead)", class: "fb-week" }, ...bands, ahead);
+  const plot = s(
+    "svg",
+    { class: "fb-plot", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" },
+    s(
+      "defs",
+      {},
+      s("clipPath", { id: "fb-past" }, clipPast),
+      s("clipPath", { id: "fb-ahead" }, clipAhead)
+    ),
+    ...[0.25, 0.5, 0.75].map((part) => s("path", { class: "fb-grid", d: `M0 ${H * part}H${W}` })),
+    week,
+    nowLine,
+    s("g", { "clip-path": "url(#fb-past)" }, line, fresh)
+  );
+  const halo = h("i", { class: "fb-halo" }), dot = h("i", { class: "fb-dot" });
+  const time = h("span", { class: "fb-time" }, GLYPH.sun(), "09:00");
+  time.style.left = `${HERE / W * 100}%`;
+  const tick = (i, kind, before, after) => {
+    const pair = swapper(`fb-tick ${kind}`, before, after);
+    pair.el.style.left = `${x(i) / W * 100}%`;
+    return pair;
+  };
+  const ticks = [tick(0, "is-first", DAYS[0], DAYS[1]), tick(NOW, "is-now", DAYS[NOW], DAYS[NOW + 1]), tick(COUNT - 1, "is-last", ENDS[0], ENDS[1])];
+  const hero = h(
+    "section",
+    { class: "film-card fb-card fb-hero" },
+    h("header", { class: "fb-head" }, h("div", { class: "fb-stat" }, h("span", { class: "fb-name" }, words.daily), h("span", { class: "fb-figline" }, sold.el, soldUp))),
+    h(
+      "div",
+      { class: "fb-chart" },
+      h("div", { class: "fb-notes" }, time),
+      h("div", { class: "fb-plotbox" }, plot, halo, dot),
+      h("div", { class: "fb-ticks" }, ...ticks.map((pair) => pair.el))
+    )
+  );
+  function chart(p, drawn) {
+    const points = SOLD.map((v, i) => [x(i - p), y(v)]);
+    const a = points[NOW - 1][1], b = points[NOW][1], c = points[NOW + 1][1], q = 1 - p;
+    const here = [HERE, q * q * q * b + 3 * q * q * p * (b + (c - a) / 6) + 3 * q * p * p * (c - (c - b) / 6) + p * p * p * c];
+    const days = (shift) => [here, ...AHEAD[0].map((v, i) => [x(NOW + 1 + i), y(mix(v, AHEAD[1][i], p) + shift * SPREAD[i])])];
+    line.setAttribute("d", curve(points));
+    fresh.setAttribute("d", `M${points[NOW][0]} ${points[NOW][1]}${pieces(points)[NOW]}`);
+    fresh.style.opacity = clamp(p * 4).toFixed(3);
+    [1, 0.5].forEach((part, n) => {
+      const foot = days(-part).reverse();
+      bands[n].setAttribute("d", `${curve(days(part))}L${foot[0][0]} ${foot[0][1]}${curve(foot, false)}Z`);
+    });
+    ahead.setAttribute("d", curve(days(0)));
+    clipPast.setAttribute("width", (HERE * drawn).toFixed(1));
+    for (const mark of [halo, dot]) {
+      mark.style.left = `${HERE / W * 100}%`;
+      mark.style.top = `${here[1] / H * 100}%`;
+    }
+  }
+  const rows = SKUS.map((sku) => {
+    const fill = h("i", {}), num = swapper("fb-num", String(COVER[0][sku]), String(COVER[1][sku]));
+    num.was.classList.toggle("is-low", COVER[0][sku] < SAFE);
+    num.now.classList.toggle("is-low", COVER[1][sku] < SAFE);
+    return { sku, fill, num, el: h("div", { class: "fb-row" }, h("span", { class: "fb-code" }, sku), h("span", { class: "fb-bar" }, fill), num.el) };
+  });
+  const coverList = h("div", { class: "fb-rows" }, ...rows.map((row) => row.el));
+  const cover = h("section", { class: "film-card fb-card fb-cover" }, h("span", { class: "fb-name" }, words.cover), coverList);
+  const lows = swapper("fb-fig", String(low(0).length), String(low(1).length)), lowUp = delta(NEWLY.length, true);
+  const alerts = NAMED.map((sku) => {
+    const left = swapper("fb-left", words.days(COVER[0][sku]), words.days(COVER[1][sku]));
+    return { sku, left, newly: NEWLY.includes(sku), el: h("span", { class: `fb-alert${NEWLY.includes(sku) ? " is-fresh" : ""}` }, h("span", { class: "fb-code" }, sku), left.el) };
+  });
+  const alertList = h("div", { class: "fb-alerts" }, ...alerts.map((alert) => alert.el));
+  const restock = h(
+    "section",
+    { class: "film-card fb-card fb-restock" },
+    h("div", { class: "fb-stat" }, h("span", { class: "fb-name" }, words.restock), h("span", { class: "fb-figline" }, lows.el, lowUp)),
+    alertList
+  );
+  const yes = h("span", { class: "fb-key fb-key-yes" }, words.yes);
+  const question = h(
+    "section",
+    { class: "film-card fb-card fb-question" },
+    h("span", { class: "fb-q" }, GLYPH.inbox(), words.question),
+    h("span", { class: "fb-keys" }, h("span", { class: "fb-key" }, words.no), yes)
+  );
+  const pointer = h("div", { class: "fb-pointer", "aria-hidden": "true" }, s("svg", { viewBox: "0 0 16 24" }, s("path", { d: "M0 0v19.5l4.6-4.4 3.1 7 3.3-1.4-3-6.9h6.5z" })));
+  const cards = h("div", { class: "fb-cards" }, hero, cover, restock);
+  const board = h("div", { class: "fb-board" }, cards, question);
+  const stage = h("main", { class: "film-stage fb", "aria-label": words.title }, prompt, chat, board, pointer);
+  stage.style.setProperty("--safe", `${SAFE / MOST * 100}%`);
+  document.body.append(stage);
+  let fitted = "", scroll = 0, push = 0, pitch = 0, ways = {};
+  const inStage = (el, fx, fy) => {
+    const r = el.getBoundingClientRect(), o = stage.getBoundingClientRect();
+    return [r.left - o.left + r.width * fx, r.top - o.top + r.height * fy];
+  };
+  const unit = () => parseFloat(getComputedStyle(stage).getPropertyValue("--film-u"));
+  function fit() {
+    const moved = [prompt, chat, hero, cover, restock, question, ...alerts.map((alert) => alert.el)];
+    const keep = moved.map((el) => [el.style.getPropertyValue("--x"), el.style.getPropertyValue("--y"), el.style.getPropertyValue("--shift")]);
+    for (const el of moved) {
+      set(el, "--x", 0);
+      set(el, "--y", 0);
+      set(el, "--shift", "0px");
+    }
+    set(cards, "--scroll", "0px");
+    set(cards, "--open", "0px");
+    const foot = (list) => list.getBoundingClientRect().bottom;
+    for (const row of rows) row.el.hidden = false;
+    for (const alert of alerts) alert.el.hidden = false;
+    const coverFoot = foot(coverList);
+    for (const row of rows) row.off = row.el.getBoundingClientRect().bottom > coverFoot + 0.5;
+    const first = alerts[0].el.getBoundingClientRect(), second = alerts[1]?.el.getBoundingClientRect();
+    pitch = second ? second.top - first.top : first.height;
+    const alertFoot = foot(alertList);
+    for (const alert of alerts) {
+      const bottom = alert.el.getBoundingClientRect().bottom;
+      alert.offAfter = bottom > alertFoot + 0.5;
+      alert.offBefore = !alert.newly && bottom - pitch > alertFoot + 0.5;
+    }
+    said.style.removeProperty("--lines");
+    const sc = getComputedStyle(said), lineHeight = parseFloat(sc.lineHeight), inner = parseFloat(sc.paddingTop) + parseFloat(sc.paddingBottom);
+    const room = chat.clientHeight - parseFloat(getComputedStyle(chat).paddingTop) * 2 - chat.lastElementChild.offsetHeight - parseFloat(getComputedStyle(chat).rowGap || 0) - inner - (said.offsetHeight - said.clientHeight);
+    const lines = Math.max(1, Math.floor((room + 0.5) / lineHeight));
+    if (said.scrollHeight - inner > lines * lineHeight + 0.5) set(said, "--lines", String(lines));
+    else said.style.removeProperty("--lines");
+    scroll = Math.max(0, cards.scrollHeight - board.clientHeight);
+    push = question.offsetHeight + parseFloat(getComputedStyle(cards).rowGap);
+    const shown = [prompt, chat, board, question].map((el) => el.style.visibility);
+    for (const el of [prompt, chat, board, question]) el.style.visibility = "hidden";
+    const k = unit(), first2 = ask.getBoundingClientRect(), o = stage.getBoundingClientRect();
+    ways = {
+      away: [stage.clientWidth + 2 * k, stage.clientHeight - 6 * k],
+      box: [Math.max(first2.left + 2.5 * k, prompt.querySelector(".fb-mark").getBoundingClientRect().right + 0.5 * k) - o.left, first2.bottom - o.top],
+      send: inStage(send, 0.55, 0.6),
+      yes: inStage(yes, 0.7, 0.6)
+    };
+    [prompt, chat, board, question].forEach((el, i) => {
+      el.style.visibility = shown[i];
+    });
+    moved.forEach((el, i) => {
+      set(el, "--x", keep[i][0] || 0);
+      set(el, "--y", keep[i][1] || 0);
+      set(el, "--shift", keep[i][2] || "0px");
+    });
+    (window.FILM ||= {}).room = { scroll, push, pitch, lines: said.style.getPropertyValue("--lines") || "all", cardsHeight: cards.scrollHeight, boardHeight: board.clientHeight };
+  }
+  document.fonts?.ready.then(() => {
+    fitted = "";
+  });
+  const runs = () => [
+    [T.ptrIn, ways.away, ways.box],
+    [T.hop, ways.box, ways.send],
+    [T.ptrOut, ways.send, ways.away],
+    [T.ptrIn2, ways.away, ways.yes],
+    [T.ptrOut2, ways.yes, ways.away]
+  ];
+  const seen = (u) => Math.max(
+    Math.min(clamp((u - T.ptrIn[0]) / 0.2), clamp((T.ptrOut[1] - u) / 0.25)),
+    Math.min(clamp((u - T.ptrIn2[0]) / 0.2), clamp((T.ptrOut2[1] - u) / 0.25))
+  );
+  function render(u, again) {
+    const size = `${stage.clientWidth}x${stage.clientHeight}`;
+    if (again || size !== fitted) {
+      fit();
+      fitted = size;
+    }
+    const letters = [...words.ask], count = u >= T.send ? 0 : Math.round(along(u, T.type, clamp) * letters.length);
+    typed.textContent = letters.slice(0, count).join("");
+    untyped.textContent = letters.slice(count).join("");
+    prompt.classList.toggle("is-typing", u >= T.focus && u < T.send);
+    set(send, "--press", press(u, T.send));
+    const gone = clamp((u - T.boxOut) / 0.45);
+    put(prompt, { o: 1 - gone, y: -gone * 2.5 });
+    put(chat, rise(u, T.chat));
+    put(hero, comes(u, T.hero));
+    put(cover, comes(u, T.cover));
+    put(restock, comes(u, T.restock));
+    chart(along(u, T.slide, FIELD), quart((u - T.hero - 0.3) / 1.1));
+    week.style.opacity = clamp((u - T.hero - 1.1) * 2.5).toFixed(3);
+    set(hero, "--dot", clamp((u - T.hero - 1.4) * 2.5));
+    const scrolled = u < T.scroll2[0] ? along(u, T.scroll, SCROLL) * (1 - along(u, T.back, SCROLL)) : along(u, T.scroll2, SCROLL);
+    set(cards, "--scroll", `${(scroll * scrolled).toFixed(1)}px`);
+    put(question, asks(u, T.ask, T.askOut));
+    const room = u < T.close ? along(u, [T.open, T.open + 0.35], QUART) : 1 - along(u, [T.close, T.close + 0.35], QUART);
+    set(cards, "--open", `${(push * room).toFixed(1)}px`);
+    set(yes, "--press", press(u, T.press));
+    put(time, rise(u, T.sun));
+    for (const pair of ticks) swap(pair, u, T.tick);
+    swap(sold, u, T.figure);
+    put(soldUp, rise(u, T.up));
+    rows.forEach((row, i) => {
+      const at = T.days + i * 0.12;
+      swap(row.num, u, at);
+      const less = along(u, [at, at + 0.4], FIELD);
+      row.fill.style.width = `${mix(COVER[0][row.sku], COVER[1][row.sku], less) / MOST * 100}%`;
+      const was = COVER[0][row.sku] < SAFE ? 1 : 0, now = COVER[1][row.sku] < SAFE ? 1 : 0;
+      set(row.el, "--low", mix(was, now, clamp((u - at) * 2.5)));
+      row.el.hidden = row.off;
+      const alert = alerts.find((one) => one.sku === row.sku);
+      if (alert) swap(alert.left, u, at);
+    });
+    const down = along(u, [T.fell, T.fell + 0.35], QUART);
+    for (const alert of alerts) {
+      alert.el.hidden = alert.offBefore;
+      if (alert.newly) {
+        put(alert.el, rise(u, T.fell + AFTER));
+        continue;
+      }
+      set(alert.el, "--shift", `${(-pitch * (1 - down)).toFixed(1)}px`);
+      put(alert.el, { o: alert.offAfter ? 1 - clamp((u - T.fell) * 4) : 1 });
+    }
+    swap(lows, u, T.fell);
+    put(lowUp, rise(u, T.up2));
+    let spot = ways.away;
+    for (const [seconds, from, to] of runs()) if (u >= seconds[0]) spot = [mix(from[0], to[0], along(u, seconds, FIELD)), mix(from[1], to[1], along(u, seconds, FIELD))];
+    set(pointer, "--x", `${spot[0].toFixed(1)}px`);
+    set(pointer, "--y", `${spot[1].toFixed(1)}px`);
+    const shown = seen(u);
+    set(pointer, "--in", shown);
+    pointer.style.visibility = shown > 0 ? "" : "hidden";
+  }
+  run(stage, { length: T.length, still: T.still, hold: MOMENT[query.get("m")], render });
+  window.FILM = Object.assign(window.FILM || {}, { T, MOMENT, length: T.length, still: T.still, render });
+})();
+</script>
+</body>
+</html>

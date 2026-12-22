@@ -164,7 +164,10 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
       ? h("button", { type: "button", class: "f-btn", "data-key": "no", disabled: waiting, onclick: () => { confirm = false; bad = undefined; paint("yes"); } }, say("seats.back"))
       : h("button", { type: "button", class: "f-btn", "data-key": "no", disabled: waiting, onclick: () => box.close() }, say("sw.cardCancel"));
     const words = waiting && confirm ? say("sw.cardWait") : confirm ? say(raise ? "seats.confirm" : "seats.confirmDrop") : say("seats.nextStep");
-    const yes = h("button", { type: "button", class: "f-btn primary", "data-key": "yes", disabled: !changed || waiting, onclick: () => { void (confirm ? set() : next()); } }, words);
+    // While the preview is read, 下一步 is busy, as forms.css draws it, and does nothing; it keeps the keyboard.
+    const yes = waiting && !confirm
+      ? h("button", { type: "button", class: "f-btn primary busy", "data-key": "yes", "aria-busy": "true", "aria-disabled": "true" }, h("span", { class: "f-word" }, words), h("span", { class: "f-spin", "aria-hidden": "true" }))
+      : h("button", { type: "button", class: "f-btn primary", "data-key": "yes", disabled: !changed || waiting, onclick: () => { void (confirm ? set() : next()); } }, words);
     acts.replaceChildren(no, yes);
     if (focus !== undefined) {
       const target = box.querySelector<HTMLButtonElement>(`[data-key='${focus}']`);

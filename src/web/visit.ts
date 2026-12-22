@@ -1,14 +1,17 @@
-import { Refused, Unopened, type Backend, type HeldMessage, type Me, type Opened } from "./backend.js";
+import { isMember, Refused, Unopened, type Backend, type HeldMessage, type Me, type Opened, type Size } from "./backend.js";
 import { takesMessages, type Blocked, type Computer, type Link } from "./box-state.js";
 import { afterEnd, type Next } from "./reconnect.js";
-import { answering, closed, CX_SAYS, cxSays, EMPTY, earlier, letGo, NEWEST, NOTICE_MS, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
+import { answering, answeredAsk, anothers, closed, CX_SAYS, cxSays, EMPTY, earlier, landedFirst, letGo, NEWEST, NOTICE_MS, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitingIn, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
+import { MAX_COMMAND_BYTES, MESSAGE_ID, QUEUE_STOP, QUEUE_TAKE_BACK, readWaiting } from "../shared/waiting.js";
 import { DIALOG_ANSWER, isOptionCard, type Dialog, type DialogAnswer } from "../shared/dialog.js";
+import { MODEL_GONE } from "../shared/model-gone.js";
+import { readBoardSaid, type BoardSaid } from "../shared/board.js";
 
 /** `idle` holds no stream — the box asleep, or the stream let go until an open answers; `held` waits for the person after the store and the box disagreed. */
 export type Connection = "idle" | "open" | "reconnecting" | "held";
 
 /** What the person asked of the box from cx's card, until it answers. */
-export type Asked = "compact" | "close";
+export type Asked = "compact" | "close" | "restart";
 
 export type VisitPorts = {
   readonly backend: Pick<Backend, "open" | "close" | "restart" | "stream" | "command" | "history" | "takeBack">;
@@ -16,8 +19,11 @@ export type VisitPorts = {
   readonly account: () => Promise<Me | undefined>;
   /** Reads what the page shows beside the account — sources, models, keys, the card's choices — and draws it as it arrives. */
   readonly glance: () => void;
-  /** The box said the board's files changed at a turn's end, or a life began, whose board may differ from the one read: the board is read again. */
-  readonly board?: (said: "board" | "life") => void;
+  /**
+   * The box said the board's files changed, with the files of the person's own board that did where it named them, or a life began, whose
+   * board may differ from the one read: what changed is read again.
+   */
+  readonly board?: (said: "board" | "life", named?: BoardSaid) => void;
   readonly now: () => number;
   /** Runs `then` after `ms`; the return cancels it. */
   readonly later: (ms: number, then: () => void) => () => void;
@@ -39,6 +45,8 @@ export type VisitPorts = {
 
 /** How often a page asks again while it waits on the platform: unreachable, or the person's computer still being set up. */
 export const WAIT_MS = 10_000;
+/** How often a page reads the account while it says closing: 已关机 follows Fly's read of the Machine stopped within this. */
+export const CLOSING_WAIT_MS = 3_000;
 /** How often a page under the balance floor reads the account again, to see credit arrive. */
 export const FLOOR_MS = 30_000;
 /** How long a message waits for the box it opened to be heard, so its answer is seen arriving; after it, the message goes regardless. */
@@ -48,15 +56,12 @@ export const LIFE_WAIT_MS = 3_000;
  * close's save (129 s on 11-27), a start and the box's first word, each of which the platform bounds at a minute or more.
  */
 export const OPEN_BOUND_MS = 300_000;
+/** The preview's alone: a shorter bound, so a start that never answers is seen to end. */
+export const preview = { bound: OPEN_BOUND_MS };
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 /** An echo pi will take as a prompt, not hold behind an answer. */
 const unqueued = (item: Extract<Item, { kind: "user" }>): Item => {
   const { queued: _, ...rest } = item;
-  return rest;
-};
-/** An echo that is the page's to send again: the box's moment for it went with the queue pi gave back. */
-const unstamped = (item: Extract<Item, { kind: "user" }>): Item => {
-  const { sentAt: _, ...rest } = item;
   return rest;
 };
 /** An echo pi is done with though it records no message for it. */
@@ -80,21 +85,33 @@ export const TURN_WAIT_MS = 3_000;
  * still said to run after this is pi at work, and the Stop is over: what it would have kept goes on as any message does.
  */
 export const STOP_WAIT_MS = 5_000;
-/** A message of the person's on its way to pi; `with` holds the ones a Stop kept behind it, handed to pi by steer, in order, once it is sent. */
-type Waiting = { readonly key: string; readonly message: string; readonly with?: readonly Waiting[] };
-const alone = (one: Waiting): Waiting => ({ key: one.key, message: one.message });
-const together = (kept: readonly Waiting[]): readonly Waiting[] => (kept.length <= 1 ? kept : [{ ...kept[0]!, with: kept.slice(1) }]);
-const each = (one: Waiting): readonly Waiting[] => [alone(one), ...(one.with ?? []).map(alone)];
+/**
+ * A message of the person's on its way to pi, under its id, which the platform keeps it by while the box is not there and pi's queue
+ * names it by.
+ */
+type Waiting = { readonly key: string; readonly message: string; readonly id: string };
 type Echo = Extract<Item, { kind: "user" }>;
 /** The platform's word that it keeps a message for a box that was not there: what it keeps it as. */
 const heldOf = (body: unknown): HeldMessage | undefined => {
   const held = record(body) ? body["held"] : undefined;
   return record(held) && typeof held["id"] === "string" ? held as HeldMessage : undefined;
 };
-/** The page's id for a message it sends to a box that was not there: the platform keeps it under it, so it can be taken back while the box starts. */
+/**
+ * The page's id for a message: the platform keeps one sent to a box that was not there under it, so it can be taken back while the box
+ * starts, and the box names it so in pi's queue.
+ */
 const holdId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+/** The name a page gives itself to the platform, one for each page load. */
+export const clientId = (): string => `web-${crypto.randomUUID()}`;
+/** A message's command to the box. */
+const prompt = (message: string, id: string): Readonly<Record<string, unknown>> => ({ type: "prompt", message, streamingBehavior: "steer", [MESSAGE_ID]: id });
+/** Whether a message goes in one command: the body the platform reads, with ids as long as those the page sends, within its bound. */
+export const fitsOneCommand = (message: string): boolean =>
+  new TextEncoder().encode(JSON.stringify({ client_id: clientId(), command: prompt(message, holdId()), hold_id: holdId() })).length <= MAX_COMMAND_BYTES;
 /** pi's own word that it did not do what a command asked. */
 const refused = (body: unknown): boolean => record(body) && body["success"] === false;
+/** A Stop pi was handed: a steward from before the step passes it on, and pi's refusal reaches the page as the backend's `Refused`. */
+const unknownStop = (error: unknown): boolean => error instanceof Refused && error.words === `Unknown command: ${QUEUE_STOP}`;
 const BETWEEN_STATES: readonly string[] = ["lease_held", "machine_busy", "box_closing"];
 const failedOpen: Opened = { kind: "failed", step: "box", status: undefined, reason: undefined };
 type Timer = "look" | "connect" | "turn" | "start";
@@ -122,9 +139,23 @@ export class Visit {
   blocked: Blocked | undefined;
   /** When the box will sleep if nothing happens, as the box last said; the page holds no threshold of its own. */
   sleepDueAt: number | undefined;
-  asked: Asked | undefined;
-  /** What the person last asked from cx's card and did not complete. */
-  failed: Asked | undefined;
+  /** How many of the person's helpers work, as the box said it on the connection it came on. */
+  #helpers: { readonly on: object; readonly running: number } | undefined;
+  /**
+   * The helpers at work as the attached connection's box last said: none until it says, and none once that connection is no longer the
+   * one listened to, however it went. A box on an older image never says it.
+   */
+  get helpers(): number { return this.#helpers !== undefined && this.#helpers.on === this.#listening ? this.#helpers.running : 0; }
+  /** Whether anyone's work runs on the computer, as the listened connection's box last said: a turn, a helper or an extension's job. */
+  #boxWork: { readonly on: object; readonly running: boolean } | undefined;
+  get boxWorks(): boolean { return this.#boxWork !== undefined && this.#boxWork.on === this.#listening && this.#boxWork.running; }
+  asked: "compact" | undefined;
+  /** What the person last asked from cx's card and did not complete, and the box's word for why where it gave one. */
+  #failed: { readonly what: Asked; readonly why?: typeof MODEL_GONE } | undefined;
+  get failed(): Asked | undefined { return this.#failed?.what; }
+  set failed(what: Asked | undefined) { this.#failed = what === undefined ? undefined : { what }; }
+  /** `model_gone` where the box refused what `failed` names because the model the seller chose is gone. */
+  get failedWhy(): typeof MODEL_GONE | undefined { return this.#failed?.why; }
   #listening: object | undefined;
   #closeStream: (() => void) | undefined;
   readonly #timers = new Map<Timer, () => void>();
@@ -140,10 +171,14 @@ export class Visit {
   /** The start under way, if any: one at a time, its deadline its own. */
   #start: Start | undefined;
   /**
-   * The seller's press, drawn from the press until an account answer asked after it names the computer: an open or a message's start, or
-   * a 关机, which its own reply ends as well. `at` is the reads asked before it.
+   * A start the seller pressed or sent for, drawn from then until the platform's next word names the computer. `at` is the reads asked before it.
    */
-  #press: { readonly kind: "open" | "close"; readonly at: number; readonly done: () => void } | undefined;
+  #press: { readonly at: number } | undefined;
+  /**
+   * When this tab's press began the start drawn: kept until the computer is drawn other than starting, so an account read that says the
+   * computer is starting meanwhile leaves the start this tab's own, with its time.
+   */
+  #pressedAt: number | undefined;
   /** The stream was let go since the page last heard the box awake: the box may have slept meanwhile, so nothing goes to it unopened. */
   #unheardSince = false;
   /** Account reads asked, and the one whose named answer the page holds: an older answer landing later is not taken. */
@@ -155,11 +190,23 @@ export class Visit {
   #kept: string | undefined;
   #resend: string | undefined;
   readonly #queue: Waiting[] = [];
+  /**
+   * The computer went off with these messages of this page's pi held: the store's record is read to its end, and what it lacks given
+   * back. Where a computer opened meanwhile attaches on that read, the new pi's queue, as the box first says it, is the truth beside it.
+   */
+  #offRead: ReadonlySet<string> | undefined;
+  /** A pi's life attached on the off read: the queue the box says next is that pi's. */
+  #offLife = false;
   /** The platform's id for each message it keeps for the box, by the key the page drew it under. */
   readonly #heldIds = new Map<string, string>();
   /** The platform's ids of the messages that ended without pi taking them whose words the page gave back, and the ones it has taken out of the platform since. */
   readonly #givenBack = new Set<string>();
   readonly #cleared = new Set<string>();
+  /**
+   * The held messages the page asked the platform to take out, by key, with their words and the account read count at the ask. They stay
+   * drawn as the platform's until its row is known gone: answered given back, or a read asked after the ask lists them no more.
+   */
+  readonly #withdrawing = new Map<string, { readonly id: string; readonly text: string; readonly after: number; answered: boolean }>();
   /** How many compactions the page has heard end. */
   #compactions = 0;
   /** How many compactions the page has heard end: cx's card reads the context again after each. */
@@ -174,13 +221,10 @@ export class Visit {
   #saved: readonly string[] = [];
   /** A Stop was pressed while one was in flight. */
   #again = false;
+  /** The box answered the last Stop's step: pi was at rest under it. */
+  #stepTaken = false;
   /** A Stop waits on the message going out: nothing more of it is sent. */
   #cut = false;
-  /**
-   * A Stop took hold and pi did not answer for its queue: pi holds messages no run reads, and is asked again as the next message goes.
-   * `back` when a second Stop meant them for the message box.
-   */
-  #unclear: "keep" | "back" | undefined;
   #delivering: Promise<void> | undefined;
   /** A message's commands are with the box and not yet answered: until they are, nobody can say whether pi or the page holds it. */
   #going: Promise<void> | undefined;
@@ -193,8 +237,10 @@ export class Visit {
   /** A message the box took and whose turn the box has not yet named. */
   #awaitingTurn = false;
   #lifeWaiters: readonly { readonly done: () => void }[] = [];
-  /** The part of the life before the one the view holds is being read, or its last read failed: its line stands until one answers or the life ends. */
+  /** The part of the life before the one the view holds is being read: its line stands until the read answers, fails, or the life ends. */
   loadingEarlier = false;
+  /** The part before the one the view holds could not be read: said where it would stand, with a way to ask again. */
+  earlierFailed = false;
   #readingEarlier = false;
   /** A stream has said something to this page — an event, or its end: until then the view has nothing of the conversation to draw. */
   answered = false;
@@ -203,8 +249,6 @@ export class Visit {
   #releasing: Promise<void> | undefined;
   /** A Stop in flight, until it has said where each waiting message goes. */
   #stopping: Promise<void> | undefined;
-  /** Waits on the stream saying no turn runs, or on the box going to sleep. */
-  #turnOver: (() => void)[] = [];
   /** Waits on a box not heard since its stream was let go being read again. */
   #reread: ((heard: boolean) => void)[] = [];
 
@@ -250,12 +294,38 @@ export class Visit {
 
   /** What the page draws of the computer: the seller's press until the account's next answer names it, else that answer. */
   get computer(): Computer {
-    if (this.#press !== undefined) return this.#press.kind === "close" ? "closing" : "starting";
+    if (this.#press !== undefined) return "starting";
     return this.machine ?? "unknown";
   }
 
-  /** A start the page read from the account: when it began is not known. */
-  get startUntimed(): boolean { return this.#press === undefined && this.machine === "starting"; }
+  /** A start the page read from the account and no press of this tab's began: when it began is not known. */
+  get startUntimed(): boolean { return this.computer === "starting" && this.#pressedAt === undefined; }
+
+  /**
+   * When the start drawn began, one clock for every line that times it: a message waiting for the computer counts from its Send, else
+   * from this tab's press. None for a start the account said first, nor while the computer is not starting.
+   */
+  get startedAt(): number | undefined {
+    const pressed = this.computer === "starting" ? this.#pressedAt : undefined;
+    if (pressed === undefined) return undefined;
+    const sent = this.stream.items.flatMap((item) => (item.kind === "user" && item.pending && item.at !== undefined ? [item.at] : []));
+    return Math.min(pressed, ...sent);
+  }
+
+  /**
+   * A press of this tab's draws the computer starting, its time from the first press of the start. A press that joins a start the account
+   * named first leaves it untimed: when it began is still not known.
+   */
+  #pressed(): void {
+    const joins = this.startUntimed;
+    this.#press = { at: this.#reads };
+    if (!joins) this.#pressedAt ??= this.ports.now();
+  }
+
+  /** A start that is no longer drawn lets its time go with it. */
+  #startOver(): void {
+    if (this.computer !== "starting") this.#pressedAt = undefined;
+  }
 
   /** An account read about to be asked: its number orders its answer against the others. */
   asking(): number { return ++this.#reads; }
@@ -266,26 +336,33 @@ export class Visit {
    */
   heardAccount(me: Me | undefined, at: number, draw = true): void {
     const machine = me?.kind === "signed_in" ? me.machine : undefined;
-    if (machine === undefined || at <= this.#namedAt) return;
+    if (machine !== undefined) this.#named(machine, at, draw);
+  }
+
+  /** The platform's word for the computer, from an account read or pushed on the stream: pushed, it is newer than any read already asked. */
+  #named(machine: NonNullable<Visit["machine"]>, at: number, draw: boolean): void {
+    if (at <= this.#namedAt) return;
     this.#namedAt = at;
     const was = this.machine;
     this.machine = machine;
     const press = this.#press;
     // An answer asked before the press is older than it: it is what the computer was, and moves nothing the press began.
     const after = press === undefined || at > press.at;
-    if (press !== undefined && after) { this.#press = undefined; press.done(); }
+    if (after) this.#press = undefined;
+    this.#startOver();
     // What a press came to is moot once the computer is named so: a refused open once it is on or closing, a failed close once it is
     // closing or off. A start read meanwhile may be the refused open's own, asked before its answer.
     if (machine === "on" || machine === "closing") this.blocked = undefined;
-    if ((machine === "closing" || machine === "off") && this.failed === "close") this.failed = undefined;
-    if (machine === "closing") { this.#cancel("connect"); this.#failures = 0; this.#broken = false; if (this.connection === "reconnecting") this.connection = "idle"; this.#after("look", WAIT_MS, () => this.#lookAgain(false)); }
+    if ((machine === "closing" || machine === "off") && (this.failed === "close" || this.failed === "restart")) this.failed = undefined;
+    if (machine === "closing") { this.#cancel("connect"); this.#failures = 0; this.#broken = false; if (this.connection === "reconnecting") this.connection = "idle"; this.#after("look", CLOSING_WAIT_MS, () => this.#lookAgain(false)); }
     // An open that answered and whose box's stream ended since is over too: off is what it came to.
     if (machine === "off" && after && (this.#opening === undefined || this.link === "opened")) {
       // Off after a close, the box's stream that may still be attached is a life that is over; pi went with the computer. Off, there is
       // nothing to reconnect to until it is opened.
-      if (this.#listening !== undefined && (was === "closing" || this.asked === "close")) this.#stop();
+      if (this.#listening !== undefined && was === "closing") this.#stop();
       if (this.#listening === undefined) { this.#cancel("connect"); this.#failures = 0; if (this.connection === "reconnecting") this.connection = "idle"; if (this.link !== "asleep") this.#asleep(); }
     }
+    if (machine === "off" && after) this.#queueGone();
     if (draw) this.ports.changed("all");
   }
 
@@ -336,11 +413,20 @@ export class Visit {
     // Nothing asked of a box not yet read outlasts a platform out of reach.
     if (me === undefined) for (const read of this.#reread.splice(0)) read(false);
     if (signedIn !== undefined && glance) this.ports.glance();
-    if (me === undefined || signedIn?.box === "pending") this.#after("look", WAIT_MS, () => this.#lookAgain());
+    // While the page draws closing its next read is the closing one's, whatever else this answer said or left out.
+    if (this.machine === "closing") this.#after("look", CLOSING_WAIT_MS, () => this.#lookAgain(false));
+    else if (me === undefined || signedIn?.box === "pending") this.#after("look", WAIT_MS, () => this.#lookAgain());
     else if (signedIn?.balance?.can_open === false) this.#after("look", FLOOR_MS, () => this.#lookAgain());
     if (me?.kind === "signed_out") { this.#stop(); this.connection = "idle"; }
     const ready = signedIn !== undefined && signedIn.box !== "pending";
     if (signedIn?.held !== undefined) this.#drawHeld(signedIn.held, kept, knew);
+    if (signedIn?.held !== undefined) this.#settleWithdrawn(at, new Set(signedIn.held.map((one) => one.id)));
+    // Held older than a start's bound, the computer off and nothing opening it, a message is past the platform's tries: back into the box.
+    // Its age is the platform's time of writing it against the page's clock.
+    if (ready && this.machine === "off" && this.#start === undefined) {
+      const old = new Set((signedIn?.held ?? []).filter((one) => one.refused === undefined && one.at + preview.bound <= this.ports.now()).map((one) => one.id));
+      void this.#backToBox([...this.#heldIds].filter(([key, id]) => old.has(id) && !this.#posting.has(key)).map(([key]) => key));
+    }
     // A message the page draws as held may end without pi taking it, and nothing but the account's answer says so: the account is read
     // while the page draws one, whatever this answer, read before a later one was kept, listed. While cx works the account is read too:
     // each call of a turn is charged as it ends, and the balance beside the chat follows.
@@ -350,7 +436,7 @@ export class Visit {
     if (resend !== undefined) { if (ready) void this.send(resend); else this.ports.giveBack([resend]); }
     const quiet = this.#listening === undefined && this.#opening === undefined;
     // A start the account says goes on, begun before a reload or in another tab: read again until it says on or off, then listened to.
-    if (again && quiet && this.startUntimed) { if (!this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain()); this.ports.changed("all"); return; }
+    if (again && quiet && this.#press === undefined && this.machine === "starting") { if (!this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain()); this.ports.changed("all"); return; }
     // A first look listens, for what the store holds; after it, a computer the account says is on is listened to, and one off or closing
     // is not: it has nothing to say until it is opened. An open under way makes its own stream once it answers. After routing's 409 the
     // stream waits out its wait (`connection` idle with the connect timer set), though the account says on.
@@ -379,7 +465,7 @@ export class Visit {
     }
     const listed = new Set(held.map((one) => one.id));
     for (const [key, id] of kept) {
-      if (listed.has(id) || this.#heldIds.get(key) !== id || this.#posting.has(key)) continue;
+      if (listed.has(id) || this.#heldIds.get(key) !== id || this.#posting.has(key) || this.#withdrawing.has(key)) continue;
       this.#heldIds.delete(key);
       this.stream = withdrawn(this.stream, key);
     }
@@ -388,9 +474,9 @@ export class Visit {
     const handed = knew.filter(([key]) => this.stream.items.some((item) => item.kind === "user" && (item.key === key || item.echo === key)));
     const drawn = new Set([...this.#heldIds.values(), ...handed.map(([, id]) => id)]);
     for (const one of held) {
-      if (drawn.has(one.id) || one.refused !== undefined) continue;
+      if (drawn.has(one.id) || one.refused !== undefined || this.#givenBack.has(one.id)) continue;
       const key = `sent-${this.stream.sent}`;
-      this.stream = waitsForBox(sent(this.stream, one.message, one.at), key, one.at);
+      this.stream = waitsForBox(sent(this.stream, one.message, one.at, one.id), key, one.at);
       this.#heldIds.set(key, one.id);
     }
   }
@@ -428,17 +514,18 @@ export class Visit {
 
   /**
    * The part of the life stored before the one the view holds, put before it: asked when the person reaches the top, one read at a time.
-   * One that failed is a wait, not an error: its line stays, and the person's next arrival at the top asks again.
+   * One that failed is said where it would stand, with a way to ask again; the person's next arrival at the top asks again too.
    */
   async loadEarlier(): Promise<void> {
     const { epoch, from } = this.stream;
     if (this.#readingEarlier || !this.stream.earlier || epoch === undefined || from === undefined) return;
     this.#readingEarlier = this.loadingEarlier = true;
+    this.earlierFailed = false;
     this.ports.changed("stream");
     const answer = await this.ports.backend.history(epoch, from).catch(() => undefined);
     this.#readingEarlier = false;
-    if (answer === undefined) return;
     this.loadingEarlier = false;
+    if (answer === undefined) { this.earlierFailed = true; this.ports.changed("stream"); return; }
     this.stream = earlier(this.stream, answer);
     this.ports.changed("stream");
   }
@@ -485,10 +572,13 @@ export class Visit {
     // answer did not reach the box stays, and the message goes all the same.
     if (releases && (this.stream.dialogs.some((one) => !isOptionCard(one)) || this.#releasing !== undefined)) return this.#release().then(() => this.send(message));
     const key = `sent-${this.stream.sent}`;
-    this.stream = sent(this.stream, message, this.ports.now());
-    this.#queue.push({ key, message });
-    // While the platform opens the box for a message, one sent after it goes to the platform too, which keeps it behind the first.
-    if (this.#holding.size > 0) this.#hold({ key, message });
+    const id = holdId();
+    this.stream = sent(this.stream, message, this.ports.now(), id);
+    const one: Waiting = { key, message, id };
+    this.#queue.push(one);
+    // While the platform opens the box for a message, one sent after it goes to the platform too, which keeps it behind the first. One
+    // sent under a Stop or a take-back waits behind it, as every message does.
+    if (this.#holding.size > 0 && !this.#unsettled) this.#hold(one);
     this.ports.changed("all");
     return this.#delivering ??= this.#deliver();
   }
@@ -553,27 +643,22 @@ export class Visit {
   #hold(one: Waiting): void {
     if (this.#posting.has(one.key)) return;
     this.#posting.add(one.key);
-    this.#heldIds.set(one.key, holdId());
+    this.#heldIds.set(one.key, one.id);
     const post: Promise<void> = this.#pass(one).finally(() => { this.#holding.delete(post); this.#posting.delete(one.key); });
     this.#holding.add(post);
   }
 
-  /**
-   * One message's commands to the box, with what it carries; a Stop pressed under them has the next one not sent, and the message stays the
-   * page's. The first goes first: a run another hand starts while the rest are handed over reads pi's queue then, so nothing of theirs may
-   * be in it ahead of the first.
-   */
+  /** One message's command to the box; a Stop pressed before it is sent has it not sent, and the message stays the page's. */
   async #pass(next: Waiting): Promise<void> {
-    if (this.#unclear !== undefined && (await this.#reclaimed())) return;
-    const rest = next.with ?? [];
-    if (this.#cut) return;
+    // Never sent, it is none the platform could give back.
+    if (this.#cut) { this.#heldIds.delete(next.key); return; }
     let why: string | undefined;
     let unopened: Unopened["opened"] | undefined;
     let ended = false;
     const hold = this.#posting.has(next.key) ? this.#heldIds.get(next.key) : undefined;
     // The start the message was sent under: its answer settles the message whenever it lands, and the computer only while that start runs.
     const under = this.#start;
-    const answer = await this.ports.backend.command({ type: "prompt", message: next.message, streamingBehavior: "steer" }, hold).then((body) => ({ body }), (error: unknown) => {
+    const answer = await this.ports.backend.command(prompt(next.message, next.id), hold).then((body) => ({ body }), (error: unknown) => {
       why = error instanceof Refused ? error.words : undefined;
       unopened = error instanceof Unopened ? error.opened : undefined;
       ended = error instanceof Refused || (error instanceof Unopened && error.opened.kind === "refused");
@@ -600,25 +685,18 @@ export class Visit {
       return;
     }
     if (answer === undefined) {
-      // The ones beside it were never sent: they go on together, as a Stop's first one does.
-      this.#instead(next, together(rest));
+      this.#instead(next, []);
       this.#saved = [];
-      this.#giveBack([alone(next)], why);
+      this.#giveBack([next], why);
       // A message the platform refused may be one an account that owes cannot start: the account is read again, and its floor closes the composer.
       this.#lookAgain(false);
       return;
     }
     this.#awaitingTurn = true;
     this.#armTurn();
-    const handled = this.#took(next.key, answer.body);
+    this.#took(next.key, answer.body);
     this.ports.changed("stream");
-    // It starts no run: the next of the ones beside it does, with the rest, as a Stop's first one does.
-    if (handled && rest.length > 0) {
-      this.#instead(next, together(rest));
-      return;
-    }
-    const { left } = rest.length === 0 ? { left: [] } : await this.#handOver(rest);
-    this.#instead(next, left);
+    this.#instead(next, []);
   }
 
   /** The box the platform opened for a message, listened to as after an open of the page's own. */
@@ -636,10 +714,48 @@ export class Visit {
     // One the person took back while it was on its way is no longer drawn.
     if (at === -1) return;
     this.#heldIds.set(next.key, held.id);
-    this.stream = waitsForBox(this.stream, next.key, held.at);
+    this.stream = landedFirst(this.stream, next.key, held.at) ?? waitsForBox(this.stream, next.key, held.at);
     this.#queue.splice(at, 1);
     // Only the account's answer says how it ends: the page reads it, as it does while it lists a message it keeps.
     if (!this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());
+    this.ports.changed("all");
+  }
+
+  /** Held messages asked out of the platform, one at a time; only its answer of given back puts the words in the box at once. */
+  async #backToBox(keys: readonly string[]): Promise<void> {
+    for (const key of keys.filter((one) => !this.#withdrawing.has(one))) {
+      const id = this.#heldIds.get(key);
+      const item = this.stream.items.find((one) => one.key === key);
+      if (id === undefined || item?.kind !== "user" || !item.pending) continue;
+      const asked = { id, text: item.text, after: this.#reads, answered: false };
+      this.#withdrawing.set(key, asked);
+      const answer = await this.ports.backend.takeBack(id).catch(() => undefined);
+      asked.answered = true;
+      if (answer === "back" && this.#withdrawing.get(key) === asked) this.#intoBox(key);
+    }
+  }
+
+  /**
+   * What a read asked after a take-back's ask says of it, whatever that ask was answered: still listed, it is the platform's, asked out
+   * again once answered; gone and in the chat, by its id, the box took it; gone and not in the chat, its words go into the box.
+   */
+  #settleWithdrawn(read: number, listed: ReadonlySet<string>): void {
+    for (const [key, asked] of [...this.#withdrawing]) {
+      if (read <= asked.after) continue;
+      if (listed.has(asked.id)) { if (asked.answered) { this.#withdrawing.delete(key); void this.#backToBox([key]); } continue; }
+      if (this.stream.items.some((one) => one.kind === "user" && one.held !== true && (one.id === asked.id || one.echo === key || (one.key === key && !one.pending)))) this.#withdrawing.delete(key);
+      else this.#intoBox(key);
+    }
+  }
+
+  /** The platform's row of it gone, a held message's words go into the message box as unsent, once. */
+  #intoBox(key: string): void {
+    const asked = this.#withdrawing.get(key)!;
+    this.#withdrawing.delete(key);
+    if (this.#heldIds.get(key) === asked.id) this.#heldIds.delete(key);
+    this.#givenBack.add(asked.id);
+    if (this.stream.items.some((one) => one.key === key && one.kind === "user" && one.pending)) this.stream = withdrawn(this.stream, key);
+    this.ports.giveBack([asked.text]);
     this.ports.changed("all");
   }
 
@@ -663,84 +779,17 @@ export class Visit {
     return handled;
   }
 
-  /**
-   * Hands pi the messages that follow the prompt, by steer and in order. pi's steering queue is drained whole at its next step — the image
-   * sets its steering mode to `all` — so they are read together, with the prompt when they reach pi before its first model call. The first
-   * one pi does not take, and every one behind it, is returned: they go as any message does, in their order. One an extension took as its
-   * command is done at its answer.
-   */
-  async #handOver(rest: readonly Waiting[]): Promise<{ readonly left: readonly Waiting[] }> {
-    let at = 0;
-    for (; at < rest.length && !this.#cut; at++) {
-      const one = rest[at]!;
-      const answer = await this.ports.backend.command({ type: "steer", message: one.message }).then((body) => ({ body }), () => undefined);
-      if (answer === undefined || refused(answer.body)) break;
-      // Read at this answer, and drawn so now: the next one's answer may be long in coming.
-      if (this.#took(one.key, answer.body)) this.ports.changed("stream");
-    }
-    this.ports.changed("stream");
-    return { left: rest.slice(at) };
-  }
-
   /** Whether a take-back of the waiting message `key` was asked and came too late: the box or pi had it, so no ✕ is drawn on it again. */
   late(key: string): boolean { return this.#late.has(key); }
   readonly #late = new Set<string>();
 
   /** The page still holds the message `key`: none of its commands has gone to the box, so taking it back asks the box nothing. */
-  holds(key: string): boolean { return this.#queue.some((one) => one !== this.#passing && !this.#posting.has(one.key) && each(one).some((held) => held.key === key)); }
+  holds(key: string): boolean { return this.#queue.some((one) => one !== this.#passing && !this.#posting.has(one.key) && one.key === key); }
 
   #waits(key: string): boolean { return this.stream.items.some((item) => item.kind === "user" && item.pending && item.key === key); }
 
-  /** The echoes the box took and pi has not recorded, in the order sent. */
-  #held(): readonly Echo[] { return this.stream.items.filter((item): item is Echo => item.kind === "user" && item.pending && item.sentAt !== undefined); }
-
-  /**
-   * pi's whole queue asked back, the only way it gives a message up: how many it gave, every one it could have held when its answer does
-   * not say, and undefined when it did not answer — the queue is then still pi's. It is asked only while it holds nothing but this
-   * page's messages; otherwise it is left to pi, as if pi had not answered.
-   */
-  async #clear(): Promise<number | undefined> {
-    if (!(await this.#onlyMine())) return undefined;
-    const answer = await this.ports.backend.command({ type: "clear_queue" }).then((body) => ({ body }), () => undefined);
-    if (answer === undefined || refused(answer.body)) return undefined;
-    const data = record(answer.body) ? answer.body["data"] : undefined;
-    return record(data) && Array.isArray(data["steering"]) && Array.isArray(data["followUp"]) ? data["steering"].length + data["followUp"].length : Infinity;
-  }
-
-  /**
-   * pi's queue is the session's and holds what every page on the conversation sent, but pi names no sender: it is this page's alone
-   * only while it holds no more messages than this page has with pi unrecorded. pi not saying counts as another page's being there.
-   */
-  async #onlyMine(): Promise<boolean> {
-    const answer = await this.ports.backend.command({ type: "get_state" }).catch(() => undefined);
-    const data = record(answer) && !refused(answer) ? answer["data"] : undefined;
-    const count = record(data) ? data["pendingMessageCount"] : undefined;
-    return typeof count === "number" && count <= this.#held().length;
-  }
-
-  /** pi takes from the front of its queue, so what it gives back are the last it was sent. */
-  #lastOf(given: number): readonly Echo[] {
-    const held = this.#held();
-    return held.slice(Math.max(0, held.length - given));
-  }
-
-  /** The waiting messages named go to the head of the page's queue as one: pi at rest takes the first as a prompt, so its answer is drawn below it, and the rest are steered after it, each in its own bubble. */
-  #keep(keys: ReadonlySet<string>): void {
-    const [first, ...rest] = this.stream.items.flatMap((item): Waiting[] => (item.kind === "user" && item.pending && keys.has(item.key) ? [{ key: item.key, message: item.text }] : []));
-    if (first === undefined) return;
-    this.stream = { ...this.stream, items: this.stream.items.map((item) => (item.key === first.key && item.kind === "user" ? unqueued(item) : item)) };
-    this.#queue.unshift(rest.length === 0 ? first : { ...first, with: rest });
-    this.#saved = [first.key, ...rest.map((one) => one.key)];
-    this.ports.changed("stream");
-  }
-
-  /** Messages pi gave back while it may still be at work go on as any message does, ahead of what the page had not sent. */
-  #goOn(echoes: readonly Echo[]): void {
-    if (echoes.length === 0) return;
-    this.stream = { ...this.stream, items: this.stream.items.map((item) => (item.kind === "user" && echoes.includes(item) ? unstamped(item) : item)) };
-    this.#queue.unshift(...echoes.map((item): Waiting => ({ key: item.key, message: item.text })));
-    this.ports.changed("stream");
-  }
+  /** This page's echoes the box took and pi has not recorded, in the order sent. */
+  #held(): readonly Echo[] { return this.stream.items.filter((item): item is Echo => item.kind === "user" && item.pending && item.sentAt !== undefined && !anothers(item)); }
 
   /** The waiting messages named go back where they were written, in the order sent, as ones the person took back: a second Stop starts no run. */
   #handBack(keys: ReadonlySet<string>): void {
@@ -752,36 +801,32 @@ export class Visit {
     this.ports.changed("all");
   }
 
-  /**
-   * The queue a Stop could not ask back, asked for again: true when the messages it left go ahead of the message that was next. An
-   * earlier asking may have emptied pi's queue with its answer lost, so what pi gives now does not say which it read: every message
-   * the stopped run left unrecorded is taken as given, and at worst one is sent twice.
-   */
-  async #reclaimed(): Promise<boolean> {
-    if ((await this.#clear()) === undefined) return false;
-    const how = this.#unclear;
-    this.#unclear = undefined;
-    const keys = new Set(this.#held().map((item) => item.key));
-    if (keys.size === 0) return false;
-    if (how === "back") { this.#handBack(keys); return false; }
-    this.#keep(keys);
-    return true;
+  /** Each message of this page's pi holds, asked back of the box by its id before a switch-off: one it gives back goes back where it was written. */
+  async #takenBack(): Promise<void> {
+    for (const item of this.#held()) if (item.id !== undefined && (await this.#boxTakes(item.id))) this.#return(item.key);
   }
 
-  /**
-   * The queue a Stop could not ask back, asked for before a switch-off: every message the stopped run left unrecorded goes back where
-   * it was written, whatever pi's answer counts, since an empty queue after a lost answer is no word that pi read one; false while pi
-   * does not answer.
-   */
-  async #takenBack(): Promise<boolean> {
-    if ((await this.#clear()) === undefined) return false;
-    this.#unclear = undefined;
-    this.#handBack(new Set(this.#held().map((item) => item.key)));
-    return true;
+  /** The box takes the message `id` out of pi's queue in one step, every other sent on as it waited: false where pi read it, or nobody holds it. */
+  async #boxTakes(id: string): Promise<boolean> {
+    const answer = await this.ports.backend.command({ type: QUEUE_TAKE_BACK, [MESSAGE_ID]: id }).catch(() => undefined);
+    const data = record(answer) && !refused(answer) ? answer["data"] : undefined;
+    this.#refusedBack(data);
+    return record(data) && data["taken"] === true;
+  }
+
+  /** This page's messages a step of the box's could not send on come back as a fresh one pi refused would, with its reason. */
+  #refusedBack(data: unknown): void {
+    const told = record(data) && Array.isArray(data["refused"]) ? data["refused"].filter(record) : [];
+    const back = this.stream.items.filter((item): item is Echo => item.kind === "user" && item.pending && !anothers(item) && item.id !== undefined && told.some((one) => one["id"] === item.id));
+    if (back.length === 0) return;
+    const why = told.map((one) => one["error"]).find((error): error is string => typeof error === "string" && error !== "");
+    this.stream = back.reduce((held, one) => withdrawn(held, one.key), this.stream);
+    this.ports.giveBack(back.map((one) => one.text), undefined, why);
+    this.ports.changed("all");
   }
 
   #giveBack(waiting: readonly Waiting[], why?: string): void {
-    const messages = waiting.flatMap((one) => [one, ...(one.with ?? [])]);
+    const messages = waiting;
     if (messages.length === 0) return;
     this.stream = messages.reduce((held, one) => withdrawn(held, one.key), this.stream);
     this.ports.giveBack(messages.map((one) => one.message), undefined, why);
@@ -790,15 +835,14 @@ export class Visit {
 
   /**
    * The person takes back a message cx has not read: it leaves the wait and goes back where it was written, and the others waiting stay
-   * in their order. One the page has not sent yet is simply not sent. One pi holds has no command of its own, so pi's whole queue is
-   * asked back with `clear_queue` and every other message is sent again, in order, as any message is. pi's loop may take a message at any
-   * moment: the queue's answer says how many it gave back, and those are the last sent, so a message pi took meanwhile is neither given
-   * back nor sent twice, and its record lands as it would have. While pi tidies mid-run its loop holds a message its queue still
+   * in their order. One the page has not sent yet is simply not sent. One pi holds is asked of the box by its id, which takes it
+   * out of pi's queue in one step, every other sent on as it waited. pi's loop may take a message at any moment: the box's answer says
+   * whether it took it, so a message pi took meanwhile is neither given back nor sent twice, and its record lands as it would have. While pi tidies mid-run its loop holds a message its queue still
    * names, so one pi holds is asked back only once the tidying is over. One nobody holds — pi at rest, its queue empty — goes back
    * too. One already recorded is left alone.
    */
   withdraw(key: string): Promise<void> {
-    const mine = this.#queue.some((one) => each(one).some((held) => held.key === key));
+    const mine = this.#queue.some((one) => one.key === key);
     if (this.stream.tidying && !mine) return new Promise<void>((resolve) => { this.#tidied.push(resolve); }).then(() => this.withdraw(key));
     return this.#exclusive(() => this.#takeBack(key));
   }
@@ -830,26 +874,17 @@ export class Visit {
       this.#return(key);
       return;
     }
-    const at = this.#queue.findIndex((one) => one.key === key || one.with?.some((kept) => kept.key === key) === true);
+    const at = this.#queue.findIndex((one) => one.key === key);
     if (at >= 0) {
-      const holder = this.#queue[at]!;
-      const [head, ...rest] = each(holder).filter((one) => one.key !== key);
-      this.#queue.splice(at, 1, ...(head === undefined ? [] : [rest.length === 0 ? head : { ...head, with: rest }]));
+      this.#queue.splice(at, 1);
       this.#return(key);
       return;
     }
-    const given = await this.#clear();
-    if (given === undefined) return;
-    const back = this.#lastOf(given);
-    if (back.length === 0) {
-      if (given === 0 && this.stream.turn === false && !this.#awaitingTurn && this.#held().some((item) => item.key === key)) this.#return(key);
-      else this.#late.add(key);
-      return;
-    }
-    this.#goOn(back.filter((item) => item.key !== key));
-    if (back.some((item) => item.key === key)) this.#return(key);
+    const item = this.#held().find((one) => one.key === key);
+    if (item?.id !== undefined && (await this.#boxTakes(item.id))) { this.#return(key); return; }
+    // Nobody holds it — pi at rest, and no record of it — so it goes back too; otherwise pi read it, or will.
+    if (this.stream.turn === false && !this.#awaitingTurn && this.#held().some((one) => one.key === key)) this.#return(key);
     else this.#late.add(key);
-    this.#delivering ??= this.#deliver();
   }
 
   /** A waiting message back where it was written. The one behind a message that was to start cx's turn now starts it, so its answer is drawn below it. */
@@ -888,63 +923,93 @@ export class Visit {
     this.ports.changed("all");
   }
 
+  /** The preview's alone: 关机 was pressed on another page of the account while the start went on. */
+  shutMeanwhile(): void {
+    this.#endStart();
+    this.#press = undefined;
+    this.machine = "off";
+    this.#startOver();
+    this.#asleep();
+    this.ports.changed("all");
+  }
+
   /** Switch on, or Try again, from a card: the same open a first message makes. */
   wake(): Promise<boolean> {
     return this.#usable && !this.#doubted ? Promise.resolve(true) : this.#wake();
   }
 
   /**
-   * The box put to sleep by the person: its own close, which it refuses while pi is at work. Messages a Stop left with pi unanswered for
-   * are asked back first, and a box that still does not answer for them stays on: a close would end pi with them in its queue. The press
-   * ends at the first account answer asked after it that names the computer, or at the close's own reply, whichever comes first; the
-   * page then draws the account's answer.
+   * The person's switch-off, which nothing at work refuses. A run under way is stopped as a second Stop stops it, and messages pi holds
+   * are asked back, going back where they were written though pi does not answer: the close ends pi with them in its queue. 正在关机 is
+   * drawn from the platform's word, pushed on the stream as it takes the close; a page with no stream reads the account once for it.
+   * Answers whether the platform took the close, so the key pressed can turn until that word.
    */
-  sleep(): Promise<void> {
-    return this.#ask("close", async () => {
-      if (this.#unclear !== undefined && !(await this.#takenBack())) throw new Error("messages left with pi");
-      // The press ends at the first account answer asked after it that names the computer, or at the close's own reply, whichever comes
-      // first. A close the box refused at work, or that failed, is said until an account answer read after it names the computer closing
-      // or off, which the read the reply asks may.
-      const ended = this.#pressed("close");
-      void this.ports.backend.close().catch(() => "failed" as const).then((answer) => {
-        if (answer === "busy" || answer === "failed") this.failed = "close";
-        this.#pressOver("close");
-        // The reply is news the account may not have read yet; a computer it already reads off has nothing more to say.
-        if (this.machine !== "off") this.#lookAgain(false);
-      });
-      this.#lookAgain(false);
-      await ended;
+  async sleep(stops = false): Promise<boolean> {
+    if (!(await this.#connected()) || this.computer !== "on" || this.asked !== undefined) return false;
+    if (!stops && this.atWork && this.#quietly) return false;
+    this.failed = undefined;
+    if (stops || this.atWork) await this.#stopped();
+    // An organization's close is the box's own, refused while pi works. Once the box has answered the stop, pi rested under it and the
+    // page's word of the turn may lag; a stop it did not take leaves pi at work.
+    if (this.atWork && this.#quietly && !this.#stepTaken) return false;
+    if (!(await this.#wordsBack())) { this.#closeFailed(true); return false; }
+    const closing = this.ports.backend.close().catch(() => "failed" as const);
+    if (this.#listening === undefined) this.#lookAgain(false);
+    const failed = await closing === "failed";
+    this.#closeFailed(failed);
+    return !failed;
+  }
+
+  /** An organization's computer closes at a member's press by the box's own close, refused at work: it cuts no other's turn. Its admin's press is a person's. */
+  get #quietly(): boolean { return this.me?.kind === "signed_in" && isMember(this.me); }
+
+  /** A close or a restart that failed is said, as what was asked, until the platform's word names the computer closing or off. */
+  #closeFailed(failed: boolean, asked: "close" | "restart" = "close"): void {
+    if (failed && this.machine !== "off") this.failed = asked;
+    this.ports.changed("all");
+    // The reply is news the account may not have read yet; a computer it already reads off has nothing more to say.
+    if (this.machine !== "off") this.#lookAgain(false);
+  }
+
+  /** What a press that ends the box waits for of pi, which may never answer. */
+  #within(work: Promise<unknown>): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const cancel = this.ports.later(STOP_WAIT_MS, resolve);
+      void work.catch(() => undefined).then(() => { cancel(); resolve(); });
     });
   }
 
   /**
-   * Stop and switch off, from the computer's card while cx works: the run stops as a second Stop stops it — every message cx has not
-   * read goes back where it was written and no run starts for them — and the box is then put to sleep once nothing is at work. A stop
-   * the box did not take leaves it on, and so does one that left messages with pi it did not answer for: the switch-off ends at the
-   * stop, and they stay drawn as waiting.
+   * The messages the page holds no end for, back where they were written: as pi gives them up, or from the page's own copy where it does
+   * not answer. `false` where an organization's member's pi does not answer: their close is the box's own, which may refuse, and pi then keeps them.
    */
-  async stopAndSleep(): Promise<void> {
-    await this.stop("off");
-    await this.#delivering;
-    if (this.#unclear !== undefined) return;
-    await this.sleep();
+  async #wordsBack(): Promise<boolean> {
+    if (this.#held().length === 0) return true;
+    await this.#within(this.#takenBack());
+    const left = this.#held();
+    if (left.length === 0) return true;
+    if (this.#quietly) return false;
+    this.#handBack(new Set(left.map((item) => item.key)));
+    return true;
   }
+
+  /** The run stopped, every message cx has not read going back where it was written; a run that does not end is left to the close. */
+  #stopped(): Promise<void> {
+    return this.#within(this.stop("off").then(() => this.#delivering));
+  }
+
+  /** Stop and switch off, from the computer's card while cx works. */
+  stopAndSleep(): Promise<boolean> { return this.sleep(true); }
 
   /**
    * The seller's restart, from Settings: cx's answer stopped first, as 停止并关机 stops it, then the platform's restart, which closes the
-   * box and opens it again on the platform's image. The page then hears the box the restart opened. Whether it came back on: a stop
-   * that left messages with pi, a box at work, or a restart that failed leaves it as it was.
+   * box and opens it again on the platform's image. The page then hears the box the restart opened. Whether it came back on: a restart
+   * that failed is said as a restart that did not finish.
    */
-  async restart(): Promise<boolean> {
-    if (this.stoppable) {
-      await this.stop("off");
-      await this.#delivering;
-      if (this.#unclear !== undefined) return false;
-    }
-    // A stop the box did not take leaves cx at work, and a box at work is not closed.
-    if (this.atWork) return false;
-    if (this.#unclear !== undefined && !(await this.#takenBack())) return false;
-    if (await this.ports.backend.restart().catch(() => "failed" as const) !== "restarted") return false;
+  async restart(size?: Size, unfit?: (size: Size) => void): Promise<boolean> {
+    this.failed = undefined;
+    if (this.stoppable) await this.#stopped();
+    if ((this.atWork && this.#quietly) || !(await this.#wordsBack()) || !(await this.ports.backend.restart(size).then((refused) => { if (refused !== undefined) unfit?.(refused); return true; }, () => false))) { this.#closeFailed(true, "restart"); return false; }
     this.#asleep();
     this.ports.changed("all");
     return this.#wake();
@@ -955,18 +1020,21 @@ export class Visit {
     return this.#ask("compact", async () => { await this.ports.beforeSend?.(); await this.ports.backend.command({ type: "compact" }); });
   }
 
-  async #ask(what: Asked, act: () => Promise<void>): Promise<void> {
-    // A box drawn as last heard may have slept since its stream was let go: it is asked once the next connection has read it.
-    if (this.unheard && this.connection !== "held" && !(await new Promise<boolean>((resolve) => { this.#reread.push(resolve); }))) return;
-    // A close goes through the platform: it is asked of a computer drawn on, its box heard yet or not. A compaction is pi's, heard idle.
-    const free = what === "close" ? this.computer === "on" && this.asked === undefined && !this.atWork : this.idle;
-    if (!free) return;
+  /** A box drawn as last heard may have slept since its stream was let go: it is asked once the next connection has read it. */
+  async #connected(): Promise<boolean> {
+    return !(this.unheard && this.connection !== "held") || new Promise<boolean>((resolve) => { this.#reread.push(resolve); });
+  }
+
+  async #ask(what: "compact", act: () => Promise<void>): Promise<void> {
+    if (!(await this.#connected()) || !this.idle) return;
     this.asked = what;
     this.failed = undefined;
     this.ports.changed("all");
     const compactions = this.#compactions;
     // A compaction that ended while the Summarise was answered is what it asked for: a failure answered after it is no longer said.
-    try { await act(); } catch { if (what !== "compact" || this.#compactions === compactions) this.failed = what; }
+    try { await act(); } catch (error) {
+      if (this.#compactions === compactions) this.#failed = error instanceof Refused && error.words === MODEL_GONE ? { what, why: MODEL_GONE } : { what };
+    }
     this.asked = undefined;
     for (const done of this.#answered.splice(0)) done();
     this.ports.changed("all");
@@ -980,21 +1048,14 @@ export class Visit {
   }
 
   /**
-   * The person's Stop: `abort` first, with `clear_queue` ahead of it only while pi's queue may hold this page's messages. Once the box has answered and its stream says
-   * no turn runs, the record holds every entry the stop wrote; the messages the box took that pi's record did not take, and the ones the
-   * page had not sent yet, then go before pi in the order written, each in its own bubble, with no new words: the first as a prompt, the
-   * rest steered behind it, and the run that was stopped is not taken up again. One pi recorded before the stop keeps its record and gets no answer. A message sent after the
-   * Stop took hold goes after them as it would have.
+   * The person's Stop: one command to the box, which in one step no other tab's message can fall into clears pi's queue, aborts the run,
+   * waits for pi to rest and sends on every message it held, in order, the first starting a run. The page's messages not sent yet go after
+   * them as they would have.
    *
-   * A second Stop stops: pressed while the first is in flight, or while the messages it kept are on their way to pi or to the run that
-   * reads them, it has no run start for them. Every message cx has not read then goes back where it was written, in the order sent.
-   * `now` is a waiting message's own way to the first Stop, and never the second; `off` is a Stop that hands back at once, as the
-   * second does.
-   *
-   * pi's queue is the page's only once pi answers for it. Not answered before the stop, it is asked for again after it; still not
-   * answered, the messages stay pi's, nothing is sent again, and it is asked once more as the next message goes. A stop pi did not
-   * answer after it gave its queue up leaves pi perhaps at work: what it gave back goes on as any message does. So does a stop pi
-   * answered whose turn the box still says runs after `STOP_WAIT_MS`.
+   * A second Stop stops: pressed while the first is with the box, or while the messages it sent on still wait, it names the page's own
+   * to the box, which gives them back with no run started for them; they go back where they were written, in the order sent, with the
+   * ones not sent yet. `now` is a waiting message's own way to the first Stop, and never the second; `off` is a Stop that hands back at
+   * once, as the second does.
    */
   stop(how: "stop" | "now" | "off" = "stop"): Promise<void> {
     if (this.#stopping !== undefined) {
@@ -1005,6 +1066,7 @@ export class Visit {
     this.#stopping = this.#exclusive(async () => {
       try { await this.#halt(how !== "now", how === "off"); } finally {
         this.#stopping = undefined;
+        this.#queueGone();
         this.#again = false;
         this.#cut = false;
         this.ports.changed("all");
@@ -1021,66 +1083,75 @@ export class Visit {
     // A message whose commands are with the box is nobody's until they are answered.
     await this.#going;
     const second = stops && this.#saved.some((key) => this.#waits(key));
-    const before = new Set(this.#queue.map((one) => one.key));
-    const reach = this.#usable || this.link === "opened";
-    // After a step the stop cut short pi takes what is queued in it into the turn, so a queue that may hold this page's messages is asked
-    // back first: one the box took unanswered, or one a waking box may have taken before it answered. Neither, the stop goes first.
-    const mineQueued = this.#held().length > 0 || this.#holding.size > 0;
-    let given = reach && mineQueued ? await this.#clear() : undefined;
-    const aborted = reach && (await this.ports.backend.command({ type: "abort" }).then((body) => !refused(body), () => false));
-    await released;
-    let ended = aborted;
-    if (aborted) {
-      if (mineQueued) given ??= await this.#clear();
-      // The box says whether a turn runs as each connection reaches it: until it has said none does, on this one, its records may be on their way.
-      if (this.link !== "asleep" && (this.stream.turn !== false || this.#awaitingTurn)) ended = await this.#turnEnds();
-    }
-    const mine = given === undefined ? [] : ended ? this.#held() : this.#lastOf(given);
     const back = second || this.#again || off;
-    if (aborted && given === undefined && this.#held().length > 0) this.#unclear = back ? "back" : "keep";
+    const reach = this.#usable || this.link === "opened";
+    // The page's own the box may hold: each it took, and each whose send is still with a waking box.
+    const own = new Map(this.stream.items.flatMap((item) => (item.kind === "user" && item.pending && !anothers(item) && item.id !== undefined && (item.sentAt !== undefined || this.#posting.has(item.key)) ? [[item.id, item.key] as const] : [])));
+    // The box stops in one step no other tab's message falls into: pi's queue cleared, the run aborted, and every message the clear took
+    // sent on behind it, but this page's own where the Stop takes them back.
+    let beforeStep = false;
+    const answer = reach ? await this.ports.backend.command({ type: QUEUE_STOP, back: back ? [...own.keys()] : [] }).catch((error: unknown) => { beforeStep = unknownStop(error); return undefined; }) : undefined;
+    // A computer started before the step's image: its run is aborted alone, as before the step, and what waits stays pi's.
+    if (beforeStep) await this.ports.backend.command({ type: "abort" }).catch(() => undefined);
+    await released;
+    const data = record(answer) && !refused(answer) ? answer["data"] : undefined;
+    this.#stepTaken = data !== undefined;
+    const returned = record(data) && Array.isArray(data["back"]) ? data["back"].flatMap((one) => (record(one) && typeof one["id"] === "string" && own.has(one["id"]) ? [own.get(one["id"])!] : [])) : [];
+    this.#refusedBack(data);
+    // A second press while the box stopped is a second Stop: what the box sent on of this page's is asked back in a step of its own.
+    if (!back && this.#again && data !== undefined) return this.#halt(stops, off);
     if (back) {
       // What the platform keeps goes back only once it gave it back: one the box took meanwhile is a sent message.
-      const queued = this.#queue.splice(0).flatMap(each).map((one) => one.key);
+      const queued = this.#queue.splice(0).map((one) => one.key);
       const kept = [...new Set([...queued, ...this.stream.items.flatMap((item) => (item.kind === "user" && item.pending && item.held === true ? [item.key] : []))])].filter((key) => this.#heldIds.has(key));
-      const returned = await this.#fromPlatform(kept);
-      this.#handBack(new Set([...mine.map((item) => item.key), ...queued.filter((key) => !this.#heldIds.has(key)), ...returned]));
+      const fromPlatform = await this.#fromPlatform(kept);
+      this.#handBack(new Set([...returned, ...queued.filter((key) => !this.#heldIds.has(key)), ...fromPlatform]));
       return;
     }
-    if (ended) {
-      const waiting = this.#queue.filter((one) => before.has(one.key));
-      for (const one of waiting) this.#queue.splice(this.#queue.indexOf(one), 1);
-      this.#keep(new Set([...mine.map((item) => item.key), ...waiting.flatMap(each).map((one) => one.key)]));
-    } else this.#goOn(mine);
+    // The box sent this page's messages on: a Stop pressed while they wait is the second, which takes them back. A Stop the box did not
+    // take sent nothing on, and the next is a first again.
+    if (data !== undefined) this.#saved = [...own.values()];
     if (this.#queue.length > 0) this.#delivering ??= this.#deliver();
   }
 
-  /** True once the box says no turn runs, false when it still has not after `STOP_WAIT_MS`. */
-  #turnEnds(): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      const over = (): void => { cancel(); resolve(true); };
-      const cancel = this.ports.later(STOP_WAIT_MS, () => { this.#turnOver = this.#turnOver.filter((one) => one !== over); resolve(false); });
-      this.#turnOver.push(over);
-    });
+
+  /**
+   * Off, pi's queue went with the box, whether or not this page heard the close: what became of a message this page sent that pi held is
+   * in the chat's record. The page may not have heard the end of the box's stream, so the store is read past its place, to its end, and
+   * one with no record of pi's goes back to its box, once. A Stop of this page's under way decides for the messages it asked back, and
+   * this is asked again as it ends. One the page holds to send again, as a Stop keeps the first, is the page's own and goes on as it
+   * would; one the platform keeps for the next start was never pi's, and stays.
+   */
+  #queueGone(): void {
+    const gone = this.#gone();
+    if (this.machine !== "off" || gone.length === 0) return;
+    this.#offRead = new Set(gone.map((item) => item.key));
+    if (this.#listening === undefined) this.connect();
   }
 
-  /** The seller's press begins: drawn until an account answer asked from now names the computer. Resolves when it ends. */
-  #pressed(kind: "open" | "close"): Promise<void> {
-    this.#press?.done();
-    return new Promise<void>((done) => { this.#press = { kind, at: this.#reads, done }; this.ports.changed("all"); });
+  /**
+   * The store's record read to its end after an off: a message pi held then with no record of pi's was never read, and goes back once,
+   * unless the queue of a pi attached since holds it.
+   */
+  #offGone(listed: ReadonlySet<string> = new Set()): void {
+    const keys = this.#offRead;
+    this.#offRead = undefined;
+    this.#offLife = false;
+    const gone = keys === undefined ? [] : this.#gone().filter((item) => keys.has(item.key) && (item.id === undefined || !listed.has(item.id)));
+    if (gone.length > 0) this.#handBack(new Set(gone.map((item) => item.key)));
   }
 
-  /** The press of `kind` ends without an answer: its reply came, or its start ended. */
-  #pressOver(kind: "open" | "close"): void {
-    const press = this.#press;
-    if (press?.kind !== kind) return;
-    this.#press = undefined;
-    press.done();
-    this.ports.changed("all");
+  #gone(): readonly Echo[] {
+    if (this.#stopping !== undefined) return [];
+    const own = new Set(this.#queue.map((one) => one.key));
+    return this.#held().filter((item) => !own.has(item.key));
   }
+
+
 
   #wake(): Promise<boolean> {
     // A press that joins an open under way is a press too: drawn starting again where a read since said off before the platform saw the open.
-    if (this.#opening !== undefined && this.#press === undefined && this.machine !== "on" && this.machine !== "closing") void this.#pressed("open");
+    if (this.#opening !== undefined && this.#press === undefined && this.machine !== "on" && this.machine !== "closing") { this.#pressed(); this.ports.changed("all"); }
     return this.#opening ??= this.#open().finally(() => { this.#opening = undefined; this.#doubted = false; });
   }
 
@@ -1145,8 +1216,8 @@ export class Visit {
     this.#start = start;
     // A start the page asks of a computer the account says is on draws nothing: it is drawn on until the account says otherwise. One
     // asked under a switch-off waits behind it, drawn closing, and is drawn starting from the account's answer once the close is done.
-    if (this.machine !== "on" && this.computer !== "closing") void this.#pressed("open");
-    this.#after("start", OPEN_BOUND_MS, () => { if (this.#start === start) this.#notOpened(unheard, "asleep"); });
+    if (this.machine !== "on" && this.computer !== "closing") { this.#pressed(); this.ports.changed("all"); }
+    this.#after("start", preview.bound, () => { if (this.#start === start) this.#notOpened(unheard, "asleep"); });
     return start;
   }
 
@@ -1164,12 +1235,20 @@ export class Visit {
    */
   #notOpened(opened: Blocked, was: Link): void {
     this.#endStart();
-    this.#pressOver("open");
+    this.#press = undefined;
+    // The open's answer is newer than every account read asked before it: a start such a read named is over with it, and a read of
+    // those that lands later is older than the answer. The account read next names the computer again.
+    this.#namedAt = Math.max(this.#namedAt, this.#reads);
+    if (this.machine === "starting") this.machine = "off";
+    this.#startOver();
     // No box came up to read: what waited on reading it is dropped, as when the platform is out of reach.
     for (const read of this.#reread.splice(0)) read(false);
     const unanswered = opened.kind === "failed" && opened.status === undefined;
     if (unanswered) { if (this.link !== "awake") this.link = was; this.unreachable = true; } else { this.blocked = opened; this.link = "asleep"; }
-    if (unanswered || (opened.kind === "refused" && opened.reason === "balance")) this.#lookAgain(false);
+    // The account is read once more where the platform's answer is not the computer's own: an open it failed may have left the computer
+    // on, drawn on as the read names it, and a box whose volume is gone is set up again at the next press. A box the page did not hear
+    // come up within the bound is the page's own failure, and stands.
+    if (unanswered || (opened.kind === "failed" && opened !== unheard) || (opened.kind === "refused" && (opened.reason === "balance" || opened.reason === "not_provisioned"))) this.#lookAgain(false);
     this.ports.changed("all");
   }
 
@@ -1217,6 +1296,10 @@ export class Visit {
       for (const read of this.#reread.splice(0)) read(true);
       if (this.#awaitingTurn && !this.#timers.has("turn")) this.#armTurn();
     }
+    if (event.event === "machine") {
+      const { state } = data;
+      if (state === "on" || state === "closing") this.#named(state, this.asking(), false);
+    }
     if (event.event === "sleep") {
       const due = data["dueInMs"];
       // The box's word that it closes now asks the account, which says it closing until it is off.
@@ -1224,9 +1307,13 @@ export class Visit {
       this.sleepDueAt = typeof due === "number" && Number.isFinite(due) && due >= 0 ? this.ports.now() + due : undefined;
     }
     if (event.event === "turn") { this.#awaitingTurn = false; this.#cancel("turn"); }
+    if (event.event === "helpers" && typeof data["running"] === "number" && Number.isInteger(data["running"]) && data["running"] >= 0 && this.#listening !== undefined) this.#helpers = { on: this.#listening, running: data["running"] };
+    if (event.event === "work" && typeof data["work"] === "string" && this.#listening !== undefined) this.#boxWork = { on: this.#listening, running: data["work"] === "turn" || data["work"] === "helper" };
+    if (event.event === "life" && this.#offRead !== undefined) this.#offLife = true;
+    if (event.event === "queue" && this.#offLife) this.#offGone(new Set((readWaiting(data["waiting"]) ?? []).map((row) => row.id)));
     this.stream = reduce(this.stream, event);
     // A wait on the earlier part of a life ends with that life: a new one has its own, or none.
-    if (this.stream.epoch !== lived) this.loadingEarlier = false;
+    if (this.stream.epoch !== lived) this.loadingEarlier = this.earlierFailed = false;
     if (working(this.stream) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());
     if (this.#heldAnswers.size > 0) this.#askedAgain();
     // A Summarise that did not finish is over once a compaction is: its summary landed, or pi is done writing one.
@@ -1243,7 +1330,7 @@ export class Visit {
       this.#lifeWaiters = [];
       for (const one of heard) one.done();
     }
-    if (event.event === "board" || event.event === "life") this.ports.board?.(event.event);
+    if (event.event === "board" || event.event === "life") this.ports.board?.(event.event, event.event === "board" ? readBoardSaid(event.data) : undefined);
     if (event.event === "packages") this.ports.spoke?.();
     if (event.event === "end") { this.#ended(typeof data["reason"] === "string" ? data["reason"] : "", typeof data["status"] === "number" ? data["status"] : undefined); return; }
     if ((was !== "awake" || (this.#reheard && event.event === "life")) && this.link === "awake") { this.#reheard = false; this.ports.heard(); }
@@ -1261,6 +1348,8 @@ export class Visit {
     this.answered = true;
     this.#listening = undefined;
     this.#closeStream = undefined;
+    // The store read to its end with the computer off: a message of this page's with no record of pi's was never read, and goes back once.
+    if (reason === "box_unavailable") this.#offGone();
     if ((this.#opening !== undefined || this.#holding.size > 0) && this.link !== "opened") { this.connection = "idle"; this.#starting(); this.ports.changed("all"); return; }
     // A stream that ends under a close the account said is that close's end: the account is read at once, which says off or closing.
     const next: Next = this.machine === "closing" ? { kind: "read", ms: 0 } : afterEnd(reason, this.#failures, status);
@@ -1289,7 +1378,6 @@ export class Visit {
 
   /** No turn runs: what waited on its end goes on, and the messages a Stop kept for the run that is over are no longer a Stop's to give back. */
   #rested(): void {
-    for (const over of this.#turnOver.splice(0)) over();
     if (this.#going === undefined && !this.#queue.some((one) => this.#saved.includes(one.key))) this.#saved = [];
   }
 
@@ -1301,13 +1389,14 @@ export class Visit {
     this.#endStart();
     // An answer held for its card asked again waited on the computer being on: a life that ends without that asking has not taken it.
     if (this.link === "awake") for (const [ask, held] of this.#heldAnswers) { this.#heldAnswers.delete(ask); held.done(false); }
-    if (this.failed === "close") this.failed = undefined;
-    // pi went with the box, and what it waited on with it: a card left would take no answer, and no turn runs. An option card stands,
-    // for its package to ask again once the computer is on.
-    if (this.stream.turn !== undefined) this.stream = { ...this.stream, turn: undefined };
+    if (this.failed === "close" || this.failed === "restart") this.failed = undefined;
+    // pi went with the box, and what it waited on with it: a card left would take no answer, no turn runs and no summary is being
+    // written, though the box went before it said so. An option card stands, for its package to ask again once the computer is on.
+    if (this.stream.turn !== undefined || this.stream.tidying) this.stream = { ...this.stream, turn: undefined, tidying: false };
+    // pi's queue went with it: another page's message is drawn from it no more.
+    this.stream = waitingIn(this.stream, []);
     const standing = this.stream.dialogs.filter(isOptionCard);
     if (standing.length !== this.stream.dialogs.length) { this.stream = { ...this.stream, dialogs: standing }; this.#timeAsked(); }
-    for (const over of this.#turnOver.splice(0)) over();
     for (const done of this.#tidied.splice(0)) done();
     for (const read of this.#reread.splice(0)) read(true);
     this.link = "asleep";
@@ -1317,7 +1406,6 @@ export class Visit {
     this.sleepDueAt = undefined;
     this.#awaitingTurn = false;
     this.#cancel("turn");
-    this.#unclear = undefined;
   }
 
   /** Writes the life the page shows, when it changed, under the account it was shown to. */
@@ -1334,15 +1422,16 @@ export class Visit {
   /**
    * The person's answer to a dialog, sent to pi: once the box has taken it the card folds by it. False when it did not get there — the
    * box asleep, the platform out of reach, another answer taken first — and the dialog stays for another try while its turn runs.
+   * `folds` is the card that folds by it: the dialog's own, unless another card stands for its asking.
    */
-  async answer(id: string, answer: DialogAnswer): Promise<boolean> {
-    const card = this.stream.dialogs.find((one) => one.id === id);
+  async answer(id: string, answer: DialogAnswer, folds = id): Promise<boolean> {
+    const card = this.stream.dialogs.find((one) => one.id === folds);
     if (card !== undefined && isOptionCard(card) && this.link !== "awake") return this.#whenAskedAgain(card.form.ask, id, answer);
     // One question takes one answer: while one is on its way another, a press on its card or the Stop's Skip, is not sent, and is told so.
-    if (this.stream.answering.some((sent) => sent.id === id)) return false;
-    this.stream = answering(this.stream, id);
+    if (this.stream.answering.some((sent) => sent.id === folds)) return false;
+    this.stream = answering(this.stream, folds);
     const took = await this.ports.backend.command({ type: DIALOG_ANSWER, id, ...answer }).then(() => true, () => false);
-    this.stream = took ? letGo(this.stream, id, answer) : unanswered(this.stream, id);
+    this.stream = took ? letGo(this.stream, folds, answer) : unanswered(this.stream, folds);
     this.#timeAsked();
     this.ports.changed("stream");
     return took;
@@ -1362,6 +1451,19 @@ export class Visit {
         done(false);
       });
     });
+  }
+
+  /**
+   * A plugin card's answer once its press's install has landed, sent to the id pressed: pi asks the card again at each reload, and cx's
+   * computer hands an answer to an older id of an asking to the newest pi asked. The card that stands for the asking folds by it. With no
+   * computer awake it is not taken: a computer the seller switched off is not switched on again for it. An asking already answered, by
+   * the package's record or this page's fold, takes no second answer: the first to land answered cx, and this one sends and says nothing
+   * (undefined).
+   */
+  answerAgain(ask: string, id: string, answer: DialogAnswer): Promise<boolean | undefined> {
+    if (answeredAsk(this.stream, ask)) return Promise.resolve(undefined);
+    if (this.link !== "awake") return Promise.resolve(false);
+    return this.answer(id, answer, this.stream.dialogs.find((one) => isOptionCard(one) && one.form.ask === ask)?.id ?? id);
   }
 
   /** A card asked again for an asking whose answer waits in this tab: the answer goes to it. */
@@ -1388,8 +1490,8 @@ export class Visit {
 
   /**
    * pi answers a dialog the package gave a time by itself when that runs out, and says nothing: the page folds the card then, as pi
-   * counts. One the package gave no time has no clock here: it folds when the platform says the box took an answer to it — the seller's,
-   * or the platform's own at the end of its wait — and a dialog the platform never held stays until the seller ends it. A notice goes
+   * counts. One the package gave no time has no clock here: it folds when the platform says the box took an answer to it, the seller's,
+   * or with the turn's end or the computer's sleep; nobody answers it for the seller. A notice goes
    * once it has stood long enough. A page nobody looks at counts on, since pi does.
    */
   #timeAsked(): void {

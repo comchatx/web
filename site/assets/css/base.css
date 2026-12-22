@@ -140,7 +140,7 @@ ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
 .js .faq-a.is-shown { height: auto; overflow: visible; }
 .faq-a-inner { padding: 0 40px 28px 0; color: var(--ink); font-size: 1rem; line-height: var(--leading-body); text-wrap: pretty; }
 .faq-a-inner p + p { margin-top: 12px; }
-.faq-a-inner a { color: var(--act); text-underline-offset: 3px; }
+.faq-a-inner a { color: var(--act); text-decoration: none; }
 .chev-r { display: none; }
 
 /* ── Motion ──────────────────────────────────────────────────────────── */

@@ -11,7 +11,7 @@ export const roadPath = (checkout?: string, link?: InvitationLink): string => {
   return asked.size === 0 ? ROAD_PATH : `${ROAD_PATH}?${asked.toString()}`;
 };
 export const invitationLinkOf = (value: string | null): InvitationLink | undefined => (value === "elsewhere" || value === "gone" ? value : undefined);
-/** The road's query when 调整方案 in a person's 账单 opens its plans page. */
+/** The road's query when 调整 in a person's 账单 opens its plans page. */
 export const PLANS_FROM = "from=billing";
 /** The door's address names its language under this key, `en` for English and anything else for Chinese, as the site's links name it. */
 export const LANGUAGE_PARAM = "lang";
@@ -39,16 +39,20 @@ export const doorWork = (search: string): string | undefined => {
 };
 
 /**
- * The road's address once an organisation is made, in its session: the seats paid for, and whether a work sign-in made it. With no count,
- * the person came back to an organisation made before, and nothing was paid on this page.
+ * The road's address once an organisation is made, in its session: the seats paid for, whether a work sign-in made it, and the
+ * organisation, which the road asks the account for whatever another tab made the session's active one. With no count, the person came
+ * back to an organisation made before, and nothing was paid on this page.
  */
-export const createdPath = (seats: number | undefined, work: boolean): string => `${ROAD_PATH}?created=${seats ?? ""}${work ? "&mail=work" : ""}`;
-export const createdOf = (search: string): { readonly seats?: number; readonly work: boolean } | undefined => {
+export const createdPath = (seats: number | undefined, work: boolean, organization: string): string =>
+  `${ROAD_PATH}?${new URLSearchParams({ created: String(seats ?? ""), ...(work ? { mail: "work" } : {}), org: organization })}`;
+export const createdOf = (search: string): { readonly seats?: number; readonly work: boolean; readonly organization?: string } | undefined => {
   const asked = new URLSearchParams(search);
   const named = asked.get("created");
   const seats = Number(named);
   const work = asked.get("mail") === "work";
-  return named === "" ? { work } : named !== null && Number.isSafeInteger(seats) && seats > 0 ? { seats, work } : undefined;
+  const org = asked.get("org");
+  const made = org === null || org === "" ? { work } : { work, organization: org };
+  return named === "" ? made : named !== null && Number.isSafeInteger(seats) && seats > 0 ? { seats, ...made } : undefined;
 };
 
 /** The reason an address at the door names, or none: anything else in it is not a reason. */

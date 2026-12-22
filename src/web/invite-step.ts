@@ -1,5 +1,6 @@
 import { InvitationsLimited, SeatsRefused, type Backend, type MemberRole, type SeatsPrice } from "./backend.js";
 import { h, type Child } from "./dom.js";
+import { invitationAddress } from "../shared/invitation-address.js";
 import { dialog, select } from "./forms.js";
 import type { Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
@@ -27,7 +28,7 @@ export const addressesOf = (file: string): readonly string[] => [...new Set((fil
 /** The step inside a card of a page, as the card that follows an organisation's making holds it: no title of its own, and the card's way on beside its press. */
 type InvitePlace = { readonly host: HTMLElement; readonly skip: HTMLElement };
 
-type Run = undefined | "wait" | "declined" | "failed" | "limit" | "refused";
+type Run = undefined | "wait" | "declined" | "failed" | "limit" | "refused" | "unreadable";
 
 /**
  * 添加成员, Claude's Add member in our step: the seats left under its title; 邮箱 and 上传 CSV over a field for one address or several,
@@ -99,6 +100,7 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
     if (over) lines.push(h("p", {}, say("seats.most", { n: String(ask.most) })));
     if (run === "failed") lines.push(h("p", { class: "f-line bad", role: "alert" }, say("inv.failed")));
     if (run === "limit") lines.push(h("p", { class: "f-line bad", role: "alert" }, say("inv.limit")));
+    if (run === "unreadable") lines.push(h("p", { class: "f-line bad", role: "alert" }, say("board.unreadable")));
     if (run === "refused") lines.push(...refused.map((one) => h("p", { class: "f-line bad", role: "alert" }, say("inv.refused", { email: one }))));
     notes.replaceChildren(...lines.filter((one): one is HTMLElement => one instanceof HTMLElement));
     // The seats missing, bought here: 管理席位's second step, its sums, its line and its press, as the platform prices them.
@@ -129,6 +131,9 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
   };
   const send = async (): Promise<void> => {
     const { fresh } = sort(), need = Math.max(0, fresh.length - left);
+    // An address the platform would not take, two run together among them, stops the step before a seat is bought or anyone is invited.
+    const bad = fresh.filter((one) => invitationAddress(one) === undefined);
+    if (bad.length > 0) { run = "refused"; refused = bad; paint("addresses"); return; }
     const price = need > 0 && quote?.count === held + need ? quote.price : undefined;
     if (need > 0 && (price === undefined || price === "failed")) return;
     run = "wait"; refused = [];
@@ -166,7 +171,7 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
       field.value = [field.value.trim().replace(/[,，;；、]$/, ""), ...added].filter((one) => one !== "").join(", ");
       file.value = ""; run = undefined; refused = [];
       paint("addresses");
-    }, () => { file.value = ""; });
+    }, () => { file.value = ""; run = "unreadable"; refused = []; paint("addresses"); });
   });
   field.addEventListener("input", () => { if (run !== "wait") { run = undefined; refused = []; } paint(); });
   paint();

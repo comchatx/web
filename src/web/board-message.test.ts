@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromBoard, readBoardMessage, readFromBoard, unmarked, writtenAt } from "./board-message.js";
+import { fromBoard, readBoardMessage, readFromBoard, tabNow, unmarked, writtenAt } from "./board-message.js";
 
 describe("an answers' message the board sent, read back from history", () => {
   it("reads each entry's marker, its key, file and time, its title, and the sentence under it", () => {
@@ -77,5 +77,18 @@ describe("a message a board's page sent", () => {
 
   it("reads no board from words that only look like the marker, or name none", () => {
     for (const text of ["hi", "<board from=\"x\"></board>", "hi\n<board from=\"x\"></board>", "hi\n\n<board from=\"\"></board>", "hi\n\n<board from=\"x\"></board>\nmore", "hi\n\n<board from=\"a\nb\"></board>"]) expect(readFromBoard(text), text).toBeUndefined();
+  });
+});
+
+describe("a tab a message in history names", () => {
+  it("reads each of the three renamed tabs as the tab its package declares now, and any other tab, or one whose package declares none, as it is", () => {
+    const declared = new Map([["@comchatx/cx-board-tasks", "inbox"], ["@comchatx/cx-subagents", "helpers"], ["@comchatx/cx-schedule", "scheduled"]]);
+    const now = (tab: string): string => tabNow(tab, (name) => declared.get(name), false);
+    expect(["待办", "帮手", "后台任务", "Reports", "inbox"].map(now)).toEqual(["inbox", "helpers", "scheduled", "Reports", "inbox"]);
+    expect(["待办", "帮手"].map((tab) => tabNow(tab, () => undefined, false))).toEqual(["待办", "帮手"]);
+  });
+
+  it("keeps a renamed tab's old name while the board still holds the file there", () => {
+    expect([tabNow("待办", () => "inbox", true), tabNow("待办", () => "inbox", false)]).toEqual(["待办", "inbox"]);
   });
 });

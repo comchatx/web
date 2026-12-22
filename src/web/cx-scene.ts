@@ -31,7 +31,7 @@ export function turnOf(stream: StreamState, atWork: boolean): Turn {
  * What the corner knows of cx and its computer, one at a time; each decides the drawing, both cards and what cx says as it begins.
  * `unknown` is a computer the page has not read yet; out of reach is two, by what was last heard.
  */
-export type Kind = "unknown" | "off" | "starting" | "on" | "working" | "closing" | "refused" | "failed" | "balance" | "unreachable" | "unreachableAsleep";
+export type Kind = "unknown" | "off" | "starting" | "on" | "working" | "closing" | "failed" | "balance" | "unreachable" | "unreachableAsleep";
 
 /** What a card can offer. An action that cannot run now is not in the card. */
 export type Act = "on" | "off" | "stopOff" | "retry" | "stop" | "compact" | "help";
@@ -47,8 +47,6 @@ export const MINUTE_MS = 60_000;
 export type SceneInput = {
   /** The seller's restart is under way, from its press until the account is read again: both targets say so, and offer nothing. */
   readonly restarting?: boolean;
-  /** The seller's switch-off is under way, from its press until it answers: the computer says so, offers nothing, and cx sleeps. */
-  readonly switchingOff?: boolean;
   /** `/me` says the account has no computer: it reached the page only by 跳过 on the road's plans after its trial. */
   readonly pending: boolean;
   /** The account's last answer about the computer, or the seller's press until the next one. */
@@ -74,12 +72,26 @@ export type SceneInput = {
   readonly now: number;
   /** A new version waits on a computer kept on: it takes it only at a restart. */
   readonly newer?: boolean;
+  /** The seller is an organization's member, whose press stops no work (`stopsWork`). */
+  readonly member?: boolean;
+  /** Anyone's work runs on the computer, as the box last said: someone else's turn, a helper or an extension's job, not only this page's. */
+  readonly boxWorks?: boolean;
 };
+
+/**
+ * Whether the seller's press may stop the work under way to switch off or restart. An organization member's may not: their computer
+ * closes only once no one's work runs (ruled 2026-12-10, 「ko——A」), so the card and the window draw them no such press, which could
+ * only be refused.
+ */
+export const stopsWork = (member: boolean | undefined): boolean => member !== true;
+
+/** Whether a switch-off pressed now would cut work the page does not draw as cx's: then the key says it stops, as it does while cx works. */
+export const cutsWork = (member: boolean | undefined, boxWorks: boolean | undefined): boolean => boxWorks === true && stopsWork(member);
 
 export type Scene = {
   readonly kind: Kind;
   readonly state: CxState;
-  readonly signals: Omit<CxSignals, "lang" | "catching" | "receipt">;
+  readonly signals: Omit<CxSignals, "lang" | "catching" | "receipt" | "awake">;
   /** cx away from its desk, beside the answer's last line: from the first thing back until nothing is at work. It reads the message sent at its desk. */
   readonly out: boolean;
   readonly cards: { readonly computer: Card; readonly cx: Card };
@@ -101,7 +113,7 @@ export function kindOf(input: Pick<SceneInput, "pending" | "computer" | "atWork"
   if (input.floor) return "balance";
   const refusal = input.refusal;
   if (refusal === undefined) return "off";
-  if (refusal.kind === "refused") return refusal.reason === "balance" ? "balance" : refusal.reason === "global_limit" || refusal.reason === "organisation_limit" || refusal.reason === "egress" ? "refused" : "failed";
+  if (refusal.kind === "refused") return refusal.reason === "balance" ? "balance" : "failed";
   return refusal.status === undefined ? "unreachableAsleep" : refusal.reason === "box_pending" ? "balance" : "failed";
 }
 
@@ -118,7 +130,7 @@ export function begins(was: Kind | undefined, now: Kind): { readonly key: String
   switch (now) {
     case "on": return was === "starting" ? { key: "cx.say.ready", stays: "moment" } : undefined;
     case "unreachable": case "unreachableAsleep": return was === "unreachable" || was === "unreachableAsleep" ? undefined : { key: "status.reconnecting", stays: "moment" };
-    case "refused": case "failed": case "balance": return { key: `cx.say.${now}`, stays: "act" };
+    case "failed": case "balance": return { key: `cx.say.${now}`, stays: "act" };
     default: return undefined;
   }
 }
@@ -131,15 +143,14 @@ const AGAIN: readonly Act[] = ["retry", "help"];
  * minutes rounded down, the last minute in its own words, and no time where no sleep is due. Under the floor it cannot be switched on,
  * so the card says its state and money stays out of it.
  */
-function computerCard(kind: Kind, asking: boolean, left: number | undefined, newer: boolean): Card {
+function computerCard(kind: Kind, asking: boolean, left: number | undefined, newer: boolean, member: boolean | undefined, boxWorks: boolean | undefined): Card {
   switch (kind) {
     case "unknown": case "unreachable": case "unreachableAsleep": return RECONNECTING;
     case "off": return { title: { key: "cx.computer.off" }, acts: ["on"] };
     case "balance": return { title: { key: "cx.computer.off" }, acts: [] };
     case "starting": return { title: { key: "cx.computer.starting" }, acts: [] };
     case "closing": return CLOSING;
-    case "working": return { title: { key: "cx.computer.working" }, acts: ["stopOff"] };
-    case "refused": return { title: { key: "cx.computer.refused" }, acts: AGAIN };
+    case "working": return { title: { key: "cx.computer.working" }, acts: stopsWork(member) ? ["stopOff"] : [] };
     case "failed": return { title: { key: "cx.computer.failed" }, acts: AGAIN };
     case "on": {
       const minutes = Math.floor((left ?? 0) / MINUTE_MS);
@@ -149,7 +160,7 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
       const title: Said = newer ? { key: "cx.computer.onNewer" } : left === undefined ? { key: "cx.computer.on" } : left <= MINUTE_MS ? { key: "cx.computer.onSoon" } : minutes === 1 ? { key: "cx.computer.onIn1" }
         : minutes < 60 ? { key: "cx.computer.onIn", values: { n: minutes } } : minutes % 60 === 0 ? { key: "cx.computer.onInHr", values: { h: minutes / 60 } }
         : { key: "cx.computer.onInHrMin", values: { h: Math.floor(minutes / 60), m: minutes % 60 } };
-      return { title, acts: asking ? [] : ["off"] };
+      return { title, acts: asking ? [] : cutsWork(member, boxWorks) ? ["stopOff"] : ["off"] };
     }
   }
 }
@@ -163,14 +174,14 @@ function computerCard(kind: Kind, asking: boolean, left: number | undefined, new
 function cxCard(kind: Kind, asking: boolean, computer: Card): Card {
   switch (kind) {
     case "unknown": case "unreachable": return RECONNECTING;
-    case "off": case "starting": case "closing": case "balance": case "unreachableAsleep": case "refused": case "failed": return { title: computer.title, acts: [] };
+    case "off": case "starting": case "closing": case "balance": case "unreachableAsleep": case "failed": return { title: computer.title, acts: [] };
     case "working": return { title: { key: "cx.working" }, acts: ["stop"] };
     case "on": return { title: { key: "cx.ready" }, acts: asking ? [] : ["compact"] };
   }
 }
 
-const SLEEPING: ReadonlySet<Kind> = new Set(["off", "refused", "failed", "balance", "unreachableAsleep"]);
-const REASONS: Partial<Record<Kind, CxReason>> = { balance: "balance", refused: "seats", failed: "failed", unreachableAsleep: "unreachable" };
+const SLEEPING: ReadonlySet<Kind> = new Set(["off", "failed", "balance", "unreachableAsleep"]);
+const REASONS: Partial<Record<Kind, CxReason>> = { balance: "balance", failed: "failed", unreachableAsleep: "unreachable" };
 
 const RESTART: Card = { title: { key: "sw.restarting" }, acts: [] };
 /** A restart, as the computer's window says it: both cards 正在重启…. */
@@ -188,7 +199,7 @@ const SWITCHING_OFF = { computer: CLOSING, cx: CLOSING } as const satisfies Scen
  */
 export function scene(input: SceneInput): Scene {
   const kind = kindOf(input);
-  if ((input.switchingOff === true || kind === "closing") && input.restarting !== true) return switchingOff(kind, input);
+  if (kind === "closing" && input.restarting !== true) return switchingOff(kind, input);
   // Out of reach, the turn is not known to go on: cx is drawn at rest at its desk, whatever it was doing when the platform was last heard.
   const turn = kind === "on" || kind === "working" ? turnOf(input.stream, input.atWork) : "none";
   const state: CxState = kind === "starting" ? "waking" : SLEEPING.has(kind) ? "sleeping"
@@ -210,7 +221,7 @@ export function scene(input: SceneInput): Scene {
       draft: turn === "reading" ? sent : free ? input.draft : 0, text,
     },
     out: turn !== "none" && turn !== "reading",
-    cards: input.restarting === true ? RESTARTING : cardsOf(computerCard(kind, input.asking, left, input.newer === true), kind, input.asking),
+    cards: input.restarting === true ? RESTARTING : cardsOf(computerCard(kind, input.asking, left, input.newer === true, input.member, input.boxWorks), kind, input.asking),
     mark: kind === "unreachable",
     speaks: kind === "unknown" && input.unreachable ? "unreachable" : kind,
   };

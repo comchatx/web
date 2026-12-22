@@ -14,16 +14,21 @@ h1[data-pointed]:focus-visible { outline: none; }
 button, select, input, textarea { font: inherit; color: inherit; }
 /* One button: the board's shape and size wherever a button carries a word. */
 button { padding: var(--space-2) var(--space-5); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); font-size: var(--size-small); line-height: var(--leading-small); cursor: pointer; }
+/* A plain button with a word is a plain `.f-btn`: no edge, the ground one step in (`forms.css`). Never a primary one. */
+button:where(:not(.primary)) { border-color: transparent; background: var(--key); }
 /* Under the pointer, anything a person presses lies on one ground, one step into the ground it sits on: the page's, the sidebar's, and a step's (`.tool, .shell`). */
 :root { --shade: var(--float-hover); }
 .sidebar { --shade: var(--frame-hover); }
-button:hover:not(:disabled, [aria-describedby="pl-held-why"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) { background: var(--shade); }
+button:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button, .f-toast > button)) { background: var(--shade); }
 button.primary { border-color: var(--act); background: var(--act); color: var(--act-ink); }
-button.primary:hover:not(:disabled, [aria-describedby="pl-held-why"], :where(.f-btn)) { border-color: var(--act-hover); background: var(--act-hover); }
+button.primary:hover:not(:disabled, :where(.f-btn)) { border-color: var(--act-hover); background: var(--act-hover); }
+/* A plain button with no look of its own takes the plain key's step under the pointer too. */
+button:where(:not(.primary, [class], form[data-dialog] button, .f-seg > button, .f-toast > button)):hover:not(:disabled) { background: var(--key-hover); }
 /* A button that cannot be pressed: the wash and the quiet words, with no outline to press; a plugin key held off while cx's computer is
    not on is drawn the same, keeping the pointer and the keyboard. The set's controls (`forms.css`) draw their own states, and none of
    these three rules reaches them. */
-button:is(:disabled, [aria-describedby="pl-held-why"]):not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:is(:disabled, [aria-describedby="pl-held-why"]):not(:where(.f-btn)) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
+button:disabled:not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:disabled:not(:where(.f-btn)) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
+button:disabled:not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)):where(:not(.primary)) { border-color: transparent; }
 select, input { padding: var(--space-2) var(--space-4); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); }
 /* Strong text is the theme's strong weight, never the browser's. */
 h1, h2, h3, h4, strong, b, th { font-weight: var(--weight-strong); }
@@ -64,14 +69,15 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sidebar-close { padding: 0 var(--space-4); border: none; font-size: var(--size-lead); line-height: var(--leading-tight); background: none; color: var(--frame-quiet); }
 .sidebar-close:hover:not(:disabled) { background: var(--frame-hover); color: var(--frame-ink); }
 .sidebar a { color: inherit; text-decoration: none; }
-.sidebar .entry { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius); }
+.sidebar .entry { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
 .sidebar .entry:hover, .contents button:hover:not(:disabled), .sidebar [aria-current="page"] { background: var(--frame-hover); }
 .sidebar .entry-name { font-weight: var(--weight-strong); }
 .contents { flex: 1; min-height: 0; overflow-y: auto; }
 .contents h2 { margin: 0; padding: 0 var(--space-3); font-size: var(--size-small); }
+.contents h2:not(.head-entry), .contents h3, .contents.history .empty, .contents.history .history-found { padding-inline: var(--space-4); }
 .contents h3 { margin: var(--space-4) 0 var(--space-1); padding: 0 var(--space-3); font-size: var(--size-caption); font-weight: var(--weight-regular); color: var(--frame-quiet); }
 .contents ul { margin: 0; padding: 0; list-style: none; }
-.contents button { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: none; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contents button { display: block; width: 100%; min-height: var(--row); padding: var(--space-3) var(--space-4); border: none; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .entries { flex: none; }
 /* History: the heading and the search stay where they are and only the list scrolls under them. Nothing above the list clips, so the
    focus ring drawn outside a control has its room on every side; the list, which must clip, keeps that room inside its edges. */
@@ -86,6 +92,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .contents.history .history-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2); scroll-padding-block: var(--space-4); }
 /* A title may run to two lines; a longer one ends in an ellipsis, and its whole title is the row's tip. */
 .contents.history .history-row { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--leading-small); }
+.contents.history p.history-row { min-height: var(--row); padding: var(--space-3) var(--space-4); }
 /* In a search's rows a title is shown whole, so its matched words are always in view. */
 .contents.history .history-row.result { display: block; }
 /* The row of the messages before the first title: its name, and under it the days it holds, each on one line. */
@@ -118,12 +125,22 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .contents.history .arrived { animation: settle var(--motion-quick) var(--ease); }
 @keyframes settle { from { opacity: 0; transform: translateY(var(--space-2)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .contents.history .arrived { animation: none; } }
+/* With the sidebar shown, the Plugins pages' line for a start is the sidebar's first row over 插件 (app.ts #placePower), where nothing
+   scrolls, as Discord's voice panel stands over the account row; the chat list above gives up the height, so no row below it moves. The
+   entry's padding round it, the sidebar's own ground under it; where the sentence and the longest time a start shows cannot share the
+   row (app.ts measures it: English), the time keeps its own row under the sentence from the first draw, the dot by the first line. */
+.entries > .pl-power:not([hidden]) { display: flex; flex-wrap: wrap; row-gap: 0; position: relative; margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) calc(2 * var(--space-3) + 0.5rem); background: none; box-shadow: none; white-space: normal; }
+.entries > .pl-power > .dot { position: absolute; top: calc(var(--space-3) + (1lh - 0.5rem) / 2); left: var(--space-3); }
+.entries > .pl-power > .step-time { white-space: nowrap; }
+.entries > .pl-power.pl-two-rows > .step-time { flex-basis: 100%; }
+.entries > .pl-power.pl-two-rows > .step-time:empty { display: block; min-height: 1lh; }
 /* The sources bought from most recently, under the Plugins entry: its sibling, so a row lights and opens alone. A row is its source's mark
    and name, and this month's figure in money's colour; a purchase sweeps over it and back, with a hairline riding the edge. */
 .entries > .rows { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) var(--space-3) var(--space-3); padding: 0; list-style: none; }
-.rows .row { position: relative; display: block; height: 1.9rem; border-radius: var(--radius); overflow: hidden; font-size: var(--size-small); line-height: var(--leading-small); }
+.rows .row { position: relative; display: block; height: var(--row); border-radius: var(--radius); overflow: hidden; font-size: var(--size-small); line-height: var(--leading-small); }
 .rows .row:hover, .rows .row:focus-visible { background: var(--frame-hover); }
-.rows .face { position: absolute; inset: 0; display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); }
+.rows .face { position: absolute; inset: 0; display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); }
 .rows .face.over { visibility: hidden; }
 .rows .mark { flex: none; display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: var(--radius-small); background: var(--frame-hover); border: 1px solid var(--frame-line); font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: var(--leading-glyph); color: var(--frame-ink); }
 .rows .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -151,7 +168,8 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .account-menu .f-menu-row .quiet { font-size: var(--size-caption); }
 .sidebar-foot .marker { margin: 0; padding: 0 var(--space-3); font-size: var(--size-small); line-height: var(--leading-small); }
 .bar { display: block; height: 0.3rem; margin: var(--space-2) 0 var(--space-1); border-radius: var(--radius-round); background: var(--line); overflow: hidden; }
-.bar > span { display: block; height: 100%; border-radius: var(--radius-round); background: var(--quiet); }
+.bar > span { display: block; height: 100%; background: var(--quiet); }
+.bar:not(.cz-bar) > span { border-radius: var(--radius-round); }
 /* Credit spent is the person's own money. */
 .credit .bar > span, .warned .bar > span { background: var(--money); }
 .failed .bar > span { background: var(--bad); }
@@ -163,6 +181,11 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ---- The board (`parts/cx-board.md`): the first page of a column on the chat's right whose pages are icons ---- */
 /* The page icons: one per page of the column, the board's at the right end with its count of what waits, borderless as a message's actions are. */
 .page-icons { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+/* With the sidebar folded, the Plugins pages' line for a start stands at the end of the page's top row, before the board's key (Colab's
+   runtime chip: one fixed place at the top right). It takes the row's free room and moves none of its keys. */
+.page-top > .pl-power { order: 1; flex: 0 1 auto; min-width: 0; margin: 0 0 0 auto; }
+.page-top > .page-icons { order: 2; }
+.page-top:has(> .pl-power:not([hidden])) > .page-icons { margin-left: 0; }
 .page-icons[hidden] { display: none; }
 /* The board's key, the board base's control and not the set's: its mark, its count and its dot answer the pointer in the mark; open, it is ink on wash. */
 .board-key { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: calc(var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2px); height: calc(var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2px); padding: 0 var(--space-3); border: none; background: none; color: var(--quiet); }
@@ -203,6 +226,14 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tab-close[hidden] { display: none; }
 .tab-close:hover:not(:disabled) { background: var(--shade); color: var(--ink); }
 .tab-close .icon { width: var(--size-small); height: var(--size-small); }
+/* Under a pointer that hovers, a tab not shown whose × works (`.closes`, `board-view.ts`) takes no more room: while the pointer is on it a
+   narrower ×, 16 px, stands over the tab's own end, on the board's ground, its middle left to the tab, where the count or the dot is, or over the name's last letters, so nothing on the
+   strip moves; a touch screen draws the × on the tab shown alone. */
+.board-tab-wrap.closes { position: relative; }
+@media (hover: hover) {
+  .board-tab-wrap.closes:hover > .tab-close[hidden] { display: inline-flex; position: absolute; top: 50%; right: 0; width: var(--space-6); height: calc(var(--size-small) * var(--leading-small) + var(--space-2)); margin: 0; transform: translateY(-50%); background: var(--ground); }
+  .board-tab-wrap.closes:hover > .tab-close[hidden]:hover { background: var(--shade); }
+}
 /* The tabs scroll in a box that would cut a ring drawn outside them, so the ring is drawn inside. */
 .board-tab:focus-visible, .tab-close:focus-visible { outline-offset: -2px; }
 .board-add { flex: none; }
@@ -210,6 +241,8 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-plugins.f-icon { flex: none; display: inline-flex; justify-content: center; align-items: center; gap: var(--space-1); }
 .board-add[hidden], .board-full[hidden], .board-plugins[hidden], .frame-reload[hidden] { display: none; }
 /* The question before a delete: a board's name may run unbroken, and the whole of it is read before 删除. */
+/* The notice after a delete stands in the column it speaks of, at its foot. */
+.board-page > .f-toast { position: absolute; max-width: calc(100% - 2 * var(--space-6)); }
 .tab-ask h2 { overflow-wrap: anywhere; }
 .board-plugin-menu .f-words { flex: 1 1 auto; }
 .board-plugin-menu :is(.page-count, .tab-dot)[hidden] { display: none; }
@@ -218,6 +251,30 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-tab-wrap.lifted { position: relative; z-index: 2; background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); color: var(--ink); }
 .board-tabs.dragging .board-tab-wrap:not(.lifted) { transition: transform var(--motion-quick) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .board-tabs.dragging .board-tab-wrap:not(.lifted) { transition: none; } }
+/* Two tabs joined stand on the strip as one block, the left one first, as Chrome's strip holds a split view's two tabs (sheet 4 §三): an
+   outline in the edge's colour around both and a rule between, on the wash while both are shown; the one in use is the shown tab as one
+   is drawn (strong, its ×), the other in the ink. Joined, they move as one, lifted as a tab is. */
+.board-pair { position: relative; flex: none; display: inline-flex; align-items: center; min-width: 0; border-radius: var(--radius); }
+.board-pair::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--edge); border-radius: var(--radius); pointer-events: none; }
+.board-pair.both { background: var(--wash); }
+.board-pair > .board-tab-wrap { border-radius: unset; }
+.board-pair > .board-tab-wrap:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+.board-pair > .board-tab-wrap:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); box-shadow: inset 1px 0 0 var(--edge); }
+.board-tab-wrap.beside { color: var(--ink); }
+.board-pair.lifted { z-index: 2; background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); }
+.board-tabs.dragging .board-pair:not(.lifted) { transition: transform var(--motion-quick) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .board-tabs.dragging .board-pair:not(.lifted) { transition: none; } }
+/* A tab held over the board, off the row: its name under the pointer, as the lifted tab is drawn, taking no pointer. */
+.board-tab-ghost { position: fixed; z-index: 9; max-width: 11rem; padding: var(--space-2) var(--space-5); overflow: hidden; border-radius: var(--radius); background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.board-tabs.out, .board-tabs.out .board-tab { cursor: grabbing; }
+/* 分屏 after 插件看板: off, in the quiet ink with no ground, while the board is too narrow for two; on a window that never holds two (under
+   40rem and the edge's 1px) it is not drawn. */
+.board-split.f-icon { flex: none; display: inline-flex; justify-content: center; align-items: center; }
+.board-split[hidden] { display: none; }
+.board-split[aria-disabled="true"], .board-split[aria-disabled="true"]:hover { background: none; color: var(--quiet); cursor: default; }
+@media not (min-width: calc(40rem + 1px)) { .board-split.f-icon { display: none; } }
+.board-split-menu { min-width: 12rem; }
+.board-split-menu .f-menu-row > .icon { flex: none; width: var(--size-small); height: var(--size-small); color: var(--quiet); }
 .board-head .sidebar-open { margin: 0; align-self: auto; }
 .app.board-full.board-shown:not(.sidebar-shown) .board-head { margin-left: var(--space-4); }
 /* The name in place: a field where the tab's name stood, as high as the tab and as wide as what is typed. */
@@ -290,11 +347,43 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-divider:focus-visible::after { opacity: 1; background: var(--act); }
 @media (prefers-reduced-motion: reduce) { .board-divider::after { transition: none; } }
 .app.resizing, .app.resizing * { cursor: col-resize; user-select: none; }
+/* While the divider is dragged, the board's pages take no pointer, as under the split's edge: a page from another site would take the
+   drag back towards the board. */
+.app.resizing .frame-page { pointer-events: none; }
 /* The column's head: the board's strip and, while the column is open, the row of icons, in the place the row has over the chat. No edge: what the board holds fades under it. */
 .board-head { flex: none; display: flex; align-items: center; gap: var(--space-4); min-height: calc(var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2 * var(--space-1) + 2px); margin: var(--space-4) var(--space-4) 0 var(--space-6); }
 .board-title { margin: 0; }
 .board-page { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* What the board holds scrolls under its head and fades at both ends, as the chat fades at its foot. */
+/* The board's place: one side, or two with the edge between them (sheet 4 §三). Each side keeps its own page, so a tab changing sides
+   loads nothing: `order` draws the left one first where the browser cannot move a side whole. */
+.board-place { position: relative; flex: 1; min-height: 0; display: flex; }
+.board-place > .board-body { flex: 1 1 0; min-width: 0; }
+.board-place > .board-body[hidden] { display: none; }
+.board-place.both > .board-body.left { order: 0; flex: 0 0 50%; }
+.board-place.both > .board-edge { order: 1; }
+.board-place.both > .board-body.right { order: 2; }
+/* The edge between the two is the column's divider (`.board-divider`): a rule, its bar in the edge's colour under the pointer and while it
+   is dragged, in the colour of an action under the keyboard; centred on the rule here, its reach `--space-2` either side. */
+.board-edge { flex: none; position: relative; z-index: 3; width: 1px; background: var(--line); cursor: col-resize; touch-action: none; }
+.board-edge[hidden] { display: none; }
+.board-edge::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--space-2)); right: calc(-1 * var(--space-2)); }
+.board-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--space-1) / 2); width: var(--space-1); background: var(--edge); opacity: 0; transition: opacity var(--motion-quick) var(--ease); }
+.board-edge:hover::after, .board-place.resizing .board-edge::after { opacity: 1; }
+.board-edge:focus-visible { outline: none; }
+.board-edge:focus-visible::after { opacity: 1; background: var(--act); }
+@media (prefers-reduced-motion: reduce) { .board-edge::after { transition: none; } }
+.board-place.resizing, .board-place.resizing * { cursor: col-resize; user-select: none; }
+/* While the edge or a tab is dragged, the pages take no pointer, so the drag keeps it over them. */
+.board-place.resizing .frame-page, .board-place.dropping .frame-page { pointer-events: none; }
+/* The half a tab held over the board would take, as VS Code marks where an editor would land: the wash in the edge of what lies over the
+   page, set in from the board's sides, with no words. */
+.board-drop { position: absolute; z-index: 4; top: var(--space-4); bottom: var(--space-4); left: var(--space-4); width: calc(50% - 2 * var(--space-4)); box-sizing: border-box; border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--wash); pointer-events: none; }
+.board-drop[hidden] { display: none; }
+/* cx's computer off with two shown: one glass over both sides, their address rows sharp under it. */
+.board-place.under-glass { overflow: hidden; }
+.board-place.under-glass > .board-off { position: absolute; inset: 0; z-index: 1; height: auto; padding-bottom: calc(var(--space-8) + var(--space-4)); }
+.board-place.under-glass > .board-edge { z-index: 0; }
 .board-body { container: board / inline-size; position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-6) var(--space-6) var(--space-7); scroll-padding-block: var(--space-6) var(--space-7); mask-image: linear-gradient(to bottom, transparent, var(--ground) var(--space-6), var(--ground) calc(100% - var(--space-7)), transparent); }
 .board-body:focus-visible { outline-offset: -2px; }
 /* The strip and what a board holds take the column's width (round 8, "The width"). */
@@ -304,6 +393,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
    board's first three cards as a shape where they will be, with no words. */
 .board-off { box-sizing: border-box; min-height: 100%; align-items: center; justify-content: center; gap: 0; padding: 0 0 var(--space-8); text-align: center; }
 .board-off.starting { min-height: 0; align-items: stretch; justify-content: flex-start; padding: var(--space-6); text-align: start; }
+/* A first read lost over a computer that is on: the note a page that did not load draws, where that page's would stand in its stage. */
+.board-off.lost { min-height: 0; align-items: stretch; justify-content: flex-start; padding: 0; text-align: start; }
+.board-off.lost > .frame-note { padding: 0; }
 .board-off:focus { outline: none; }
 .off-mid { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
 .off-mid[hidden], .off-line[hidden], .off-acts[hidden], .off-shape[hidden], .off-acts > [hidden] { display: none; }
@@ -331,6 +423,11 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-body.under-glass:has(> .file-head:not([hidden])) { mask-image: none; }
 .board-body.under-glass > .file-head { position: relative; z-index: 2; }
 .board-body.under-glass > .board-off { position: absolute; inset-inline: 0; height: 100%; z-index: 1; padding-bottom: calc(var(--space-8) + var(--space-4)); }
+/* A side that holds nothing beside one that holds what it drew: the board's shape in that side, under the one glass, or its first three
+   breathing while its board is read. */
+.board-body > .off-shape { box-sizing: border-box; max-width: 40rem; margin-inline: auto; padding: var(--space-6) var(--space-6) 0; overflow: hidden; }
+.board-body:not(.starting, .reading) > .off-shape .sk-bar { animation: none; }
+.board-body.reading > .off-shape .off-sk-card:nth-child(n + 4) { display: none; }
 .board-body.unglass > :not(.board-off) { animation: off-unglass var(--glass-clear) var(--ease); }
 @keyframes off-unglass { from { filter: blur(var(--glass-blur)); opacity: 0.6; } to { filter: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .board-off.glass.starting .off-shape, .board-body.under-glass.starting > :not(.board-off), .board-body.unglass > :not(.board-off) { animation: none; } }
@@ -366,6 +463,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-body > .board-frame > .frame-stage { position: relative; flex: 1 0 0; min-height: 0; display: flex; flex-direction: column; }
 .board-body > .board-frame > .frame-stage > .frame-page { flex: 1 0 auto; }
 .board-body > .board-frame > .frame-stage > .frame-page[hidden] { display: block; position: absolute; inset: 0; height: 100% !important; visibility: hidden; }
+.board-body > .board-frame > .frame-stage > .frame-page.drawn[hidden] { display: none; }
 .board-frame { gap: 0; max-width: none; margin: 0; }
 .frame-page { display: block; width: 100%; height: 0; border: none; }
 .frame-page[hidden], .frame-note[hidden], .frame-note > button[hidden] { display: none; }
@@ -377,6 +475,11 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-frame.of-file > .frame-head { display: none; }
 .address-row { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); background: var(--wash); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }
 .address-row[hidden], .file-pane[hidden] { display: none; }
+/* While the way back stands in a page's row, the row keeps to the top of its side as the page scrolls under it, so the key is in sight
+   where a show scrolled far down; with no way back the row scrolls with the page. The pane and its stage then grow to the page, since
+   a row keeps only within its pane's box: the frame keeps the height the page tells, so the page's window is as it was. */
+.board-frame > .frame-head:has(> .frame-back) { position: sticky; top: 0; z-index: 1; }
+.board-body > .board-frame:has(> .frame-head > .frame-back), .board-body > .board-frame:has(> .frame-head > .frame-back) > .frame-stage { flex: 1 0 auto; }
 .frame-by { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; }
 .address-box { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: var(--row); display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-small); cursor: default; }
 .address-box > svg, .address-box > .icon { flex: none; width: var(--size-small); height: var(--size-small); color: var(--quiet); }
@@ -437,8 +540,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-sent-pair > .quote-ref { margin-bottom: var(--space-2); }
 .board-sent-pair > p { margin: 0; overflow-wrap: anywhere; }
 
-/* main holds what it scrolls: a word placed out of sight inside a page scrolls with it, never below the window, where the document would grow. */
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The page keeps the reader's place itself when an earlier part arrives above it; the browser's own anchoring would move it twice. */
 .scroller { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-9)), transparent); }
 /* The browser makes the conversation's scroll a Tab stop of its own; its ring is drawn inside it, which reaches the window's edge. */
@@ -468,10 +570,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .item:not([hidden]) ~ .item.user { margin-top: var(--space-7); }
 .stream-earlier:has(> .item:not([hidden])) ~ .item.user { margin-top: var(--space-7); }
 /* The place a jump landed on is marked by a ground, for a moment, so the eye finds it: the ring is focus alone. */
-.item.revealed { background: var(--act-wash); box-shadow: 0 0 0 var(--space-2) var(--act-wash); border-radius: var(--radius-small); transition: background var(--motion-quick) var(--ease), box-shadow var(--motion-quick) var(--ease); }
+.item.revealed, .told.revealed { background: var(--act-wash); box-shadow: 0 0 0 var(--space-2) var(--act-wash); border-radius: var(--radius-small); transition: background var(--motion-quick) var(--ease), box-shadow var(--motion-quick) var(--ease); }
 .item.user.revealed { border-radius: var(--radius-large); }
 /* After the mark's own rule, which is as specific and would otherwise keep its transition: the mark is drawn at once, and stays lit. */
-@media (prefers-reduced-motion: reduce) { .item.revealed { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .item.revealed, .told.revealed { transition: none; } }
 /* The day the person's messages under it were sent, once per day on the page, scrolling with the conversation. */
 .stream .day-line { margin: var(--space-6) 0 var(--space-4); padding: var(--space-1) 0; color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); text-align: center; }
 .stream-later { margin: var(--space-6) 0 0; text-align: center; }
@@ -510,6 +612,12 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 @media (pointer: coarse), not (min-width: 56rem) {
   .wait-actions button { min-width: var(--space-8); min-height: var(--space-8); }
   .item.user.waiting:has(> .actions) { margin-bottom: calc(var(--space-5) + var(--space-8) + var(--space-1)); }
+}
+/* The row that holds Retry stands shown under the answer that stopped, so the way on is found with no pointer over it. Under a finger or
+   on a narrow page its targets are the waiting message's size. */
+.actions.again { opacity: 1; }
+@media (pointer: coarse), not (min-width: 56rem) {
+  .again button { justify-content: center; min-width: var(--space-8); min-height: var(--space-8); }
 }
 /* A row's controls are marks alone, each named by the set's tip. The time takes no press. */
 .actions > .when { cursor: default; }
@@ -615,6 +723,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .dialog-controls { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: 0; border: none; }
 .dialog-options { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
 .dialog-options button { text-align: left; overflow-wrap: anywhere; }
+/* A question card's answers and its 跳过 are a list of choices, not plain keys: the edge on the raised ground, as the card was signed. */
+:where(form[data-dialog]) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }
+:where(form[data-dialog]) button:not(.primary, .f-btn):disabled { border-color: var(--line); background: var(--wash); }
 .dialog-acts { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dialog input, .dialog textarea { width: 100%; padding: var(--space-3) var(--space-4); font-size: var(--size-body); line-height: var(--leading-body); }
 .dialog textarea { resize: vertical; font-family: var(--font-mono); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -648,12 +759,13 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .oc-at { min-width: 2.5em; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
 .oc-said, .oc-told { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A press that takes none keeps the keyboard, so it is marked as off and not made so. */
-.oc button[aria-disabled="true"], .oc button[aria-disabled="true"]:hover { border-color: var(--line); background: var(--wash); color: var(--quiet); box-shadow: none; cursor: default; }
+.oc button[aria-disabled="true"]:where(:not(.busy, .pl-busy)), .oc button[aria-disabled="true"]:where(:not(.busy, .pl-busy)):hover { border-color: var(--line); background: var(--wash); color: var(--quiet); box-shadow: none; cursor: default; }
+.oc button[aria-disabled="true"]:where(:not(.primary, .busy)), .oc button[aria-disabled="true"]:where(:not(.primary, .busy)):hover { border-color: transparent; }
 .oc button.sw-close[aria-disabled="true"], .oc button.sw-close[aria-disabled="true"]:hover { border: none; background: none; }
 .oc button.oc-going, .oc button.oc-going:hover { border-color: var(--live-edge); background: var(--live-wash); color: var(--ink); }
 .oc-rows { display: flex; flex-direction: column; }
 .oc-row { display: flex; align-items: flex-start; gap: var(--space-5); padding: var(--space-6); cursor: pointer; }
-.oc-rows > * + * { border-top: 1px solid var(--line); }
+.oc-rows > * + * { border-top: 1px solid var(--row-line); }
 .oc-words { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .oc-words > b { font-weight: var(--weight-regular); }
 .oc-words > small { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -704,7 +816,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 /* What an answered card leaves: a row a question, the question and under it the answer. */
 .oc-done { display: flex; flex-direction: column; margin: 0 0 var(--space-5); border: 1px solid var(--line); }
 .oc-done-row { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-5) var(--space-6); overflow-wrap: anywhere; }
-.oc-done-row + .oc-done-row { border-top: 1px solid var(--line); }
+.oc-done-row + .oc-done-row { border-top: 1px solid var(--row-line); }
 .oc-done-a { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 @media (pointer: coarse), not (min-width: 30rem) {
   .oc-keys { display: none; }
@@ -722,7 +834,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
    It stands centred in the chat; a card cx asks a question with keeps the left. */
 .dialog.oc.fd { position: relative; margin-inline: auto; }
 .fd-pages { display: grid; }
-.fd-page { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; }
+.fd-page, .fd-stand { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; }
+.fd-stand { visibility: hidden; }
 .fd-page[aria-hidden="true"] { visibility: hidden; }
 .fd-cover { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: var(--space-5); height: 7rem; margin: var(--space-5) var(--space-5) 0; padding-bottom: var(--space-5); border-radius: var(--radius); background: var(--wash); }
 /* The home page's lines, as its picture draws them (www/assets/css/sign-in.css .art::before): the same file, a mask over --raised on the
@@ -738,12 +851,25 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .fd-top { position: absolute; top: calc(var(--space-5) + var(--space-3)); right: calc(var(--space-5) + var(--space-3)); z-index: 1; display: flex; }
 .fd .fd-close { position: relative; width: 1.75rem; height: 1.75rem; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius-round); background: var(--raised); color: var(--ink); }
 .fd-dots { position: absolute; top: calc(var(--space-5) + 7rem - var(--space-6)); left: 50%; z-index: 1; transform: translate(-50%, -50%); display: flex; align-items: center; }
+/* The last page of a plugin with a film stands beside the stack, so the card takes its height while it is in front. The film is in the
+   cover's place, at the card's width and the film frame's ratio, 9 by 8 (film/frame.css); under the dots, the band they stand in, where
+   the cover's lines show (the dots are placed there, feature-card.ts). The frame takes no press: one on the film lands on its box. */
+.fd-film-page { display: flex; flex-direction: column; min-width: 0; }
+/* While the card stretches between the stack and the film's page, the page gives or takes the room and the foot keeps to the card's edge. */
+.dialog.oc.fd.fd-stretching { display: flex; flex-direction: column; }
+.fd-stretching > :is(.fd-pages, .fd-film-page) { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.fd-film-page[hidden] { display: none; }
+.fd-pages[hidden] { display: none; }
+.fd-cover.fd-reel { display: block; height: auto; aspect-ratio: 9 / 8; padding: 0; overflow: hidden; }
+.fd:has(> .fd-dots) .fd-cover.fd-reel { box-sizing: content-box; padding-bottom: calc(2 * var(--space-6)); }
+.fd-reel > .fd-film { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.fd:has(> .fd-dots) .fd-reel > .fd-film { height: calc(100% - 2 * var(--space-6)); }
 .fd .fd-dot { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border: 0; background: none; }
 /* Every dot is a ring that stays put; the page's fill lies over its ring and is what slides on a turn. */
 .fd-dot::before, .fd-fill { grid-area: 1 / 1; width: 0.5rem; height: 0.5rem; border-radius: var(--radius-round); }
 .fd-dot::before { content: ""; border: 1px solid var(--edge); }
 .fd-fill { background: var(--ink); pointer-events: none; }
-.fd-phead { display: flex; align-items: center; padding: var(--space-6) var(--space-6) var(--space-2); }
+.fd-phead { display: flex; align-items: center; padding: var(--space-6) var(--space-5) var(--space-2); }
 .fd-phead > .dialog-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-regular); }
 .fd-title { display: flex; flex-direction: column; gap: var(--space-1); }
 .fd-nameline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -755,7 +881,7 @@ a.fd-bundle:hover { border-radius: var(--radius-small); background: var(--shade)
 /* The install card's box of rows: past four rows and a half it scrolls inside the card. The rows are the Plugins page's one row. */
 .fd .ir-box { margin: var(--space-4) var(--space-5) 0; max-height: calc(4.5 * (3.2rem + 1px)); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius-large); }
 .fd .ir-rows { margin: 0; padding: 0; list-style: none; border: 0; }
-.fd .ir-rows > li + li { border-top: 1px solid var(--line); }
+.fd .ir-rows > li + li { border-top: 1px solid var(--row-line); }
 .fd .ir-rows .pl-row { min-height: 3.2rem; }
 .fd .ir-box:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .fd .fd-out .pl-row-link, .fd .fd-out .tile { color: var(--quiet); }
@@ -777,7 +903,7 @@ a.f-btn.fd-details { text-decoration: none; }
   .fd-cover > .tile { width: 2.75rem; height: 2.75rem; }
   .fd-top { top: calc(var(--space-4) + var(--space-3)); right: calc(var(--space-4) + var(--space-3)); }
   .fd-dots { top: calc(var(--space-4) + 6rem - var(--space-6)); }
-  .fd-phead { padding: var(--space-5) var(--space-5) var(--space-2); }
+  .fd-phead { padding: var(--space-5) var(--space-4) var(--space-2); }
   .fd .ir-box { margin: var(--space-4) var(--space-4) 0; }
   .fd-foot { padding: var(--space-4); }
 }
@@ -822,6 +948,8 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .status :is(a, button, svg) { pointer-events: auto; }
 /* cx sent to a key on the page (cx.js goTo) stands over the page's surfaces, the message box and a card among them, under menus and tips. */
 .status:has(.cx[data-held]) { z-index: 6; }
+/* Under the drawer the row is under it, as the page is: cx itself is on the drawer's layer (cx.js `layer`). */
+[inert] .status:has(.cx[data-held]) { z-index: auto; }
 /* The status row's words: main's sentence, when there is one, over the line, which stays where it stands beside the desk. */
 .status-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .status-words > .status-text { max-width: 100%; }
@@ -882,8 +1010,16 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
    the pointer and the keys. In a modal dialog that holds the key it stands inside the dialog, fixed where it would be beside cx. */
 .cx-bubble.teach:not(.quiet) { width: max-content; max-width: min(20rem, calc(100vw - 2 * var(--space-4))); padding: var(--space-3) var(--space-5); white-space: normal; pointer-events: auto; }
 .cx-bubble.teach.fixed { position: fixed; bottom: auto; z-index: 30; }
+/* On a phone cx's words keep main's 13 px, so a bubble holds the lines it held and stands where it stood. */
+@media not (min-width: 30rem) { .cx-bubble { font-size: var(--size-note); line-height: var(--leading-note); } }
+/* The figure on the layer of what it points at (cx.js `layer`): in a modal dialog, over the computer's window, over the drawn sidebar.
+   It takes no press, as the figure does at its desk. */
+.cx-over { position: fixed; left: 0; top: 0; z-index: 30; overflow: visible; pointer-events: none; display: block; }
 /* Unseen while it is measured and cx goes out; still in the tree, since the bubble is cx's live region. */
 .cx-bubble.teach.hold { opacity: 0; pointer-events: none; }
+/* While a window opened over the page (组织设置, 设置, a step that asks) holds the page and not the key a guided step points
+   at, the key takes no press: the step's bubble and the ring round its key wait unseen, and stand again as the window closes. */
+:root:has(dialog:modal) :is(.cx-bubble.teach, .ripple):not(dialog:modal *) { visibility: hidden; }
 /* The place to fill in at the tutorial's last scene: the message box's words laid out again unseen, and a mark without ink over the place. */
 .cx-fill-mirror { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; box-sizing: border-box; border: 0; margin: 0; height: auto; }
 .cx-fill { position: fixed; pointer-events: none; }
@@ -904,7 +1040,11 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .cx-bubble.teach .teach-title + .teach-line { margin-top: var(--space-3); }
 .cx-bubble.teach > .teach-foot { display: flex; align-items: last baseline; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-3); }
 .cx-bubble.teach > .teach-foot > button { flex: none; }
+/* Where the key ends the tutorial it is a close mark at the bubble's corner, and the title keeps clear of it. */
+.cx-bubble.teach > .teach-end { position: absolute; top: var(--space-1); right: var(--space-1); }
+.cx-bubble.teach.ends .teach-title { padding-right: var(--space-7); }
 :lang(zh) .cx-bubble.teach :is(.teach-title, .teach-line, .teach-press) { word-break: keep-all; overflow-wrap: anywhere; }
+.cx-bubble.teach .teach-join { white-space: nowrap; }
 /* cx's word as a way: the bubble takes one press, drawn as the bubble is, with the arrow of the line beside the desk. */
 .cx-bubble.go { padding: 0; pointer-events: auto; }
 .cx-bubble.go button { display: inline-flex; align-items: baseline; gap: var(--space-3); min-height: var(--space-7); padding: var(--space-1) var(--space-4); border: 0; border-radius: inherit; background: none; white-space: nowrap; }
@@ -1016,6 +1156,7 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .cw-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: calc(var(--space-8) + 2 * var(--space-3) + 1px); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .cw-main > .cw-row:first-child { border-top: none; }
 .cw-row.cw-wrap { flex-wrap: wrap; }
+.cw-row.cw-keep { visibility: hidden; }
 .cw-row > .cw-text { flex: 1; min-width: 0; }
 .cw-row p { margin: 0; overflow-wrap: anywhere; }
 .cw-help { color: var(--quiet); text-wrap: pretty; }
@@ -1047,10 +1188,16 @@ a.cw-value { display: inline-flex; align-items: center; min-height: var(--space-
 .cw-part .bar { margin: 0; width: 100%; }
 .cw-part .cw-value { text-align: right; }
 .cw-spec { color: var(--quiet); white-space: nowrap; }
+/* A part with no figure keeps the figure's line under its name, so a name on two lines moves nothing as the computer goes off or on. */
+@media (min-width: 30rem) { .cw-part:not(:has(.bar))::after { content: ""; grid-column: 1 / -1; height: 1lh; } }
 .cw-newer { color: var(--ink); }
 
 /* A narrow window: the parts one under another, each a row, and a finger's height for every press. */
 @media not (min-width: 30rem) {
+  /* The foot is two rows in every state, as with the computer on: the state's two lines, then a press's height. */
+  .cw-press > .cw-say { flex-basis: 100%; }
+  .cw-when:empty:not([hidden]) { display: block; min-height: calc(var(--leading-small) * 1em); }
+  .cw-acts:empty { display: flex; min-height: 2.75rem; }
   .cw-auto { grid-template-columns: minmax(0, 1fr); }
   .cw .f-seg { display: flex; }
   .cw .f-seg > button { flex: 1 1 auto; padding: 0 var(--space-2); }
@@ -1105,6 +1252,9 @@ a.cw-value { display: inline-flex; align-items: center; min-height: var(--space-
 /* As Stop its outline turns to ink under the pointer: the step from the raised ground to the hover ground cannot be seen in dark.
    Its mark is ink at rest, so the one live control does not read as off. */
 .composer .control[data-does="stop"]:hover:not(:disabled) { border-color: var(--ink); }
+/* The message box's control is no plain key: it keeps the bare button's edge on the raised ground. */
+:where(.composer .control):not(.primary) { border-color: var(--edge); background: var(--raised); }
+:where(.composer .control):not(.primary):disabled { border-color: var(--line); background: var(--wash); }
 .composer .control[aria-disabled="true"], .composer .control[aria-disabled="true"]:hover { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
 /* The files in the message box and on a sent message. */
 /* ---- Adding ---- */
@@ -1269,16 +1419,18 @@ main:has(> .settings) { overflow-y: auto; }
 .page-head { justify-content: space-between; margin-bottom: var(--space-3); }
 .page-head h1 { margin: 0; }
 a.button { padding: var(--space-2) var(--space-5); border: 1px solid var(--edge); border-radius: var(--radius); color: inherit; font-size: var(--size-small); line-height: var(--leading-small); text-decoration: none; }
+a.button:where(:not(.primary)) { border-color: transparent; background: var(--key); }
 a.button:hover, a.button:focus-visible { background: var(--shade); }
+a.button:where(:not(.primary)):is(:hover, :focus-visible) { background: var(--key-hover); }
 .count { margin-left: var(--space-3); font-size: var(--size-small); font-weight: var(--weight-regular); line-height: var(--leading-small); color: var(--quiet); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
 .plugin-head { gap: var(--space-4); }
 .plugin-head h1 { margin: 0; }
 .plugins section { margin-top: var(--space-6); }
 .plugin-head .state { margin-left: auto; }
-.ways { display: flex; flex-direction: column; margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-large); }
+.ways { display: flex; flex-direction: column; margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-box); }
 .way { display: flex; align-items: center; gap: var(--space-5); padding: var(--space-5) var(--space-6); color: inherit; text-decoration: none; }
-.way + .way { border-top: 1px solid var(--line); }
+.way + .way { border-top: 1px solid var(--row-line); }
 .way:hover, .way:focus-visible { background: var(--shade); }
 .way > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .seek { width: 100%; margin-top: var(--space-5); padding: var(--space-4) var(--space-5); }
@@ -1311,6 +1463,8 @@ a.button:hover, a.button:focus-visible { background: var(--shade); }
 .pl-way-list .pl-failed.pl-last { max-width: none; margin: 0 var(--space-5) var(--space-5); }
 .pl-page .dialog a.button { border-color: var(--line); background: var(--hover); }
 .pl-page .dialog a.button:hover { border-color: var(--edge); background: var(--wash); }
+.pl-page .dialog a.button:where(:not(.primary)) { border-color: transparent; background: var(--key); }
+.pl-page .dialog a.button:where(:not(.primary)):hover { border-color: transparent; background: var(--key-hover); }
 /* A sign-in's last word stands under its row a row's room in; the flow's own words, quoted, take a line of their own under it. */
 .pl-way-list .pl-last { max-width: none; margin: 0 var(--space-5) var(--space-5); overflow-wrap: anywhere; }
 .pl-last .pl-last-words { display: block; flex-basis: 100%; }
@@ -1335,7 +1489,7 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 .pl-icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); margin-bottom: var(--space-6); }
 .pl-sep { width: 1px; height: 1.25rem; background: var(--line); }
-.pl-tools { display: flex; align-items: stretch; gap: var(--space-4); margin-left: auto; }
+.pl-tools { display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
 .pl-tools > .f-search { width: 15rem; }
 .pl-search::-webkit-search-cancel-button { appearance: none; width: 0.65rem; height: 0.65rem; background: var(--ink); clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); cursor: pointer; }
 /* Create keeps its word on one line; on a narrow window the search box is what gives way. */
@@ -1380,12 +1534,13 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 @media (max-width: 40rem) { .pl-banner-art, .pl-banner-tiles { display: none; } }
 .pl-shelf { margin-bottom: var(--space-7); }
 .pl-shelf-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-4); }
-.pl-shelf-head h2 { margin: 0; font-size: var(--size-lead); line-height: var(--leading-tight); }
+.pl-shelf-head h2 { margin: 0; font-size: var(--size-body); line-height: var(--leading-tight); }
 .pl-showall { color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); text-decoration: none; }
 .pl-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; grid-auto-flow: row dense; gap: var(--space-5); }
 @media not (min-width: 48rem) { .pl-cards { grid-template-columns: minmax(0, 1fr); } }
 .f-card.pl-card { position: relative; flex-direction: row; gap: var(--space-5); min-height: 6.5rem; }
-.pl-card:hover { border-color: var(--edge); cursor: pointer; }
+/* Under the pointer the whole card darkens one step, as the signed plugins prototype draws it. */
+.pl-card:hover { background: var(--wash); cursor: pointer; }
 @media (max-width: 56rem) { .pl-tools { flex: 1 1 100%; min-width: 0; justify-content: flex-end; margin-left: 0; } .pl-tools > .f-search { flex: 0 1 15rem; } }
 .pl-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding-right: var(--space-8); }
 .pl-card-name { color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); text-decoration: none; }
@@ -1403,6 +1558,8 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 /* A card keeps two lines' room for what it says, on a shelf and listed in an install card, so a card with one line is as tall as its neighbours. */
 .pl-card-open .pl-about { min-height: calc(2em * var(--leading-small)); }
 .pl-card-open .pl-by { flex: none; }
+/* On a phone the line under a card's name keeps main's 13 px, so it holds what it held. */
+@media not (min-width: 30rem) { .pl-card-open .pl-meta { font-size: var(--size-note); line-height: var(--leading-note); } }
 /* A chip stands a step further from the by-line than from the chip before it. */
 .pl-by { margin-right: var(--space-1); }
 .pl-card-open .pl-act, .pl-card-open .pl-act-doing, .pl-card-open .pl-done-mark, .pl-card-open .pl-needs-row { z-index: 1; }
@@ -1416,12 +1573,12 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 /* +, and Update on a row or a news line, after Claude's (ruled 2026-11-13): a ground a step deeper than the card's, deeper still under the
    pointer, and no outline; the keyboard's ring is the theme's. */
 .pl-act, .pl-news-acts button:not(.primary), .pl-update-end button { border-color: transparent; background: var(--float-hover); }
-.pl-act:hover:not(:disabled, [aria-describedby="pl-held-why"]), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled) { border-color: transparent; background: var(--line); }
+.pl-act:hover:not(:disabled), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled) { border-color: transparent; background: var(--line); }
 .pl-done-mark { position: absolute; top: var(--space-5); right: var(--space-5); display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius); background: var(--wash); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-glyph); }
 .pl-done { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .pl-done .pl-done-mark { position: static; }
 .pl-done-word { color: var(--ink); }
-.pl-chip, .pl-tag { padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); white-space: nowrap; }
+.pl-chip, .pl-tag { display: inline-flex; align-items: center; height: 1rem; padding: 0 var(--space-3); border: none; border-radius: var(--radius); background: var(--wash); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-glyph); white-space: nowrap; }
 .pl-tile-big { width: 3rem; height: 3rem; border-radius: var(--radius-large); background: var(--hover); font-size: var(--size-title); line-height: var(--leading-tight); }
 /* A letter in the large tile is quiet; a mark keeps the ink. */
 .pl-tile-big:not(:has(svg)) { color: var(--quiet); }
@@ -1433,16 +1590,17 @@ main:has(> .pl-page) { overflow-y: auto; scroll-padding-block: var(--space-3); }
 .tile.pl-drawn-tile { background: var(--hover); overflow: hidden; }
 .tile > .pl-drawn { width: 100%; height: 100%; }
 /* A list and a card are the darker of the two surfaces, a step short of the wash a band or a note inside one is filled with; a dialog is that surface too, so a list or a card inside one is one tone with it. */
-.pl-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--hover); }
-.pl-list > li + li { border-top: 1px solid var(--line); }
+.pl-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--hover); }
+.pl-list > li + li { border-top: 1px solid var(--row-line); }
 /* The line of what a row lacks joins its row with no edge between, and its own edge is under it. */
 .pl-list .f-fact.pl-needs-row { margin: 0; padding-left: calc(2.5rem + 2 * var(--space-5)); border-width: 0 0 1px; border-radius: unset; }
-.pl-list > li:last-child > .pl-needs-row:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
+.pl-list > li:last-child > .pl-needs-row:last-child { border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }
 .pl-row { display: flex; align-items: center; gap: var(--space-5); min-height: 3.2rem; padding: var(--space-3) var(--space-5); color: inherit; text-decoration: none; }
+@media not (pointer: coarse) { .pl-row { min-height: 2.75rem; } }
 a.pl-row:hover { background: var(--shade); }
 /* A row that is a link says so under the pointer in its name, as a link in a sentence does: the wash alone is a step the eye barely tells from the list. */
-.pl-list > li:first-child > .pl-row { border-top-left-radius: var(--radius-large); border-top-right-radius: var(--radius-large); }
-.pl-list > li:last-child > .pl-row:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
+.pl-list > li:first-child > .pl-row { border-top-left-radius: var(--radius-box); border-top-right-radius: var(--radius-box); }
+.pl-list > li:last-child > .pl-row:last-child { border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }
 .pl-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* A row's second line is read whole, on as many lines as it takes; in a list of what is held, of skills or of what a plugin uses it keeps to one line and is cut. */
 .pl-row-text > .quiet { overflow: hidden; text-overflow: ellipsis; font-size: var(--size-small); line-height: var(--leading-small); }
@@ -1456,6 +1614,9 @@ a.pl-row:hover { background: var(--shade); }
 /* On a page the line is the page's own sentence with a button of the page's height; under a row or a card it is the row's smaller line, its button a step under the row's words. */
 .pl-needs button { font-size: var(--size-body); line-height: var(--leading-body); }
 .pl-needs > a.button { font-size: var(--size-body); line-height: var(--leading-body); }
+/* The key that installs a missing plugin keeps its words on one line, and the sentence beside it takes the turn; a name too long for six
+   tenths of the line wraps inside the box. */
+.pl-needs:not(.pl-needs-row) > button[data-focus^="need "] { flex: none; max-width: 60%; }
 .pl-needs-row button { padding: var(--space-1) var(--space-4); font-size: var(--size-caption); line-height: var(--leading-small); }
 
 /* Words for a screen reader alone. */
@@ -1502,8 +1663,12 @@ a.pl-row:hover { background: var(--shade); }
 .pl-head-tools { flex: none; display: flex; align-items: center; gap: var(--space-4); min-height: 2.25rem; }
 /* The head's end (sheet 3c): its state word quiet beside the switch, a failure's mark in its own colour; narrow, more than one control takes a line of its own, at the right. */
 .pl-head-tools .pl-state { color: var(--quiet); white-space: nowrap; }
+.pl-head-tools > * { flex: none; }
+.pl-head-tools .pl-head-connect { flex: 0 1 auto; min-width: 0; max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; color: var(--act); }
 .pl-head-tools .pl-q-state-bad .pl-failed-mark { margin-inline: calc(-1 * var(--space-1)); color: var(--bad); }
-@container pl-head (max-width: 30rem) { .pl-head-tools:has(> :nth-child(2)) { flex: 1 0 100%; justify-content: flex-end; } }
+@container pl-head (max-width: 30rem) { .pl-head-tools:has(> :nth-child(2)) { flex: 1 0 100%; min-width: 0; justify-content: flex-end; } }
+/* Beside the link that connects it, a failure in a narrow head is its mark alone, its word still read aloud. */
+@container pl-head (max-width: 44rem) { .pl-head-tools:has(.pl-head-connect) .pl-q-state-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .pl-tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--line); overflow-x: auto; }
 .pl-tab { padding: var(--space-3) var(--space-5); white-space: nowrap; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--quiet); text-decoration: none; }
 /* On a phone a vendor's four tabs fit the bar with narrower sides, so Settings is not cut at its edge. */
@@ -1547,11 +1712,17 @@ a.pl-row:hover { background: var(--shade); }
 .pl-side .pl-plain { padding-left: 0; list-style: none; }
 .pl-tries { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .pl-tries > li { max-width: 100%; }
-.pl-try { max-width: 100%; padding: var(--space-3) var(--space-5); text-align: left; font-size: var(--size-small); line-height: var(--leading-small); }
+.pl-try { max-width: 100%; padding: var(--space-3) var(--space-5); border-color: var(--line); text-align: left; font-size: var(--size-small); line-height: var(--leading-small); }
+/* The 试一试 rows are choices, not plain keys: the page's faint edge, the control's edge under the pointer. */
+.pl-try:hover:not(:disabled) { border-color: var(--edge); }
+.pl-try:disabled { border-color: var(--line); }
 /* A command stands whole on its own line where the words before it leave too little room: it breaks only where it is wider than the line. */
 .pl-try code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; vertical-align: top; }
 .pl-table { width: 100%; border-collapse: collapse; font-size: var(--size-small); line-height: var(--leading-small); }
 .pl-table th { padding: var(--space-2) var(--space-5) var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-regular); text-align: left; }
+.pl-table:not(.sw-devices) th { line-height: var(--leading-caption); }
+.pl-table:not(.sw-devices) tbody th { font-size: var(--size-small); line-height: var(--leading-small); }
+.pl-table:not(.sw-devices) tbody td { padding-block: var(--space-5); border-color: var(--row-line); }
 .pl-table td { padding: var(--space-3) var(--space-5) var(--space-3) 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .pl-table th:last-child, .pl-table td:last-child { padding-right: 0; }
 .pl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1581,7 +1752,7 @@ a.pl-row:hover { background: var(--shade); }
 .pl-meter:hover > .pl-tip, .pl-meter:focus-visible > .pl-tip { display: block; }
 .f-fact.pl-news { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin: var(--space-2) 0 var(--space-5); }
 .pl-list .pl-news-row { margin: 0; border-width: 1px 0 0; border-radius: unset; }
-.pl-list > li:last-child > .pl-news-row:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
+.pl-list > li:last-child > .pl-news-row:last-child { border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }
 .pl-news-acts { display: flex; flex: none; gap: var(--space-3); }
 /* Update's ✓ stands where Update stood, its size, so the line does not move. */
 .pl-news .pl-done-mark { position: static; width: auto; min-width: 1.75rem; height: auto; padding: var(--space-2) var(--space-4); border: 1px solid transparent; background: none; font-size: var(--size-body); line-height: var(--leading-body); }
@@ -1597,9 +1768,9 @@ a.pl-row:hover { background: var(--shade); }
 .pl-row-link::after { content: ""; position: absolute; inset: 0; }
 /* The ground under the pointer is the whole item's, its end with it; a control at the end hovers on it as a card's + does on its card. */
 .pl-row-item:hover { background: var(--shade); }
-.pl-list > li.pl-row-item:first-child { border-top-left-radius: var(--radius-large); border-top-right-radius: var(--radius-large); }
-.pl-list > li.pl-row-item:last-child { border-bottom-left-radius: var(--radius-large); border-bottom-right-radius: var(--radius-large); }
-.pl-row-item:hover .pl-row-end .f-icon:hover:not(:disabled, [aria-describedby="pl-held-why"]) { background: var(--line); }
+.pl-list > li.pl-row-item:first-child { border-top-left-radius: var(--radius-box); border-top-right-radius: var(--radius-box); }
+.pl-list > li.pl-row-item:last-child { border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }
+.pl-row-item:hover .pl-row-end .f-icon:hover:not(:disabled) { background: var(--line); }
 .pl-row-link:focus-visible { outline: none; }
 .pl-row-item > .pl-row:has(.pl-row-link:focus-visible) { outline: 2px solid var(--act); outline-offset: -2px; border-radius: var(--radius); }
 .pl-row-item .pl-row-line { white-space: nowrap; }
@@ -1640,6 +1811,12 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-spin.pl-beside { margin-inline-start: var(--space-3); vertical-align: middle; }
 /* Update's ring stands still where motion is reduced, as signed; its place and its name still say the press is being written down. */
 @media (prefers-reduced-motion: reduce) { button.pl-hold .pl-spin, .pl-spin.pl-beside { animation: none; } }
+/* A switch whose own press waits for cx's computer turns this ring where its thumb stands, at the thumb's own size, on the running step's
+   ground: Ant Design's and Arco's loading switch, whose handle stays where it is and turns. */
+.f-switch.f-wakes[aria-busy="true"] > i::after { box-sizing: border-box; border: 2px solid var(--live-edge); border-top-color: var(--ink); background: none; animation: pl-spin 0.8s linear infinite; }
+/* Where motion is reduced every ring on the Plugins pages stands still at one angle, as Update's does: the switch's, and an install's
+   or a removal's in its key's place; its place and its name still say the press waits. */
+@media (prefers-reduced-motion: reduce) { .f-switch.f-wakes[aria-busy="true"] > i::after, .pl-doing .pl-spin, .pl-busy .pl-spin { animation: none; } }
 /* The dot for a new version is the set's (forms.css `.f-dot`); here only its place after the word it marks. */
 .f-dot.pl-new { margin-left: var(--space-2); vertical-align: middle; }
 /* A button takes the size step of the words it sits with: beside the page's own sentences, the body's. */
@@ -1647,9 +1824,14 @@ button.pl-hold .pl-spin { position: absolute; inset: 0; margin: auto; }
 .pl-banner-text a.button { padding-top: var(--space-3); padding-bottom: var(--space-3); border-color: var(--line); }
 /* The banner's link lies on the wash, where the site's fill under the pointer is a step too slight to see: its edge answers. */
 .pl-banner-text a.button:hover { border-color: var(--edge); }
+.pl-banner-text a.button:where(:not(.primary)), .pl-banner-text a.button:where(:not(.primary)):hover { border-color: transparent; }
 /* On the Plugins page and in its cards a control is filled with the surface a list and a card are, inside the faint edge: a quiet button, a field and a tick box are darker than the page they lie on and one tone with a row or a card they lie on. Under the pointer a button is the wash, and since the wash is a step the eye barely tells from the surface, its edge goes to a control's, as a shelf card's does. */
 :where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input { border-color: var(--line); background: var(--hover); }
-:where(.pl-page) button:hover:not(:disabled, [aria-describedby="pl-held-why"]) { border-color: var(--edge); }
+:where(.pl-page) button:hover:not(:disabled) { border-color: var(--edge); }
+/* A plain button there shows no edge either; a field keeps it. */
+:where(.pl-page) button:where(:not(.primary)) { border-color: transparent; }
+:where(.pl-page) button:where(:not(.primary, .pl-try)) { background: var(--key); }
+:where(.pl-page) button:where(:not(.primary)):hover:not(:disabled) { border-color: transparent; }
 .pl-news .pl-quietbtn, .pl-quietbtn { border-color: transparent; background: none; color: var(--quiet); }
 /* A quiet button has no fill to change, so it answers the pointer in its words. */
 .pl-quietbtn:hover:not(:disabled) { border-color: transparent; background: none; color: var(--ink); }
@@ -1734,6 +1916,12 @@ dialog.pl-card-dialog:has(.pl-card-rows) > .pl-card-body { max-height: 28rem; }
 .pl-card-warn > .icon { flex: none; margin-top: calc((1em * var(--leading-body) - 1rem) / 2); }
 .pl-row-item.pl-left .pl-row-link, .pl-row-item.pl-left .pl-row-link strong { color: var(--quiet); }
 .pl-rows > li.pl-under > .pl-row { padding-left: var(--space-8); }
+/* A needed row tied to its plugin, on the feature card and the install card alike, as a reply to its comment: down from under the plugin's mark, in at the needed row's mark. */
+.pl-tied > li { position: relative; }
+.pl-tied > li:not(.pl-under):has(+ li.pl-under)::after, .pl-tied > li.pl-under::before, .pl-tied > li.pl-under:has(+ li.pl-under)::after { content: ""; position: absolute; left: calc(var(--space-5) + 0.9rem); border-left: 1px solid var(--edge); pointer-events: none; }
+.pl-tied > li:not(.pl-under):has(+ li.pl-under)::after { top: calc(50% + 0.9rem); bottom: 0; }
+.pl-tied > li.pl-under::before { top: 0; height: 50%; width: calc(var(--space-8) - calc(var(--space-5) + 0.9rem)); border-bottom: 1px solid var(--edge); border-bottom-left-radius: var(--radius-small); }
+.pl-tied > li.pl-under:has(+ li.pl-under)::after { top: 50%; bottom: 0; }
 .pl-row-item.pl-why > .pl-row { height: auto; min-height: 3rem; padding-block: var(--space-2); }
 .pl-row-item.pl-why .pl-row-line { white-space: normal; }
 .pl-rule { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6); margin-top: var(--space-4); }
@@ -1819,8 +2007,8 @@ button.pl-busy { display: inline-flex; align-items: center; justify-content: cen
 
 /* Discover's two sections: ComChatX's plugins, then the third-party ones under a hairline, each named at the title size. */
 .pl-section-title { margin: 0 0 var(--space-6); font-size: var(--size-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
-.pl-section + .pl-section { margin-top: var(--space-8); padding-top: var(--space-8); border-top: 1px solid var(--line); }
-.pl-section .pl-shelf-head h3 { margin: 0; font-size: var(--size-lead); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+.pl-section + .pl-section { margin-top: var(--space-group); }
+.pl-section .pl-shelf-head h3 { margin: 0; font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
 /* The page's one bar, the kinds and the order for both sections, stays at the window's top while the lists scroll under it; a card the
    keyboard reaches stops under the bar. */
 .pl-npm-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0 0 var(--space-5); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); background: var(--ground); }
@@ -1914,8 +2102,6 @@ dialog.sw::backdrop { background: var(--scrim); }
 
 /* Many values: a menu the page draws, with its chevron. A list longer than eight rows shows half of the ninth, so it is seen to go on. */
 .sw-menu-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.f-menu.sw-spans { min-width: 16rem; }
-.sw-span-grid { display: grid; grid-template-columns: 1fr 1fr; margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 /* A link inside a line of words takes the colour for what a person acts on, and a pointer target of its own height. */
 .sw-link { position: relative; color: var(--act); }
 .sw-link::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; min-width: var(--space-7); height: var(--space-7); transform: translateY(-50%); }
@@ -1925,8 +2111,6 @@ button.sw-link { padding: 0; border: none; border-radius: var(--radius-small); b
 /* A row's link is held whole beside its amount: 「Download PDF」 broke between its words at 320. */
 .sw-ctl > .sw-link.meta { white-space: nowrap; }
 
-/* Words for a screen reader alone. */
-.sw-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 用量: a figure with its name over it, and under it the lines that are read with it. */
 .sw-top { padding-bottom: var(--space-7); }
 .sw-top p { margin: 0; }
@@ -1935,7 +2119,6 @@ button.sw-link { padding: 0; border: none; border-radius: var(--radius-small); b
 /* 账单's and 用量's figure opens the section: the next group stands a group's distance under it, the lots the figure sums a block's. */
 .sw-top.opens { padding-bottom: 0; }
 .sw-top.opens + .sw-group { margin-top: var(--space-8); }
-.sw-top.opens + :is(.sw-lot, .sw-lots) { margin-top: var(--space-7); }
 /* What the seller must read first stands over everything else: a warning in its colour, an answer to a payment in ink. */
 .sw-lead { margin: 0 0 var(--space-4); font-size: var(--size-lead); line-height: var(--leading-tight); text-wrap: pretty; }
 .sw-top .sw-lead { margin-bottom: var(--space-4); }
@@ -1945,69 +2128,20 @@ button.sw-link { padding: 0; border: none; border-radius: var(--radius-small); b
 .sw-figure.month { font-size: var(--size-title); }
 .sw-figure.unread { color: var(--quiet); font-size: var(--size-lead); }
 .sw-amount-cell { min-width: 5rem; text-align: right; white-space: nowrap; }
-.sw-more { margin-top: var(--space-4); }
+/* 付款记录's 「查看全部」 line stands a step under its table. A device's ⋮ has stood on the same step since the device table was drawn, and keeps it. */
+section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-top: var(--space-4); }
 .sw-empty { padding: var(--space-5) 0; }
 .sw-empty p { margin: 0; }
 
 /* What leads a money page stands over its first group. */
 .sw-leads { margin-bottom: var(--space-6); }
 .sw-leads > :last-child { margin-bottom: 0; }
-/* 用量: money the account was given. Each lot is a block: its name and what is left on one line, a bar of what it has paid, then the day it ends and the bar's two figures. */
-.sw-lot + .sw-lot, .sw-lot + .sw-lots { margin-top: var(--space-7); }
 .sw-meter { height: var(--space-3); border-radius: var(--radius-round); background: var(--line); overflow: hidden; }
 .sw-meter > i { display: block; min-width: var(--space-1); height: 100%; background: var(--money); }
-.sw-lot-line { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-6); margin: var(--space-3) 0 0; }
-.sw-lots > .sw-lot-line { margin-top: 0; }
-/* The money given, two lots or more: one block under one total, each lot a part of it, ruled as rows are. */
-.sw-sublot { padding: var(--space-5) 0; }
-.sw-head + .sw-sublot, .sw-sublot + .sw-sublot { border-top: 1px solid var(--line); }
-.sw-sublot:last-child { padding-bottom: 0; }
-.sw-sublot-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6); margin-bottom: var(--space-3); }
-.sw-sublot-head h4 { margin: 0; font-size: var(--size-body); font-weight: var(--weight-regular); line-height: var(--leading-tight); }
-.sw-lot-more { margin: var(--space-3) 0 0; font-size: var(--size-small); line-height: var(--leading-small); }
-/* The period's credit used up, where the next period will start: its name, and under it the day the next credit comes. */
-.sw-next > .sw-lot-line { margin-top: 0; }
-/* Under a span's total, its own dates. */
-.sw-sum .sw-span-range { margin-top: var(--space-1); }
-/* A span's total at the left, and at the right the way its days are split, whatever the span: a long span's dates wrap under its total instead. */
-.sw-sum { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-6); }
-.sw-sum > :first-child { min-width: 0; }
-.sw-sum > .f-seg { flex: none; }
-.sw-sum p { margin: 0; }
-.sw-sum + .sw-chart { margin-top: var(--space-6); }
-.sw-spent > .sw-help { margin: var(--space-2) 0 0; }
-/* 用量's spending: a bar per day, drawn as the Plugins page draws a plugin's days. */
-.sw-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin-top: var(--space-4); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }
-.sw-yaxis { display: flex; flex-direction: column-reverse; justify-content: space-between; text-align: right; }
-.sw-yaxis span { display: flex; align-items: center; justify-content: flex-end; height: 0; }
-.sw-plot { position: relative; height: calc(var(--space-8) * 4); }
-.sw-gridlines { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
-.sw-gridlines i { display: block; height: 0; border-top: 1px solid var(--line); }
-.sw-days, .sw-xaxis { display: grid; }
-.sw-days { position: absolute; inset: 0; }
-.sw-day { display: flex; align-items: flex-end; justify-content: center; min-width: 0; height: 100%; }
-/* The day being read: a band, and a hairline at each side, since in dark the band alone is the window's own colour. */
-.sw-day.at { background: var(--hover); box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line); }
-.sw-day:focus-visible { outline-offset: -2px; }
-.sw-bar { position: relative; display: flex; flex-direction: column-reverse; gap: 1px; width: 62%; max-width: var(--space-7); min-height: 2px; }
-.sw-bar > i { display: block; flex: 1 1 0; min-height: 1px; }
-.sw-bar > i:last-child { border-radius: var(--radius-small) var(--radius-small) 0 0; }
-.sw-xaxis { position: relative; grid-column: 2; }
+.sw-xaxis { position: relative; display: grid; grid-column: 2; }
 .sw-xaxis > span { display: flex; justify-content: center; min-width: 0; white-space: nowrap; }
 .sw-xaxis > span.now { color: var(--ink); }
 .sw-span-name { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
-.s0 { background: var(--money); }
-.s1 { background: var(--money-bar-1); }
-.s2 { background: var(--money-bar-2); }
-.s3 { background: var(--money-bar-3); }
-.s4 { background: repeating-linear-gradient(135deg, var(--money) 0 2px, var(--raised) 2px 4px); }
-.s5 { background: repeating-linear-gradient(45deg, var(--money) 0 1px, var(--raised) 1px 4px); box-shadow: inset 0 0 0 1px var(--money); }
-.s6 { background: var(--raised); box-shadow: inset 0 0 0 1px var(--money); }
-/* A line of the list under the pointer or the keyboard leaves its own series whole and dims the others. */
-.sw-chart[data-only="s1"] .sw-bar > :not(.s1), .sw-chart[data-only="s2"] .sw-bar > :not(.s2), .sw-chart[data-only="s3"] .sw-bar > :not(.s3), .sw-chart[data-only="s4"] .sw-bar > :not(.s4),
-.sw-chart[data-only="s5"] .sw-bar > :not(.s5), .sw-chart[data-only="s6"] .sw-bar > :not(.s6) { opacity: 0.25; }
-/* By total no list follows the chart: a row's height is kept under the scale, so a day's one line lies over nothing. */
-.sw-chart:last-child { padding-bottom: var(--row); }
 /* A bar's reading in its card under the column: a line for each part, the sum under a rule; the keyboard's place hears the bar's own label. */
 .sw-read { display: flex; align-items: center; gap: var(--space-4); margin: 0; }
 .sw-read .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2015,17 +2149,15 @@ button.sw-link { padding: 0; border: none; border-radius: var(--radius-small); b
 .sw-read .name.when { white-space: normal; }
 .sw-read.sum { margin-top: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .sw-swatch { flex: none; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-small); }
+/* A spending bar's parts, each a solid fill: three strengths of money's colour, then three of their own, and 其他 grey. */
+.s1 { background: var(--money-bar-1); }
+.s2 { background: var(--money-bar-2); }
+.s3 { background: var(--money-bar-3); }
+.s4 { background: var(--money-bar-4); }
+.s5 { background: var(--money-bar-5); }
+.s6 { background: var(--money-bar-6); }
+.s7 { background: var(--money-bar-other); }
 
-.sw-lines { margin: var(--space-6) 0 0; padding: 0; list-style: none; }
-.sw-lines > li + li { border-top: 1px solid var(--line); }
-.sw-line { display: flex; align-items: center; gap: var(--space-5); min-height: calc(var(--space-8) + 2 * var(--space-5)); padding: var(--space-5) 0; color: inherit; text-decoration: none; }
-/* A line that opens something: its ground under the pointer reaches past the rows' edges, so the amounts keep one right edge. */
-a.sw-line { margin: 0 calc(-1 * var(--space-4)); padding-left: var(--space-4); padding-right: var(--space-4); border-radius: var(--radius); }
-a.sw-line:focus-visible { outline-offset: -2px; }
-@media (hover: hover) { a.sw-line:hover { background: var(--shade); } }
-.sw-line .sw-label { display: flex; align-items: baseline; gap: var(--space-2); }
-.sw-line-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
-.sw-line .sw-go { color: var(--quiet); }
 .sw-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-7); flex-wrap: wrap; margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--line); }
 .sw-foot p { flex: 1 1 12rem; min-width: 0; margin: 0; }
 .sw-foot > .sw-btn { margin-left: auto; }
@@ -2051,6 +2183,49 @@ a.sw-line:focus-visible { outline-offset: -2px; }
 .sw-held p { margin: 0; }
 .sw-plan > .sw-wide > p { margin: 0; }
 .sw-plan > .sw-wide > p + p { margin-top: var(--space-2); }
+/* 账单's head, as Claude's: the plan's mark, its name and lines, and its one key; under a plan not held, what it gives. */
+.bl-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4) var(--space-6); padding-top: var(--space-2); }
+.bl-icon { width: 44px; height: 44px; color: var(--ink); }
+.bl-words { min-width: 0; }
+.bl-words p { margin: 0; overflow-wrap: anywhere; }
+.bl-name { font-weight: var(--weight-strong); line-height: var(--leading-small); }
+.bl-sub { margin-top: var(--space-1) !important; color: var(--quiet); font-size: var(--size-note); line-height: var(--leading-note); text-wrap: pretty; }
+.bl-top > .sw-ctl { justify-content: flex-end; max-width: none; }
+.bl-ticks { display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-6) 0 0; padding: 0; list-style: none; }
+.bl-ticks li { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: var(--space-4); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+.bl-tick { width: 1rem; height: 1rem; margin-top: calc((1lh - 1rem) / 2); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.bl-top ~ .sw-group:first-of-type { margin-top: var(--space-8); }
+.bl-balance .sw-row { min-height: 0; }
+@media not (min-width: 30rem) {
+  .bl-top { grid-template-columns: auto minmax(0, 1fr); }
+  .bl-top > :last-child { grid-column: 2; justify-self: start; }
+}
+/* The strip a cancelled renewal leaves: the last day, what coming back costs, and the way back, in a hairline box. */
+.bl-strip { display: flex; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-6); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius); }
+.bl-strip-words { flex: 1; min-width: 0; }
+.bl-strip-words p { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; overflow-wrap: anywhere; }
+.bl-strip-help { margin-top: var(--space-1) !important; color: var(--quiet); }
+.bl-strip > .sw-ctl { flex: none; }
+@media not (min-width: 30rem) { .bl-strip { flex-direction: column; align-items: flex-start; } }
+/* 付款记录 as Claude's Invoices: a table in a hairline box, the sum's column at its end, the receipt last. */
+.bl-table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-box); }
+.bl-table { width: 100%; border-collapse: collapse; font-size: var(--size-small); line-height: var(--leading-small); }
+.bl-table th { padding: var(--space-4) var(--space-6); color: var(--quiet); font-weight: var(--weight-regular); text-align: start; white-space: nowrap; }
+.bl-table td { padding: var(--space-5) var(--space-6); border-top: 1px solid var(--line); white-space: nowrap; }
+.bl-table thead td { padding: 0; border-top: none; }
+.bl-table .bl-num { text-align: end; font-variant-numeric: tabular-nums; }
+.bl-table .bl-view { text-align: end; }
+@media not (min-width: 30rem) { .bl-table th, .bl-table td { padding-inline: var(--space-2); } .bl-table :is(th, td):first-child { padding-inline-start: var(--space-4); } .bl-table :is(th, td):last-child { padding-inline-end: var(--space-4); } }
+/* The cancel's step and the reason step: × at the corner, the plan's mark over the title. */
+.f-dialog.bl-dlg { width: min(30rem, calc(100vw - 2 * var(--space-6))); padding-top: var(--space-7); }
+.f-icon.bl-dlg-x { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-4); }
+.bl-dlg-x svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.bl-dlg-mark { display: block; width: 44px; height: 44px; margin-bottom: var(--space-4); color: var(--ink); }
+.bl-why-set { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: none; }
+.bl-why-set .f-pick { align-items: flex-start; }
+.bl-why-set .f-pick > input { margin-top: calc((1lh - var(--space-6)) / 2); }
+.bl-why-more { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--size-small); line-height: var(--leading-small); }
+.bl-why-more textarea { width: 100%; resize: vertical; }
 .sw-label > .pl-tag { margin-left: var(--space-2); }
 /* The card form: our step, the provider's fields in its box. */
 dialog.f-dialog.sw-card { width: min(30rem, calc(100vw - 2 * var(--space-6))); }
@@ -2127,6 +2302,8 @@ dialog.sw.sheet .sw-nav { display: none; }
 @media not (min-width: 30rem) {
   .sw-name-row > .sw-ctl { flex: 1 1 100%; }
   .sw-name-field { flex: 1 1 auto; min-width: 0; }
+  /* A step that asks for a typed name or email keeps the field's width; the cap above is for a field sharing a row. */
+  .f-dialog .sw-name-field { min-width: min(14rem, 100%); }
   .sw-name-row > .sw-ctl > .sw-said.asks { flex: 1 1 100%; }
   .sw-name-row > .sw-ctl:has(> .sw-said.asks) > .sw-name-field { margin-left: calc(3em + var(--space-5)); }
 }
@@ -2135,22 +2312,27 @@ dialog.sw.sheet .sw-nav { display: none; }
 .sw-devices-group > .sw-head { flex-wrap: wrap; row-gap: var(--space-3); }
 .sw-devices-group > .sw-head > h3 { white-space: nowrap; }
 .sw-devices-group > .sw-head > .sw-btn { margin-left: auto; }
-/* Where the account is signed in: the one table, a device's name its row's head, drawn as its cells are; no hairline after its last row,
-   as a group's rows have none. */
-.sw-devices { margin: 0; border-top: 1px solid var(--line); }
+.sw-devices-group > .sw-head > .sw-ctl { max-width: 100%; }
+/* Where the account is signed in: the one table, a device's name its row's head, drawn as its cells are, a row as tall as a group's row
+   and its hairline as faint; no hairline after its last row, as a group's rows have none. */
+.sw-devices { margin: 0; border-top: 1px solid var(--row-line); font-size: var(--size-small); line-height: var(--leading-small); }
 .sw-devices th { padding-top: var(--space-4); }
-.sw-devices tbody th { padding: var(--space-3) var(--space-5) var(--space-3) 0; color: var(--ink); font-size: var(--size-small); font-weight: var(--weight-regular); }
+.sw-devices thead th { font-size: var(--size-note); }
+.sw-devices tbody th { color: var(--ink); font-weight: var(--weight-regular); }
+.sw-devices tbody :is(th, td) { padding-block: var(--space-5); border-bottom-color: var(--row-line); font-size: var(--size-small); line-height: var(--leading-small); }
 .sw-devices tbody tr:last-child > * { border-bottom: none; }
 .sw-devices :is(.sw-dev-when, .sw-dev-signed) { white-space: nowrap; }
 .sw-dev-tag { display: inline-block; margin-inline-start: var(--space-3); }
-.sw-devices .sw-dev-end { width: var(--space-8); text-align: right; white-space: nowrap; vertical-align: middle; }
+.sw-devices .sw-dev-end { width: var(--space-8); padding-block: var(--space-4); text-align: right; white-space: nowrap; vertical-align: middle; }
+.sw-devices .sw-more { width: var(--key-height); height: var(--key-height); }
 .sw-devices .sw-dev-head { display: none; }
-/* A row's ⋮ keeps its room, so showing it moves nothing: it shows while the pointer is on its row, the keyboard on it, its menu open, its
-   press turning or its line of failure standing, and always where nothing hovers. */
-.sw-more { opacity: 0; transition: opacity var(--motion-quick) var(--ease); }
-.sw-devices tbody tr:hover .sw-more, .sw-more:focus, .sw-more[aria-expanded="true"], .sw-more[aria-busy="true"], .sw-devices tbody tr:has(.sw-said.asks) .sw-more { opacity: 1; }
-@media (hover: none) { .sw-more { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sw-more { transition: none; } }
+/* A device's ⋮, the one ⋮ drawn hidden at rest, keeps its room, so showing it moves nothing: it shows while the pointer is on its row,
+   the keyboard on it, its menu open, its press turning or its line of failure standing, and always where nothing hovers. Every other
+   ⋮, a member's among them, stands in sight. */
+.sw-devices .sw-more { opacity: 0; transition: opacity var(--motion-quick) var(--ease); }
+.sw-devices tbody tr:hover .sw-more, .sw-devices .sw-more:focus, .sw-devices .sw-more[aria-expanded="true"], .sw-devices .sw-more[aria-busy="true"], .sw-devices tbody tr:has(.sw-said.asks) .sw-more { opacity: 1; }
+@media (hover: none) { .sw-devices .sw-more { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sw-devices .sw-more { transition: none; } }
 /* A line of failure stands under its row's ⋮, outside the table's measure, so no column moves when it comes; the row grows by it. */
 @media (min-width: 48rem) {
   .sw-devices .sw-dev-end { position: relative; }
@@ -2165,7 +2347,7 @@ dialog.sw.sheet .sw-nav { display: none; }
   .sw-devices tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-5); padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
   .sw-devices tbody tr:last-child { border-bottom: none; }
   .sw-devices tbody tr > * { display: block; padding: 0; border: none; }
-  .sw-devices tbody .sw-dev { grid-column: 1 / 3; grid-row: 1; align-self: center; }
+  .sw-devices tbody .sw-dev { grid-column: 1 / 3; grid-row: 1; align-self: center; padding-block: var(--space-5); }
   .sw-devices tbody :is(.sw-dev-place, .sw-dev-signed, .sw-dev-when, .sw-dev-end) { display: contents; }
   .sw-devices tbody .sw-dev-head { display: block; grid-column: 1; color: var(--quiet); }
   .sw-devices tbody .sw-dev-val { grid-column: 2 / 4; min-width: 0; overflow-wrap: anywhere; }
@@ -2183,6 +2365,8 @@ section[aria-labelledby="sw-g-pays"] .sw-ctl { flex-wrap: wrap-reverse; row-gap:
   .sw-row.under { flex-wrap: wrap; }
   .sw-row.under > .sw-text { flex: 1 1 100%; }
   .sw-row.under > .sw-ctl { margin-left: auto; max-width: 100%; }
+  /* A choice under its label takes the room a narrow window's does (`forms.css`), so 充值's amounts all show beside a section list. */
+  .sw-row.under > .sw-ctl > .f-seg > button { padding: 0 var(--space-3); }
 }
 /* A phone is not drawn: the sections go across the top so nothing is cut. */
 @media not (min-width: 30rem) {
@@ -2190,6 +2374,77 @@ section[aria-labelledby="sw-g-pays"] .sw-ctl { flex-wrap: wrap-reverse; row-gap:
   .sw-side { min-height: 0; }
   .sw-nav { flex-direction: row; flex-wrap: wrap; align-items: center; width: auto; padding: var(--space-2) var(--space-4); border-right: none; border-bottom: 1px solid var(--frame-line); }
   .sw-name { height: auto; }
+}
+
+/* ---- 设置 at the measures signed on 2026-12-10, Claude's own: a title bar across both sides, a wider side list in ink with a mark before
+   each section, one size for a side item, a row, a value, a key and a cell, rows and keys as tall as Claude's, more room between groups
+   and a fainter rule between rows. 组织设置 and 账单's subscribe page take them too; the sheet keeps the measures above, and a step over
+   the window keeps the set's. ---- */
+dialog.sw.person:not(.sheet) { padding-top: calc(calc(var(--space-9) - var(--space-3)) + 1px); }
+dialog.sw.person:not(.sheet)::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--space-9) - var(--space-3)); border-bottom: 1px solid var(--line); background: var(--raised); pointer-events: none; }
+dialog.sw.person:not(.sheet) .sw-name { position: absolute; z-index: 1; top: 0; left: 0; height: calc(var(--space-9) - var(--space-3)); padding: 0 var(--space-6); color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+dialog.sw.person:not(.sheet) .sw-band { position: absolute; z-index: 1; top: 0; right: 0; height: calc(var(--space-9) - var(--space-3)); align-items: center; padding: 0 var(--space-3); border: none; }
+dialog.sw.person:not(.sheet) .sw-nav { width: var(--side-width); padding: var(--space-6) calc(var(--space-6) + var(--space-1)); font-size: var(--size-small); line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-nav a { gap: var(--space-5); color: var(--frame-ink); }
+/* A section's mark: a 16px line drawing in an 18px box, in the words' colour. */
+dialog.sw.person:not(.sheet) .sw-nav a::before { content: ""; flex: none; width: calc(var(--space-6) + var(--space-1)); height: calc(var(--space-6) + var(--space-1)); background: currentColor; mask: center / var(--space-6) var(--space-6) no-repeat; }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:account"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Ccircle cx='8' cy='5.25' r='2.75'/%3E%3Cpath d='M2.75 14c.4-2.6 2.6-4.25 5.25-4.25S12.85 11.4 13.25 14'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:general"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Cpath d='M2 4.5h6.5M12.5 4.5H14M2 11.5h1.5M7.5 11.5H14'/%3E%3Ccircle cx='10.5' cy='4.5' r='1.75'/%3E%3Ccircle cx='5.5' cy='11.5' r='1.75'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:billing"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Crect x='1.75' y='3.25' width='12.5' height='9.5' rx='1.75'/%3E%3Cpath d='M1.75 6.5h12.5M4.25 10h2.5'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:usage"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Cpath d='M3.6 12.9A6.25 6.25 0 1 1 12.4 12.9'/%3E%3Cpath d='M8 9.25V5.5'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:computer"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Crect x='1.75' y='2.5' width='12.5' height='8.75' rx='1.5'/%3E%3Cpath d='M5.75 14h4.5M8 11.25V14'/%3E%3C/svg%3E"); }
+/* 组织设置 at 设置's measures, its two sections of its own marked as 设置's are: 组织 a building, 成员 two people; 账单 and
+   用量 keep 设置's marks. Drawn in 设置's 16-unit grid and 1.25 stroke. */
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:org"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.75 14V3.25c0-.55.45-1 1-1h5.5c.55 0 1 .45 1 1V14M10.25 6.5h2c.55 0 1 .45 1 1V14M1.75 14h12.5M5.25 5.25h2M5.25 8h2M5.25 10.75h2'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-nav a[data-key="nav:members"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'%3E%3Ccircle cx='6' cy='5.5' r='2.25'/%3E%3Cpath d='M1.75 13.5c.35-2.2 2.05-3.5 4.25-3.5s3.9 1.3 4.25 3.5'/%3E%3Cpath d='M10.25 3.4a2.25 2.25 0 0 1 0 4.2M12 10.25c1.2.45 2 1.6 2.25 3.25'/%3E%3C/svg%3E"); }
+dialog.sw.person:not(.sheet) .sw-pane { padding: var(--space-6) var(--space-6) var(--space-8); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-top { padding-top: var(--space-4); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-icon { width: calc(var(--space-9) + var(--space-6)); height: calc(var(--space-9) + var(--space-6)); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-name { line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-sub { margin-top: var(--space-2) !important; }
+dialog.sw.person:not(.sheet) .sw-pane .bl-top ~ .sw-group:first-of-type { margin-top: var(--space-9); }
+dialog.sw.person:not(.sheet) .sw-pane :is(.sw-group + .sw-group, .sw-foot + .sw-group, .sw-top.opens + .sw-group) { margin-top: var(--space-group); }
+/* A group's name has no rule under it, and the rule stands between rows alone. */
+dialog.sw.person:not(.sheet) .sw-pane .sw-head { min-height: var(--key-height); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-head :is(h3, h4) { line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-row { min-height: calc(var(--size-small) * var(--leading-small) + 2 * var(--space-5)); font-size: var(--size-small); }
+dialog.sw.person:not(.sheet) .sw-pane :is(.sw-head + .sw-rows, .sw-rule + .sw-rows, .sw-lots > .sw-rows) > :first-child { border-top: none; }
+dialog.sw.person:not(.sheet) .sw-pane .sw-rows > * + * { border-top-color: var(--row-line); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-label { line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-row .sw-help { margin-top: var(--space-2); font-size: var(--size-small); line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane :is(.sw-value, .sw-said) { font-size: var(--size-small); }
+dialog.sw.person:not(.sheet) .sw-pane .f-btn { min-height: var(--key-height); padding: 0 var(--space-4); font-size: var(--size-small); line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-link.meta { font-size: var(--size-small); line-height: var(--leading-small); }
+/* The name field holds no layer to reach past its box, so under a coarse pointer it keeps the earlier box whole, and so does the word beside
+   it that its width shares the row with. */
+@media not (pointer: coarse) { dialog.sw.person:not(.sheet) .sw-pane .sw-name-field { height: var(--key-height); font-size: var(--size-small); } }
+@media (pointer: coarse) { dialog.sw.person:not(.sheet) .sw-pane .sw-name-row .sw-said:not(.asks) { font-size: var(--size-note); } }
+/* A tag is filled, as Claude's, in the wash, since the theme holds no hue for the one that is the default. */
+dialog.sw.person:not(.sheet) .sw-pane :is(.pl-tag, .f-tag) { display: inline-flex; align-items: center; height: var(--space-6); padding: 0 var(--space-3); border: none; border-radius: var(--radius); background: var(--wash); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-glyph); vertical-align: 0.0625rem; }
+dialog.sw.person:not(.sheet) .sw-pane .bl-table-box { border-radius: var(--radius-box); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-table { font-size: var(--size-small); line-height: var(--leading-small); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-table th { padding: var(--space-4) var(--space-6); font-size: var(--size-caption); line-height: var(--space-6); }
+dialog.sw.person:not(.sheet) .sw-pane .bl-table td { padding: var(--space-5) var(--space-6); border-top-color: var(--row-line); }
+/* An amount is set in the page's own face, its figures still of one width, so a column of them lines up. */
+dialog.sw.person:not(.sheet) :is(.money, .sw-amount, .u-table td):not(.sw-pane:has([aria-labelledby="sw-g-brings"]) *) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+/* A finger's reach: under a coarse pointer a key, a ⋮, a link and a legend's key reach past the box drawn at these measures by at least
+   what the earlier measures gave them, as a row's ⋮ on the plugins page does. */
+@media (pointer: coarse) {
+  dialog.sw.person:not(.sheet) .sw-pane :is(.f-btn, .u-key) { position: relative; }
+  dialog.sw.person:not(.sheet) .sw-pane .f-btn::before { content: ""; position: absolute; inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); }
+  dialog.sw.person:not(.sheet) .sw-pane .u-key::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--space-2)); }
+  dialog.sw.person:not(.sheet) .sw-pane .sw-link::after { left: calc(-1 * var(--space-2)); right: calc(-1 * var(--space-2)); }
+  .sw-devices .sw-more::before { content: ""; position: absolute; inset: calc((var(--key-height) - var(--space-8)) / 2); }
+}
+/* A phone: the title bar stays and the sections go across under it at 13px without their marks, and 付款记录 keeps the narrow window's
+   13px and room, so its fourth column stays inside its box. */
+@media not (min-width: 30rem) {
+  dialog.sw.person:not(.sheet) .sw-nav { width: auto; padding: var(--space-2) var(--space-4); font-size: var(--size-note); line-height: var(--leading-note); }
+  dialog.sw.person:not(.sheet) .sw-nav a::before { content: none; }
+  dialog.sw.person:not(.sheet) .sw-pane :is(.bl-table, .bl-table .sw-link.meta) { font-size: var(--size-note); line-height: var(--leading-note); }
+  dialog.sw.person:not(.sheet) .sw-pane .bl-table :is(th, td) { padding-inline: var(--space-2); }
+  dialog.sw.person:not(.sheet) .sw-pane .bl-table :is(th, td):first-child { padding-inline-start: var(--space-4); }
+  dialog.sw.person:not(.sheet) .sw-pane .bl-table :is(th, td):last-child { padding-inline-end: var(--space-4); }
 }
 
 /* ---- Under the pointer, words a person presses: the ground reaches two pixels past them on every side and moves nothing ---- */
@@ -2204,59 +2459,17 @@ a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover, a.sw-link:hover,
 a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover, .fold:hover:not(:disabled),
 .contents.history .empty .link:hover:not(:disabled) { color: var(--act-hover); }
 
-/* ---- Settings › cx's computer: the load over a span first, a chart a row as wide as the pane; then the size as cards, the card the
-   press, the one in use outlined in the ink; then the storage. ---- */
+/* ---- Settings › cx's computer: the size and the storage as two tiles, then the load over a span in one card (below). ---- */
 .cz-loads { margin-top: 0; margin-bottom: var(--space-6); }
 .cz-load-top { display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-.cz-load-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-5); }
-.cz-load { min-width: 0; }
-.cz-load.f-card { width: auto; }
 .cz-load-head { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--space-4); }
 .cz-load-head h3 { margin: 0; }
 .cz-load-now { font-size: var(--size-body); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
-.cz-chart .sw-plot { height: calc(var(--space-8) * 2); }
-/* A bar of load is not money: it takes the colours the computer window's bars take, by the same thresholds. */
-.cz-chart .sw-bar { width: 100%; max-width: var(--space-8); }
-.cz-chart .sw-bar > i { background: var(--quiet); }
-.cz-chart .warned .sw-bar > i { background: var(--money); }
-.cz-chart .failed .sw-bar > i { background: var(--bad); }
-.cz-chart .sw-days { column-gap: 1px; }
-.cz-chart.sw-chart:last-child { padding-bottom: 0; }
-.cz-chart .sw-day.at { background: var(--shade); }
-.cz-chart .sw-day:focus-visible { outline-offset: 0; }
-.cz-read { font-variant-numeric: tabular-nums; }
-.f-tip .name + .cz-read { margin-left: var(--space-6); }
-.cz-row { position: relative; flex-wrap: wrap; align-items: flex-start; }
-.cz-row > .sw-text { padding-top: var(--space-2); }
-.cz-sizes { display: grid; flex: 1 1 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-.cz-sizes.cz-cards > .cz-size { grid-column: auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); }
-.cz-sizes.cz-cards > .cz-in-use { border-color: var(--ink); }
-.cz-sizes.cz-picks > .cz-size { padding: 0; }
-.cz-pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); width: 100%; min-height: 0; padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; }
 .cz-name { white-space: nowrap; }
 .cz-price { color: var(--quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Each card is a radio, as the sheet draws the sizes (forms.css's tick): its dot at the card's top end, its words as they stood. */
-.cz-pick { position: relative; cursor: pointer; }
-.cz-pick > input { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-5); }
-.cz-pick:has(> input:not(:disabled):not(:checked)):is(:hover, .is-hover) { background: var(--shade); }
-.cz-pick:has(> input:disabled) { cursor: default; }
-.cz-pick:has(> input:disabled:not(:checked)) > .cz-name { color: var(--quiet); }
-.cz-pick:has(> input:focus-visible) { outline: 2px solid var(--act); outline-offset: 2px; }
-.cz-pick > input:focus-visible { outline: none; }
 .sw-said.asks.cz-refused { text-align: left; }
-#cz-row-size:focus-visible, #cz-row-disk:focus-visible { outline: 2px solid var(--act); outline-offset: var(--space-2); border-radius: var(--radius-small); }
-.cz-change { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-2) var(--space-6); margin: var(--space-5) 0; }
-.cz-pair { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
-.cz-pair > dt { color: var(--quiet); }
-.cz-pair > dd { margin: 0; }
 @media not (min-width: 30rem) {
-  .cz-sizes { grid-template-columns: minmax(0, 1fr); }
-  .cz-pick { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: 2.75rem; }
-  .cz-pick { padding-inline-end: calc(var(--space-5) * 2 + var(--space-6)); }
-  .cz-pick > input { inset-block-start: calc(50% - var(--space-6) / 2); }
   dialog.cz-step { max-width: calc(100vw - 2 * var(--space-6)); }
-  .cz-change { grid-template-columns: auto 1fr; column-gap: var(--space-5); }
-  .cz-pair > dt { grid-column: 1 / -1; }
 }
 /* A part of the computer's window that leads to its row in Settings: the part as drawn, in a link, its figure taking the ink under the
    pointer; the processor's and the memory's bars take the colour of a bar that warns from 80% and of one that fails from 90%. */
@@ -2302,6 +2515,8 @@ a.cz-go:hover .cw-spec { color: var(--ink); }
 /* The heads stay where the rows put them, with rows or with none (a search that finds nothing, the last invitation revoked): each
    column but the first keeps the share of the width the rows gave it, and the first takes the rest. */
 .iv-table:not(.iv-pending) .iv-role { width: 25%; }
+/* An admin's role as the owner sees it, Claude's menu in the role's column: its words stand where the other rows' words stand. */
+.iv-table .iv-role > .iv-role-pick { margin-inline-start: calc(-1 * var(--space-4)); }
 @media (min-width: 56rem) {
   .iv-pending .iv-role { width: 18%; }
   .iv-pending .iv-by { width: 13.5%; }
@@ -2328,3 +2543,430 @@ a.cz-go:hover .cw-spec { color: var(--ink); }
 .iv-pick { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); font-size: var(--size-body); line-height: var(--leading-body); }
 .iv-notes p { margin: var(--space-3) 0 0; font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; overflow-wrap: anywhere; }
 .iv-notes p:first-child { margin-top: var(--space-4); }
+
+/* 全部更新 waits as a row's 更新 does: one form of a pressed key, now that it can stand while cx's computer starts. */
+.pl-news-acts button.pl-busy:not(.primary), .pl-news-acts button.pl-busy:not(.primary):hover:not(:disabled) { border-color: var(--live-edge); background: var(--live-wash); }
+
+/* Settings › cx's computer, its three charts in the usage page's chart card, in the theme's own values. The range row is the usage page's:
+   the control at the row's end. One card holds the three charts; each chart is a head over the usage chart's axis and grid (dashed lines at
+   three marks, a dashed upright at each step whose words show), its line in the computer window's grey with the levels on it (--money from
+   80%, --bad from 90%), memory's and storage's ceiling a flat line of the line's colour, a pixel, as Fly draws its memory's total beside what
+   is used. Under the pointer or the keyboard a band (--float-hover) lies on the step in each chart and the step's card stands at the plots'
+   top. Each plot is --space-8 × 4, so the card (three rows, 121 px) lies inside the first plot and never reaches the memory chart's title. */
+.cz-range-row > .cz-select { margin-left: auto; }
+/* The line, its dots and its ceiling in the computer window's grey (its bar's colour, --quiet), the levels as they are. */
+.cz-card { gap: 0; margin-top: var(--space-5); padding-bottom: var(--space-5); }
+.cz-card .cz-body { position: relative; display: flex; flex-direction: column; gap: var(--space-5); }
+.cz-card .cz-part .cz-load-head { margin-bottom: var(--space-3); }
+.cz-card .cz-pc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
+.cz-card .pc-y { position: relative; }
+.cz-card .pc-y > span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
+.cz-card .pc-y > .pc-room { position: static; display: block; height: 0; overflow: hidden; visibility: hidden; transform: none; }
+.cz-card .cz-plot { position: relative; height: calc(var(--space-8) * 4); }
+.cz-card .pc-grid { position: absolute; inset: 0; pointer-events: none; }
+.cz-card .pc-grid > .flat, .cz-card .pc-grid > .base { position: absolute; left: 0; right: 0; height: 1px; background: repeating-linear-gradient(90deg, var(--line) 0 3px, transparent 3px 6px); }
+.cz-card .pc-grid > .up { position: absolute; top: 0; bottom: 0; width: 1px; background: repeating-linear-gradient(180deg, var(--line) 0 3px, transparent 3px 6px); }
+.cz-card .pc-grid > .up[hidden] { display: none; }
+.cz-card .cz-cap { position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 1px; background: var(--quiet); }
+.cz-card .cz-band { position: absolute; top: 0; bottom: 0; background: var(--float-hover); }
+.cz-card .cz-band[hidden] { display: none; }
+.cz-card .cz-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cz-card .cz-line polyline { fill: none; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cz-card .cz-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: var(--radius-round); background: var(--quiet); pointer-events: none; }
+.cz-card .cz-dot.warned { background: var(--money); }
+.cz-card .cz-dot.failed { background: var(--bad); }
+.cz-card .pc-x { grid-column: 2; }
+.cz-card .cz-steps { position: absolute; z-index: 2; display: grid; }
+.cz-card .cz-step { min-width: 0; }
+.cz-card .cz-step:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
+.cz-card .pc-float { position: absolute; z-index: 3; min-width: 10rem; pointer-events: none; white-space: nowrap; font-size: var(--size-caption); font-weight: var(--weight-regular); line-height: var(--leading-body); }
+.cz-card .pc-float[hidden] { display: none; }
+.cz-card .pc-float p { margin: 0; }
+.cz-card .pc-pill { display: inline-block; margin-bottom: var(--space-2); padding: var(--space-2); border-radius: var(--radius); background: var(--ink); color: var(--ground); }
+.cz-card .pc-box { padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); }
+.cz-card .pc-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); }
+.cz-card .pc-row.quiet { color: var(--quiet); }
+.cz-card .pc-n { flex: 1; min-width: 0; }
+/* The card waiting for a span's read: its own shape breathing (sk-block), nothing in it showing. */
+.cz-card.sk-block > .cz-body { visibility: hidden; }
+
+/* The whole page in the usage page's language: the two numbers as the usage page's tiles, the charts' card after them. */
+.u-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
+.u-tile { gap: var(--space-2); }
+.u-tile-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--space-8); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0; }
+.u-tile-head > p { margin: 0; }
+.u-figure-line { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.u-figure { margin: 0; font-size: var(--size-display); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.u-range-line { margin: calc(-1 * var(--space-1)) 0 0; font-size: var(--size-caption); line-height: var(--leading-small); }
+@media not (min-width: 30rem) {
+  .u-tiles { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .u-tile { padding: var(--space-4); }
+  .u-figure { font-size: var(--size-title); }
+}
+/* 用量 as Claude Console's Usage: the span alone at the top's end; under it the grouping at the row's start and the export at its end. */
+.u-top { display: flex; align-items: center; justify-content: flex-end; min-height: var(--space-8); margin-bottom: var(--space-2); }
+.u-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
+/* The member an admin narrows 用量 to, before the grouping, as Claude Console's filters stand before its Group by. */
+.u-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+/* A name longer than the row keeps one line and ends in an ellipsis, as a menu row's does; the select's name holds it whole. */
+.u-picks > .sw-span-menu { min-width: 0; max-width: 100%; }
+.u-picks .f-select { max-width: 100%; }
+.u-picks .f-select > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.u-marks { display: flex; align-items: center; gap: var(--space-1); }
+.u-figure.unread { color: var(--quiet); font-size: var(--size-lead); }
+.u-top-up { margin-left: auto; }
+.u-tile .f-btn.primary { padding: var(--space-1) var(--space-5); font-size: var(--size-small); }
+.u-flag { display: inline-grid; place-items: center; flex: none; }
+.u-flag .icon { width: 1.125rem; height: 1.125rem; }
+.u-flag.low { color: var(--warn); }
+.u-flag.floor { color: var(--bad); }
+.u-flag:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--radius-small); }
+.u-debt { margin: 0; }
+/* The balance's lots under its figure, and the spending's kinds in the same rhythm. */
+.u-lots { display: flex; flex-direction: column; margin-top: var(--space-3); border-top: 1px solid var(--line); }
+.u-lot { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) 0 0; }
+.u-lot + .u-lot { margin-top: var(--space-2); }
+.u-lot p { margin: 0; }
+.u-lot-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); font-size: var(--size-small); line-height: var(--leading-small); }
+.u-lot .sw-meter { height: var(--space-2); }
+.u-lot .sw-meter:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+.u-lot-line { font-size: var(--size-caption); }
+.u-kinds { gap: var(--space-2); padding-top: var(--space-4); }
+.u-kind { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+.u-kind-name { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.u-kind-mark { flex: none; color: var(--quiet); }
+.u-kept { width: 0.85rem; height: 0.85rem; }
+.u-kind .f-way-tag:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; border-radius: var(--radius-small); }
+/* The chart's card, its switch at its head's end; the chart as OpenRouter draws its activity, in the theme's own values. */
+.u-card { gap: 0; margin-top: var(--space-5); padding-bottom: var(--space-5); }
+.u-card-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
+.u-card .pc-chart { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
+.u-card .pc-y { position: relative; }
+.u-card .pc-y > span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
+.u-card .pc-y > .pc-room { position: static; display: block; height: 0; overflow: hidden; visibility: hidden; transform: none; }
+.u-card .pc-plot { position: relative; height: calc(var(--space-8) * 8); }
+.u-card .pc-grid { position: absolute; inset: 0; pointer-events: none; }
+.u-card .pc-grid > .flat, .u-card .pc-grid > .base { position: absolute; left: 0; right: 0; height: 1px; background: repeating-linear-gradient(90deg, var(--line) 0 3px, transparent 3px 6px); }
+.u-card .pc-grid > .up { position: absolute; top: 0; bottom: 0; width: 1px; background: repeating-linear-gradient(180deg, var(--line) 0 3px, transparent 3px 6px); }
+.u-card .pc-days { position: absolute; inset: 0; display: grid; }
+.u-card .pc-day { position: relative; display: flex; align-items: flex-end; justify-content: center; min-width: 0; height: 100%; }
+.u-card .pc-day.at { background: var(--float-hover); }
+.u-card .pc-day:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
+.u-card .pc-bar { position: relative; z-index: 1; display: flex; flex-direction: column-reverse; width: 77%; min-height: 1px; }
+.u-card .pc-seg { display: block; flex: 1 1 0; min-height: 1px; }
+.u-card .pc-seg:last-child { border-radius: var(--radius-small) var(--radius-small) 0 0; }
+/* A part of the legend under the pointer leaves its own part of the bars whole and dims the others. */
+.pc-chart[data-only="s1"] .pc-seg:not(.s1), .pc-chart[data-only="s2"] .pc-seg:not(.s2), .pc-chart[data-only="s3"] .pc-seg:not(.s3), .pc-chart[data-only="s4"] .pc-seg:not(.s4),
+.pc-chart[data-only="s5"] .pc-seg:not(.s5), .pc-chart[data-only="s6"] .pc-seg:not(.s6), .pc-chart[data-only="s7"] .pc-seg:not(.s7) { opacity: 0.25; }
+.u-card .pc-x { grid-column: 2; }
+.u-card .pc-float { position: absolute; z-index: 3; width: 250px; pointer-events: none; white-space: nowrap; font-size: var(--size-caption); font-weight: var(--weight-regular); line-height: var(--leading-body); }
+.u-card .pc-float[hidden] { display: none; }
+.u-card .pc-float p { margin: 0; }
+.u-card .pc-pill { display: inline-block; margin-bottom: var(--space-2); padding: var(--space-2); border-radius: var(--radius); background: var(--ink); color: var(--ground); }
+.u-card .pc-box { padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); }
+.u-card .pc-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); }
+.u-card .pc-sw { display: block; flex: none; align-self: stretch; width: var(--space-2); border-radius: var(--radius-small); }
+.u-card .pc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.u-card .pc-v { color: var(--money); }
+.u-card .pc-rule { display: block; height: 1px; background: var(--line); }
+.u-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-5) 0 0; padding: 0; list-style: none; font-size: var(--size-small); line-height: var(--leading-small); }
+.u-key { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.u-key .name { color: var(--quiet); }
+/* A member's name, which may run past the card, breaks where it must, as a step's does (.dialog-message). */
+.u-key { max-width: 100%; }
+.u-key .name { min-width: 0; overflow-wrap: anywhere; }
+.u-key:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--radius-small); }
+.f-tip-card > .sw-help { margin: 0; }
+/* The table: a row for each part of the span that has begun. */
+.u-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 calc(-1 * var(--space-5)); padding: 0 var(--space-5); }
+.u-table { width: 100%; border-collapse: collapse; font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.u-table th { padding: 0 0 var(--space-3); border-bottom: 1px solid var(--line); color: var(--quiet); font-weight: var(--weight-regular); text-align: right; }
+.u-table td { padding: var(--space-3) 0; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--font-mono); }
+.u-table tbody th { padding: var(--space-3) 0; color: inherit; text-align: left; }
+.u-table :is(th, td) + :is(th, td) { padding-left: var(--space-6); }
+.u-table thead th:first-child { text-align: left; }
+/* A part's name gives way before a column does: it wraps between its words, under its amounts, so 合计 stays in the card. A word is
+   never split: a column is at least its longest word wide, and the table's sideways scroll carries what a narrow window cannot hold. */
+.u-table thead th { vertical-align: bottom; white-space: normal; }
+.u-table .u-word { white-space: nowrap; }
+.u-table td.zero { color: var(--quiet); }
+/* The span's menu as Claude's Range: its four spans on the left, a line, the month on the right, Apply under both at the right. */
+/* Its own width wherever it rests before it is seated: near the window's edge a fixed box would shrink to the room there and be seated so. */
+.f-menu.u-range { gap: 0; width: max-content; }
+.u-range-body { display: flex; align-items: flex-start; }
+.u-presets { display: flex; flex-direction: column; flex: none; min-width: 10rem; padding-right: var(--space-2); }
+.u-presets > .f-menu-row { flex: none; }
+.u-cal { display: flex; flex: none; flex-direction: column; gap: var(--space-2); align-self: stretch; padding: 0 var(--space-2) 0 var(--space-4); border-left: 1px solid var(--line); }
+.u-cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: var(--row); }
+.u-cal-month { font-size: var(--size-small); font-weight: var(--weight-strong); line-height: var(--leading-small); }
+.u-cal-head .f-icon { width: var(--space-7); height: var(--space-7); }
+/* The month is seven days of a fixed width at every width, beside the spans or under them: a menu measured where little room is left
+   keeps its dates apart, and is as wide once placed as it was measured. */
+.u-cal-grid { width: calc(7 * var(--space-8)); table-layout: fixed; border-collapse: separate; border-spacing: 0 var(--space-1); font-size: var(--size-small); font-variant-numeric: tabular-nums; }
+.u-cal-grid th { height: var(--space-7); padding: 0; color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-regular); text-align: center; }
+.u-cal-grid td { width: var(--space-8); height: var(--space-8); padding: 0; text-align: center; }
+/* The range one band a week long, rounded where its run in the row starts and ends; an end a filled tile on it. The band is a cell's
+   ::after (half a cell under an end), the tile its ::before. A day under the pointer inside the band is ringed in the action colour: a
+   ground of its own there was too near the band's to be seen. */
+.u-day { position: relative; isolation: isolate; border-radius: var(--radius); cursor: pointer; }
+.u-day::before, .u-day::after { content: none; position: absolute; inset: 0; }
+.u-day::before { z-index: -1; border-radius: var(--radius); }
+.u-day::after { z-index: -2; background: var(--act-wash); }
+.u-day:not(.end, [aria-disabled="true"]):hover::before { content: ""; background: var(--float-hover); }
+.u-day.in:hover::before { background: none; box-shadow: inset 0 0 0 1px var(--act); }
+.u-day.end { color: var(--act-ink); }
+.u-day.end::before { content: ""; background: var(--act); }
+.u-day.end:hover::before { background: var(--act-hover); }
+.u-day.in::after { content: ""; }
+.u-day.in:first-child::after, .u-blank + .u-day.in::after { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+.u-day.in:last-child::after, .u-day.in:has(+ .u-blank)::after { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+.u-day.end:has(+ :is(.in, .end))::after { content: ""; left: 50%; }
+:is(.u-day.in, .u-day.end) + .u-day.end::after { content: ""; right: 50%; }
+.u-day[aria-disabled="true"] { color: var(--quiet); cursor: default; }
+.u-day:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
+.u-day.end:focus-visible { outline-offset: 2px; }
+.u-range-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-2); }
+/* The balance's record: a dialog from the tile's mark, its rows main's. */
+dialog.f-dialog.u-record { width: min(30rem, calc(100vw - 2 * var(--space-6))); max-height: calc(100vh - 2 * var(--space-6)); }
+.u-record-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin: 0 calc(-1 * var(--space-3)) var(--space-2) 0; }
+.u-record-head h2 { margin: 0; }
+.u-record h2:focus { outline: none; }
+.u-record ul { margin: 0; padding: 0; list-style: none; }
+.u-record li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
+.u-record li p { margin: 0; }
+.u-record li .when { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+/* A two-line row keeps its amount whole: the words wrap. */
+.u-record li > .money { flex: none; white-space: nowrap; }
+.u-record-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); font-size: var(--size-small); }
+@media not (min-width: 30rem) {
+  .u-range-body { flex-direction: column; align-items: stretch; }
+  .u-presets { padding-right: 0; }
+  .u-cal { padding: var(--space-2) 0 0; border-left: none; border-top: 1px solid var(--line); }
+}
+/* 配置 and 存储 as Supabase's Compute and Disk page: two parts one under the other, then the charts. */
+.cz-form { container-type: inline-size; display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-2); }
+.cz-form + .cz-loads { margin-top: var(--space-8); }
+.cz-sec { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; border-radius: var(--radius-large); }
+.cz-sec:focus { outline: none; }
+.cz-sec:focus-visible { outline: 2px solid var(--act); outline-offset: var(--space-2); }
+.cz-sec > .cz-head { flex-wrap: wrap; gap: 0 var(--space-5); margin: 0; }
+.cz-why { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+.cz-sec > .sw-said.asks.cz-refused { margin: 0; white-space: normal; }
+.cz-notice { display: flex; align-items: center; gap: var(--space-4); }
+/* What a change does to the price, beside the part's name: the price now quiet, an arrow, the price to be. */
+.cz-badge { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); padding: var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-round); background: var(--raised); font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }
+.cz-badge[hidden] { display: none; }
+.cz-badge { animation: cz-in var(--motion-travel) var(--ease); }
+.cz-badge.beats .cz-will { display: inline-block; animation: cz-beat var(--motion-travel) var(--ease); }
+@keyframes cz-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cz-beat { 50% { transform: scale(1.1); } }
+/* The kind key, main's own choice, and under it the one line that says what the side shown is. */
+.cz-kind { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+.cz-kind-row { max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.cz-now { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+.cz-now[hidden] { display: none; }
+.cz-kind-shape { display: block; width: 7.5rem; height: var(--space-8); border-radius: var(--radius); }
+.cz-kind-what { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; }
+/* A side's sizes: two cards a row, four from 680 px, so either side stands in one row there and the storage under it stays where it is. */
+.cz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.f-block.cz-size, .cz-size.reads, .cz-size-shape { box-sizing: border-box; min-height: 4.25rem; }
+.f-block.cz-size, .cz-size.reads { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-2); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--size-small); line-height: var(--leading-small); }
+.f-block.cz-size[hidden] { display: none; }
+.cz-size-shape { border-radius: var(--radius); }
+.cz-size.reads { cursor: default; }
+.cz-size:has(input:disabled) { cursor: default; }
+.cz-size:has(input:disabled):not(:has(input:checked)):hover { background: none; }
+.cz-size-spec { font-size: var(--size-small); line-height: var(--leading-small); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.cz-new { flex: none; padding: 0 var(--space-3); border-radius: var(--radius-small); color: var(--ink); font-size: var(--size-caption); line-height: var(--leading-small); white-space: nowrap; }
+.cz-size-price { color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cz-size.reads .cz-size-price, .cz-size:has(input:checked) .cz-size-price { color: var(--ink); }
+.cz-size:has(input:disabled) { color: var(--quiet); }
+/* Under the cards, any other pair: a block as wide as the row, the two counts at the start and the price of an hour at the end. It wears the
+   chosen card's edge and ground (forms.css, .f-block:has(input:checked)) while the size is one no card holds. */
+.cz-mixes { display: flex; flex-direction: column; gap: var(--space-6); }
+.cz-mix, .cz-mix-shape { box-sizing: border-box; min-height: 3.75rem; border-radius: var(--radius); }
+.cz-mix { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-7); padding: var(--space-5); border: 1px solid var(--line); font-size: var(--size-small); line-height: var(--leading-small); }
+.cz-mix.on { border-color: var(--act); background: var(--wash); box-shadow: inset 0 0 0 1px var(--act); }
+.cz-mix > .cz-size-price { margin: 0; }
+.cz-mix.on > .cz-size-price { color: var(--ink); }
+.cz-counts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+.cz-count { display: flex; align-items: center; gap: var(--space-4); }
+.cz-count-name { font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
+.sw-amount.cz-count-in { box-sizing: border-box; flex: none; justify-content: center; gap: var(--space-2); width: 5.25rem; min-width: 0; font-size: var(--size-small); }
+.sw-amount.cz-count-in > input { flex: none; width: 3ch; text-align: end; }
+@supports (field-sizing: content) { .sw-amount.cz-count-in > input { field-sizing: content; width: auto; min-width: 1ch; } }
+.cz-count-in > span { flex: none; color: var(--quiet); white-space: nowrap; }
+/* The volume: how much is used over a bar 32 px tall, and over the bar's 40% the mark that says it grows there by itself. */
+.cz-use { display: flex; flex-direction: column; }
+.cz-use-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin: 0; font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }
+.cz-grows-row { position: relative; height: 1.25rem; }
+.cz-grows { position: absolute; bottom: var(--space-1); translate: -50% 0; display: grid; border-radius: var(--radius-round); color: var(--quiet); transition: left var(--motion-travel) var(--ease); }
+.cz-grows[hidden], .cz-grows-line[hidden] { display: none; }
+.cz-grows:hover { color: var(--ink); }
+.cz-grows:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
+.cz-grows > .icon { width: 1rem; height: 1rem; }
+.bar.cz-bar { position: relative; height: var(--space-8); margin: 0; border-radius: var(--radius); background: var(--wash); box-shadow: inset 0 0 0 1px var(--line); }
+.bar.cz-bar > span { transition: width var(--motion-travel) var(--ease); }
+.cz-use.moves > .cz-bar { box-shadow: inset 0 0 0 1px var(--act); }
+.cz-grows-line { position: absolute; inset-block: 0; width: 1px; background: var(--edge); }
+/* The new size's tag inside the bar at its end, on the page's own ground so it reads over the bar's fill too. */
+.bar.cz-bar > .cz-new { position: absolute; inset-block: 0; right: var(--space-3); display: block; width: max-content; height: max-content; margin-block: auto; border-radius: var(--radius-small); background: var(--raised); animation: cz-new-in var(--motion-quick) var(--ease) var(--motion-quick) backwards; }
+@keyframes cz-new-in { from { opacity: 0; translate: 4px 0; } }
+.bar.cz-bar > .cz-new[hidden], .f-failed.cz-bad[hidden], .f-failed.cz-full[hidden] { display: none; }
+/* The two fields in one card: what each sets at the start, its figure and unit at the end. */
+dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--space-4); }
+.cz-disk-what { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+.f-failed.cz-full { margin-top: var(--space-4); overflow-wrap: anywhere; }
+.f-failed.cz-full + .cz-full { margin-top: 0; }
+.cz-fields-shape { height: 8.25rem; }
+.cz-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-7); padding: var(--space-5) var(--space-6); font-size: var(--size-small); line-height: var(--leading-small); }
+.cz-field + .cz-field { border-top: 1px solid var(--line); }
+.cz-field p { margin: 0; }
+.cz-field-words { min-width: 0; }
+.cz-field-words > .quiet { font-size: var(--size-small); line-height: var(--leading-small); }
+.cz-field-in { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+.cz-field-value { flex: none; font-variant-numeric: tabular-nums; }
+.sw-amount.cz-amount { box-sizing: border-box; flex: none; gap: var(--space-2); width: 6.5rem; font-size: var(--size-small); }
+.cz-amount > span { flex: none; white-space: nowrap; color: var(--quiet); }
+.cz-reset[hidden] { display: none; }
+.cz-reset > .icon { width: 1rem; height: 1rem; }
+/* The keys at the pane's foot while something is changed, 64 px tall as Supabase's. */
+.cz-foot { container-type: inline-size; position: sticky; z-index: 2; bottom: calc(-1 * var(--space-8)); display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); box-sizing: border-box; min-height: 4rem; margin: var(--space-7) calc(-1 * var(--space-6)) calc(-1 * var(--space-8)); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); background: var(--raised); }
+.cz-foot { animation: cz-foot-in var(--motion-quick) var(--ease) var(--motion-quick) backwards; }
+@keyframes cz-foot-in { from { opacity: 0; translate: 0 20px; } }
+/* A member's foot says why nothing is confirmed here: the sentence at the start, the two keys at the end, under it where they do not fit. */
+.cz-foot.says > .cz-tried { flex: 1 1 20rem; min-width: 0; margin: 0; font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; }
+.cz-foot-keys { max-width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); }
+.cz-tried.near { display: none; }
+.cz-foot[hidden] { display: none; }
+/* Large text: the keys go one under the other before one leaves the surface, and a key wider than the surface breaks its words. */
+.cz-foot > .f-btn, .cz-foot-keys > .f-btn, .cz-step > .f-acts > .f-btn { max-width: 100%; white-space: normal; }
+/* What stood before a redraw does not come up again. */
+.cz-foot.stood, .cz-badge.stood, .bar.cz-bar > .cz-new.stood { animation: none; }
+.sw-pane:has(.cz-foot:not([hidden])) { scroll-padding-bottom: 5rem; }
+.cz-vc { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: var(--space-3); }
+.cz-was, .cz-was .money, .cz-arrow { color: var(--quiet); }
+.cz-will, .cz-will .money { color: var(--ink); }
+/* The review: the prices before and after side by side, then a dashed line over each change. */
+.f-dialog.cz-step { container-type: inline-size; box-sizing: border-box; width: 30rem; padding-inline: min(var(--space-7), 8vw); }
+.cz-prices { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-5); margin-bottom: var(--space-4); padding: var(--space-5) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius); background: var(--hover); }
+.cz-side-price { font-size: var(--size-small); line-height: var(--leading-small); }
+.f-dialog .cz-side-price { font-size: var(--size-body); }
+.cz-side-price .money { font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.cz-prices-arrow { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid var(--line); border-radius: var(--radius-round); background: var(--raised); color: var(--quiet); }
+.cz-prices-arrow > .icon { width: 1rem; height: 1rem; }
+.cz-move { padding: var(--space-5) 0; }
+.cz-move + .cz-move { border-top: 1px dashed var(--line); }
+.cz-move-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-5); }
+/* forms.css breaks a dialog's words anywhere, for a name with no space in it; the row's own name never breaks. */
+.f-dialog .cz-move-line > :first-child { flex: none; overflow-wrap: normal; }
+.cz-move > .quiet { margin-top: var(--space-1); }
+.f-dialog > .cz-bad { margin-top: var(--space-4); }
+.f-dialog .cz-move-line p { font-size: var(--size-small); }
+/* The page's shape while it reads: the charts' card as tall as its three plots stand once drawn. */
+.cz-card-shape { height: 35rem; }
+@container (min-width: 42.5rem) { .cz-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container not (min-width: 30rem) {
+  .cz-grid, .cz-mixes { gap: var(--space-4); }
+  .cz-mix, .cz-counts { flex-direction: column; align-items: stretch; }
+  .cz-count { justify-content: space-between; }
+  .f-block.cz-size, .cz-size.reads { padding: var(--space-4); }
+  .cz-field { padding-inline: var(--space-5); }
+}
+@container not (min-width: 24rem) {
+  .cz-field:not(:has(> .cz-field-value)) { flex-direction: column; align-items: stretch; }
+  .cz-field-in { flex-direction: row-reverse; justify-content: flex-end; }
+}
+/* Large text on a phone, by the reader's own rem (320 px at the usual size leaves 14.9): one size a row, a field as wide as is left, the
+   step's two prices one under the other, the arrow between them, and a member's sentence under the size being tried, out of the foot. */
+@container not (min-width: 14rem) {
+  .cz-grid { grid-template-columns: minmax(0, 1fr); }
+  .cz-size-price { white-space: normal; }
+  .cz-mix { padding: var(--space-3); }
+  .cz-count { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+  .cz-count .st-stepper { flex: 1 1 auto; gap: var(--space-1); }
+  .cz-count .st-stepper .f-btn { width: var(--space-7); }
+  .sw-amount.cz-count-in { flex: 1 1 0; gap: var(--space-1); width: auto; padding-inline: 0; }
+  .cz-field { padding-inline: var(--space-4); }
+  .cz-field-in { flex-wrap: wrap-reverse; }
+  .sw-amount.cz-amount { flex: 1 1 4rem; min-width: 0; width: auto; }
+  .cz-prices { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding-inline: var(--space-4); }
+  .cz-prices-arrow { rotate: 90deg; }
+  .cz-move-line { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+  .cz-step .quiet { word-break: normal; }
+  .cz-foot > .cz-tried { display: none; }
+  .cz-tried.near:not([hidden]) { display: block; margin: 0; }
+}
+/* 共享 and 独享 one under the other where a line does not hold both, the chosen one's ground drawn by the key itself. */
+@container not (min-width: 9rem) {
+  .cz-kind-row > .f-seg { flex-direction: column; height: auto; }
+  .cz-kind-row > .f-seg > .f-pill { display: none; }
+  .cz-kind-row > .f-seg > button { min-height: calc(var(--space-8) - 2 * var(--space-1)); }
+  .cz-kind-row > .f-seg > button[aria-selected="true"] { background: var(--held); box-shadow: 0 0 0 1px var(--line); }
+}
+@container not (min-width: 7rem) {
+  .cz-mix { padding: var(--space-3) var(--space-2); }
+  .cz-count .st-stepper .f-btn { width: var(--space-6); }
+}
+@container not (min-width: 5rem) {
+  .cz-count .st-stepper { gap: 0; }
+  .cz-count .st-stepper .f-btn { flex: none; width: var(--space-5); }
+  .sw-amount.cz-count-in { flex-wrap: wrap; justify-content: center; min-width: 0; height: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .cz-badge, .cz-badge.beats .cz-will, .bar.cz-bar > .cz-new, .cz-foot { animation: none; } .cz-grows, .bar.cz-bar > span { transition: none; } }
+
+/* The organization's mark on its board's key and on a card's row in the chat: the corner's square for an organization (forms.css
+   .f-account-mark), in the key's own ink at the icon's size, so it rests, hovers and presses as the board's key does; its letter the ground's. */
+.org-key-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: currentColor; font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+.org-key-mark > span { color: var(--ground); }
+/* The strip's scroll chevrons where it is cut: each stands over the first --space-7 of that edge, where the strip is masked out, and the
+   fade runs on past it over --space-6, so a tab cut there reads as cut. It rests in the quiet ink of a tab not chosen and takes the shade
+   of anything pressed under a pointer. */
+.board-tabs.cut-end { mask-image: linear-gradient(to right, var(--ground) calc(100% - var(--space-7) - var(--space-6)), transparent calc(100% - var(--space-7))); }
+.board-tabs.cut-start { mask-image: linear-gradient(to left, var(--ground) calc(100% - var(--space-7) - var(--space-6)), transparent calc(100% - var(--space-7))); }
+.board-tabs.cut-start.cut-end { mask-image: linear-gradient(to right, transparent var(--space-7), var(--ground) calc(var(--space-7) + var(--space-6)), var(--ground) calc(100% - var(--space-7) - var(--space-6)), transparent calc(100% - var(--space-7))); }
+.board-tabs-room { position: relative; display: flex; align-items: center; min-width: 0; }
+.board-tabs-more { position: absolute; z-index: 1; top: calc(-1 * var(--space-1)); bottom: calc(-1 * var(--space-1)); display: grid; place-items: center; width: var(--space-7); border-radius: var(--radius); color: var(--quiet); cursor: pointer; }
+.board-tabs-more.start { left: calc(-1 * var(--space-1)); }
+.board-tabs-more.end { right: calc(-1 * var(--space-1)); }
+.board-tabs-more[hidden] { display: none; }
+.board-tabs-more:hover { background: var(--shade, var(--float-hover)); color: var(--ink); }
+.board-tabs-more.start > .icon { transform: rotate(90deg); }
+.board-tabs-more.end > .icon { transform: rotate(-90deg); }
+/* Beside the head's icons the strip keeps at least its two cut edges and a fade's width more, with each button it carries after it; where
+   it would have less it takes a line of its own across the board, under the icons. The head is laid from its right, so a line breaks only
+   before the strip, and where all fits it reads left to right on one line. */
+.board-head { flex-direction: row-reverse; flex-wrap: wrap; }
+.board-head > .page-icons { order: 1; margin-left: 0; }
+.board-head > .board-full { order: 2; }
+.board-head > .board-window-open { order: 3; }
+.board-head > .board-strip { order: 4; }
+.board-head > .sidebar-open { order: 5; }
+.board-strip { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6)); }
+.board-strip:has(> .board-add:not([hidden])), .board-strip:has(> .board-plugins:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + (var(--space-2) + var(--space-8))); }
+.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 3 * (var(--space-2) + var(--space-8))); }
+.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):not(:has(> .board-split:not([hidden]))) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 2 * (var(--space-2) + var(--space-8))); }
+/* A window under 40rem and the edge's 1px draws no 分屏, so its strip keeps no room for it. */
+@media not (min-width: calc(40rem + 1px)) { .board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 2 * (var(--space-2) + var(--space-8))); } }
+.board-head > .board-strip:has(> .board-tabs-room > .board-tabs[hidden]) { min-width: 0; }
+/* Where the column is the whole window, an organization's two boards lay their heads alike: the strip on a line of its own, so it does not
+   jump between one line and two as the keys change boards. */
+@media not (min-width: 30rem) { .board-head:has(.org-key:not([hidden])) > .board-strip { flex-basis: 100%; } }
+/* The board the column does not show stands in it out of sight, its pages live. */
+.board > [hidden] { display: none !important; }
+.org-key[hidden] { display: none; }
+
+/* ---- Lines that keep 13 px or a 1.5 line, beside the 14 px the interface reads (signed 2026-12-15) ---- */
+/* A quiet line under a name keeps 13: a plugin row's, a card's facts and its links, an install row's, a / row's. At 13 a sentence shown
+   whole stays whole at every width, and the widths at which a card drops its links' words stay right. */
+:is(.bl-sub, .pl-row-text > .quiet, .pl-row-line, .pl-facts, .pl-links), .pl-head-tools .pl-head-connect { font-size: var(--size-note); line-height: var(--leading-note); }
+:is(.pc-about, .slash-about) { font-size: var(--size-note); }
+/* What the signed settings window draws at 13, wherever the part is drawn: a figure's card (its label, span of days, legend and lots), the
+   line under a step's field, a step's way back, a choice of cores and memory, the choice of a span over a figure, a letter in its circle. */
+:is(.avatar, .sw-back, .sw-refund, .sw-span-name, .u-tile-head > .quiet, .u-lot-head, .u-kind, .u-legend, .u-table, .u-cal-month, .u-cal-grid, .u-record li .when, .u-record-foot, .cz-other, .sw-span-menu > .f-select, .cz-select > .f-select) { font-size: var(--size-note); line-height: var(--leading-note); }
+/* A 12 or 15 px line set on the old 13's 1.5 keeps 1.5: --leading-small is 14's alone. */
+.contents.history .history-found, .contents.history .row-days, .rows .month, .account-menu .f-words > .quiet, .pl-side .pl-part > h2, .u-lot-line,
+.board-file-when, .address-row, .file-row-facts, .board-meta, .board-when, .stream .day-line, .actions, .actions button, .thinking-label, .oc-keys > kbd,
+.file-said, .mp-hint, .tl-note, .state, .sk-caption, .pl-side-name .quiet, .pl-doing, .sw-offer-act > .sw-btn, .u-range-line, .cz-why, .cz-disk-share,
+.cz-delta > .cz-vc, .f-block { line-height: var(--leading-note); }
+

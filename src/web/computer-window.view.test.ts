@@ -9,21 +9,21 @@ const VIEW: WindowView = {
   state: "ready", dot: "ready", reason: undefined, lang: "en",
 };
 
-type Made = { readonly window: ComputerWindow; readonly does: string[]; readonly written: (readonly [boolean, number])[]; readonly closed: boolean[]; answer: (ok: boolean) => void };
+type Made = { readonly window: ComputerWindow; readonly does: string[]; readonly written: (readonly [boolean, number])[]; readonly closed: boolean[]; readonly settings: string[]; answer: (ok: boolean) => void };
 
 /** The window over a page of its own, open on a view; `held` keeps each write waiting until the test answers it. */
 function made(view: Partial<WindowView> = {}, language: Language = "en", held = false): Made {
-  const does: string[] = [], written: (readonly [boolean, number])[] = [], closed: boolean[] = [];
+  const does: string[] = [], written: (readonly [boolean, number])[] = [], closed: boolean[] = [], settings: string[] = [];
   const waiting: ((ok: boolean) => void)[] = [];
   const window = new ComputerWindow({
-    say: (key, values) => text(language, key, values), does: (act) => does.push(act), close: (back) => closed.push(back),
+    say: (key, values) => text(language, key, values), does: (act) => does.push(act), close: (back) => closed.push(back), toSettings: () => settings.push("settings"),
     setAwake: (on, minutes) => { written.push([on, minutes]); return held ? new Promise<void>((done, refused) => waiting.push((ok) => (ok ? done() : refused(new Error("503"))))) : Promise.resolve(); },
     links: { usage: "#/settings/usage/month", plugins: "#/plugins", help: "mailto:support@comchatx.com", size: "#/settings/computer/size", storage: "#/settings/computer/storage" },
   });
   document.body.append(window.element);
   window.update({ ...VIEW, lang: language, ...view });
   window.open();
-  return { window, does, written, closed, answer: (ok) => waiting.shift()?.(ok) };
+  return { window, does, written, closed, settings, answer: (ok) => waiting.shift()?.(ok) };
 }
 const at = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
 const option = (what: string): HTMLElement => at(`[data-key='auto-${what}']`);
@@ -55,6 +55,58 @@ describe("the window of cx's computer", () => {
     expect([chosen(), at(".cw").getAttribute("role"), at(".cw").getAttribute("aria-labelledby"), document.activeElement === at(".cw")]).toEqual(["10", "dialog", "cw-name", true]);
     // The month links to 用量 on 本月, the plugins to the Plugins page.
     expect([at("[data-key='usage']").getAttribute("href"), at("[data-key='plugins']").getAttribute("href")]).toEqual(["#/settings/usage/month", "#/plugins"]);
+  });
+
+  it("keeps 开机时间's place empty and read by nobody while the computer is not on, or its time was not read, the rows around it the same", () => {
+    const rows = (): (readonly [string, string | null])[] => [...document.querySelectorAll(".cw-main > li")].map((row) => [row.className, row.getAttribute("aria-hidden")]);
+    const kept = [["cw-row cw-parts", null], ["cw-row cw-keep", "true"], ["cw-row", null], ["cw-row", null], ["cw-row cw-auto", null]];
+    for (const view of [{ kind: "off" }, { kind: "starting" }, { kind: "restarting" }, { kind: "closing" }, { kind: "failed" }, { since: undefined }] as const) {
+      document.body.replaceChildren();
+      made(view);
+      expect([view, rows(), at(".cw-keep").textContent]).toEqual([view, kept, ""]);
+    }
+    // Drawn, it stands where its place was; with no rows there is no place.
+    document.body.replaceChildren();
+    made();
+    expect(rows().map(([name]) => name)).toEqual(["cw-row cw-parts", "cw-row", "cw-row", "cw-row", "cw-row cw-auto"]);
+    document.body.replaceChildren();
+    made({ kind: "unreachable" });
+    expect(rows()).toEqual([]);
+  });
+
+  it("takes one press of a double press on the foot's keys, 关机 asking for one close though 开机 then stands in its place, and each press of the keyboard's", () => {
+    const { window, does } = made();
+    const press = (act: string, detail: number): void => { at(`[data-act='${act}']`).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); };
+    press("off", 1);
+    press("off", 2);
+    window.update({ ...VIEW, kind: "off", left: undefined, since: undefined });
+    press("on", 2);
+    press("on", 3);
+    expect(does).toEqual(["off"]);
+    // A later press starts it, and Enter and Space count no presses.
+    press("on", 1);
+    press("on", 0);
+    expect(does).toEqual(["off", "on", "on"]);
+  });
+
+  it("turns 关机 or 停止并关机 where it stood while its close is out: the forms' busy key, its word its name, no press; drawn back once the view drops it", () => {
+    const { window, does } = made({ shutting: true });
+    const off = (): HTMLElement => at("[data-act='off']");
+    expect([off().className, off().getAttribute("aria-busy"), off().getAttribute("aria-disabled"), off().getAttribute("aria-label"), off().querySelector(".f-word")?.textContent, off().querySelector(".f-spin") !== null])
+      .toEqual(["f-btn busy", "true", "true", "Switch off", "Switch off", true]);
+    // 重启 beside it stands as drawn.
+    expect(at("[data-act='restart']").className).toBe("f-btn");
+    off().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(does).toEqual([]);
+    window.update({ ...VIEW, shutting: false });
+    expect([off().className, off().getAttribute("aria-busy"), off().textContent]).toEqual(["f-btn", null, "Switch off"]);
+    window.update({ ...VIEW, kind: "working", shutting: true });
+    expect([at("[data-act='stopOff']").className, at("[data-act='stopOff']").getAttribute("aria-label")]).toEqual(["f-btn busy", "Stop and switch off"]);
+    // cx's turn ends under the press, the stop answered and the close not yet: 关机 stands in 停止并关机's place, born turning, and takes no press.
+    window.update({ ...VIEW, kind: "on", shutting: true });
+    expect([at("[data-act='off']").className, at("[data-act='off']").getAttribute("aria-busy"), document.querySelector(".cw [data-act='stopOff']")]).toEqual(["f-btn busy", "true", null]);
+    at("[data-act='off']").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(does).toEqual([]);
   });
 
   it("makes the whole 插件 row one link to the Plugins page, its name and its count inside it, one stop for the keyboard, and closes the window on it", () => {
@@ -94,19 +146,20 @@ describe("the window of cx's computer", () => {
       ["Storage 6 GB ›31%", "Storage, 31% used (6 GB). Open cx's computer in Settings", "31%"],
     ]);
     document.body.replaceChildren();
-    // A storage whose size was not read is named alone, with its figure where that was read; a larger size is the account's.
+    // A storage whose size was not read is named alone, with its figure where that was read; a larger size is the account's, a dedicated one
+    // saying so before its cores.
     made({ parts: { storage: 8 }, size: { kind: "performance", cpus: 2, memoryMb: 4096 } });
-    expect(drawn()).toEqual([["Processor 2 cores ›", "Processor 2 cores. Open cx's computer in Settings", undefined], ["Memory 4 GB ›", "Memory 4 GB. Open cx's computer in Settings", undefined],
+    expect(drawn()).toEqual([["Processor Dedicated 2 cores ›", "Processor Dedicated 2 cores. Open cx's computer in Settings", undefined], ["Memory 4 GB ›", "Memory 4 GB. Open cx's computer in Settings", undefined],
       ["Storage ›8%", "Storage, 8% used. Open cx's computer in Settings", "8%"]]);
   });
 
-  it("says 升级配置 beside the figure of a part read at 90% and over, inside its link, one at most and memory first, where a larger size is offered", () => {
+  it("says 升级配置 beside the figure of a part read at 90% and over, inside its link, one at most and memory first, where a size on offer gives that part more", () => {
     const hinted = (): (string | null | undefined)[][] => [...document.querySelectorAll<HTMLElement>(".cw-part")]
       .filter((part) => part.querySelector("[data-key='bigger']") !== null)
       .map((part) => [part.dataset["key"], part.querySelector(".cw-part-name")?.textContent, part.getAttribute("aria-label")]);
     const each = (parts: { readonly cpu: number; readonly memory: number }, more: Partial<WindowView> = {}): (string | null | undefined)[][] => {
       document.body.replaceChildren();
-      made({ larger: true, parts: { ...parts, storageGb: 6, storage: 95 }, ...more }, "zh");
+      made({ larger: { cpu: true, memory: true }, parts: { ...parts, storageGb: 6, storage: 95 }, ...more }, "zh");
       return hinted();
     };
     // on-full: the memory at 93%, its hint beside its figure and named with it; no line of its own, no link but the part's.
@@ -120,21 +173,45 @@ describe("the window of cx's computer", () => {
     expect(each({ cpu: 100, memory: 100 }).map(([key]) => key)).toEqual(["part-memory"]);
     expect(each({ cpu: 89, memory: 89 })).toEqual([]);
     // on-full-largest, and an organisation's computer that is offered no size: the bars red, no hint.
-    expect(each({ cpu: 100, memory: 100 }, { larger: false })).toEqual([]);
+    expect(each({ cpu: 100, memory: 100 }, { larger: { cpu: false, memory: false } })).toEqual([]);
     expect(document.querySelectorAll(".cw-part.failed")).toHaveLength(3);
     expect(each({ cpu: 100, memory: 100 }, { larger: undefined })).toEqual([]);
+    // The memory red where the only larger size on offer has the same memory, a dedicated core: no hint beside it; the processor red still has
+    // one, and with both red the hint is the processor's.
+    const cores = { larger: { cpu: true, memory: false } } as const;
+    expect(each({ cpu: 12, memory: 93 }, cores)).toEqual([]);
+    expect(each({ cpu: 96, memory: 40 }, cores).map(([key]) => key)).toEqual(["part-cpu"]);
+    expect(each({ cpu: 100, memory: 100 }, cores).map(([key]) => key)).toEqual(["part-cpu"]);
+    expect(each({ cpu: 100, memory: 93 }, { larger: { cpu: false, memory: true } }).map(([key]) => key)).toEqual(["part-memory"]);
+    expect(each({ cpu: 100, memory: 40 }, { larger: { cpu: false, memory: true } })).toEqual([]);
     // Off, no part runs, so none.
     expect(each({ cpu: 100, memory: 100 }, { kind: "off" })).toEqual([]);
     // In English, beside the figure as well.
     document.body.replaceChildren();
-    made({ larger: true, parts: { cpu: 96, memory: 40 } });
+    made({ larger: { cpu: true, memory: true }, parts: { cpu: 96, memory: 40 } });
     expect(hinted()).toEqual([["part-cpu", "Processor 1 core ›Upgrade size", "Processor, 96% used (1 core), Upgrade size. Open cx's computer in Settings"]]);
+  });
+
+  it("says 扩容 beside a storage read at 90% and over where the reader may make it larger, and nowhere else", () => {
+    const set = { ceilingGb: 8, ceilingLeastGb: 6, growsAt: 90, stepGb: 2, mostGb: 500, gbMonthUnits: 300_000, maySet: true };
+    const grow = (share: number, more: Partial<WindowView> = {}, may = set): string | undefined => {
+      document.body.replaceChildren();
+      made({ larger: { cpu: true, memory: true }, parts: { cpu: 12, memory: 40, storageGb: 6, storage: share, storageSet: may }, ...more }, "zh");
+      return document.querySelector<HTMLElement>("[data-key='part-storage'] [data-key='grow']")?.textContent ?? undefined;
+    };
+    expect([grow(93), grow(89), grow(93, { kind: "off" })]).toEqual(["扩容", undefined, "扩容"]);
+    // A member, an account that has never paid, and a volume at Fly's most: no key.
+    expect([grow(93, { member: true }), grow(93, {}, { ...set, maySet: false }), grow(93, {}, { ...set, mostGb: 6 })]).toEqual([undefined, undefined, undefined]);
+    // A red processor or memory keeps 升级配置 beside its own figure.
+    document.body.replaceChildren();
+    made({ larger: { cpu: true, memory: true }, parts: { cpu: 12, memory: 93, storageGb: 6, storage: 93, storageSet: set } }, "zh");
+    expect([...document.querySelectorAll<HTMLElement>(".cz-up")].map((one) => [one.closest<HTMLElement>(".cw-part")?.dataset["key"], one.textContent])).toEqual([["part-memory", "升级配置"], ["part-storage", "扩容"]]);
   });
 
   it("colours the storage's bar by the same rule as the other two, at 80% and 90%, and never gives it 升级配置, on or off, at any size", () => {
     const storage = (share: number, more: Partial<WindowView> = {}): (string | boolean | undefined)[] => {
       document.body.replaceChildren();
-      made({ larger: true, parts: { cpu: 12, memory: 40, storageGb: 6, storage: share }, ...more }, "zh");
+      made({ larger: { cpu: true, memory: true }, parts: { cpu: 12, memory: 40, storageGb: 6, storage: share }, ...more }, "zh");
       const part = document.querySelector<HTMLElement>("[data-key='part-storage']");
       return [part?.className, part?.querySelector("[data-key='bigger']") !== null, part?.querySelector(".cw-value")?.className ?? part?.lastElementChild?.className];
     };
@@ -145,35 +222,65 @@ describe("the window of cx's computer", () => {
     expect(storage(100)[2]).toBe(figure);
     // All three red: one hint, the memory's.
     document.body.replaceChildren();
-    made({ larger: true, parts: { cpu: 100, memory: 100, storageGb: 6, storage: 100 } }, "zh");
+    made({ larger: { cpu: true, memory: true }, parts: { cpu: 100, memory: 100, storageGb: 6, storage: 100 } }, "zh");
     expect([...document.querySelectorAll(".cw-part.failed")]).toHaveLength(3);
     expect([...document.querySelectorAll<HTMLElement>("[data-key='bigger']")].map((hint) => hint.closest<HTMLElement>(".cw-part")?.dataset["key"])).toEqual(["part-memory"]);
     // Off: the storage keeps its read figure and its colour, still with no hint; nor on the largest size or an organisation's computer.
     expect(storage(93, { kind: "off" }).slice(0, 2)).toEqual(["cw-part cz-go failed", false]);
-    expect(storage(93, { larger: false }).slice(0, 2)).toEqual(["cw-part cz-go failed", false]);
+    expect(storage(93, { larger: { cpu: false, memory: false } }).slice(0, 2)).toEqual(["cw-part cz-go failed", false]);
     expect(storage(93, { larger: undefined }).slice(0, 2)).toEqual(["cw-part cz-go failed", false]);
   });
 
-  it("leads each part to its row of 「cx 的电脑」 in Settings: the processor and the memory to 配置, the storage to 存储, and closes as it goes", () => {
-    const { closed } = made({ parts: { cpu: 12, memory: 40, storageGb: 6, storage: 31 } }, "zh");
+  it("leads each part to its row of 「cx 的电脑」 in Settings: the processor and the memory to 配置, the storage to 存储, as a way it comes back to; 用量 and 插件 only close it", () => {
+    const { closed, settings } = made({ parts: { cpu: 12, memory: 40, storageGb: 6, storage: 31 } }, "zh");
     expect([...document.querySelectorAll<HTMLAnchorElement>("a.cw-part")].map((part) => [part.dataset["key"], part.getAttribute("href")])).toEqual([
       ["part-cpu", "#/settings/computer/size"], ["part-memory", "#/settings/computer/size"], ["part-storage", "#/settings/computer/storage"],
     ]);
     document.querySelector<HTMLAnchorElement>("[data-key='part-storage']")!.addEventListener("click", (event) => event.preventDefault());
-    document.querySelector<HTMLAnchorElement>("[data-key='part-storage']")!.click();
-    expect(closed).toEqual([false]);
+    for (const key of ["part-cpu", "part-memory", "part-storage", "usage", "plugins"]) {
+      const link = document.querySelector<HTMLAnchorElement>(`[data-key='${key}']`)!;
+      link.addEventListener("click", (event) => event.preventDefault());
+      link.click();
+    }
+    expect([settings, closed]).toEqual([["settings", "settings", "settings"], [false, false]]);
   });
 
 
   it("offers what can be pressed in each state, and nothing while something asked has not answered", () => {
-    const kinds = ["on", "working", "off", "balance", "starting", "restarting", "closing", "failed", "refused", "unknown", "unreachable", "unreachableAsleep"] as const;
+    const kinds = ["on", "working", "off", "balance", "starting", "restarting", "closing", "failed", "unknown", "unreachable", "unreachableAsleep"] as const;
     expect(Object.fromEntries(kinds.map((kind) => [kind, windowActs(kind, false).join()]))).toEqual({
-      on: "off,restart", working: "stopOff,stopRestart", off: "on", balance: "", starting: "", restarting: "", closing: "on", failed: "retry,help", refused: "retry,help", unknown: "", unreachable: "", unreachableAsleep: "",
+      on: "off,restart", working: "stopOff,stopRestart", off: "on", balance: "", starting: "", restarting: "", closing: "on", failed: "retry,help", unknown: "", unreachable: "", unreachableAsleep: "",
     });
     expect(windowActs("on", true)).toEqual([]);
     const { does } = made({ kind: "working" });
     for (const one of document.querySelectorAll<HTMLElement>("[data-act]")) one.click();
     expect(does).toEqual<WindowAct[]>(["stopOff", "stopRestart"]);
+  });
+
+  it("offers an organization's member no press that stops the work while it runs, and the rest as an admin's", () => {
+    const kinds = ["on", "working", "off", "closing", "failed"] as const;
+    expect(Object.fromEntries(kinds.map((kind) => [kind, windowActs(kind, false, true).join()]))).toEqual({ on: "off,restart", working: "", off: "on", closing: "on", failed: "retry,help" });
+    made({ kind: "working", member: true });
+    expect(document.querySelectorAll("[data-act]")).toHaveLength(0);
+  });
+
+  it("offers the presses that stop the work while anyone's work runs on the computer and this page's cx rests, except to a member", () => {
+    expect([windowActs("on", false, false, true), windowActs("on", false, undefined, true), windowActs("on", false, true, true), windowActs("on", false, false, false), windowActs("on", true, false, true)])
+      .toEqual([["stopOff", "stopRestart"], ["stopOff", "stopRestart"], ["off", "restart"], ["off", "restart"], []]);
+    const { does } = made({ kind: "on", boxWorks: true });
+    for (const one of document.querySelectorAll<HTMLElement>("[data-act]")) one.click();
+    expect(does).toEqual<WindowAct[]>(["stopOff", "stopRestart"]);
+  });
+
+  it("shows an organization's member the time 自动关机 is set to as the row's value, with nothing to press, and an admin the choice as before", () => {
+    const row = (): HTMLElement => document.querySelector<HTMLElement>(".cw-auto")!;
+    const member = made({ member: true, awake: { on: false, minutes: 45 } }, "zh");
+    expect([row().textContent, row().querySelector("[role=radiogroup], button, input"), row().querySelector("[data-key='auto-held']")?.className]).toEqual(["自动关机45 分钟", null, "cw-value"]);
+    member.window.update({ ...VIEW, lang: "zh", member: true, awake: { on: true, minutes: 45 } });
+    expect([row().textContent, member.window.element.querySelectorAll(".cw-auto [tabindex]").length]).toEqual(["自动关机永不", 0]);
+    document.body.replaceChildren();
+    made({ awake: { on: false, minutes: 30 } }, "zh");
+    expect([row().querySelector("[role=radiogroup]")?.getAttribute("aria-label"), row().querySelector("[aria-checked=true]")?.getAttribute("data-key")]).toEqual(["自动关机", "auto-30"]);
   });
 
   it("says 正在关机 while the computer switches off, with 开机 in its place taking no press, and the same key pressable once it is off, the focus kept on it", () => {
@@ -325,9 +432,9 @@ describe("the window of cx's computer", () => {
     expect([money.querySelector(".cw-text")!.textContent, money.querySelector("a")!.textContent]).toEqual(["", "用量 ›"]);
   });
 
-  it("says 每小时 $0 where the computer costs nothing: off, out of balance, failed, refused; the price while it switches on or off", () => {
+  it("says 每小时 $0 where the computer costs nothing: off, out of balance, failed; the price while it switches on or off", () => {
     const rate = (): string => [...document.querySelectorAll(".cw-main > li")].at(-3)!.querySelector(".cw-text")!.textContent ?? "";
-    for (const [kind, said] of [["off", "每小时 $0"], ["balance", "每小时 $0"], ["failed", "每小时 $0"], ["refused", "每小时 $0"], ["closing", "每小时 $0.02"], ["starting", "每小时 $0.02"], ["on", "每小时 $0.02"]] as const) {
+    for (const [kind, said] of [["off", "每小时 $0"], ["balance", "每小时 $0"], ["failed", "每小时 $0"], ["closing", "每小时 $0.02"], ["starting", "每小时 $0.02"], ["on", "每小时 $0.02"]] as const) {
       document.body.replaceChildren();
       made({ kind }, "zh");
       expect([kind, rate()]).toEqual([kind, said]);

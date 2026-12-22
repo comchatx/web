@@ -4,7 +4,7 @@ import { FIRST_RELEASE, type Backend, type Me, type Package } from "./backend.js
 import { CATALOGUE } from "./canned-catalogue.js";
 import { withRecords } from "./catalogue.js";
 import { REREAD_MS } from "./plugins-clicks.js";
-import { heldWhy } from "./plugins-item.js";
+import { wakes } from "./plugins-item.js";
 import { PluginsPage } from "./plugins-page.js";
 import { clickStub } from "./plugins-test-kit.js";
 import { text, type StringKey } from "./strings.js";
@@ -35,9 +35,12 @@ function world(language: "en" | "zh", start: readonly Package[], at: "off" | "st
     installPackage: (source: string, on: boolean) => send("installPackage", source, on), setPackage: (source: string, on: boolean) => send("setPackage", source, on),
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text(language, key, values);
-  const page = new PluginsPage({ power: () => power, backend, language: () => language, say: (key, values) => say(key as StringKey, values), me: () => ({ kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } }) as Extract<Me, { kind: "signed_in" }>, ask: () => undefined, announce: () => undefined, changed: async () => undefined });
+  // 开机's road: none answers until a test says how it ends.
+  const starts = { asked: 0, ends: async (): Promise<boolean> => false };
+  const wake = (): Promise<boolean> => { starts.asked += 1; return starts.ends(); };
+  const page = new PluginsPage({ power: () => power, wake, offWhy: () => ({ key: "cx.computer.failed" }), backend, language: () => language, say: (key, values) => say(key as StringKey, values), me: () => ({ kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } }) as Extract<Me, { kind: "signed_in" }>, ask: () => undefined, announce: () => undefined, changed: async () => undefined });
   pages.push(page); document.body.append(page.element);
-  return { box, page, say, release: (): void => { holding = false; read.resolve(); }, power: (now: "off" | "starting" | "on"): void => { power = now; } };
+  return { box, page, say, starts, release: (): void => { holding = false; read.resolve(); }, power: (now: "off" | "starting" | "on"): void => { power = now; } };
 }
 
 /** What stands in ✓'s place for an install the computer runs at once: the turning ring. */
@@ -70,7 +73,8 @@ for (const language of ["en", "zh"] as const) for (const act of ["install", "off
     } else if (act === "remove") {
       expect(location.hash).toBe("#/plugins/yours/all");
       await show(page, "#/plugins/yours/all", { kind: "home", view: "yours", filter: "all" });
-      expect(row(page)).toBeNull();
+      // cx's computer on, the removal is under way: the row stands, its switch the turning ring, until the list says it ended.
+      expect(row(page)?.querySelector(`.f-switch${RUNS}`)).not.toBeNull();
     } else {
       expect(page.element.querySelector(".pl-head .f-switch")?.getAttribute("aria-checked")).toBe(String(act === "on"));
       await show(page, "#/plugins/yours/all", { kind: "home", view: "yours", filter: "all" });
@@ -83,7 +87,7 @@ for (const language of ["en", "zh"] as const) for (const act of ["install", "off
     page.element.querySelector(".pl-toast")!.textContent = "";
     release(); await vi.advanceTimersByTimeAsync(REREAD_MS); await settle();
     if (act === "install") { expect(page.element.querySelector(`.pl-head-tools ${RUNS}`)).not.toBeNull(); expect(toast(page)).toBe(""); }
-    else if (act === "remove") expect(row(page)).toBeNull();
+    else if (act === "remove") expect(row(page)?.querySelector(`.f-switch${RUNS}`)).not.toBeNull();
     else expect(page.element.querySelector(".pl-head .f-switch")?.getAttribute("aria-checked")).toBe(String(act === "on"));
   });
 }
@@ -106,109 +110,132 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+const pressKey = async (page: PluginsPage, act: "install" | "off" | "remove"): Promise<void> => {
+  if (act === "install") page.element.querySelector<HTMLButtonElement>(".pl-head-tools button.primary")!.click();
+  else if (act === "off") page.element.querySelector<HTMLButtonElement>(".pl-head .f-switch")!.click();
+  else { page.element.querySelector<HTMLButtonElement>(".pl-more")!.click(); page.element.querySelector<HTMLButtonElement>(".pl-head-tools .f-menu [role=menuitem]")!.click(); }
+  await settle();
+  document.querySelector<HTMLDialogElement>("dialog.pl-card-dialog")?.querySelector<HTMLButtonElement>("button.primary")?.click();
+  // The card goes back in history before its work; happy-dom carries out no Back, so the card closes at its own bound.
+  await vi.advanceTimersByTimeAsync(1_000);
+  await settle();
+};
+
 for (const power of ["on", "off", "starting"] as const) for (const act of ["install", "off", "remove"] as const) {
-  it(`sends a plugin's ${act} only while cx's computer is on, here ${power}: off or starting, the press does nothing, and nothing waits for the next start`, async () => {
+  it(`sends a plugin's ${act} once cx's computer is on, here ${power}: off or starting, the press starts it first, by 开机's own road`, async () => {
     vi.useFakeTimers();
-    const { box, page } = world("en", act === "install" ? [] : [{ ...pack, enabled: true }], power);
+    const { box, page, starts, power: set } = world("en", act === "install" ? [] : [{ ...pack, enabled: true }], power);
+    starts.ends = async () => { set("on"); return true; };
     location.hash = RECORD; await page.load();
     await show(page, RECORD, { kind: "plugin", id: "rec-click" });
-    if (act === "install") page.element.querySelector<HTMLButtonElement>(".pl-head-tools button.primary")!.click();
-    else if (act === "off") page.element.querySelector<HTMLButtonElement>(".pl-head .f-switch")!.click();
-    else { page.element.querySelector<HTMLButtonElement>(".pl-more")!.click(); page.element.querySelector<HTMLButtonElement>(".pl-head-tools .f-menu [role=menuitem]")!.click(); }
-    await settle();
-    document.querySelector<HTMLDialogElement>("dialog.pl-card-dialog")?.querySelector<HTMLButtonElement>("button.primary")?.click();
-    // The card goes back in history before its work; happy-dom carries out no Back, so the card closes at its own bound.
-    await vi.advanceTimersByTimeAsync(1_000);
-    await settle();
-    // On, the same press sends its one click: the steps above reach the send.
-    if (power === "on") expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([[act, "npm:rec-click"]]);
-    else expect([box.world.sent, toast(page), page.element.querySelector(".pl-head-tools [aria-busy=true], .pl-head-tools a.pl-queued")]).toEqual([[], "", null]);
+    await pressKey(page, act);
+    expect([box.world.sent.map((click) => [click.op, click.source]), starts.asked]).toEqual([[[act, "npm:rec-click"]], power === "on" ? 0 : 1]);
+  });
+
+  if (power !== "on") it(`drops a plugin's ${act} pressed while cx's computer is ${power} once its start fails: nothing sent, the key as it was, the start's own sentence`, async () => {
+    vi.useFakeTimers();
+    const { box, page, starts } = world("en", act === "install" ? [] : [{ ...pack, enabled: true }], power);
+    location.hash = RECORD; await page.load();
+    await show(page, RECORD, { kind: "plugin", id: "rec-click" });
+    await pressKey(page, act);
+    expect([box.world.sent, starts.asked, toast(page), page.element.querySelector(".pl-head-tools [aria-busy=true]"), page.element.querySelector(".pl-head .f-switch")?.getAttribute("aria-checked") ?? null])
+      .toEqual([[], 1, text("en", "cx.computer.failed"), null, act === "install" ? null : "true"]);
   });
 }
 
-const shownTip = (): string | undefined => [...document.querySelectorAll<HTMLElement>(".f-tip")].find((one) => !one.hidden)?.textContent ?? undefined;
-const held = (key: Element | null | undefined): readonly (string | null | undefined)[] => [key?.getAttribute("aria-disabled"), key?.getAttribute("aria-describedby"), document.getElementById("pl-held-why")?.textContent];
+/** The switch on the record's head, or on its row in Yours. */
+const switchOn = (page: PluginsPage, surface: "record" | "row"): HTMLElement | null =>
+  surface === "record" ? page.element.querySelector<HTMLElement>(".pl-head .f-switch") : row(page)?.querySelector<HTMLElement>(".f-switch") ?? null;
+/** How a switch is drawn: the side it shows, whether it is busy, and which of the two busy looks it has. */
+const looks = (one: HTMLElement | null): readonly unknown[] => [one?.getAttribute("aria-checked"), one?.getAttribute("aria-busy") ?? null, one?.classList.contains("f-wakes"), one?.classList.contains("f-asked")];
+const open = async (page: PluginsPage, surface: "record" | "row"): Promise<void> => {
+  location.hash = RECORD; await page.load();
+  if (surface === "record") await show(page, RECORD, { kind: "plugin", id: "rec-click" });
+  else await show(page, "#/plugins/yours/all", { kind: "home", view: "yours", filter: "all" });
+};
 
-for (const power of ["off", "starting"] as const) for (const act of ["install", "off", "remove"] as const) {
-  it(`holds a plugin's ${act} key off while cx's computer is ${power}: the page's off look, kept in reach, the one tip at its press, no card and nothing sent`, async () => {
+for (const surface of ["record", "row"] as const) for (const was of [true, false]) {
+  it(`draws a switch pressed while cx's computer is on as pressed from the press on, with no busy look while its write is out, and as the list says once it ends: ${surface}, ${was ? "on to off" : "off to on"}`, async () => {
     vi.useFakeTimers();
-    const { box, page } = world("en", act === "install" ? [] : [{ ...pack, enabled: true }], power);
-    location.hash = RECORD; await page.load();
-    await show(page, RECORD, { kind: "plugin", id: "rec-click" });
-    if (act === "remove") page.element.querySelector<HTMLButtonElement>(".pl-more")!.click();
-    const key = page.element.querySelector<HTMLElement>(act === "install" ? ".pl-head-tools button.primary" : act === "off" ? ".pl-head .f-switch" : ".pl-head-tools .f-menu [role=menuitem]")!;
-    expect(held(key)).toEqual(["true", "pl-held-why", text("en", "pl.offManage")]);
-    key.click();
+    const { box, page, release } = world("zh", [{ ...pack, enabled: was }], "on");
+    const write = Promise.withResolvers<void>();
+    const set = box.setPackage;
+    box.setPackage = async (source, on) => { await write.promise; return set(source, on); };
+    await open(page, surface);
+    switchOn(page, surface)!.click();
     await settle();
-    // A press says why, and the menu that holds 移除 stays open over it.
-    expect([shownTip(), document.querySelector("dialog[open]"), box.world.sent, page.element.querySelector(".pl-head .f-switch")?.getAttribute("aria-checked") ?? null, act === "remove" ? page.element.querySelector<HTMLElement>(".pl-head-tools .f-menu")?.hidden : false])
-      .toEqual([text("en", "pl.offManage"), null, [], act === "install" ? null : "true", false]);
+    // The write is out: the switch shows the side pressed, takes no second press, and is drawn with nothing more.
+    expect(looks(switchOn(page, surface))).toEqual([String(!was), "true", false, true]);
+    // Written down, it is drawn as the click the list says waits, with nothing busy, as before.
+    write.resolve(); await settle();
+    expect(looks(switchOn(page, surface))).toEqual([String(!was), null, false, false]);
+    release(); await vi.advanceTimersByTimeAsync(REREAD_MS); await settle();
+    expect(looks(switchOn(page, surface))).toEqual([String(!was), null, false, false]);
+  });
+
+  it(`puts a switch pressed while cx's computer is on back where it stood when the platform refuses the write, and says so as main does: ${surface}, ${was ? "on to off" : "off to on"}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("zh", [{ ...pack, enabled: was }], "on");
+    box.world.refuse = "refused";
+    await open(page, surface);
+    switchOn(page, surface)!.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(100); await settle();
+    // A row says it in main's toast; the record's head in its own failure line, with 重试.
+    const said = surface === "row" ? toast(page) : page.element.querySelector(".pl-failed")?.textContent ?? "";
+    const words = surface === "row" ? say(was ? "pl.toastNotOff" : "pl.toastNotOn", { name: plugin.name }) : `${say(was ? "pl.fail.off" : "pl.fail.on", { name: plugin.name })}${say("pl.tryAgain")}`;
+    expect([looks(switchOn(page, surface)), box.world.sent, said]).toEqual([[String(was), null, false, false], [], words]);
+  });
+
+  it(`keeps a switch pressed while cx's computer is off where it stood, the busy ring turning in its thumb, and draws it pressed once the computer is on: ${surface}, ${was ? "on to off" : "off to on"}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, starts, power, release } = world("zh", [{ ...pack, enabled: was }], "off");
+    const started = Promise.withResolvers<boolean>();
+    starts.ends = () => started.promise;
+    await open(page, surface);
+    switchOn(page, surface)!.click();
+    await settle();
+    expect([looks(switchOn(page, surface)), box.world.sent, starts.asked]).toEqual([[String(was), "true", true, false], [], 1]);
+    power("on"); started.resolve(true); await settle();
+    expect([looks(switchOn(page, surface)), box.world.sent.map((click) => click.op)]).toEqual([[String(!was), null, false, false], [was ? "off" : "on"]]);
+    release(); await vi.advanceTimersByTimeAsync(REREAD_MS); await settle();
+    expect(looks(switchOn(page, surface))).toEqual([String(!was), null, false, false]);
   });
 }
 
-it("holds a record's keys off as cx's computer goes off with the record on screen, and lets them go as it comes on", async () => {
+it("draws a record's keys as when on while cx's computer is off: no off look and no tip", async () => {
   vi.useFakeTimers();
-  const { page, power } = world("en", []);
+  const { page } = world("en", [], "off");
   location.hash = RECORD; await page.load();
   await show(page, RECORD, { kind: "plugin", id: "rec-click" });
-  const install = (): HTMLElement | null => page.element.querySelector<HTMLElement>(".pl-head-tools button.primary");
-  expect(install()?.hasAttribute("aria-disabled")).toBe(false);
-  power("off"); page.draw();
-  expect(held(install())).toEqual(["true", "pl-held-why", text("en", "pl.offManage")]);
-  power("on"); page.draw();
-  expect(install()?.hasAttribute("aria-disabled")).toBe(false);
+  const install = page.element.querySelector<HTMLElement>(".pl-head-tools button.primary");
+  expect([install?.getAttribute("aria-disabled"), install?.getAttribute("aria-describedby"), document.getElementById("pl-held-why")]).toEqual([null, null, null]);
 });
 
-it("draws the chat's install key held off once told cx's computer's power moved, and pressable again as it comes on", async () => {
+it("sends the chat card's install while cx's computer is off once the start it asks is on, watched as any press: nothing is answered while it waits", async () => {
   vi.useFakeTimers();
-  const { page, power, box } = world("en", []);
+  const { page, power, box, starts } = world("en", [], "off");
+  starts.ends = async () => { power("on"); return true; };
   await page.load();
-  const rows = page.chatRows(["rec-click"], {});
+  const ended = vi.fn();
+  const pressed = vi.fn(() => ended);
+  const rows = page.chatRows(["rec-click"], { pressed });
   document.body.append(rows);
   await settle();
-  const add = (): HTMLElement | null => rows.querySelector<HTMLElement>(".pc-add");
-  expect(add()?.hasAttribute("aria-disabled")).toBe(false);
-  power("off");
-  page.powered();
-  expect(held(add())).toEqual(["true", "pl-held-why", text("en", "pl.offManage")]);
-  add()!.click();
+  const add = rows.querySelector<HTMLElement>(".pc-add")!;
+  expect(add.hasAttribute("aria-disabled")).toBe(false);
+  add.click();
   await settle();
-  expect([shownTip(), document.querySelector("dialog[open]"), box.world.sent]).toEqual([text("en", "pl.offManage"), null, []]);
-  power("on");
-  page.powered();
-  expect(add()?.hasAttribute("aria-disabled")).toBe(false);
-});
-
-it("opens nothing and says nothing where an address names the card of a key held off, the page's list kept from before the computer went off", async () => {
-  vi.useFakeTimers();
-  const { box, page, power } = world("en", [{ ...pack, enabled: true }]);
-  location.hash = RECORD; await page.load();
-  await show(page, RECORD, { kind: "plugin", id: "rec-click" });
-  power("off"); page.draw();
-  await show(page, `${RECORD}?card=remove:p:rec-click`, { kind: "plugin", id: "rec-click" });
-  expect([location.hash, shownTip(), document.querySelector("dialog[open]"), box.world.sent, page.element.querySelector<HTMLElement>(".pl-head-tools .f-menu")?.hidden])
-    .toEqual([RECORD, undefined, null, [], true]);
-});
-
-it("takes the held install key's tip away with the key as cx's computer comes on, the chat's new key pressable and saying nothing", async () => {
-  vi.useFakeTimers();
-  const { page, power } = world("en", [], "starting");
-  await page.load();
-  const rows = page.chatRows(["rec-click"], {});
-  document.body.append(rows);
+  document.querySelector<HTMLDialogElement>("dialog.pl-card-dialog")?.querySelector<HTMLButtonElement>("button.primary")?.click();
+  await vi.advanceTimersByTimeAsync(1_000);
   await settle();
-  rows.querySelector<HTMLElement>(".pc-add")!.click();
-  expect(shownTip()).toBe(text("en", "pl.offManage"));
-  power("on"); page.powered();
-  expect([shownTip(), rows.querySelector(".pc-add")?.hasAttribute("aria-disabled")]).toEqual([undefined, false]);
+  expect([box.world.sent.map((click) => click.op), starts.asked, pressed.mock.calls.length, ended.mock.calls]).toEqual([["install"], 1, 1, []]);
 });
 
-it("holds off what changes cx's computer while it is not on, a bundle too, and never a model plugin's keys, which are the account's", () => {
-  const say = (key: StringKey): string => text("en", key);
-  const model = { ...plugin, id: "model-one", model: {} } as unknown as Parameters<typeof heldWhy>[1];
+it("starts cx's computer for a press while it is not on, a bundle's too, and never for a model plugin's keys, which are the account's", () => {
+  const model = { ...plugin, id: "model-one", model: {} } as unknown as Parameters<typeof wakes>[1];
   const bundle = CATALOGUE.bundles[0]!;
-  expect([heldWhy("off", plugin, say), heldWhy("starting", bundle, say), heldWhy("on", plugin, say), heldWhy(undefined, plugin, say), heldWhy("off", model, say)])
-    .toEqual([text("en", "pl.offManage"), text("en", "pl.offManage"), undefined, undefined, undefined]);
+  expect([wakes("off", plugin), wakes("starting", bundle), wakes("on", plugin), wakes(undefined, plugin), wakes("off", model)]).toEqual([true, true, false, false, false]);
 });
 
 for (const language of ["en", "zh"] as const) for (const origin of ["record", "discover"] as const) {
@@ -236,3 +263,17 @@ for (const language of ["en", "zh"] as const) for (const origin of ["record", "d
     expect([...failed!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual([say("pl.q.retryInstall", { name: plugin.name }), say("pl.q.cancelInstall", { name: plugin.name })]);
   });
 }
+
+for (const power of ["off", "starting"] as const) it(`draws a computer that never started, its list empty, as one holding nothing the seller installed while it is ${power}: + on Discover, Yours empty, a + starting it`, async () => {
+  vi.useFakeTimers();
+  const { box, page, say, starts, power: set } = world("zh", [], power);
+  starts.ends = async () => { set("on"); return true; };
+  location.hash = "#/plugins/yours/all"; await page.load();
+  await show(page, "#/plugins/yours/all", { kind: "home", view: "yours", filter: "all" });
+  const yours = page.element.textContent ?? "";
+  expect([yours.includes(say("pl.noneYours")), yours.includes(say("pl.unreadAsleep"))]).toEqual([true, false]);
+  await show(page, "#/plugins/discover/plugins/extensions", { kind: "home", view: "discover", filter: "plugins", shelf: "extensions" });
+  page.element.querySelector(`a.pl-card-name[href="${RECORD}"]`)?.closest(".pl-card")?.querySelector<HTMLButtonElement>("button.pl-act")!.click();
+  await vi.advanceTimersByTimeAsync(1_000); await settle();
+  expect([box.world.sent.map((click) => click.op), starts.asked]).toEqual([["install"], 1]);
+});

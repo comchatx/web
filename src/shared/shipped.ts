@@ -34,6 +34,16 @@ export const SHIPPED_MOST = 32;
 /** Where npm's CDN serves a package's files at a version; a README's relative links and pictures resolve here, as pi.dev draws them. */
 export const cdnBase = (name: string, version: string): string => `https://cdn.jsdelivr.net/npm/${name}@${version}/`;
 
+/**
+ * The page a package's film is, as its `comchatx` field declares it (`film: { page }`): a path inside the package to an HTML file, of
+ * parts none empty, `.` or `..`. A field that declares none, or another shape, has no film.
+ */
+export function filmPage(field: unknown): string | undefined {
+  const film = fieldsOf(fieldsOf(field)?.["film"]);
+  const page = film?.["page"];
+  return isText(page) && page.length <= 256 && /\.html$/.test(page) && !/[\\%]/.test(page) && page.split("/").every((part) => part !== "" && part !== "." && part !== "..") ? page : undefined;
+}
+
 /** The README pi.dev and npm draw, at the package's root, and its Chinese: `README.zh-CN.md`, else `README.zh.md`, else `README.zh-TW.md`. */
 export function readmePaths(files: readonly string[]): { readonly en?: string; readonly zh?: string } {
   const at = (rule: RegExp): string | undefined => files.find((path) => rule.test(path));

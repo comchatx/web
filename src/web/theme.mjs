@@ -57,6 +57,12 @@ const ERROR = Object.freeze({ light: oklch(0.5, 0.14, 28), dark: oklch(0.72, 0.1
 // A warning, as pi's own theme holds `warning` beside `error`: mustard, as far from sand as brick is, for what needs the person soon and
 // has not failed; a mark only, never words.
 const WARNING = Object.freeze({ light: oklch(0.6, 0.12, 88), dark: oklch(0.86, 0.14, 88) });
+// The step a plain key stands off its ground, as Claude's settings page (claude.ai, Settings) draws its keys, measured 2026-12-08: the
+// ground, a plain key at rest, and under the pointer. Only the step is taken from them; the colours are the brand's own.
+const CLAUDE = Object.freeze({ light: ["#FFFFFF", "#F2F2F2", "#E6E6E6"], dark: ["#1D1D1D", "#3F3F3F", "#4D4D4D"] });
+// Settled: what was met and dealt with; purple, oklch hue 300, beside brick and mustard; a mark on a card only, never words. As signed,
+// not derived: each reads 3:1 on a card, light 3.33 and dark 3.20.
+const SETTLED = Object.freeze({ light: "#9383B4", dark: "#8864C0" });
 // cx's own props from src/web/cx.js, part of its figure and so kept: the pencil's wood and its chalk.
 const CX_PROPS = Object.freeze({ sandLight: "#EBD9A9", chalk: "#F3EFE4" });
 
@@ -90,6 +96,8 @@ function tokens(theme) {
   // the wash, so it is lifted past it (ruled 2026-11-19).
   set("held", light ? v("raised") : mix(P, I, 0.2), light ? "raised: the value a choice holds, its pill on the wash" : "light ink 20% into ink: the value a choice holds, its pill a step lighter than the wash");
   set("line", mix(P, I, light ? 0.13 : 0.15), `${toward} ${light ? 13 : 15}% into ${into}: a rule, and every bar's track`);
+  // Between two rows of the settings window, a rule fainter than a rule, as Claude's (signed 2026-12-10): the wash's value.
+  set("row-line", v("wash"), "wash: the rule between two rows of the settings window, fainter than a rule");
   set("mark", mix(P, I, light ? 0.12 : 0.17), `${toward} ${light ? 12 : 17}% into ${into}: a word a step changed`);
   set("ink", I, light ? "ink" : "the logo's ink on a dark ground (§8.2)");
 
@@ -138,6 +146,12 @@ function tokens(theme) {
   set("money-bar-1", mixRgb(v("money"), v("ink"), 0.55), "ink 55% into money: a spending bar's foot");
   set("money-bar-2", light ? v("money") : mixRgb(v("raised"), v("money"), 0.78), light ? "money: a spending bar's second part" : "money 78% into raised: a spending bar's second part");
   set("money-bar-3", mixRgb(v("raised"), v("money"), light ? 0.75 : 0.55), `money ${light ? 75 : 55}% into raised: a spending bar's third part`);
+  // Past three, each part a solid fill of its own, as signed: forest's green at a sand's chroma,
+  // sand turned halfway to brick, forest's green a step on; 其他 ink's grey with no hue, never a sixth hue. Each 3:1 on the raised ground.
+  set("money-bar-4", light ? oklch(0.52, 0.035, 158) : oklch(0.8, 0.035, 166), `oklch(${light ? "0.52 0.035 158" : "0.80 0.035 166"}): a spending bar's fourth part`);
+  set("money-bar-5", light ? oklch(0.46, 0.05, 48) : oklch(0.75, 0.05, 42), `oklch(${light ? "0.46 0.05 48" : "0.75 0.05 42"}): a spending bar's fifth part`);
+  set("money-bar-6", oklch(0.62, 0.035, 150), "oklch(0.62 0.035 150): a spending bar's sixth part");
+  set("money-bar-other", light ? oklch(0.62, 0.006, 120) : oklch(0.66, 0.006, 120), `oklch(${light ? "0.62" : "0.66"} 0.006 120): 其他's part of a spending bar`);
 
   // The frame: the sidebar, a shade off the page
   const frame = mix(P, light ? I : DARK.paper, light ? 0.035 : 0.3);
@@ -151,11 +165,25 @@ function tokens(theme) {
 
   // Over the page: a menu or cx's bubble, drawn by its outline; a dialog, over the page it stops
   set("float-hover", mix(v("hover"), I, light ? 0.045 : 0.06), `${toward} ${light ? 4.5 : 6}% into hover: a row under the pointer in a menu or a list of ticks, and the ground under the pointer app-wide on anything a person can press`);
+  // A plain button: the ink seen through, at the least share that sets it as far off every ground it lies on (the page, a raised
+  // window, a card) as `CLAUDE`'s keys stand off theirs, at rest and under the pointer; seen through, a card keeps the same step
+  // from its own ground.
+  const keyGrounds = ["ground", "raised", "hover"].map(v);
+  const through = (target) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 48; i++) { const mid = (lo + hi) / 2; if (keyGrounds.every((g) => ratio(mixRgb(g, I, mid), g) >= target)) hi = mid; else lo = mid; }
+    return Math.ceil(hi * 255) / 255;
+  };
+  const [claudeGround, claudeKey, claudeHover] = CLAUDE[theme];
+  const keyAt = through(ratio(claudeKey, claudeGround)), keyHoverAt = through(ratio(claudeHover, claudeGround));
+  set("key", alpha(I, keyAt), `${toward} seen through at ${(keyAt * 100).toFixed(1)}%: a plain button, as far off its ground as Claude's ${claudeKey} on ${claudeGround}`);
+  set("key-hover", alpha(I, keyHoverAt), `${toward} seen through at ${(keyHoverAt * 100).toFixed(1)}%: a plain button under the pointer, as Claude's ${claudeHover} on ${claudeGround}`);
   set("float-shadow", "none", "none: what lies over the page is drawn by its outline");
   // Warning: what needs the person soon and has not failed, today an urgent card's level; a mark only, never words.
   const markGrounds = ["ground", "raised", "wash", "hover", "float-hover"].map(v);
   set("warn", light ? deepen(WARNING.light, markGrounds, LARGE) : WARNING.dark,
     light ? "mustard, oklch(0.60 0.12 88), darkened until a mark reads 3:1 on every ground it sits on" : "mustard, oklch(0.86 0.14 88)");
+  set("settled", light ? SETTLED.light : SETTLED.dark, light ? "purple, oklch(0.64 0.07 299), as signed: a mark on a card at 3:1" : "purple, oklch(0.58 0.14 300), as signed: a mark on a card at 3:1");
   set("scrim", light ? alpha(I, 0.3) : alpha(DARK.paper, 0.6), light ? "ink at 30%: the page under a dialog, still seen" : "the logo's dark ground at 60%: the page under a dialog, still seen");
 
   // The logo, as §8.2 draws it: its light-ground colours on paper, its dark-ground colours on a dark ground
@@ -193,14 +221,16 @@ function tokens(theme) {
 
 // The order tokens are written in, grouped by job; a token missing from a set, or set and not listed, is a bug in `tokens`.
 const ORDER = Object.freeze([
-  ["The page", ["ground", "raised", "wash", "hover", "held", "line", "edge", "mark", "ink", "quiet"]],
+  ["The page", ["ground", "raised", "wash", "hover", "held", "line", "row-line", "edge", "mark", "ink", "quiet"]],
   ["Thinking: the model's own voice, upright and in full, never folded", ["thinking"]],
   ["The frame: the sidebar, and cx's corner", ["frame", "frame-hover", "frame-line", "frame-ink", "frame-quiet", "frame-money", "corner"]],
   ["What a person acts on: buttons, links, focus, selected text, a switch that is on", ["act", "act-ink", "act-hover", "act-wash"]],
+  ["A plain button: the ink seen through, so it stands as far off whatever ground it lies on", ["key", "key-hover"]],
   ["A step, and work under way", ["step", "step-edge", "step-hover", "live", "live-wash", "live-edge"]],
-  ["Money: the person's own money, and nothing else", ["money", "money-wash", "money-bar-1", "money-bar-2", "money-bar-3"]],
+  ["Money: the person's own money, and nothing else", ["money", "money-wash", "money-bar-1", "money-bar-2", "money-bar-3", "money-bar-4", "money-bar-5", "money-bar-6", "money-bar-other"]],
   ["Failure: what failed and may need the person to act, or the most urgent level; a warning is not one", ["bad", "bad-wash", "bad-line"]],
   ["Warning: what needs the person soon and has not failed; a mark only", ["warn"]],
+  ["Settled: what was met and dealt with; a mark only", ["settled"]],
   ["Over the page: a menu, cx's bubble, a dialog", ["float-edge", "float-hover", "float-shadow", "scrim"]],
   ["The logo", ["logo-forest", "logo-sand"]],
   ["cx and its computer: what cx.js reads", ["cx-line", "cx-forest", "cx-forest-shade", "cx-sand", "cx-sand-shade", "cx-sand-light", "cx-chalk", "cx-bezel", "cx-bezel-top", "cx-bezel-side", "cx-tube-top", "cx-tube-side", "cx-paper", "cx-coin", "cx-screen-off", "cx-screen-on", "cx-good", "cx-warn", "cx-quiet", "cx-accent", "cx-bad"]],
@@ -259,9 +289,14 @@ export const PAIRS = Object.freeze([
   ["warn", "wash", LARGE, "the same on a held card"],
   ["warn", "hover", LARGE, "the same on a hovered card"],
   ["warn", "float-hover", LARGE, "the same in its menu, under the pointer"],
+  ["settled", "raised", LARGE, "a dealt-with day's mark on a card"],
   ["money-bar-1", "raised", LARGE, "a spending bar's foot in the settings window"],
   ["money-bar-2", "raised", LARGE, "a spending bar's second part in the settings window"],
   ["money-bar-3", "raised", LARGE, "a spending bar's third part in the settings window"],
+  ["money-bar-4", "raised", LARGE, "a spending bar's fourth part in the settings window"],
+  ["money-bar-5", "raised", LARGE, "a spending bar's fifth part in the settings window"],
+  ["money-bar-6", "raised", LARGE, "a spending bar's sixth part in the settings window"],
+  ["money-bar-other", "raised", LARGE, "其他's part of a spending bar in the settings window"],
   ["ink", "line", LARGE, "a Plugins usage bar on its track, under the pointer or the keyboard"],
   ["ink", "ground", LARGE, "a day's bar on a Usage tab: the month's shape, its amounts in money's colour beside it"],
   ["bad", "bad-wash", BODY, "Failed"],
@@ -276,18 +311,21 @@ export const PAIRS = Object.freeze([
 const SCALES = `/* ---- The scales: one set for light and dark ---- */
 :root {
   /* Type. System faces only: the platform's UI face for Latin, PingFang SC and the platform's CJK faces for Chinese, a page's title
-     included; the system monospace for code and figures. No web font is loaded. */
+     included; the system monospace for code and figures, but an amount in the settings window, set in the UI face. No web font is loaded. */
   --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans Mono", "PingFang SC", "Microsoft YaHei", monospace;
-  /* Six sizes, in rem of the browser's own 16px. */
+  /* Seven sizes, in rem of the browser's own 16px. */
   --size-caption: 0.75rem;   /* 12px: a tag, a column head, the fine print */
-  --size-small: 0.8125rem;   /* 13px: the sidebar, a step, the status line, the model card, a card's text, a table */
-  --size-body: 0.9375rem;    /* 15px: the conversation; a card's name; a tab */
-  --size-lead: 1.0625rem;    /* 17px: the wordmark; a heading in an answer; a section's name; a dialog's title */
+  --size-note: 0.8125rem;    /* 13px: a quiet line under a name, and the kinds the settings window draws at 13 */
+  --size-small: 0.875rem;    /* 14px: the interface's one size, as Claude's: the sidebar, a step, the status line, a card's line, a row, a key, a field, a menu, a table */
+  --size-body: 0.9375rem;    /* 15px: the conversation; a card's name; a tab; a dialog's title */
+  --size-lead: 1.0625rem;    /* 17px: the wordmark; a heading in an answer; a section's name */
   --size-title: 1.25rem;     /* 20px: a section's title; the banner's name; the month's figure */
   --size-display: 1.625rem;  /* 26px: a page's title */
   --leading-body: 1.65;
-  --leading-small: 1.5;
+  --leading-small: 1.4286;   /* 20px a line at 14 */
+  --leading-note: 1.5;       /* 19.5px a line at 13; a 12 or 15 px line that keeps 1.5 */
+  --leading-caption: 1.3333; /* 16px a line at 12: a table's head */
   --leading-tight: 1.3;
   --leading-glyph: 1;        /* one glyph centred in its mark */
   --weight-regular: 400;
@@ -302,11 +340,16 @@ const SCALES = `/* ---- The scales: one set for light and dark ---- */
   --space-7: 1.5rem;    /* 24px */
   --space-8: 2rem;      /* 32px */
   --space-9: 3rem;      /* 48px */
-  /* A row of a menu or a list: the model card's rows, the plugins' rows. */
-  --row: 2.2rem;
-  /* Radii: a tag, a control, a surface; round only for the avatar, a switch and a dot. */
+  --space-group: 2.5rem; /* 40px: between two groups of a page */
+  /* A row of a menu or a list: 32px for a fine pointer, as Claude's side item; a finger keeps 35.2px (below). */
+  --row: 2rem;
+  /* The settings window's side list, its rule included; a key and a one-line field for a fine pointer. */
+  --side-width: 13.25rem; /* 212px */
+  --key-height: 1.75rem;  /* 28px */
+  /* Radii: a tag, a control, a box of rows, a surface; round only for the avatar, a switch and a dot. */
   --radius-small: 4px;
   --radius: 6px;
+  --radius-box: 8px;
   --radius-large: 12px;
   --radius-round: 999px;
   /* Motion: one quick settle, never a bounce. */
@@ -320,6 +363,7 @@ const SCALES = `/* ---- The scales: one set for light and dark ---- */
   --glass-wash: 50%;
   --glass-clear: 360ms;
 }
+@media (pointer: coarse) { :root { --row: 2.2rem; } }
 `;
 
 function css(sets) {
@@ -342,7 +386,7 @@ function css(sets) {
   return `/*
  * The theme, ${DIRECTION.name}: ${DIRECTION.idea.charAt(0).toLowerCase()}${DIRECTION.idea.slice(1)}
  * Final: signed off on 2026-09-29, after four rounds on the style board (spikes/style/).
- * Colours named by their job, a type scale of six sizes, a spacing scale and a radius set, which the pages, cx and the board read,
+ * Colours named by their job, a type scale of seven sizes, a spacing scale and a radius set, which the pages, cx and the board read,
  * and nothing else holds. Light and dark are two value sets under the same names: light on :root, dark on [data-theme="dark"], and
  * either on any element that names it. Switching theme swaps these values and nothing else.
  * Written by theme.mjs from the four brand colours it holds; change them or the derivation there, not here.

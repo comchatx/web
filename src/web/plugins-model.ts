@@ -1,5 +1,5 @@
-import { buildsOnAll as allWalk, dependencyOrder as orderWalk, installsWith as installsWalk, requiredOf as requiredWalk } from "../shared/plugin-builds.js";
-import { NPM_KINDS, NPM_ORDERS, type ClickEnd, type HeldBundle, type NpmKind, type NpmOrder, type Account, type Click, type Model, type ModelPlugin, type Models, type NpmPackage, type OnImage, type Package, type Provider, type Shipped, type Source, type Words } from "./backend.js";
+import { buildsOnAll as allWalk, dependencyOrder as orderWalk, installsWith as installsWalk, requiredOf as requiredWalk, walk } from "../shared/plugin-builds.js";
+import { following, NPM_KINDS, NPM_ORDERS, type ClickEnd, type HeldBundle, type NpmKind, type NpmOrder, type Account, type Click, type Model, type ModelPlugin, type Models, type NpmPackage, type OnImage, type Package, type Provider, type Shipped, type Source, type Words } from "./backend.js";
 import { nameIn, ourShippedBox, plansSaid, vendorIn, type Bundle, type Catalogue, type Plugin, type Section, type Way } from "./catalogue.js";
 import type { Say } from "./stream-view.js";
 import type { Language, StringKey } from "./strings.js";
@@ -39,8 +39,14 @@ export type Held = {
   readonly pressed?: readonly HeldBundle[];
   /** The npm names whose last end the list keeps is a failed install, where the list said its ends. */
   readonly failedInstalls?: readonly string[];
+  /** The sources an install waits or runs for in the account's row, as the list or a click's answer last said: the queue's own rows. */
+  readonly installing?: readonly string[];
+  /** The sources whose removal waits or runs on cx's computer while it is on: each is drawn under way until the list says it ended. */
+  readonly removing?: readonly string[];
   /** The asker is the organization's member, not its admin: an install, an update, a switch and a setting are the admin's, so none is offered. */
   readonly member?: true;
+  /** The account is an organization's: a key or a sign-in saved here is every member's. */
+  readonly shared?: true;
   /** The list is the one cx's computer last answered, kept by the platform while the computer runs a change to the plugins: its versions may be behind. */
   readonly kept?: true;
 };
@@ -55,17 +61,13 @@ export type Item = Plugin | Bundle;
 
 const OWN = "~";
 /**
- * The catalogue the page draws from, for what the platform offers and what cx's computer lists. Bundles and the model vendors are
- * records only where the platform offers them as plugins; a link to a record that is not drawn is no link. A package cx's computer lists
+ * The catalogue the page draws from, for what cx's computer lists. A link to a record that is not drawn is no link. A package cx's computer lists
  * that no record takes is one the person installed themselves, and gets a record made of what the package states of itself: one that
  * no record names, and one that states the name of a record's package where that record's is the image's.
  */
-export function drawnCatalogue(catalogue: Catalogue, features: { readonly bundles: boolean; readonly modelPlugins: boolean }, packages: readonly Package[], sources: readonly Source[], served?: Models, onImage: readonly OnImage[] = [], accounts?: readonly Pick<Account, "id">[]): Catalogue {
-  // Where a vendor cannot be installed or removed, the ones there are are the ones the platform serves, and the ones whose subscription
-  // it signs in to, whose page is where that is done.
-  const kept = features.modelPlugins ? catalogue.plugins : catalogue.plugins.filter((plugin) => plugin.model === undefined || plugin.model.chat === false || vendorModels(plugin, served).length > 0 || signsIn(plugin, accounts));
-  const ids = new Set(kept.map((plugin) => plugin.id));
-  const plugins = kept.map((plugin) => (plugin.builds.every((link) => ids.has(link.on)) ? plugin : { ...plugin, builds: plugin.builds.filter((link) => ids.has(link.on)) }));
+export function drawnCatalogue(catalogue: Catalogue, packages: readonly Package[], sources: readonly Source[], onImage: readonly OnImage[] = []): Catalogue {
+  const ids = new Set(catalogue.plugins.map((plugin) => plugin.id));
+  const plugins = catalogue.plugins.map((plugin) => (plugin.builds.every((link) => ids.has(link.on)) ? plugin : { ...plugin, builds: plugin.builds.filter((link) => ids.has(link.on)) }));
   const taken = new Set(catalogue.plugins.flatMap((plugin) => listedFor(packages, onImage, plugin)?.source ?? []));
   const boxed = new Set(catalogue.plugins.flatMap((plugin) => plugin.box?.package ?? []));
   const selling = new Set([...catalogue.plugins.flatMap((plugin) => plugin.source?.name ?? []), ...sources.map((source) => source.name)]);
@@ -78,7 +80,7 @@ export function drawnCatalogue(catalogue: Catalogue, features: { readonly bundle
     id: `${OWN}${mine.some((other) => other !== one && other.name === one.name) ? one.source : one.name}`, name: one.name, author: one.author ?? "", section: "extensions", about: one.about, ...(one.description.en === "" && one.description.zh === "" ? {} : { description: one.description }),
     builds: [], box: { package: one.name, skills: [], source: one.source }, own: true,
   }));
-  return { plugins: [...plugins, ...own], bundles: features.bundles ? catalogue.bundles : [], words: catalogue.words, ...(catalogue.oursRead === undefined ? {} : { oursRead: catalogue.oursRead }) };
+  return { plugins: [...plugins, ...own], bundles: catalogue.bundles, words: catalogue.words, ...(catalogue.oursRead === undefined ? {} : { oursRead: catalogue.oursRead }) };
 }
 export const isBundle = (item: Item): item is Bundle => "members" in item;
 
@@ -140,18 +142,28 @@ export const filesMissing = (held: Held, plugin: Plugin): boolean => packageOf(h
 export const packageOn = (held: Held, plugin: Plugin): boolean | undefined => { const one = packageOf(held, plugin); return one === undefined ? undefined : one.enabled !== false; };
 
 /** A plugin is installed when its model plugin is held, or when the list has its package. */
+/** Each waiting click's source and its last op, an update aside: an update changes no package's place or switch. */
+const lastOps = (waiting: readonly Click[]): ReadonlyMap<string, Click["op"]> => new Map(waiting.filter((click) => click.op !== "update").map((click) => [click.source, click.op]));
+
 /**
- * cx's packages as the seller asked for them: a removal or a switch the platform keeps for a computer that is not running is drawn done.
+ * cx's packages as the seller asked for them: a switch the platform keeps is drawn done, and so is a removal kept while cx's computer is
+ * not on. With the computer on, a removal is under way and its package stands until the list says it ended (`removalsIn`).
  * An install that waits has no package to draw yet; `Doing.queued` draws it.
  */
-export function asAsked(packages: readonly Package[], waiting: readonly Click[]): readonly Package[] {
-  // An update changes no package's place or switch: what it waits on is drawn by the press, and the package stays as it is listed.
-  const last = new Map(waiting.filter((click) => click.op !== "update").map((click) => [click.source, click.op]));
+export function asAsked(packages: readonly Package[], waiting: readonly Click[], on: boolean): readonly Package[] {
+  const last = lastOps(waiting);
   return packages.flatMap((one) => {
     const op = last.get(one.source);
-    return op === "remove" ? [] : op === "on" || op === "off" ? [{ ...one, enabled: op === "on" }] : [one];
+    return op === "remove" ? (on ? [one] : []) : op === "on" || op === "off" ? [{ ...one, enabled: op === "on" }] : [one];
   });
 }
+
+/** The sources a waiting list is removing while cx's computer is on; none while it is not, whose removals are drawn done. */
+export const removalsIn = (waiting: readonly Click[], on: boolean): readonly string[] =>
+  !on ? [] : [...lastOps(waiting)].flatMap(([source, op]) => (op === "remove" ? [source] : []));
+
+/** Whether a plugin's removal is under way on cx's computer, by the list's waiting row. */
+export const removalHeld = (held: Held, plugin: Plugin): boolean => { const source = sourceFor(held, plugin); return source !== undefined && (held.removing ?? []).includes(source); };
 
 /** A version as npm numbers a release, `major.minor.patch`; a pre-release or anything else is not compared. */
 const release = (version: string | undefined): readonly number[] | undefined => {
@@ -278,8 +290,31 @@ export function readOrder(held: Held, bundle: Bundle, plugins: readonly Plugin[]
 export const pressable = (held: Held, bundle: Bundle): readonly Plugin[] => membersOf(held, bundle).filter((plugin) => plugin.model === undefined && plugin.box !== undefined);
 /** A bundle is installed when every package on its list is: nothing else holds one. */
 export const holds = (held: Held, bundle: Bundle): boolean => { const members = pressable(held, bundle); return members.length > 0 && members.every((plugin) => installed(held, plugin)); };
+/**
+ * A bundle drawn whole, ✓: every plugin it installs is installed, its list's and what each member cannot work without, as its count under
+ * 我的 counts them (`installsOf`). One count serves both, so the head's ✓ and the row's count agree.
+ */
+export const whole = (held: Held, bundle: Bundle): boolean => { const all = installsOf(held, bundle); return all.length > 0 && all.every((plugin) => installed(held, plugin)); };
 /** The account's record of a bundle's presses, where it pressed the bundle and `/me` was read. */
 export const pressOf = (held: Held, bundle: Bundle): HeldBundle | undefined => held.pressed?.find((one) => one.bundle === bundle.id);
+/** Whether a source's install is a bundle's own press: what its record says its presses brought, which a plugin's own install leaves. */
+export const broughtBy = (held: Held, bundle: Bundle, source: string): boolean => pressOf(held, bundle)?.brought.includes(npmNameOf(source) ?? source) === true;
+/**
+ * The presses' records as the platform's row holds them once an item's installs are written: a bundle's own name what it brought of its
+ * members, and every other plugin installed leaves them all. The read that says so can come only when a busy computer has answered.
+ */
+export function pressedAs(held: Held, item: Item, sources: readonly string[]): Held {
+  if (held.pressed === undefined) return held;
+  const members = isBundle(item) ? membersOf(held, item).map((plugin) => sourceFor(held, plugin)) : [];
+  const names = (of: readonly string[]): readonly string[] => of.map((source) => npmNameOf(source) ?? source);
+  const [brought, own] = [names(sources.filter((source) => members.includes(source))), names(sources.filter((source) => !members.includes(source)))];
+  const kept = held.pressed.find((one) => one.bundle === item.id) ?? { bundle: item.id, at: 0, brought: [] };
+  const left = held.pressed.map((one) => ({ ...one, brought: one.brought.filter((name) => !own.includes(name)) }));
+  return { ...held, pressed: brought.length === 0 ? left : [...left.filter((one) => one.bundle !== item.id), { ...kept, brought: [...new Set([...kept.brought, ...brought])] }] };
+}
+/** The sources the row holds an install for, waiting or running. */
+export const installsIn = (waiting: readonly Click[]): readonly string[] => waiting.flatMap((click) => (click.op === "install" ? [click.source] : []));
+
 /** The npm names whose last end the list keeps, by when it was heard, is a failed install. */
 export function failedInstalls(ends: readonly ClickEnd[]): readonly string[] {
   const last = new Map<string, ClickEnd>();
@@ -312,7 +347,7 @@ export const cameWith = (held: Held, plugin: Plugin): readonly Bundle[] =>
  * bundle's rows carry its mark from the press, before any of what it installs has landed.
  */
 export const pressedWith = (held: Held, plugin: Plugin, source: string): readonly Bundle[] =>
-  held.catalogue.bundles.filter((bundle) => (inYours(held, bundle) || pressOf(held, bundle)?.brought.includes(npmNameOf(source) ?? source) === true) && installsOf(held, bundle).some((one) => one.id === plugin.id));
+  held.catalogue.bundles.filter((bundle) => (inYours(held, bundle) || broughtBy(held, bundle, source)) && installsOf(held, bundle).some((one) => one.id === plugin.id));
 /** What a bundle in Yours installed that is switched off now: its page says so under its name, since the bundle itself has no switch. */
 export const offIn = (held: Held, bundle: Bundle): readonly Plugin[] =>
   (inYours(held, bundle) ? installsOf(held, bundle).filter((plugin) => installed(held, plugin) && !isOn(held, plugin)) : []);
@@ -336,9 +371,9 @@ export function viaMember(held: Held, bundle: Bundle, plugin: Plugin): { readonl
  */
 export const buysData = (held: Held, plugin: Plugin): boolean => plugin.source !== undefined && held.sources.some((one) => one.name === plugin.source!.name && typeof one.unitsPerNative === "number");
 
-/** The data sources an item reads: its own, and those of every plugin it builds on, optional ones too; a bundle's, its members'. */
+/** The data sources an item reads: its own, and those of every plugin it requires; a bundle's, its members'. */
 export const sourcesOf = (held: Held, item: Item): readonly Plugin[] =>
-  [...new Set(membersOf(held, item).flatMap((plugin) => [plugin, ...buildsOnAll(held, plugin)]))].filter((plugin) => plugin.source !== undefined);
+  installsWith(held, membersOf(held, item)).filter((plugin) => plugin.source !== undefined);
 
 /**
  * Every installed plugin that stops working when this one is turned off or removed: the users that are on and need it, along required
@@ -349,7 +384,8 @@ export const stopsIf = (held: Held, plugin: Plugin): readonly Plugin[] => usersO
 /** Whether the chat is on one of a model plugin's models, so turning it off or removing it leaves cx unable to answer until another is chosen. */
 export function chatOn(held: Held, plugin: Plugin): boolean {
   const current = held.served?.current;
-  if (plugin.model === undefined || held.served === undefined || current === undefined) return false;
+  // The default a seller follows is offered without its card: nothing of the chat stops with it.
+  if (plugin.model === undefined || held.served === undefined || current === undefined || following(held.served)) return false;
   return vendorModels(plugin, held.served).some((model) => model.provider === current.provider && model.id === current.id);
 }
 
@@ -403,20 +439,6 @@ export function openingWays(held: Held, plugin: Plugin): readonly Way[] {
 
 /** Whether the models the platform serves the account hold one of a vendor's, as a member's do while that list is unread: what lets a trial's balance open it. */
 export const balanceServes = (held: Held, plugin: Plugin): boolean => held.platformServed === undefined || held.platformServed.some((model) => makerOf(model.provider, model.id) === plugin.id);
-
-/** Whether the balance pays for a model on this account, by the model's id: on a trial, only one the platform serves it, every one while that is unread; else every one. */
-export const balancePays = (held: Held, id: string): boolean => held.account !== "trial" || held.platformServed === undefined || held.platformServed.some((one) => one.id === id);
-
-/** Whether the account reaches a vendor's models at all: a member always, as before; a trial or a free account through an opening way. */
-export const reaches = (held: Held, plugin: Plugin): boolean => held.account === undefined || held.account === "member" || openingWays(held, plugin).length > 0;
-
-/**
- * Whether a vendor's page draws prices: where the balance is among the ways that open its models on the account, since that price is
- * what the balance takes. A trial's prices stand only where its balance opens the vendor; a vendor not installed, or one a free account
- * does not reach, keeps the balance's prices where the balance serves it, as what a member would pay.
- */
-export const priced = (held: Held, plugin: Plugin): boolean =>
-  held.account === "trial" || (installed(held, plugin) && reaches(held, plugin)) ? openingWays(held, plugin).includes("platform") : plugin.model?.ways.includes("platform") === true;
 
 /**
  * The keys removing a model plugin deletes: those held at the maker's own providers.
@@ -656,7 +678,24 @@ export type InstallRow = {
   readonly users: readonly Plugin[];
   readonly optional: boolean;
   readonly under: boolean;
+  /** The row this one is drawn beneath, tied to it, because that one brings it; a plugin two of them bring has a row under each. */
+  readonly head?: Plugin;
 };
+/**
+ * Each head, then, where it `brings`, what installing it brings, each marked as drawn beneath it with the head it stands under. What a
+ * head reaches only through another head that brings stands under that one, so each stands under one that needs it itself, and what two
+ * heads need stands under both. `seen` holds what stands elsewhere; `shown` says which may be drawn at all.
+ */
+export function withUnder(held: Held, heads: readonly Plugin[], seen: ReadonlySet<string>, brings: (head: Plugin) => boolean, shown: (one: Plugin) => boolean = () => true): readonly (readonly [Plugin, boolean, Plugin])[] {
+  const bringing = new Set(heads.filter(brings).map((head) => head.id));
+  return heads.flatMap((head) => {
+    if (!bringing.has(head.id)) return [[head, false, head] as const];
+    const placed = new Set(seen);
+    const others = [...bringing].filter((id) => id !== head.id);
+    const chain = walk(byIdIn(held), head, (need) => need === "required", new Set(others)).filter((one) => !others.includes(one.id));
+    return [[head, false, head] as const, ...chain.filter((one) => shown(one) && !placed.has(one.id) && (placed.add(one.id), true)).map((one) => [one, true, head] as const)];
+  });
+}
 const requires = (one: Plugin, plugin: Plugin): boolean => one.id !== plugin.id && one.builds.some((link) => link.on === plugin.id && link.need === "required");
 export function installPlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set()): InstallPlan {
   // Of models a bundle's press installs those its members build on that serve no chat, since a package that needs a model gets it
@@ -679,10 +718,19 @@ export function installPlan(held: Held, item: Item, flips: ReadonlySet<string> =
     const turns = (optional && !under) || (isBundle(item) && free(plugin));
     return { plugin, role: turns ? "free" : "locked", on: ids.has(plugin.id), users: turns ? [] : usersIn(plugin), optional, under };
   };
-  const seen = new Set([...listed, ...required, ...optional].map((plugin) => plugin.id).concat(item.id));
-  const rows = isBundle(item) ? listed.map((plugin) => row(plugin)) : [
+  // Both cards draw one walk: each head, and straight under each that brings anything, tied to it, what it brings, a plugin two heads
+  // bring under both. A bundle's heads are its members, what nothing on brings keeping its place after them; a plugin's are what it can
+  // use, under what it needs itself, which hangs from no row.
+  const brings = (plugin: Plugin): boolean => !has(plugin) && ids.has(plugin.id);
+  const tied = (heads: readonly Plugin[], shown: (one: Plugin) => boolean, optional: boolean): readonly InstallRow[] =>
+    withUnder(held, heads, new Set(heads.map((plugin) => plugin.id).concat(item.id, ...required.map((plugin) => plugin.id))), brings, shown)
+      .map(([plugin, under, head]) => (under ? { ...row(plugin, optional, true), head } : row(plugin, optional)));
+  const members = isBundle(item) ? new Set(membersOf(held, item).map((plugin) => plugin.id)) : new Set<string>();
+  const inList = new Set(listed.map((plugin) => plugin.id));
+  const walked = isBundle(item) ? tied(listed.filter((plugin) => members.has(plugin.id)), (one) => inList.has(one.id), false) : [];
+  const rows = isBundle(item) ? [...walked, ...listed.filter((plugin) => !walked.some((one) => one.plugin.id === plugin.id)).map((plugin) => row(plugin))] : [
     { plugin: item, role: "pressed" as const, on: true, users: [], optional: false, under: false }, ...required.map((plugin) => row(plugin)),
-    ...optional.flatMap((plugin) => [row(plugin, true), ...(has(plugin) || !ids.has(plugin.id) ? [] : installsWith(held, [plugin]).filter((one) => !seen.has(one.id) && (seen.add(one.id), true)).map((one) => row(one, true, true)))]),
+    ...tied(optional, () => true, true),
   ];
   const chain = dependencyOrder(held, roots).filter((plugin) => ids.has(plugin.id) && pressed(plugin));
   const todo = chain.filter((plugin) => !has(plugin));

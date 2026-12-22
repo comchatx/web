@@ -8,6 +8,12 @@ import type { Readable, Writable } from "node:stream";
 const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Delete: 46, Home: 36, End: 35, " ": 32 } as const;
 export type Key = keyof typeof KEYS;
 
+/**
+ * How long one command to Chrome may go unanswered. Past it the command fails, named, under the test's own timeout: a browser that stopped
+ * answering would otherwise hold the test, and every test after it, to that timeout with nothing said.
+ */
+export const ANSWER_MS = 60_000;
+
 /** Where Chrome is: `CHROME_PATH` where it is set, else the place macOS and Linux install it. */
 export function chromePath(): string {
   const named = process.env["CHROME_PATH"];
@@ -20,7 +26,7 @@ export function chromePath(): string {
  * A headless Chrome driven over its DevTools pipe, so a page's real layout can be read: the stand-in DOM the unit tests use lays nothing
  * out. One page, sized as asked, opened from a file or from an `http` address; `close` ends the browser and removes its profile.
  */
-export async function browser(options: { /** Takes any certificate, for a test's own `https` servers on loopback. */ readonly anyCertificate?: true } = {}): Promise<{ /** A file path, or an http address the test serves. */ readonly open: (file: string, width: number, height: number) => Promise<void>; /** The window given another size, the page kept as it is. */ readonly size: (width: number, height: number) => Promise<void>; /** The media the page reads, as the system would set it: `{ "prefers-reduced-motion": "reduce" }`; `{}` gives the page the system's own again. */ readonly media: (features: Readonly<Record<string, string>>) => Promise<void>; readonly evaluate: <T>(expression: string) => Promise<T>; readonly shot: (file: string) => Promise<void>; readonly press: (x: number, y: number) => Promise<void>; /** Presses the left button down at a point and keeps it down, as a press held: `:active` matches what is under it. */ readonly hold: (x: number, y: number) => Promise<void>; /** The pointer moved to a point with the left button held, as a drag goes on. */ readonly move: (x: number, y: number) => Promise<void>; /** The left button let go at a point. */ readonly release: (x: number, y: number) => Promise<void>; /** A real press that goes down at one point and up at another. */ readonly drag: (from: readonly [number, number], to: readonly [number, number]) => Promise<void>; /** The pointer moved to a point of the window, nothing pressed. */ readonly point: (x: number, y: number) => Promise<void>; /** The wheel turned at a point of the window, `dy` pixels down. */ readonly wheel: (x: number, y: number, dy: number) => Promise<void>; /** `held` is Shift, or CDP's modifiers: Alt 1, Ctrl 2, ⌘ 4, Shift 8. */ readonly key: (name: Key | (string & {}), held?: boolean | number) => Promise<void>; /** An input method's choosing of `text`, then its Enter that takes the choice (key code 229, as the system hands it on), then the words it put in. */ compose: (text: string) => Promise<void>; /** An input method's choosing of `text`, then its Escape that drops it. */ decompose: (text: string) => Promise<void>; /** An expression run in each frame of the page, its own and those inside it, cross-site ones among them: the first answer that is not null. */ readonly inFrames: <T>(expression: string) => Promise<T | null>; /** Downloads saved into `dir` from now on, and each one begun since, by its address and the name it is saved under. */ /** The addresses of the browser's tabs, the test's own and any a page opened. */ readonly tabs: () => Promise<readonly string[]>; /** An expression run in another tab of the browser, the first whose address holds `part`, as a window a page opened. */ readonly inTab: <T>(part: string, expression: string) => Promise<T>; /** Every tab a page opened closed, the test's own brought to the front. */ readonly closeOthers: () => Promise<void>; /** What the pages wrote to the console as an error or a warning, or threw, since the last call. */ readonly console: () => readonly string[]; /** The words on the system's clipboard, read by the open page with the permission granted to its origin. */ readonly clipboard: () => Promise<string>; readonly downloads: (dir: string) => Promise<readonly { readonly url: string; readonly name: string }[]>; readonly close: () => Promise<void> }> {
+export async function browser(options: { /** Takes any certificate, for a test's own `https` servers on loopback. */ readonly anyCertificate?: true; /** `ANSWER_MS` shortened, for this file's own test. */ readonly answerMs?: number } = {}): Promise<{ /** A file path, or an http address the test serves. */ readonly open: (file: string, width: number, height: number) => Promise<void>; /** The window given another size, the page kept as it is. */ readonly size: (width: number, height: number) => Promise<void>; /** The media the page reads, as the system would set it: `{ "prefers-reduced-motion": "reduce" }`; `{}` gives the page the system's own again. */ readonly media: (features: Readonly<Record<string, string>>) => Promise<void>; /** A touch screen as the page's one pointer, as a phone has: `(pointer: coarse)` and `(hover: none)` match; `false` gives the mouse back. */ readonly touch: (on: boolean) => Promise<void>; readonly evaluate: <T>(expression: string) => Promise<T>; readonly shot: (file: string) => Promise<void>; readonly press: (x: number, y: number, count?: number) => Promise<void>; /** Presses the left button down at a point and keeps it down, as a press held: `:active` matches what is under it. */ readonly hold: (x: number, y: number) => Promise<void>; /** The pointer moved to a point with the left button held, as a drag goes on. */ readonly move: (x: number, y: number) => Promise<void>; /** The left button let go at a point. */ readonly release: (x: number, y: number) => Promise<void>; /** A real press that goes down at one point and up at another. */ readonly drag: (from: readonly [number, number], to: readonly [number, number]) => Promise<void>; /** The pointer moved to a point of the window, nothing pressed. */ readonly point: (x: number, y: number) => Promise<void>; /** The wheel turned at a point of the window, `dy` pixels down. */ readonly wheel: (x: number, y: number, dy: number) => Promise<void>; /** `held` is Shift, or CDP's modifiers: Alt 1, Ctrl 2, ⌘ 4, Shift 8. */ readonly key: (name: Key | (string & {}), held?: boolean | number) => Promise<void>; /** An input method's choosing of `text`, then its Enter that takes the choice (key code 229, as the system hands it on), then the words it put in. */ compose: (text: string) => Promise<void>; /** An input method's choosing of `text`, then its Escape that drops it. */ decompose: (text: string) => Promise<void>; /** An expression run in each frame of the page, its own and those inside it, cross-site ones among them: the first answer that is not null. */ readonly inFrames: <T>(expression: string) => Promise<T | null>; /** Downloads saved into `dir` from now on, and each one begun since, by its address and the name it is saved under. */ /** The addresses of the browser's tabs, the test's own and any a page opened. */ readonly tabs: () => Promise<readonly string[]>; /** An expression run in another tab of the browser, the first whose address holds `part`, as a window a page opened. */ readonly inTab: <T>(part: string, expression: string) => Promise<T>; /** Every tab a page opened closed, the test's own brought to the front. */ readonly closeOthers: () => Promise<void>; /** What the pages wrote to the console as an error or a warning, or threw, since the last call. */ readonly console: () => readonly string[]; /** The words on the system's clipboard, read by the open page with the permission granted to its origin. */ readonly clipboard: () => Promise<string>; readonly downloads: (dir: string) => Promise<readonly { readonly url: string; readonly name: string }[]>; readonly close: () => Promise<void> }> {
   const profile = mkdtempSync(join(tmpdir(), "cmx-layout-"));
   const chrome: ChildProcess = spawn(chromePath(), ["--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--hide-scrollbars", ...(options.anyCertificate ? ["--ignore-certificate-errors"] : []), "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   const toChrome = chrome.stdio[3] as Writable;
@@ -28,6 +34,11 @@ export async function browser(options: { /** Takes any certificate, for a test's
   let next = 0;
   const waiting = new Map<number, (message: { result?: unknown; error?: { message: string } }) => void>();
   let buffered = "";
+  // A Chrome that dies can reset its pipe under a read or a write: each command waiting fails with the pipe's own words, and the next one
+  // waits out its bound, never an error no one handles.
+  const broken = (error: Error): void => { for (const [id, answer] of waiting) { waiting.delete(id); answer({ error: { message: `Chrome's pipe: ${error.message}` } }); } };
+  toChrome.on("error", broken);
+  fromChrome.on("error", broken);
   fromChrome.on("data", (chunk: Buffer) => {
     buffered += chunk.toString("utf8");
     for (let end = buffered.indexOf("\0"); end >= 0; end = buffered.indexOf("\0")) {
@@ -59,14 +70,33 @@ export async function browser(options: { /** Takes any certificate, for a test's
   };
   const send = (method: string, params: object = {}, sessionId?: string): Promise<Record<string, unknown>> => new Promise((done, fail) => {
     const id = ++next;
-    waiting.set(id, (message) => (message.error === undefined ? done((message.result ?? {}) as Record<string, unknown>) : fail(new Error(`${method}: ${message.error.message}`))));
+    const expression = (params as { expression?: unknown }).expression;
+    const named = typeof expression === "string" ? `${method} ${JSON.stringify(expression.slice(0, 80))}` : method;
+    const ms = options.answerMs ?? ANSWER_MS;
+    const late = setTimeout(() => { waiting.delete(id); fail(new Error(`${named}: no answer from Chrome in ${ms / 1000} s`)); }, ms);
+    waiting.set(id, (message) => { clearTimeout(late); if (message.error === undefined) done((message.result ?? {}) as Record<string, unknown>); else fail(new Error(`${method}: ${message.error.message}`)); });
     toChrome.write(`${JSON.stringify({ id, method, params, ...(sessionId === undefined ? {} : { sessionId }) })}\0`);
   });
-  const targets = (await send("Target.getTargets")) as { targetInfos: readonly { targetId: string; type: string }[] };
-  const page = targets.targetInfos.find((one) => one.type === "page")!;
-  const { sessionId } = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true })) as { sessionId: string };
-  await send("Page.enable", {}, sessionId);
-  await watch(sessionId);
+  const end = async (): Promise<void> => {
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      const ended = new Promise((done) => chrome.once("exit", done));
+      chrome.kill();
+      await ended;
+    }
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  // A browser that never comes up is ended here: the test was given nothing to close it by.
+  let sessionId: string, page: { readonly targetId: string };
+  try {
+    const targets = (await send("Target.getTargets")) as { targetInfos: readonly { targetId: string; type: string }[] };
+    page = targets.targetInfos.find((one) => one.type === "page")!;
+    ({ sessionId } = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true })) as { sessionId: string });
+    await send("Page.enable", {}, sessionId);
+    await watch(sessionId);
+  } catch (error) {
+    await end();
+    throw error;
+  }
   const tabs = new Map<string, string>();
   const evaluate = async <T>(expression: string): Promise<T> =>
     ((await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)) as { result: { value: T } }).result.value;
@@ -79,6 +109,7 @@ export async function browser(options: { /** Takes any certificate, for a test's
     },
     size: async (width, height) => { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId); },
     media: async (features) => { await send("Emulation.setEmulatedMedia", { features: Object.entries(features).map(([name, value]) => ({ name, value })) }, sessionId); },
+    touch: async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }, sessionId); },
     evaluate,
     point: async (x, y) => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId); },
     wheel: async (x, y, dy) => { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: dy }, sessionId); },
@@ -89,10 +120,11 @@ export async function browser(options: { /** Takes any certificate, for a test's
     },
     move: async (x, y) => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 }, sessionId); },
     release: async (x, y) => { await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }, sessionId); },
-    press: async (x, y) => {
+    /** `count` is which press of a double press this one is, as the system counts them. */
+    press: async (x, y, count = 1) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
-      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }, sessionId);
-      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }, sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: count }, sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: count }, sessionId);
     },
     drag: async ([x, y], [toX, toY]) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
@@ -160,11 +192,6 @@ export async function browser(options: { /** Takes any certificate, for a test's
       return begun;
     },
     console: () => logged.splice(0),
-    close: async () => {
-      const ended = new Promise((done) => chrome.once("exit", done));
-      chrome.kill();
-      await ended;
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    },
+    close: end,
   };
 }

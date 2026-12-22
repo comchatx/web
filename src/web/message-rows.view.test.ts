@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageRows, stopIcon, type MessageRowsPorts, type RowOf } from "./message-rows.js";
 import { QuoteBox } from "./quote-box.js";
+import type { FileCard } from "./file-uploads.js";
 import { markWords, QuotePick, selected, wordsIn } from "./quote-pick.js";
 import { opening, type Held, type Quote } from "./quote.js";
 import { text } from "./strings.js";
@@ -10,7 +11,7 @@ const EPOCH = "e".repeat(32);
 const TIME = new Date(2026, 8, 14, 10, 12).getTime();
 
 function rows(extra: Partial<MessageRowsPorts> = {}): { readonly rows: MessageRows; readonly ports: { [K in "quote" | "jump" | "copy" | "announce" | "cancel" | "sendNow"]: ReturnType<typeof vi.fn> }; readonly timers: (() => void)[] } {
-  const ports = { quote: vi.fn(), jump: vi.fn(), copy: vi.fn(), announce: vi.fn(), cancel: vi.fn(), sendNow: vi.fn() };
+  const ports = { quote: vi.fn(), jump: vi.fn(), copy: vi.fn(async () => true), announce: vi.fn(), cancel: vi.fn(), sendNow: vi.fn() };
   const timers: (() => void)[] = [];
   return { rows: new MessageRows({ say: (key, values) => text("en", key, values), clock: () => "10:12", fullDate: () => "Sep 14, 2026, 10:12", said: () => ({ when: "Mon, Sep 14, 10:12" }), saidFar: async () => undefined, grew: () => undefined, later: (_, then) => { timers.push(then); }, ...ports, ...extra }), ports, timers };
 }
@@ -162,16 +163,28 @@ describe("the row under a message", () => {
     expect(row.querySelector<HTMLButtonElement>("button")!.tabIndex).toBe(0);
   });
 
-  it("copies the message's words, says Copied to the eye and to a screen reader, and goes back to Copy after a moment", () => {
+  it("copies the message's words, says Copied to the eye and to a screen reader, and goes back to Copy after a moment", async () => {
     const { rows: drawn, ports, timers } = rows();
     const copy = drawn.under(cxs()).querySelector<HTMLButtonElement>("button")!;
     copy.click();
+    await Promise.resolve();
     expect(ports.copy).toHaveBeenCalledWith("412 units are available.");
     expect([copy.getAttribute("aria-label"), tipOf(copy)[1]]).toEqual(["Copied", "Copied"]);
     expect(ports.announce).toHaveBeenLastCalledWith("Copied");
     timers.forEach((then) => then());
     expect([copy.getAttribute("aria-label"), tipOf(copy)[1]]).toEqual(["Copy", "Copy"]);
     expect(ports.announce).toHaveBeenLastCalledWith("");
+  });
+
+  it("keeps Copy as it was when the browser refuses the clipboard: no Copied to the eye or to a screen reader", async () => {
+    const { rows: drawn, ports, timers } = rows({ copy: async () => false });
+    const copy = drawn.under(cxs()).querySelector<HTMLButtonElement>("button")!;
+    copy.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([copy.getAttribute("aria-label"), tipOf(copy)[1]]).toEqual(["Copy", "Copy"]);
+    expect(ports.announce).not.toHaveBeenCalled();
+    expect(timers).toEqual([]);
   });
 
   it("is one Tab stop per message: the arrow keys move between Quote and Copy, and the stop follows the focus", () => {
@@ -300,6 +313,38 @@ describe("the quotes waiting in the message box", () => {
     held.draw();
     expect(document.activeElement).toBe(removes()[1]);
     expect(removes()[1]!.isConnected).toBe(true);
+  });
+
+  it.each(["a pointer", "Space"])("removes a quote by a press of %s held while the page draws again: the control pressed is the one let go", (by) => {
+    const { box: held } = box();
+    held.add(YOURS); held.add(CXS);
+    const pressed = held.element.querySelector<HTMLButtonElement>(".remove")!;
+    if (by === "Space") pressed.focus();
+    for (let drawn = 0; drawn < 3; drawn += 1) held.draw();
+    expect([pressed.isConnected, held.element.querySelector(".remove") === pressed]).toEqual([true, true]);
+    pressed.click();
+    expect(held.quotes.map((quote) => quote.words)).toEqual([CXS.words]);
+    expect(held.element.querySelectorAll(".quote-card")).toHaveLength(1);
+  });
+
+  it("writes how far a file has gone up on the card it has, its remove control and a quote's held through it, and draws a card whose state changes", () => {
+    const draft = document.createElement("textarea");
+    let file: FileCard = { id: "f1", name: "costs.csv", size: 100, image: undefined, state: "uploading", received: 10, saved: undefined };
+    const held = new QuoteBox({ say: (key, values) => text("en", key, values), when: () => "", draft, changed: () => {}, files: { cards: () => [file], remove: () => {}, retry: () => {} } as never });
+    document.body.append(held.element, draft);
+    held.add(YOURS);
+    const controls = [...held.element.querySelectorAll(".remove")];
+    const said = (): string => held.element.querySelector(".file-said")!.textContent!;
+    const before = said();
+    file = { ...file, received: 60 };
+    held.draw();
+    expect([before, said()]).toEqual([before, before.replace("10", "60")]);
+    expect(said()).not.toBe(before);
+    expect([...held.element.querySelectorAll(".remove")]).toEqual(controls);
+    expect([...held.element.querySelectorAll(".remove")].every((one, at) => one === controls[at])).toBe(true);
+    file = { ...file, state: "failed" };
+    held.draw();
+    expect(held.element.querySelector(".file-card.failed .retry")).not.toBeNull();
   });
 
   it("is no room at all until a quote joins, then a card each with the words, when they were said, and a way out", () => {
@@ -510,6 +555,24 @@ describe("Quote on a selection", () => {
     expect(pick.element.hidden).toBe(false);
   });
 
+  it("does not appear while a pointer is down, at the top line of the view or anywhere, and is there once it is let go; a selection made with no pointer floats it", () => {
+    const { pick, scroller } = page();
+    const press = (type: string, on: Element, button = 0): void => { on.dispatchEvent(new MouseEvent(type, { bubbles: true, button })); };
+    Range.prototype.getClientRects = function (): DOMRectList { return [new DOMRect(40, 0, 200, 20)] as unknown as DOMRectList; };
+    press("pointerdown", scroller);
+    for (const change of ["selectionchange", "scroll"]) (change === "scroll" ? scroller : document).dispatchEvent(new Event(change));
+    expect(pick.element.hidden).toBe(true);
+    press("pointerup", scroller);
+    expect(pick.element.hidden).toBe(false);
+    // The control's own press finds it as it stood, and a press that opens a menu, whose end may never be told, holds nothing back.
+    press("pointerdown", pick.element);
+    expect(pick.element.hidden).toBe(false);
+    press("pointercancel", pick.element);
+    press("pointerdown", scroller, 2);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(pick.element.hidden).toBe(false);
+  });
+
   it("goes on Escape, when the selection goes, and when the selected words scroll out of the conversation's view", () => {
     const first = page();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -534,5 +597,33 @@ describe("an answers' message the board once sent, from history", () => {
     const drawn = article(rows().rows.board(pairs));
     expect([drawn.querySelectorAll("button").length, [...drawn.querySelectorAll("div.quote-ref")].map((ref) => [ref.querySelector(".excerpt")!.textContent, ref.querySelector(".when")?.textContent])]).toEqual([0, [["Lower the price", "10:12"], ["Which colour?", undefined]]]);
     expect([...drawn.querySelectorAll(".board-sent-pair > p")].map((one) => one.textContent)).toEqual(["Go ahead.", "Blue"]);
+  });
+});
+
+describe("Retry under the answer that ended the last turn", () => {
+  it("stands after Copy and before the time, its row shown, named and tipped Try again in English and 重试 in Chinese, and one press sends once", () => {
+    const { rows: drawn } = rows();
+    const again = vi.fn();
+    const row = drawn.under(cxs({ again }));
+    article(row);
+    expect([row.className, labels(row)]).toEqual(["actions answer-actions again", ["Copy", "Try again", "10:12"]]);
+    const button = row.querySelector<HTMLButtonElement>("button.again")!;
+    expect([tipOf(button), button.tabIndex, row.querySelector<HTMLButtonElement>("button.copy")!.tabIndex]).toEqual([["true", "Try again"], -1, 0]);
+    button.click();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    expect(again).toHaveBeenCalledTimes(1);
+    const zh = new MessageRows({ ...drawn.ports, say: (key, values) => text("zh", key, values) }).under(cxs({ again }));
+    expect(zh.querySelector("button.again")!.getAttribute("aria-label")).toBe("重试");
+  });
+
+  it("stands first, the row's one Tab stop, under an answer that wrote no words, with no Copy", () => {
+    const row = rows().rows.under(cxs({ again: vi.fn(), bare: true }));
+    article(row);
+    expect([labels(row), row.querySelector<HTMLButtonElement>("button.again")!.tabIndex, row.querySelector("button.copy")]).toEqual([["Try again", "10:12"], 0, null]);
+  });
+
+  it("leaves an answer's row as it was without it: Copy and the time, shown on hover", () => {
+    const row = rows().rows.under(cxs());
+    expect([row.className, labels(row)]).toEqual(["actions answer-actions", ["Copy", "10:12"]]);
   });
 });

@@ -18,7 +18,7 @@ async function mounted(): Promise<{ readonly cx: ReturnType<typeof CxCharacter.m
 describe("cx's animation", () => {
   it("draws a glyph for each reason a start is refused today, and knows no reason the month's box time once gave", async () => {
     const page = await mounted();
-    expect(CxCharacter.REASONS).toEqual(["balance", "seats", "unreachable", "failed"]);
+    expect(CxCharacter.REASONS).toEqual(["balance", "unreachable", "failed"]);
     expect(() => page.cx.scene!.update({ reason: "time" as never })).toThrow(/unknown reason time/);
     page.cx.destroy();
   });
@@ -91,6 +91,20 @@ describe("cx's scene, as the page's corner needs it", () => {
     page.cx.destroy();
   });
 
+  it("lands cx where it was sent within a second and a frame on a page painted once a second, its hop held a quarter second at most", async () => {
+    const page = await held();
+    vi.stubGlobal("requestAnimationFrame", (then: FrameRequestCallback): number => setTimeout(() => then(performance.now()), 1000) as unknown as number);
+    const svg = page.slot.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 400, top: 700, right: 498, bottom: 740, width: 98, height: 40, x: 400, y: 700, toJSON: () => ({}) });
+    const landed = vi.fn();
+    page.cx.scene!.goTo({ left: 100, top: 200, width: 40, height: 27 }, landed);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(landed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(landed).toHaveBeenCalledTimes(1);
+    page.cx.destroy();
+  });
+
   it("holds cx at a place it was sent to, where the stream's margin does not move it, lands it there and sends it home only when asked", async () => {
     const page = await held();
     const svg = page.slot.querySelector("svg")!;
@@ -144,6 +158,30 @@ describe("cx's greeting, as the sign-up survey's first page opens on it", () => 
     const { cx, frames } = greeting("still");
     await vi.advanceTimersByTimeAsync(5_000);
     expect([cx.state, frames(), cx.element.getAttribute("aria-hidden")]).toEqual(["greeting", 0, "true"]);
+    cx.destroy();
+  });
+});
+
+describe("cx's blend between two poses", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+  it("draws a frame dated before the blend began at the blend's start, never past the pose it leaves: a busy page sends such frames", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    // A frame's time is when the browser began the frame, which a page busy for seconds can date before what it did in between.
+    let late = 0;
+    vi.stubGlobal("requestAnimationFrame", (then: FrameRequestCallback): number => setTimeout(() => then(performance.now() - late), 16) as unknown as number);
+    vi.stubGlobal("cancelAnimationFrame", (frame: number): void => { clearTimeout(frame); });
+    const slot = document.createElement("span");
+    document.body.append(slot);
+    const cx = CxCharacter.mount(slot, { size: 30, state: "ready", scene: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const widest = (): number => Math.max(...[...cx.element.querySelectorAll("path, line, circle, ellipse, rect, g")].flatMap((one) => ["d", "x1", "x2", "y1", "y2", "cx", "cy", "x", "y", "transform"]
+      .flatMap((name) => (one.getAttribute(name) ?? "").match(/-?\d+(\.\d+)?/g) ?? []).map((n) => Math.abs(Number(n)))));
+    const settled = widest();
+    late = 2_000;
+    cx.set("analysing");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(widest()).toBeLessThan(Math.max(settled * 3, 500));
     cx.destroy();
   });
 });

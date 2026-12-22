@@ -55,7 +55,7 @@ export type WaitingEntry =
    */
   | ({ readonly id: string; readonly op: "board"; readonly person: string } & BoardMark)
   /**
-   * The seller chose pi's thinking level: the box sets it on a running pi and writes it as the tenant's default, as a pick its model.
+   * The seller chose pi's thinking level: the box sets it on a running pi and writes it as the person's default, as a pick its model.
    * `person` names whose pi takes it, as a pick's does; one written before a box held a session per person names none.
    */
   | { readonly id: string; readonly op: "thinking"; readonly level: ThinkingLevel; readonly person?: string }
@@ -95,13 +95,15 @@ export function readBoardMark(value: Readonly<Record<string, unknown>>): BoardMa
   return typeof answer === "string" && answer.trim() !== "" && answer.length <= BOARD_ANSWER_CHARS && answer.isWellFormed() && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(answer) ? { file, modified, done, answer } : undefined;
 }
 
-/** The reason of a pick's end when pi took the model and the tenant's default was not written: this session is on the model, a new chat is not. */
+/** The reason of a pick's end when pi took the model and the person's default was not written: this session is on the model, a new chat is not. */
 export const DEFAULT_UNWRITTEN = "default_unwritten";
 /**
  * How the box ended an entry: done, with whether anything changed — for a board click that moved a file, the moved file's key as the box
  * read it (`moved`) — or not done, with the box's reason and pi's words where it gave any.
  */
-export type EntryEnd = { readonly id: string; readonly ok: true; readonly changed?: boolean; readonly moved?: { readonly modified: number; readonly name: string } } | { readonly id: string; readonly ok: false; readonly reason: string; readonly detail?: string };
+/** `listed` is what the list holds for a change's package once it ended, as a list row, or `null` where it is gone. */
+export type EndRow = Readonly<Record<string, unknown>> & { readonly source: string };
+export type EntryEnd = { readonly id: string; readonly ok: true; readonly changed?: boolean; readonly moved?: { readonly modified: number; readonly name: string }; readonly listed?: EndRow | null } | { readonly id: string; readonly ok: false; readonly reason: string; readonly detail?: string };
 
 /**
  * The row's waiting entries as handed to a box: `wait` asks for the answer once the box has run what it can run now. `withdraw` names
@@ -126,7 +128,7 @@ export { entryTime };
 /** An entry as stored or handed, or nothing when it breaks the shape. */
 export function readWaitingEntry(value: unknown): WaitingEntry | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { id, op, source, provider, modelId, series, person, file, modified, done, answer, level, on } = value as Record<string, unknown>;
+  const { id, op, source, provider, modelId, series, follow, person, file, modified, done, answer, level, on } = value as Record<string, unknown>;
   if (typeof id !== "string" || !ENTRY_ID.test(id)) return undefined;
   if (op === "thinking") {
     if (!isThinkingLevel(level) || (person !== undefined && (typeof person !== "string" || !PERSON.test(person)))) return undefined;
@@ -139,7 +141,7 @@ export function readWaitingEntry(value: unknown): WaitingEntry | undefined {
     return typeof person === "string" && PERSON.test(person) && mark !== undefined ? { id, op, person, ...mark } : undefined;
   }
   if (op === "model") {
-    const pick = readPendingPick({ provider, ...(modelId === undefined ? {} : { modelId }), ...(series === undefined ? {} : { series }) });
+    const pick = readPendingPick({ provider, ...(modelId === undefined ? {} : { modelId }), ...(series === undefined ? {} : { series }), ...(follow === undefined ? {} : { follow }) });
     if (pick === undefined || (person !== undefined && (typeof person !== "string" || !PERSON.test(person)))) return undefined;
     return { id, op, ...(person === undefined ? {} : { person }), ...pick };
   }
@@ -196,7 +198,9 @@ export function readEntriesAnswer(body: unknown): EntriesAnswer | undefined {
     if (typeof end["id"] !== "string" || !ENTRY_ID.test(end["id"])) return [];
     const moved = end["moved"] as Record<string, unknown> | null | undefined;
     const key = typeof moved === "object" && moved !== null && entryTime(moved["modified"]) && typeof moved["name"] === "string" && ENTRY_FILE.test(moved["name"]) ? { modified: moved["modified"], name: moved["name"] } : undefined;
-    if (end["ok"] === true) return [{ id: end["id"], ok: true, ...(typeof end["changed"] === "boolean" ? { changed: end["changed"] } : {}), ...(key === undefined ? {} : { moved: key }) }];
+    const row = end["listed"];
+    const listed = row === null ? null : typeof row === "object" && !Array.isArray(row) && typeof (row as Record<string, unknown>)["source"] === "string" ? row as EndRow : undefined;
+    if (end["ok"] === true) return [{ id: end["id"], ok: true, ...(typeof end["changed"] === "boolean" ? { changed: end["changed"] } : {}), ...(key === undefined ? {} : { moved: key }), ...(listed === undefined ? {} : { listed }) }];
     const detail = text(end["detail"], 2_000);
     return end["ok"] === false ? [{ id: end["id"], ok: false, reason: text(end["reason"], 200) ?? "failed", ...(detail === undefined ? {} : { detail }) }] : [];
   });

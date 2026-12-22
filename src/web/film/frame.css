@@ -1,0 +1,68 @@
+/* The film frame: what a plugin's film is drawn on in the feature card. The platform puts this file and frame.js ahead of a film when it
+   assembles the film's frame on the second site, as it puts the ready-made elements ahead of a board's page; the film adds what it
+   shows and nothing of what is here. It is the login page's picture (site/www/assets/css/sign-in.css: .art-window and .art-bar, and the
+   clock in sign-in.js) taken out as files of their own, so every film runs in one window by one clock and none copies them.
+
+   A window that does not move, as on the official site (ruled 2026-12-10), and only what is in it changes; the cards lie in it by a
+   fine edge, with no shadow.
+
+   A film is a page of its own: <html> is the frame and <body> is the drawing. frame.js puts the window first in the body, and the
+   film puts its stage (.film-stage) after it. The card frames that page in a box of the frame's ratio at the card's width, and the
+   film fills it. */
+
+/* 1. The ratio: 9 by 8 wherever a film is shown (ruled 2026-12-09); the size follows the width of the place. */
+:root { --film-w: 9; --film-h: 8; }
+.film-box { display: block; width: 100%; aspect-ratio: var(--film-w) / var(--film-h); border: 0; border-radius: var(--radius-large); overflow: hidden; pointer-events: none; }
+
+/* 2. Round the window: nothing. The card's cover draws the ground and the login page's lines round the film (app.css .fd-cover), so
+      the lines run unbroken round it. */
+html.film { height: 100%; }
+html.film > body { position: relative; width: min(100vw, 100vh * var(--film-w) / var(--film-h)); aspect-ratio: var(--film-w) / var(--film-h); margin: 0 auto; overflow: hidden; container: film / size; }
+
+/* 3. One size. Every size in a film is a multiple of --film-u, which is 12px when the frame is 557px wide and stops at 8px on
+      the narrowest frames (sign-in.css .art: max(8px, 100cqw * 12 / 557)), so a film scales as one drawing. It is a length the
+      browser works out once, at the stage, so a multiple of it means the same at any depth of the drawing.
+      Three steps a film draws by: a word is 1.5 units, and no word is smaller, so in the narrowest card, where the unit rests on its
+      floor, the smallest word is the theme's smallest, 12px; the largest numeral is 3 units; a card's corner is 1 unit, the theme's
+      --radius-large at 557 (sign-in.css: "1em is --radius-large"). */
+@property --film-u { syntax: "<length>"; inherits: true; initial-value: 12px; }
+.film-stage {
+  position: absolute; inset: 0; --film-u: max(8px, 100cqw * 12 / 557); --film-top: 0px;
+  --film-word: calc(var(--film-u) * 1.5); --film-figure: calc(var(--film-u) * 3); --film-corner: var(--film-u);
+  font: var(--weight-regular) var(--film-word) / var(--leading-tight) var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  /* 5. What changes is only what is in the window: it fades in over .4s as a film begins and out over .4s as it ends (sign-in.js
+        render: --fade, which the login picture gives each example in its window). The window does not fade or move. */
+  opacity: var(--fade, 1);
+}
+
+/* 4. The window, the login picture's (sign-in.css .art-window and .art-bar): the ground, an edge of one line in the colour the theme
+      gives the outline of what lies over a page, a corner of one unit, and a bar 2.5 units high in the frame's colours with three
+      dots and no words. It stands 3cqw inside the frame. What the film shows stands in it, under its bar, in the frame's unit, so
+      every size is as on the frame. It is a picture, so a screen reader passes it by. */
+html.film > body > .film-window {
+  --film-u: max(8px, 100cqw * 12 / 557);
+  position: absolute; inset: 3cqw; display: flex; flex-direction: column; border-radius: var(--film-u); background: var(--ground); box-shadow: 0 0 0 1px var(--float-edge); overflow: hidden;
+}
+.film-window-bar { display: flex; flex: none; align-items: center; gap: calc(var(--film-u) / 2); height: calc(var(--film-u) * 2.5); box-sizing: border-box; padding: 0 var(--film-u); border-bottom: 1px solid var(--frame-line); background: var(--frame); }
+.film-window-bar i { width: calc(var(--film-u) * 0.667); height: calc(var(--film-u) * 0.667); border-radius: 50%; background: var(--line); }
+html.film > body > .film-window ~ .film-stage { inset: calc(3cqw + max(8px, 100cqw * 12 / 557) * 2.5) 3cqw 3cqw; }
+
+/* In the feature card's three boxes (454, 340 and 270 px wide, at 1,280, 390 and 320 px windows) the window is the box: it fills it, its corner is the box's, its edge is drawn just inside the box's edge, and it takes no room from what the film
+   shows, for the unit rests on its floor there and the words cannot get smaller. The card's close key (main's: 28 px, 6 px in from
+   the box's top and right) stands over the window's top right, so the bar there is 41 px high, the key's 28 px with 6 px above and
+   below it and the bar's line under that: the key stands wholly on the bar, at its right end and centred on its height, as the login
+   picture holds its three dots on its bar. --film-top is where
+   the room under the bar begins on the stage; a film starts what it shows there. */
+@container film (max-width: 460px) {
+  html.film > body > .film-window { inset: 0; border-radius: var(--radius-large); box-shadow: none; }
+  html.film > body > .film-window::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--float-edge); pointer-events: none; }
+  html.film > body > .film-window > .film-window-bar { height: 41px; }
+  html.film > body > .film-window ~ .film-stage { inset: 0; --film-top: 41px; }
+}
+
+/* 6. What a film draws with. The theme's colours by their jobs and no other colour; the theme's face and weights. A card lies in the
+      window as what lies on the login picture's window does (.art-knock and .art-card): by an edge of one line in the outline's
+      colour, and no shadow. What dims a film under a card that asks is the theme's --scrim. */
+.film-card { position: absolute; box-sizing: border-box; border-radius: var(--film-corner); background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); }
+.film-scrim { position: absolute; inset: 0; background: var(--scrim); }
+.film-stage [hidden] { display: none; }

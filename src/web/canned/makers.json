@@ -445,11 +445,6 @@
     "logo": "liquid"
    }
   },
-  "@comchatx/card-nex-agi": {
-   "name": "Nex AGI",
-   "section": "models",
-   "cardId": "nex-agi"
-  },
   "@comchatx/card-nvidia": {
    "name": "NVIDIA",
    "section": "models",
@@ -546,11 +541,6 @@
    "name": "Thinking Machines Lab",
    "section": "models",
    "cardId": "thinkingmachines"
-  },
-  "@comchatx/card-unbiased": {
-   "name": "Unbiased",
-   "section": "models",
-   "cardId": "unbiased"
   },
   "@comchatx/card-upstage": {
    "name": "Upstage",

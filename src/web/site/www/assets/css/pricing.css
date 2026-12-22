@@ -44,10 +44,11 @@
 /* The trial is the account's, not a plan's: one line over the cards, with its way in. */
 .trial { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px 24px; margin-top: 48px; text-align: center; }
 .trial-words { color: var(--ink); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
-/* Two cards, each as wide as one of three on a wide window. */
-.plans { margin: 32px auto 0; max-width: 54rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(8, auto); column-gap: 2rem; }
+/* Three cards, each 26rem on a window wide enough for them, as two were. Each card's nine parts share the row's lines, so prices,
+   keys and lists stand level; a card without a line under its name keeps the part empty. */
+.plans { margin: 32px auto 0; max-width: 82rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(9, auto); column-gap: 2rem; }
 .plan {
-  display: grid; grid-row: span 8; grid-template-rows: subgrid; align-content: start; padding: 32px; border-radius: var(--radius-large); background: var(--raised);
+  display: grid; grid-row: span 9; grid-template-rows: subgrid; align-content: start; padding: 32px; border-radius: var(--radius-large); background: var(--raised);
   border: 1px solid var(--line);
 }
 .plan-icon { width: 44px; height: 44px; margin-bottom: 28px; color: var(--ink); }
@@ -62,10 +63,10 @@
 /* Chinese may break between any two characters, so pretty wrapping splits a word such as 余额 to lengthen a short last
    line. The Chinese note and trial line wrap plainly, and keep their last clause whole instead. */
 :is(.plan-note, .trial-words):lang(zh) { text-wrap: wrap; }
+/* The line under a plan's name says who it is for, and keeps close to the name as the note keeps to the price. */
+.plan-name + .plan-note { margin: -12px 0 16px; }
 :is(.plan, .trial) .btn { height: 40px; font-size: 1rem; }
 .plan-fine { margin-top: 8px; min-height: 16px; color: var(--quiet); font-size: .75rem; line-height: 1.33; text-align: center; }
-/* Claude prints a line under the plan buttons on its home and login pages, and none on its pricing page. */
-[data-page="pricing"] .plan-fine { display: none; }
 .plan-rule { height: 1px; margin: 24px 0; background: var(--line); border: 0; }
 .plan-lead { margin-bottom: 8px; font-size: 1rem; font-weight: var(--weight-strong); line-height: 1.5; }
 .plan-list + .plan-lead { margin-top: 24px; }
@@ -75,6 +76,8 @@
 /* The product's tick, drawn as the product draws its icons, centred on the first line. */
 .plan-list svg { width: 16px; height: 16px; margin-top: 4px; color: var(--ink); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 :lang(zh) .plan-list li { line-height: 1.7; }
+/* An English phrase a list line keeps whole wraps on a window under 360, where it would run past its card; a Chinese one moves down whole. */
+@media (max-width: 359px) { :lang(en) .plan-list .nowrap { white-space: normal; } }
 :lang(zh) .plan-list svg { margin-top: 5px; }
 .footnote { margin-top: 32px; color: var(--quiet); font-size: .75rem; line-height: 1.6; text-align: center; text-wrap: pretty; }
 .footnote a { text-underline-offset: 3px; }
@@ -108,8 +111,9 @@
 .pricing-hero h1 { font-size: var(--display-2); font-weight: var(--weight-strong); line-height: 1.1; text-align: center; }
 :lang(zh) .pricing-hero h1 { letter-spacing: .02em; }
 .compare { margin-top: 56px; }
-.compare-head { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: var(--compare-cols); align-items: start; gap: 16px; padding: 16px 0; background: var(--ground); border-bottom: 1px solid var(--line); }
-:root { --compare-cols: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr)); }
+/* The head is inset as a row is, so each plan's name stands over the centre of its marks. */
+.compare-head { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: var(--compare-cols); align-items: start; gap: 16px; padding: 16px 8px; background: var(--ground); border-bottom: 1px solid var(--line); }
+:root { --compare-cols: minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)); }
 /* The search, in the colours of the product's plugin search and with its icon. */
 .compare-search { align-self: center; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--hover); color: var(--quiet); }
 .compare-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -119,7 +123,10 @@
 .compare-search:focus-within { outline: 2px solid var(--act); outline-offset: 2px; }
 .compare-plan { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .compare-plan b { font-size: 1.125rem; font-weight: var(--weight-strong); line-height: 1.2; }
-.compare-plan .btn-xs { height: 24px; }
+/* A key keeps 24px and its type, and where its column is narrower than its words they take a second line, between words. */
+.compare-plan .btn-xs { height: auto; min-height: 24px; max-width: 100%; padding-block: 4px; text-align: center; white-space: normal; }
+/* A Chinese head breaks only at its spaces, as an English one does between its words, so no character stands alone. */
+.compare-plan b:lang(zh) { word-break: keep-all; }
 .compare-group { border-bottom: 1px solid var(--line); }
 /* A group's name heads its rows at Claude's size for it, at the strong weight, the heaviest any Chinese system face draws. */
 .compare-group-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 22px 8px; border: 0; background: none; color: var(--ink); font-size: var(--headline-5); font-weight: var(--weight-strong); line-height: 1.3; text-align: left; }
@@ -139,6 +146,10 @@
 .compare-cell .no { width: 12px; height: 12px; color: var(--quiet); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 /* A cell's words wrap as one line of text, so a held phrase stays whole inside it. */
 .compare-cell .chip { display: inline-block; height: auto; min-height: 20px; padding: 4px 8px; white-space: normal; font-size: inherit; line-height: 1.3; font-weight: var(--weight-regular); color: var(--ink); }
+/* A held phrase goes to the next line whole, and breaks between its words only where its column is narrower than it; a cell's box
+   is never wider than its column. */
+.compare-cell .chip { max-width: 100%; }
+.compare-cell .nowrap { display: inline-block; max-width: 100%; white-space: normal; }
 /* A term that does not apply is a bare dash, not a chip, so it cannot pass for the minus that folds a group. */
 .compare-cell .na { color: var(--quiet); font-size: .875rem; line-height: 1; }
 .info { position: relative; display: inline-flex; }
@@ -159,19 +170,33 @@
 .compare-empty[hidden] { display: none; }
 /* Claude's narrow table: no search, the plans in equal columns, each feature's name on a line of its own above its marks. */
 @media (max-width: 767px) {
-  :root { --compare-cols: repeat(3, minmax(0, 1fr)); }
+  :root { --compare-cols: repeat(4, minmax(0, 1fr)); }
   .compare-head { gap: 6px; }
   .compare-search { display: none; }
   .compare-row { row-gap: 14px; column-gap: 6px; padding: 16px 8px; }
   .compare-row > :first-child { grid-column: 1 / -1; }
   .compare-group-head { padding-inline: 16px 8px; }
-  .compare-plan b { font-size: 1rem; }
   .compare-plan .btn-xs { display: none; }
-  /* Three plan columns of a phone are too narrow for a cell's phrase at the body's size; they keep Claude's narrow size. */
-  .compare-cell .chip { font-size: .75rem; padding: 2px 6px; }
+  /* Four plan heads at 16px do not fit a phone; at 14px, Claude's four-column size, the long ones break at their soft hyphen. */
+  .compare-plan b { font-size: .875rem; hyphens: manual; }
+  /* Four plan columns inside the page's margins leave a cell 60px at 390, which breaks words inside; the table takes the
+     window's width, 8px from each edge, with narrower insets. A cell's words keep Claude's narrow size. */
+  .compare { margin-inline: calc(8px - var(--container-margin)); }
+  .compare-head, .compare-row { padding-inline: 4px; }
+  .compare-cell .chip { font-size: .75rem; padding: 2px 3px; }
+  /* On a phone a word wider than its column, such as ComChatX's at 320, breaks inside too. */
+  .compare-cell .chip { overflow-wrap: break-word; }
   .compare-row > :first-child { position: relative; }
   .info { position: static; }
   .info [role="tooltip"] { left: 0; right: 0; bottom: calc(100% - 4px); width: auto; }
+}
+/* From 768 the heads are two rows, the names and then the keys: the three plans' heads share them, so where a name or a key takes two
+   lines the names stand level and the keys stand level under the tallest name, 6px below it. The first head, no plan and no key,
+   spans both rows and sets neither, so a name of two lines there moves no key. */
+@media (min-width: 768px) {
+  .compare-head { grid-template-rows: auto 1fr; row-gap: 6px; }
+  .compare-search, .compare-plan { grid-row: span 2; }
+  .compare-plan:has(> .btn) { display: grid; grid-template-rows: subgrid; align-items: start; justify-items: center; }
 }
 /* The FAQ follows the compare table without a gap of its own; with no table built, it keeps its own. */
 #compare + #faq { padding-top: 0; }

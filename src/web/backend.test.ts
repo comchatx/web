@@ -21,7 +21,7 @@ describe("what the world behind the pages offers", () => {
   it("has every switch on where every page is drawn, and at the first release only those a route stands behind", () => {
     expect(Object.values(EVERYTHING).every((on) => on)).toBe(true);
     expect(Object.keys(FIRST_RELEASE).sort()).toEqual(Object.keys(EVERYTHING).sort());
-    expect(Object.entries(FIRST_RELEASE).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["bringYourOwn", "bundles", "modelPlugins", "sourceKeys", "sourceSettings", "vendorTicks"]);
+    expect(Object.entries(FIRST_RELEASE).filter(([, on]) => on)).toEqual([]);
   });
 });
 

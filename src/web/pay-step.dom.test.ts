@@ -89,6 +89,54 @@ it("covers the road's column a card stands in, keeps it once paid while the page
   }
 });
 
+const saved = { id: "card-2", brand: "mastercard", last4: "4444", exp_month: 1, exp_year: 2029, default: true };
+
+it("draws the saved card as one row: its network's mark, four dots and the last digits heard as the card's words, and a pencil named for it, with no choice of cards", async () => {
+  const home = h("div", {});
+  document.body.append(home);
+  await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+  const row = home.querySelector<HTMLElement>(".sw-card-saved")!;
+  const shown = row.querySelector(".sw-card-number")!;
+  const pencil = row.querySelector<HTMLButtonElement>("[data-key='card-edit']")!;
+  expect([row.querySelector(".sw-card-mark")?.getAttribute("data-brand"), row.querySelector(".sw-card-mark")?.getAttribute("aria-hidden"),
+    [...shown.children].map((one) => [one.getAttribute("aria-hidden"), one.className, one.textContent]),
+    pencil.classList.contains("f-icon"), pencil.getAttribute("aria-label"), pencil.textContent, pencil.querySelector("svg")?.getAttribute("aria-hidden")])
+    .toEqual(["mastercard", "true", [["true", "", "\u2022\u2022\u2022\u2022 4444"], [null, "sw-card-read", "Mastercard 尾号 4444"]], true, "更新 Mastercard 尾号 4444", "", "true"]);
+  expect([home.querySelector("input[type='radio']"), home.querySelector("[role='radiogroup']"), home.querySelector<HTMLElement>(".sw-card-box")!.hidden, (document.activeElement as HTMLElement).dataset["key"]])
+    .toEqual([null, null, true, "card-edit"]);
+});
+
+it("pays with the saved card from its row, and the pencil swaps the row for the provider's fields, the keyboard on them, which pay with another card", async () => {
+  const paid: (string | undefined)[] = [];
+  for (const edit of [false, true]) {
+    const home = h("div", {});
+    document.body.append(home);
+    const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+    (at.form as { pay: PayForm["pay"] }).pay = async (card) => { paid.push(card); return { state: "paid" }; };
+    if (edit) {
+      home.querySelector<HTMLButtonElement>("[data-key='card-edit']")!.click();
+      await flush();
+      expect([home.querySelector<HTMLElement>(".sw-card-saved")!.hidden, home.querySelector<HTMLElement>(".sw-card-box")!.hidden, (document.activeElement as HTMLElement).dataset["key"]]).toEqual([true, false, "card-box"]);
+    }
+    at.yes.click();
+    await flush();
+    document.body.replaceChildren();
+  }
+  expect(paid).toEqual(["card-2", undefined]);
+});
+
+it("says a declined saved card on its pencil, which takes the keyboard back", async () => {
+  const home = h("div", {});
+  document.body.append(home);
+  const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+  at.yes.click();
+  await flush();
+  at.answer({ state: "refused", code: "card_declined" });
+  await flush();
+  const pencil = home.querySelector<HTMLButtonElement>("[data-key='card-edit']")!;
+  expect([pencil.getAttribute("aria-describedby"), home.querySelector<HTMLElement>("#sw-card-bad")!.hidden, document.activeElement === pencil]).toEqual(["sw-card-bad", false, true]);
+});
+
 it("draws no cover for a card being saved: the press says 正在处理… as before", async () => {
   const home = h("div", {});
   document.body.append(home);
@@ -102,4 +150,20 @@ it("breathes the cover's shapes and turns its ring, and stills both under reduce
   const css = readFileSync(join(process.cwd(), "src/web/site/forms.css"), "utf8");
   const still = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([^{}]*)\{ animation: none; \}/g)].map((m) => m[1] ?? "").join(",");
   for (const one of [".f-spin", ".f-cover-bar", ".f-cover-box"]) expect(still, one).toContain(one);
+});
+
+it("keeps the fields' shape in the box until the provider says its fields are ready, the provider's frame unseen beside it, then the shape goes", async () => {
+  const home = h("div", {});
+  document.body.append(home);
+  let ready: () => void = () => undefined;
+  const fields = h("p", { class: "provider-fields" }, "fields");
+  const form: PayForm = { total: { text: "$20.00", minor: 2000 }, mount: (box) => new Promise<void>((done) => { box.replaceChildren(fields); ready = done; }), pay: async () => ({ state: "paid" }) };
+  const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text("zh", key, values);
+  const holder = cardForm({ kind: "card", host: home, pressing: () => undefined }, say, async () => form, { secret: Promise.resolve("s"), pays: true, done: () => undefined });
+  await flush();
+  const box = holder.querySelector<HTMLElement>(".sw-card-box")!;
+  const waiting = [box.querySelector(".f-sk") !== null, box.querySelector(".sw-card-frame")?.classList.contains("is-waiting"), box.querySelector(".sw-card-frame")?.contains(fields)];
+  ready();
+  await flush();
+  expect([waiting, [box.querySelector(".f-sk") !== null, box.querySelector(".sw-card-frame")?.classList.contains("is-waiting"), box.contains(fields)]]).toEqual([[true, true, true], [false, false, true]]);
 });

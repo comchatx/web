@@ -4,7 +4,7 @@ import { FIRST_RELEASE, type Backend, type Me, type Package } from "./backend.js
 import { CATALOGUE, OFFICIAL, OURS } from "./canned-catalogue.js";
 import { catalogueWith, withRecords } from "./catalogue.js";
 import { PlatformBackend } from "./platform-backend.js";
-import { REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
+import { REREAD_MS } from "./plugins-clicks.js";
 import { PluginsPage } from "./plugins-page.js";
 import { clickStub } from "./plugins-test-kit.js";
 import { text, type StringKey } from "./strings.js";
@@ -45,6 +45,21 @@ const rows = (page: PluginsPage): readonly string[] => [...page.element.querySel
 const focused = (): string | null => document.activeElement?.getAttribute("data-focus") ?? null;
 const pressed = async (box: ReturnType<typeof clickStub>, sources: readonly string[]): Promise<void> => { for (const one of sources) await box.installPackage(one, true); };
 
+it("says on an empty Yours that what is installed could not be loaded where the model plugins' read failed, and Try again reads it again", async () => {
+  vi.useFakeTimers();
+  const { page, backend, say } = world();
+  let fails = true;
+  (backend as unknown as { modelPlugins: () => Promise<unknown> }).modelPlugins = async () => { if (fails) throw new Error("unreachable"); return []; };
+  await page.load();
+  await yours(page);
+  const empty = (): string => page.element.querySelector(".pl-body .pl-empty")?.textContent ?? "";
+  expect(empty()).toBe(`${say("pl.unread")}${say("pl.tryAgain")}`);
+  fails = false;
+  page.element.querySelector<HTMLButtonElement>(".pl-body .pl-empty button.pl-retry")!.click();
+  await settle();
+  expect(empty()).toBe(say("pl.noneYours"));
+});
+
 it("draws the queue first in Yours, before every shelf, its rows in the order the computer runs them and each where it stands", async () => {
   vi.useFakeTimers();
   const { box, page } = world([{ name: "pdf", version: "1.0.0", source: "npm:pdf", enabled: true } as Package]);
@@ -57,7 +72,7 @@ it("draws the queue first in Yours, before every shelf, its rows in the order th
   expect(rows(page)).toEqual(["Listing writer 正在安装", "Keyword planner 等待安装"]);
 });
 
-it("reads the list again when cx's answer ends, however long past the bound it ran, and draws a row that has landed no more", async () => {
+it("reads the list on while an install runs past four minutes, and again when cx's answer ends, and draws a row that has landed no more", async () => {
   vi.useFakeTimers();
   const { box, page } = world();
   const reads = vi.spyOn(box, "packages");
@@ -65,11 +80,11 @@ it("reads the list again when cx's answer ends, however long past the bound it r
   await page.load();
   await yours(page);
   expect(rows(page)).toEqual(["Keyword planner 正在安装"]);
-  // The answer runs past the bound: the page stops reading the list.
-  await vi.advanceTimersByTimeAsync(WAIT_BOUND_MS + 10 * REREAD_MS);
+  // The answer runs past four minutes: the page reads the list on.
+  await vi.advanceTimersByTimeAsync(4 * 60_000 + 10 * REREAD_MS);
   const idle = reads.mock.calls.length;
   await vi.advanceTimersByTimeAsync(10 * REREAD_MS);
-  expect(reads.mock.calls.length).toBe(idle);
+  expect(reads.mock.calls.length).toBeGreaterThan(idle);
   // Its end reads the list again, and the row stands where the computer has it.
   page.settled();
   await settle();
@@ -100,16 +115,79 @@ it("takes a waiting row back at 取消, says so to a screen reader alone, and gi
   expect(rows(page)).toEqual([`${pdf} 正在安装`]);
 });
 
-it("keeps a row the computer began before 取消 reached it, drawn as it runs, and the keyboard on it", async () => {
+it("reads the list again after a removal ends until it is the computer's own, so a plugin removed leaves 我的 though a kept list still named it", async () => {
+  vi.useFakeTimers();
+  const pkg = (name: string): Package => ({ name, version: "1.0.0", source: `npm:${name}`, about: { en: "", zh: "" }, description: { en: "", zh: "" } }) as unknown as Package;
+  const { box, page } = world([pkg("lw"), pkg("kp")]);
+  await page.load();
+  await yours(page);
+  const listed = (): boolean => page.element.querySelector('a.pl-row-link[href="#/plugins/p/lw"]') !== null;
+  expect(listed()).toBe(true);
+  await box.installPackage("npm:lw", false);
+  await page.load();
+  // The computer ends the removal; the platform's next answer is the list it kept, which still names the plugin.
+  box.release();
+  const after = box.world.list.packages;
+  box.world.list = { ...box.world.list, asleep: true, packages: [...after, pkg("lw")] };
+  await page.load();
+  expect(listed()).toBe(true);
+  box.world.list = { ...box.world.list, asleep: false, packages: after };
+  await vi.advanceTimersByTimeAsync(REREAD_MS);
+  await settle();
+  expect(listed()).toBe(false);
+});
+
+it("says a 取消 the platform could not take back in the page's toast, the row standing and the keyboard back on its 取消", async () => {
+  vi.useFakeTimers();
+  const { box, page, backend, say } = world();
+  await pressed(box, ["npm:pdf", "npm:lw"]);
+  await page.load();
+  await yours(page);
+  const before = rows(page);
+  backend.cancelClick.mockImplementationOnce(async () => { throw new Error("kept_unavailable"); });
+  page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:lw"]')!.click();
+  await settle();
+  expect([rows(page), focused(), page.element.querySelector(".pl-toast")?.textContent ?? ""]).toEqual([before, "cancel install npm:lw", say("pl.toastNotDone")]);
+});
+
+it("turns 取消 where it stood while its take-back is out, taking no second press, and the row goes once the list is read again", async () => {
+  vi.useFakeTimers();
+  const { box, page, backend } = world();
+  await pressed(box, ["npm:lw", "npm:kp"]);
+  await page.load();
+  await yours(page);
+  let answer = (): void => undefined;
+  backend.cancelClick.mockImplementationOnce((id: string) => new Promise((done) => { answer = () => done(box.cancelClick(id)); }));
+  const cross = (): HTMLButtonElement | null => page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]');
+  cross()!.click();
+  await settle();
+  expect([cross()?.getAttribute("aria-busy"), cross()?.querySelector(".pl-spin") !== null]).toEqual(["true", true]);
+  cross()!.click();
+  await settle();
+  expect(backend.cancelClick).toHaveBeenCalledTimes(1);
+  answer();
+  await settle();
+  expect([rows(page).length, cross()]).toEqual([1, null]);
+});
+
+it("draws a row the computer began before 取消 reached it as the list says it until a read says it runs, the keyboard on the row", async () => {
   vi.useFakeTimers();
   const { box, page, announced } = world();
   await pressed(box, ["npm:lw", "npm:kp"]);
   await page.load();
   await yours(page);
+  // The list read after the answer is behind the computer: it still names the first install ahead.
   box.world.started = box.world.sent[1]!.id;
   page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]')!.click();
   await settle();
-  expect([rows(page), announced, focused()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [], "cancel install npm:kp"]);
+  const cancel = page.element.querySelector<HTMLButtonElement>('[data-focus="cancel install npm:kp"]');
+  // The page keeps no running of its own: the list read after the answer still says it waits, and so does the row.
+  expect([rows(page), announced, focused()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [], "queue install npm:kp"]);
+  expect(cancel).not.toBeNull();
+  // Once it ends the list names it no more.
+  box.release();
+  await page.load();
+  expect(rows(page)).toEqual([]);
 });
 
 it("forgets a failed row at 取消, and sends it again at 重试 to the queue's end, said as every press is, the keyboard following it", async () => {
@@ -160,6 +238,38 @@ it("names the install cx's computer runs for the line above the message box, and
   box.release();
   await vi.advanceTimersByTimeAsync(REREAD_MS);
   expect(page.installing()).toBeUndefined();
+});
+
+it("draws what waits while cx's computer is off or starting as waiting, nothing running and no line, reads it no more while off, and runs the first once the computer is on", async () => {
+  vi.useFakeTimers();
+  let starting = false;
+  const { box, page, backend } = world([], () => starting);
+  await pressed(box, ["npm:lw", "npm:kp"]);
+  // The computer closed with both waiting: the platform answers the list it kept, with what waits beside it.
+  box.world.power = "off";
+  box.world.list = { ...box.world.list, asleep: true };
+  const reads = vi.fn(() => box.packages());
+  (backend as { packages: () => Promise<unknown> }).packages = reads;
+  await page.load();
+  await yours(page);
+  const cancels = (): readonly boolean[] => [...page.element.querySelectorAll<HTMLButtonElement>(".pl-queue li .pl-row-end button")].map((one) => one.disabled);
+  expect([rows(page), cancels(), page.installing()]).toEqual([["Listing writer 等待安装", "Keyword planner 等待安装"], [false, false], undefined]);
+  const read = reads.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(10 * REREAD_MS);
+  expect(reads.mock.calls.length).toBe(read);
+  // Starting, still nothing runs.
+  starting = true;
+  page.heard();
+  await settle();
+  expect([rows(page), page.installing()]).toEqual([["Listing writer 等待安装", "Keyword planner 等待安装"], undefined]);
+  // On, the computer's own list: it has taken the first.
+  starting = false;
+  box.world.power = "on";
+  box.world.list = { ...box.world.list, asleep: false };
+  page.heard();
+  await vi.advanceTimersByTimeAsync(REREAD_MS);
+  await settle();
+  expect([rows(page), cancels(), page.installing()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [true, false], { name: "Listing writer", act: "install" }]);
 });
 
 describe("around a start, the list is read again as on a computer that was on, whether or not anyone looks at the page", () => {

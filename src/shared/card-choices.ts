@@ -127,28 +127,27 @@ export function readCardChoices(value: unknown): CardChoices | undefined {
  * A model the person chose, as sent and as it waits in the account's list until the box ends it. One at most: a later pick replaces it.
  * A pick of a series names the series and the provider it is reached through, and a version only where the person pinned one: the box
  * takes the series' newest version that provider serves when it applies the pick (`seriesMember` in `model-series.ts`). A pick of no
- * series — the Default row, a model offered by no series — names the model. Its end, a refusal included, is said once on an answer, and
+ * series names the model. `follow`, the default's own row, names the default and stores no pick: the settings' pick is cleared, and the
+ * chat follows the platform's default from there. Its end, a refusal included, is said once on an answer, and
  * the row keeps the last among its ends for the list (`kept-clicks.ts`).
  */
-export type PendingPick = { readonly provider: string; readonly modelId?: string; readonly series?: string };
+export type PendingPick = { readonly provider: string; readonly modelId?: string; readonly series?: string; readonly follow?: true };
 
 /** A pick as sent, or as it waits in the account's list, or nothing when it breaks the shape: it names a model, a series, or both. */
 export function readPendingPick(value: unknown): PendingPick | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
-  if (!Object.keys(record).every((key) => key === "provider" || key === "modelId" || key === "series")) return undefined;
-  const { provider, modelId, series } = record;
+  if (!Object.keys(record).every((key) => key === "provider" || key === "modelId" || key === "series" || key === "follow")) return undefined;
+  const { provider, modelId, series, follow } = record;
   if (typeof provider !== "string" || !VENDOR.test(provider)) return undefined;
   if (modelId !== undefined && (typeof modelId !== "string" || !MODEL.test(modelId))) return undefined;
   if (series !== undefined && (typeof series !== "string" || !MODEL.test(series))) return undefined;
+  if (follow !== undefined && (follow !== true || modelId === undefined || series !== undefined)) return undefined;
   if (modelId === undefined && series === undefined) return undefined;
-  return Object.freeze({ provider, ...(modelId === undefined ? {} : { modelId }), ...(series === undefined ? {} : { series }) });
+  return Object.freeze({ provider, ...(modelId === undefined ? {} : { modelId }), ...(series === undefined ? {} : { series }), ...(follow === undefined ? {} : { follow }) });
 }
 
-/**
- * How long the platform waits on one call to the gate for a pick, how long a pick's own reply waits for its hand — which goes on behind
- * the tenant's turn after the reply, so this bounds the reply and not the hand.
- */
+/** How long the platform waits on one call to the gate for a pick. */
 export const PICK_BOUND_MS = 10_000;
 /**
  * The pi commands that run the model, before which the account's waiting list is handed to the box; no other command reads it. `new_session` starts the next

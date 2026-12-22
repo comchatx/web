@@ -1,4 +1,4 @@
-import type { AccountMoney, ByKind, Coupon, Day, Invitations, LotKind, MoneyLot, Payment, PayWay, RecordEntry, SavedCard, SpanId, SpanSpending, SpendKind, Step, Subscription, Terms } from "./backend.js";
+import type { AccountMoney, ByKind, Coupon, Day, Invitations, LotKind, MoneyLot, Payment, PayWay, RecordEntry, SavedCard, People, SpanAsk, SpanSpending, SpendBy, SpendKind, Step, Subscription, Terms } from "./backend.js";
 import { addDays, daysFrom, localDay } from "./settings-words.js";
 
 /**
@@ -16,7 +16,7 @@ const SIGN_UP = cents(1);
 /** The figures 条款 prints, as the platform serves them. */
 export const TERMS: Terms = Object.freeze({
   units_per_dollar: DOLLAR, price: PRICE, top_up_from: cents(10), paid_months: 12, trial: Object.freeze({ direct: cents(1), invited: cents(5), days: 7 }),
-  friends: 3, reward: cents(5), reward_window_days: 30, seat_price: cents(20),
+  friends: 3, reward: cents(5), reward_window_days: 30, seat_price: cents(20), seats: Object.freeze({ least: 2, most: 20 }),
 });
 export const monthsOn = (day: Day, n: number): Day => {
   const [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
@@ -64,6 +64,9 @@ function before(first: Day): { readonly credits: readonly Credit[]; readonly cha
 }
 
 const VISA: SavedCard = { id: "card-1", brand: "visa", last4: "4242", exp_month: 8, exp_year: 2028, default: true };
+/** A card of each network 付款方式 draws a mark for, and one of a network it has none for (`eftpos_au`, a brand the provider names). */
+const EVERY_CARD: readonly SavedCard[] = [VISA, ...([["mastercard", "4444"], ["amex", "8431"], ["discover", "9424"], ["jcb", "0505"], ["unionpay", "0005"], ["diners", "5904"], ["eftpos_au", "1001"]] as const)
+  .map(([brand, last4], at): SavedCard => ({ id: `card-${at + 2}`, brand, last4, exp_month: at + 1, exp_year: 2029, default: false }))];
 
 /** Each world's ledger: the credits as they landed and the charges as they were spent, the way the prototype's states read today. */
 function shapeOf(world: MoneyWorld, today: Day): Shape {
@@ -141,7 +144,7 @@ function shapeOf(world: MoneyWorld, today: Day): Shape {
       const rewards = [69, 49, 10].map((ago): Credit => ({ kind: "reward", landed: addDays(today, -ago), dollars: 5 }));
       const periods = Array.from({ length: 11 }, (_, n) => periodOf(now, n + 1));
       return {
-        state: "member", subscription: "active", cards: card, payments: memberPaid, many: true,
+        state: "member", subscription: "active", cards: EVERY_CARD, payments: memberPaid, many: true,
         credits: [...periods.map((landed, n): Credit => ({ kind: "included", landed, dollars: 10, ...(n === 1 ? { fromBalance: true as const } : {}) })), ...topUps, ...rewards, ...period(now)],
         charges: [...periods.flatMap((landed, n) => [...spend(addDays(landed, 5), 6), ...spend(addDays(landed, 15), 4), ...(n < 8 ? spend(addDays(landed, 20), 4.6) : [])]), ...thisPeriod],
       };
@@ -177,29 +180,28 @@ export function invitationsOf(world: MoneyWorld, now: number, moved: Moved = {})
   return { ...(movedShape(world, today, moved).state === "member" ? { link: LINK } : {}), coupons: coupons.map((one, at) => ({ slot: coupons.length - at, ...one })) };
 }
 
-/** What the preview's account was moved to in the window: its renewals, its cards, and a period paid from its balance. */
+/** What the preview's account was moved to in the window: its renewal and its cards. */
 export type Moved = {
-  readonly status?: Subscription["status"]; readonly renews?: boolean; readonly cards?: readonly SavedCard[]; readonly renewed?: true;
+  readonly status?: Subscription["status"]; readonly cards?: readonly SavedCard[];
   /** Payments the provider took in the preview, newest first, each in the ledger as soon as it is paid. */
   readonly landed?: readonly { readonly kind: Payment["kind"]; readonly dollars: number; readonly way: PayWay }[];
 };
 
 /**
- * The world as the window moved it, today: a period paid from the balance, then each payment landed, the oldest first. A membership
+ * The world as the window moved it, today: each payment landed, the oldest first. A membership
  * makes the account a member on a period of its own; a top-up pays what is owed as it lands.
  */
 function movedShape(world: MoneyWorld, today: Day, moved: Moved): Shape {
   let shape = shapeOf(world, today);
   // An organisation's seats land as its included credit, the sum paid for them.
-  const member = (fromBalance: boolean, dollars = 10): Shape => {
+  const member = (dollars: number): Shape => {
     const { why: _why, ...rest } = shape;
-    return { ...rest, state: "member", credits: [...shape.credits, { kind: "included", landed: today, dollars, ...(fromBalance ? { fromBalance: true as const } : {}) }] };
+    return { ...rest, state: "member", credits: [...shape.credits, { kind: "included", landed: today, dollars }] };
   };
-  if (moved.renewed === true) shape = member(true);
   for (const one of [...(moved.landed ?? [])].reverse()) {
     const owed = replay(shape, today).debt;
     const repaid = one.kind === "top_up" ? Math.min(cents(one.dollars), owed) : 0;
-    shape = one.kind === "top_up" ? { ...shape, credits: [...shape.credits, { kind: "top_up", landed: today, dollars: one.dollars }] } : member(false, one.kind === "seats" ? one.dollars : 10);
+    shape = one.kind === "top_up" ? { ...shape, credits: [...shape.credits, { kind: "top_up", landed: today, dollars: one.dollars }] } : member(one.kind === "seats" ? one.dollars : 10);
     shape = { ...shape, payments: [{ on: today, kind: one.kind, amount: cents(one.dollars), debt_repaid: repaid, way: one.way, receipt: "https://pay.example/receipt" }, ...(shape.payments ?? [])] };
   }
   return shape;
@@ -246,7 +248,7 @@ export const lotsOf = (world: MoneyWorld, now: number, moved: Moved = {}): reado
 const endedOn = (lots: readonly Held[], why: Shape["why"]): Day | undefined =>
   why === "membership_ended" ? lots.filter((lot) => lot.kind === "included").at(-1)?.ends : why === "trial_ended" ? lots.find((lot) => lot.kind === "sign_up")?.done?.on : undefined;
 
-export function moneyOf(world: MoneyWorld, now: number, moved: Moved = {}, topUp?: number): AccountMoney | undefined {
+export function moneyOf(world: MoneyWorld, now: number, moved: Moved = {}): AccountMoney | undefined {
   const today = localDay(now);
   const shape = movedShape(world, today, moved);
   if (shape.unread === "balance") return undefined;
@@ -263,19 +265,14 @@ export function moneyOf(world: MoneyWorld, now: number, moved: Moved = {}, topUp
   const renews = monthsOn(replayed.lots.filter((lot) => lot.kind === "included").at(-1)?.landed ?? today, 1);
   const since = shape.state === "member" ? renews : today;
   const ended = endedOn(replayed.lots, shape.why);
-  const payable = sum(["top_up", "reward"]);
   // Every lot pays a model (decision D221), so the figure a model draws on is the whole figure, as the platform serves it.
-  const landed = topUp === undefined ? undefined : topUp * DOLLAR - Math.min(topUp * DOLLAR, debt);
   return {
     state: shape.state, figure, model_figure: figure, debt, blocks: { given: sum(["included", "reward", "sign_up"]), paid: sum(["top_up"]) }, lots,
-    ...(shape.state === "member" ? { member: { last_day: addDays(renews, -1), renews_on: renews, switch: moved.renews ?? (shape.subscription !== "active" && shape.subscription !== "cancelling") } } : {}),
+    ...(shape.state === "member" ? { member: { last_day: addDays(renews, -1), renews_on: renews } } : {}),
     ...(shape.why === undefined ? {} : { free: { why: shape.why, ...(ended === undefined ? {} : { ended_on: ended }) } }),
     // The platform's one rule for the warning (`warningFor`): each figure served is low under the same line.
     warning: { below, low: figure < below, model_low: figure < below },
-    renewal: {
-      price: PRICE, takes: Math.min(PRICE, payable), short: Math.max(0, PRICE - payable),
-      ...(landed === undefined ? {} : { with_top_up: { takes: Math.min(landed, Math.max(0, PRICE - payable)), short: Math.max(0, PRICE - payable - landed) } }),
-    },
+    renewal: { price: PRICE },
     next_period: { last_day: addDays(monthsOn(since, 1), -1), renews_on: monthsOn(since, 1) },
   };
 }
@@ -314,7 +311,7 @@ const WORKDAY: readonly number[] = [0.03, 0.02, 0, 0, 0, 0, 0, 0.1, 0.4, 0.8, 1,
 const WORKDAY_SUM = WORKDAY.reduce((a, b) => a + b, 0);
 const seeded = (key: string): number => { let x = [...key].reduce((sum, mark) => (Math.imul(sum, 31) + mark.codePointAt(0)!) | 0, 7); x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 10_000) / 10_000; };
 type Line = { readonly kind: SpendKind; readonly name?: string; readonly share: number };
-const LINES: readonly Line[] = [{ kind: "model", name: "anthropic", share: 0.52 }, { kind: "model", name: "moonshotai", share: 0.05 }, { kind: "model", name: "z-ai", share: 0.03 }, { kind: "source", name: "keepa", share: 0.2 }, { kind: "box_time", share: 0.15 }, { kind: "box_storage", share: 0.03 }, { kind: "source", name: "cx-review-lens", share: 0.05 }];
+const LINES: readonly Line[] = [{ kind: "model", name: "anthropic", share: 0.52 }, { kind: "model", name: "moonshotai", share: 0.05 }, { kind: "model", name: "z-ai", share: 0.03 }, { kind: "source", name: "keepa", share: 0.2 }, { kind: "box_time", share: 0.13 }, { kind: "box_storage", share: 0.03 }, { kind: "source", name: "cx-review-lens", share: 0.05 }, { kind: "box_egress", share: 0.02 }];
 /** An account that was never a member has used a model, the computer and one data source, and no more. */
 const THIN: readonly Line[] = [LINES[0]!, LINES[3]!, LINES[4]!];
 /** Every line names a plugin the preview's catalogue holds, so each opens its page. */
@@ -332,18 +329,26 @@ const clockOf = (at: Date): string => `${pad(at.getHours())}:${pad(at.getMinutes
 const offsetOf = (at: Date): string => { const minutes = -at.getTimezoneOffset(); return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(minutes) / 60))}:${pad(Math.abs(minutes) % 60)}`; };
 const stampOf = (ms: number): string => { const at = new Date(ms); return `${localDay(ms)}T${clockOf(at)}:00${offsetOf(at)}`; };
 
-/** The span's days and bars as the platform cuts them, on the browser's clock. */
-function cut(span: SpanId, now: number): { first: Day; last: Day; step: Step; since: number; until: number; under: boolean } {
+/** The models each maker's line splits into where a span is asked by model, as the proxy names them, and the share of each. */
+const MODELS: Readonly<Record<string, readonly (readonly [string, number])[]>> = {
+  anthropic: [["anthropic/claude-sonnet-4.5", 0.8], ["anthropic/claude-haiku-4.5", 0.2]], moonshotai: [["moonshotai/kimi-k2", 1]], "z-ai": [["z-ai/glm-4.6", 1]],
+  openai: [["openai/gpt-5.4-mini", 1]], google: [["google/gemini-3.6-flash", 1]], deepseek: [["deepseek/deepseek-v4-pro", 1]], "x-ai": [["x-ai/grok-4.7", 1]], minimax: [["minimax/minimax-m3", 1]],
+};
+
+/** The span's days and bars as the platform cuts them, on the browser's clock; days picked are one day by the hour, up to 62 a bar a day, else a bar a month. */
+function cut(span: SpanAsk, now: number): { first: Day; last: Day; step: Step; since: number; until: number; under: boolean } {
   const today = localDay(now);
   const start = (day: Day): number => new Date(`${day}T00:00`).getTime();
   const days = (first: Day, last: Day, step: Step) => ({ first, last, step, since: start(first), until: Math.min(now, start(addDays(last, 1))), under: false });
-  const ago: Partial<Record<SpanId, [number, Step]>> = { m15: [15, "minute"], m30: [30, "minute"], h1: [60, "five_minutes"], h3: [180, "five_minutes"], h24: [1440, "hour"], h48: [2880, "hour"] };
+  if (typeof span !== "string") return days(span.from, span.to, span.from === span.to ? "hour" : daysFrom(span.from, span.to) < 62 ? "day" : "month");
+  const ago: Partial<Record<string, [number, Step]>> = { m15: [15, "minute"], m30: [30, "minute"], h1: [60, "five_minutes"], h3: [180, "five_minutes"], h24: [1440, "hour"], h48: [2880, "hour"] };
   const short = ago[span];
   if (short !== undefined) { const since = now - short[0] * 60_000; return { first: localDay(since), last: today, step: short[1], since, until: now, under: true }; }
   const monday = addDays(today, -((new Date(`${today}T00:00Z`).getUTCDay() + 6) % 7));
   const month = `${today.slice(0, 7)}-01`, lastMonth = monthsOn(month, -1), year = `${today.slice(0, 4)}-01-01`, lastYear = `${Number(today.slice(0, 4)) - 1}-01-01`;
   switch (span) {
     case "d7": return days(addDays(today, -6), today, "day");
+    case "d30": return days(addDays(today, -29), today, "day");
     case "mo1": return days(addDays(monthsOn(today, -1), 1), today, "day");
     case "y1": return days(addDays(monthsOn(today, -12), 1), today, "month");
     case "today": return days(today, today, "hour");
@@ -361,13 +366,22 @@ function cut(span: SpanId, now: number): { first: Day; last: Day; step: Step; si
  * What a span spent: the account's whole, or with `own` an organisation member's own, as the platform answers a member: the same days'
  * model and source lines, and none of the computer's hours or storage, which are the organisation's.
  */
-export function spendingOf(world: MoneyWorld, span: SpanId, now: number, own = false): SpanSpending | undefined {
+/**
+ * The members an organisation's charges are spread over, each by the id their pi spends under and a share; `person`,
+ * the one member a read is narrowed to (a member's own, or an admin's pick).
+ */
+/** Whom an organisation's charges are spread over by share; a person "" is money naming nobody. */
+export type Spenders = { readonly people: readonly { readonly person: string; readonly share: number }[]; readonly person?: string };
+export function spendingOf(world: MoneyWorld, span: SpanAsk, now: number, own = false, by: SpendBy = "maker", who?: Spenders): SpanSpending | undefined {
   const shape = shapeOf(world, localDay(now));
   if (shape.unread === "spending" && span !== "lastMonth") return undefined;
   const today = localDay(now);
   const replayed = replay(shape, today).lots;
   const signUp = replayed.find((lot) => lot.kind === "sign_up");
-  const lines = shape.many ? MANY : shape.state === "trial" || shape.why === "trial_ended" ? THIN : LINES;
+  const makers = shape.many ? MANY : shape.state === "trial" || shape.why === "trial_ended" ? THIN : LINES;
+  // By model each maker's line is its models' lines, each bar's part split by the models' shares, so every total stays the same.
+  const lines: readonly Line[] = by === "maker" ? makers : makers.flatMap((line) => (line.kind === "model" && line.name !== undefined && MODELS[line.name] !== undefined
+    ? MODELS[line.name]!.map(([name, share]) => ({ kind: "model" as const, name, share: line.share * share })) : [line]));
   const { first, last, step, since, until, under } = cut(span, now);
   const quiet = shape.spends === 0;
   // What a free account spent ends on the day it stopped; a trial's begins the day it signed up, and is what its lot has used.
@@ -403,22 +417,66 @@ export function spendingOf(world: MoneyWorld, span: SpanId, now: number, own = f
   const spent = bars.filter((bar) => bar.units > 0);
   // Each bar split over the lines, a line now and then sitting a bar out.
   const split = spent.map((bar) => {
-    const weights = lines.map((line, k) => (k > 2 && seeded(`${bar.at}${k}`) < 0.5 ? 0 : line.share * (0.6 + 0.8 * seeded(`${bar.at}:${k}`))));
+    const weights = makers.map((line, k) => (k > 2 && seeded(`${bar.at}${k}`) < 0.5 ? 0 : line.share * (0.6 + 0.8 * seeded(`${bar.at}:${k}`))));
     const whole = weights.reduce((a, b) => a + b, 0);
     const parts = weights.map((one) => Math.floor((bar.units * one) / whole));
     parts[0]! += bar.units - parts.reduce((a, b) => a + b, 0);
-    return own ? parts.map((units, k) => (lines[k]!.kind === "box_time" || lines[k]!.kind === "box_storage" ? 0 : units)) : parts;
+    const held = own ? parts.map((units, k) => (makers[k]!.kind === "box_time" || makers[k]!.kind === "box_storage" || makers[k]!.kind === "box_egress" ? 0 : units)) : parts;
+    return by === "maker" ? held : makers.flatMap((line, k) => {
+      const models = line.kind === "model" && line.name !== undefined ? MODELS[line.name] : undefined;
+      if (models === undefined) return [held[k]!];
+      const each = models.map(([, share]) => Math.floor(held[k]! * share));
+      each[0]! += held[k]! - each.reduce((a, b) => a + b, 0);
+      return each;
+    });
   });
-  const held = spent.map((bar, b) => ({ at: bar.at, units: split[b]!.reduce((a, c) => a + c, 0), parts: split[b]! })).filter((bar) => bar.units > 0);
+  // A bar's model and source spending is split over the members by their shares, each share a little more or less from
+  // bar to bar; the computer's is no member's. A read narrowed to one member keeps that member's part of each line.
+  const boxKind = (k: number): boolean => lines[k]!.kind === "box_time" || lines[k]!.kind === "box_storage" || lines[k]!.kind === "box_egress";
+  const byPerson = (at: string, units: number): number[] => {
+    const weights = (who?.people ?? []).map((one, p) => one.share * (0.6 + 0.8 * seeded(`${at}~${p}`))), whole = weights.reduce((a, b) => a + b, 0);
+    if (whole === 0) return weights.map(() => 0);
+    const each = weights.map((one) => Math.floor((units * one) / whole));
+    each[0]! += units - each.reduce((a, b) => a + b, 0);
+    return each;
+  };
+  const asked = who?.person === undefined ? -1 : who.people.findIndex((one) => one.person === who.person);
+  const narrowed = asked < 0 ? split : split.map((parts, b) => {
+    const spentBy = parts.reduce((sum, units, k) => sum + (boxKind(k) ? 0 : units), 0);
+    const mine = byPerson(spent[b]!.at, spentBy)[asked] ?? 0;
+    const kept = parts.map((units, k) => (boxKind(k) || spentBy === 0 ? 0 : Math.floor((units * mine) / spentBy)));
+    const first = kept.findIndex((_, k) => !boxKind(k) && parts[k]! > 0);
+    if (first >= 0) kept[first]! += mine - kept.reduce((a, c) => a + c, 0);
+    return kept;
+  });
+  const held = spent.map((bar, b) => ({ at: bar.at, units: narrowed[b]!.reduce((a, c) => a + c, 0), parts: narrowed[b]! })).filter((bar) => bar.units > 0);
+  const withPeople = who !== undefined && !own;
+  const peopleOf = (bar: { readonly at: string; readonly parts: readonly number[] }): People => {
+    // Narrowed to one member, every part of a bar is theirs: the computer's was left out with the rest.
+    const one = who?.person;
+    if (asked >= 0 && one !== undefined) { const units = bar.parts.reduce((sum, part) => sum + part, 0); return units > 0 ? [{ person: one, units }] : []; }
+    const spentBy = bar.parts.reduce((sum, units, k) => sum + (boxKind(k) ? 0 : units), 0), box = bar.parts.reduce((sum, units, k) => sum + (boxKind(k) ? units : 0), 0);
+    const each = byPerson(bar.at, spentBy);
+    // A share named "" is money naming nobody, served with the computer's under no person, as the platform serves both.
+    const nobody = box + (who?.people ?? []).reduce((sum, one, p) => sum + (one.person === "" ? each[p]! : 0), 0);
+    return [...(who?.people ?? []).flatMap((one, p) => (each[p]! > 0 && one.person !== "" ? [{ person: one.person, units: each[p]! }] : [])), ...(nobody > 0 ? [{ units: nobody }] : [])];
+  };
+  const barPeople = withPeople ? held.map(peopleOf) : [];
+  const people = (): People => {
+    const sums = new Map<string | undefined, number>();
+    for (const one of barPeople.flat()) sums.set(one.person, (sums.get(one.person) ?? 0) + one.units);
+    return [...sums.entries()].sort(([, x], [, y]) => y - x).map(([person, units]) => ({ ...(person === undefined ? {} : { person }), units }));
+  };
   const totals = lines.map((_, k) => held.reduce((sum, bar) => sum + bar.parts[k]!, 0));
   const order = lines.map((_, k) => k).filter((k) => totals[k]! > 0).sort((a, b) => totals[b]! - totals[a]!);
-  const kindsOf = (parts: readonly number[]): ByKind => ({ model: 0, source: 0, box_time: 0, box_storage: 0, ...Object.fromEntries((["model", "source", "box_time", "box_storage"] as const).map((kind) => [kind, parts.reduce((sum, units, k) => sum + (lines[k]!.kind === kind ? units : 0), 0)])) });
+  const kindsOf = (parts: readonly number[]): ByKind => ({ model: 0, source: 0, box_time: 0, box_storage: 0, box_egress: 0, ...Object.fromEntries((["model", "source", "box_time", "box_storage", "box_egress"] as const).map((kind) => [kind, parts.reduce((sum, units, k) => sum + (lines[k]!.kind === kind ? units : 0), 0)])) });
   const total = held.reduce((sum, bar) => sum + bar.units, 0);
   const folds = order.length > 6 ? 5 : undefined;
   return {
-    span, step, first_day: first, last_day: last, ...(under ? { from: clockOf(new Date(since)), to: clockOf(new Date(until)) } : {}), total, kinds: kindsOf(totals),
+    span: typeof span === "string" ? span : "range", step, first_day: first, last_day: last, ...(under ? { from: clockOf(new Date(since)), to: clockOf(new Date(until)) } : {}), total, kinds: kindsOf(totals),
     lines: order.map((k) => ({ kind: lines[k]!.kind, ...(lines[k]!.name === undefined ? {} : { name: lines[k]!.name }), units: totals[k]! })),
     ...(folds === undefined ? {} : { other: { from: folds, units: order.slice(folds).reduce((sum, k) => sum + totals[k]!, 0) } }),
-    bars: held.map((bar) => ({ at: bar.at, total: bar.units, kinds: kindsOf(bar.parts), lines: order.flatMap((k, line) => (bar.parts[k]! > 0 ? [{ line, units: bar.parts[k]! }] : [])) })),
+    bars: held.map((bar, b) => ({ at: bar.at, total: bar.units, kinds: kindsOf(bar.parts), lines: order.flatMap((k, line) => (bar.parts[k]! > 0 ? [{ line, units: bar.parts[k]! }] : [])), ...(withPeople ? { people: barPeople[b]! } : {}) })),
+    ...(withPeople ? { people: people() } : {}),
   };
 }

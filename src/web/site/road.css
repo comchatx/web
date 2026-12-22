@@ -46,6 +46,8 @@
 
 /* ---- The plans: the door's plan card, alone ---- */
 .road-plans { width: 100%; }
+/* The site lays three cards in a row; the plans page has Pro and 组织, two columns centred, as the door had them. */
+@media (min-width: 1024px) { .road-plans .plans { max-width: 54rem; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .road-plans .plans.is-one { max-width: 26rem; grid-template-columns: minmax(0, 1fr); }
 .road-plans .plan .btn { border: 0; cursor: pointer; }
 .road-plans .plan-fine { overflow-wrap: anywhere; }
@@ -53,10 +55,8 @@
 .road-plans .trial .btn { border: 0; cursor: pointer; }
 .road-skip { margin-top: var(--space-7); text-align: center; }
 /* The plans page as a person's 账单 opens it (spike/hive-seats, plan.css): the plan they hold says so where its press would be, off as
-   the set draws off, and the way back to 账单 stands at the head's left edge, a road link. */
+   the set draws off; the way back to 账单 is the head's bare ←. */
 .road-plans .plan .btn[aria-disabled="true"], .road-plans .plan .btn[aria-disabled="true"]:hover { border: 1px solid var(--line); background: var(--wash); color: var(--quiet); cursor: default; transform: none; box-shadow: none; }
-.road-head:has(.plan-back) { position: relative; }
-.road-head .plan-back { position: absolute; left: var(--container-margin); top: 50%; transform: translateY(-50%); }
 .road-by { color: var(--quiet); font-size: var(--size-small); }
 
 /* ---- 订阅 as a card: Pro and its price, then 订阅's own form (pay.css), whose 支付 is the card's one wide button, then 返回 ---- */
@@ -201,7 +201,6 @@
 .road-sum { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .road-total .road-sum { font-size: var(--size-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
 .road-rule { height: 1px; margin: 0; border: 0; background: var(--line); }
-:where(.road-step) .road-adjust { width: 100%; margin-top: var(--space-2); }
 .road-fine.is-start { text-align: start; }
 
 /* 添加成员's step in the created card (`inviteStep` in a card): app.css's rules for the step, which this page does not load, for the card. */
@@ -216,3 +215,50 @@
 .road-invite .f-select .icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .road-invite .road-acts { margin-top: var(--space-6); }
 .road-step .road-pay > .pl-card-acts { display: flex; margin: 0; }
+
+/* The payment's page: Claude's two columns, the payment method on the left and the order card on the right; one column under 48rem. */
+.cfg { width: 100%; max-width: 62rem; margin-top: var(--space-8); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-8) var(--space-9); }
+.cfg-head { grid-column: 1 / -1; }
+.cfg-head .cl-headerTitle { font-size: var(--size-title); text-align: start; overflow-wrap: anywhere; }
+.cfg-left { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+@media not (min-width: 48rem) {
+  .cfg { margin-top: var(--space-7); grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+}
+/* The seats' stepper in its box, its two presses as the road's column draws them, which that column's rules do not reach here. */
+.cfg-seats { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.cfg .road-stepper button { width: var(--space-8); height: var(--space-8); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-lead); line-height: var(--leading-glyph); cursor: pointer; }
+.cfg .road-stepper button:hover { background: var(--float-hover); }
+.cfg .road-stepper button:is([aria-disabled="true"], :disabled), .cfg .road-stepper button:is([aria-disabled="true"], :disabled):hover { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
+.cfg-part-title { margin: 0; font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-small); }
+.road-agree:empty { display: none; }
+.cfg-part { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); min-width: 0; }
+/* The order card: the plan, the total, the renewal's note in a box, the agreement, the one key and the line under it. */
+.cfg-order { gap: var(--space-5); padding: var(--space-7); }
+.cfg-order-title { margin: 0 0 var(--space-2); font-size: var(--size-title); font-weight: var(--weight-regular); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.cfg-note { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--size-small); line-height: var(--leading-small); }
+.cfg-note p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.cfg-info { width: 1rem; height: 1rem; margin-top: calc((1lh - 1rem) / 2); color: var(--quiet); }
+.cfg-agree { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-4); min-height: 0; font-size: var(--size-small); line-height: var(--leading-small); cursor: default; }
+.cfg-agree > input { margin-top: calc((1lh - var(--space-6)) / 2); }
+.cfg-agree > label { text-wrap: pretty; overflow-wrap: anywhere; cursor: pointer; }
+.cfg-order .pl-card-acts { display: flex; margin: 0; }
+.cfg-order .pl-card-acts button.primary { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-4) var(--space-5); border: 1px solid var(--act); border-radius: var(--radius); background: var(--act); color: var(--act-ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-small); cursor: pointer; }
+.cfg-order .pl-card-acts button.primary:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--act-hover); background: var(--act-hover); }
+.cfg-order .pl-card-acts button.primary:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+.cfg-order .pl-card-acts button.primary:is(:disabled, [aria-disabled="true"]) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
+.cfg-order .road-fine { text-wrap: pretty; }
+.cfg-order .sw-lead { margin: 0; color: var(--bad); font-size: var(--size-small); }
+:lang(zh) .cfg { word-break: keep-all; overflow-wrap: anywhere; }
+/* The seats as faces beside the count: the admin's mark first, each open seat a dashed ring of the same size, laid over the
+   one before as a stack of faces is; past the stepper's line they wrap under it. Every face, the first too, is laid back by the overlap
+   and the row gives it back at its start, so each line of faces begins at the same edge. */
+.road-faces { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--space-2); padding-inline-start: var(--space-3); }
+.road-face { box-sizing: border-box; flex: none; width: 1.4rem; height: 1.4rem; margin-inline-start: calc(-1 * var(--space-3)); border-radius: var(--radius-round); box-shadow: 0 0 0 2px var(--raised); }
+.road-face.open { border: 1px dashed var(--edge); background: var(--raised); }
+
+/* A 12 or 15 px line set on the old 13's 1.5 keeps 1.5: --leading-small is 14's alone (signed 2026-12-15). The page's one wide action and
+   the name fields beside it, the sign-in card's own field and button among them, keep their height by it. */
+:where(.road-column) .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .road-name input, .road-line input, .road-go,
+:where(.road-column) .road-second, .road-sub, .road-fine, .road-box-title, .cfg-part-title, .cfg-order .pl-card-acts button.primary,
+.road :is(.cl-formFieldInput, .cl-formButtonPrimary) { line-height: var(--leading-note); }
+

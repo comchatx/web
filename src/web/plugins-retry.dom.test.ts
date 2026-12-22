@@ -65,3 +65,25 @@ it("says the list is on its way the moment Try again is pressed, with nothing to
   // Failed again, the line and its button are back, and the keyboard on it.
   expect([world.asked, document.activeElement]).toEqual([asked + 1, retry()]);
 });
+
+it("keeps the list's place on its way until Try again's own read ends, though a read of the page already out ends first", async () => {
+  const { page, world, retry } = await failed();
+  // A read of the page's own is out when Try again is pressed; Try again's read waits behind it.
+  let first = (): void => undefined;
+  world.hold = new Promise<void>((done) => { first = done; });
+  const earlier = page.load();
+  await settle();
+  retry()!.click();
+  await settle();
+  expect(retry()).toBeNull();
+  // The earlier read fails and ends while Try again's is held: 重试 does not stand again until its own read ends.
+  let second = (): void => undefined;
+  world.hold = new Promise<void>((done) => { second = done; });
+  first();
+  await earlier;
+  await settle();
+  expect(retry()).toBeNull();
+  second();
+  await settle();
+  expect(retry()).not.toBeNull();
+});

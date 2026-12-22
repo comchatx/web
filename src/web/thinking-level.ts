@@ -37,7 +37,8 @@ export function lastThinkingRecord(items: readonly Item[]): { readonly key: stri
 export type Way = "paid" | "signedIn";
 
 /** `off`: the computer is off, so the level it last had is named and nothing opens. */
-export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way; readonly off?: true };
+/** `waits`: a level the person chose is out, not yet answered by pi: the ring stands beside the control. */
+export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way; readonly off?: true; readonly waits?: true };
 
 /**
  * The selector beside the model, in the model card's own form: a quiet button that says the level pi answered, and a card of the model's
@@ -117,8 +118,10 @@ export class ThinkingCard {
     }
     if (this.element.hidden || this.element.firstChild === this.#offLine) { this.element.replaceChildren(this.#trigger, this.#card); this.element.hidden = false; }
     // The row on cx's card is named 思考强度: the level is said by pi's own name.
-    this.#trigger.replaceChildren(...(this.#lead === undefined ? [thinking.level] : [this.#lead, h("span", { class: "cc-chosen" }, thinking.level)]));
+    const ring = this.#view.waits === true ? [h("span", { class: "f-spin", "aria-hidden": "true" })] : [];
+    this.#trigger.replaceChildren(...(this.#lead === undefined ? [thinking.level] : [this.#lead, h("span", { class: "cc-chosen" }, thinking.level)]), ...ring);
     this.#trigger.setAttribute("aria-label", say("thinking.spoken", { level: thinking.level }));
+    if (this.#view.waits === true) this.#trigger.setAttribute("aria-busy", "true"); else this.#trigger.removeAttribute("aria-busy");
     this.#card.setAttribute("aria-label", say("thinking.choose"));
     const fallback = piDefault(thinking.levels);
     const focused = document.activeElement;

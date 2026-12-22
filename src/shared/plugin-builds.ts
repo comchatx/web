@@ -57,20 +57,34 @@ export function idsOf(ours: readonly Pick<OurPackage, "name" | "comchatx" | "lib
  */
 export function fieldBuilds(pkg: OurPackage, on: (name: string) => string | undefined): readonly (Link & Readonly<Record<string, unknown>>)[] | undefined {
   const plain = plainBuilds(pkg, on);
-  const given = pkg.comchatx?.["builds"] ?? [];
-  if (!Array.isArray(given)) return undefined;
+  const given = readBuilds(pkg.comchatx?.["builds"] ?? []);
+  if (given === undefined) return undefined;
   const named: (Link & Readonly<Record<string, unknown>>)[] = [];
+  for (const link of given) {
+    const id = NOT_PACKAGES.has(link.on) ? link.on : on(link.on);
+    if (id === undefined || plain.some((link) => link.on === id) || named.some((link) => link.on === id)) continue;
+    named.push({ ...link, on: id });
+  }
+  return [...plain, ...named];
+}
+
+/**
+ * A `comchatx.builds` as written: each entry's name, its need (required where it names none) and what else it says; an entry naming
+ * nothing is passed over, and a field that does not read gives undefined. It names nothing outside itself: the steward's box script
+ * carries it as text, beside `directlyRequired`.
+ */
+export function readBuilds(given: unknown): readonly (Link & Readonly<Record<string, unknown>>)[] | undefined {
+  if (!Array.isArray(given)) return undefined;
+  const read: (Link & Readonly<Record<string, unknown>>)[] = [];
   for (const one of given as readonly unknown[]) {
     const link = typeof one === "string" ? { on: one } : typeof one === "object" && one !== null && !Array.isArray(one) ? one as Record<string, unknown> : undefined;
     if (link === undefined) return undefined;
     if (typeof link["on"] !== "string") continue;
     const need = link["need"] ?? "required";
     if (need !== "required" && need !== "optional") return undefined;
-    const id = NOT_PACKAGES.has(link["on"]) ? link["on"] : on(link["on"]);
-    if (id === undefined || plain.some((link) => link.on === id) || named.some((link) => link.on === id)) continue;
-    named.push({ ...link, on: id, need });
+    read.push({ ...link, on: link["on"], need });
   }
-  return [...plain, ...named];
+  return read;
 }
 /** What a package of ours builds on as the page draws it: `fieldBuilds`, or, where its `builds` does not read, its dependencies alone. */
 export const buildsOf = (pkg: OurPackage, on: (name: string) => string | undefined): readonly Link[] => fieldBuilds(pkg, on) ?? plainBuilds(pkg, on);
@@ -121,4 +135,21 @@ export function dependencyOrder<T extends Linked>(byId: (id: string) => T | unde
   };
   roots.forEach(visit);
   return order;
+}
+
+/**
+ * The installed packages a package's installed manifest says it cannot work without, directly: each of its dependencies that is installed
+ * as a plugin, then each `comchatx.builds` entry named by its npm name and installed, `required` where it says no need. A `builds` that does
+ * not read gives its dependencies alone, as `buildsOf` does; an optional one unless `optional` takes it too, a record that is no package,
+ * and what those require give nothing. It names nothing from outside it but `readBuilds`, for the box's own script carries the two as their
+ * text.
+ */
+export function directlyRequired(manifest: unknown, installed: readonly string[], optional = false): readonly string[] {
+  const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!plain(manifest)) return [];
+  const own = manifest["name"];
+  const found = new Set<string>();
+  if (plain(manifest["dependencies"])) for (const name of Object.keys(manifest["dependencies"])) if (installed.includes(name) && name !== own) found.add(name);
+  for (const link of readBuilds(plain(manifest["comchatx"]) ? manifest["comchatx"]["builds"] : undefined) ?? []) if ((link.need === "required" || optional) && installed.includes(link.on) && link.on !== own) found.add(link.on);
+  return [...found];
 }

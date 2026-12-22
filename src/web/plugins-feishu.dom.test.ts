@@ -101,7 +101,8 @@ it("asks for the bot's address where none is saved, says what is wrong with one 
   await opened(w.view, "settings");
   expect(w.calls).toEqual(["feishu()"]);
   expect([words(body(w.view), "h2"), body(w.view).querySelector("label")?.textContent, (at(w.view, "feishu") as HTMLInputElement).placeholder]).toEqual([["Feishu"], "Your Feishu bot's webhook address", `${FEISHU_HOOK_PREFIX}…`]);
-  expect(body(w.view).textContent).toContain("Until you add a bot, cx tells you in the chat.");
+  // The section opens on its field: no line stands between its title and the address's label.
+  expect([body(w.view).textContent?.includes("Until you add a bot"), body(w.view).querySelector(".pl-setting h2")?.nextElementSibling?.tagName]).toEqual([false, "LABEL"]);
   expect(body(w.view).textContent).toContain("set its custom keyword to cx in Security settings");
   await press(at(w.view, "feishu-save"));
   expect([note(w.view), focused(), w.calls]).toEqual(["Paste the address first.", "feishu", ["feishu()"]]);

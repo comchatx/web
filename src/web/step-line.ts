@@ -36,6 +36,8 @@ export type LineInput = {
   readonly installing?: { readonly name: string; readonly act: "install" | "update" } | undefined;
   /** cx's computer is on: a message held there waits behind its plugins' changes, never for a start. */
   readonly on?: boolean;
+  /** How many of the seller's helpers work, as the attached box last said: the line says it while the computer is on and cx has no step of its own. */
+  readonly helpers?: number;
   /** The name the Plugins page gives the plugin a package is, by the package's npm name; none for a package no plugin listed is. */
   readonly skillPlugin?: (pkg: string) => string | undefined;
 };
@@ -66,6 +68,11 @@ export const sentOf = (stream: StreamState): string => {
 const installs = (installing: NonNullable<LineInput["installing"]>): Line =>
   words(`${installing.act}:${installing.name}`, installing.act === "update" ? "line.updating" : "line.installing", { values: { name: { text: installing.name } }, timed: true });
 
+/** The helpers at work, pressed to go to where they are listed. */
+export const HELPERS = "helpers";
+const helping = (n: number): Line =>
+  n === 1 ? words(HELPERS, "line.helpersOne", { target: HELPERS }) : words(HELPERS, "line.helpers", { values: { n: { text: String(n) } }, target: HELPERS });
+
 /**
  * Whether the line's words say work under way, and so carry the forms' moving light (`.f-working`): every sentence the line says while its
  * dot breathes but a question waiting for the seller, which is not cx at work.
@@ -92,7 +99,7 @@ function lineNow(input: LineInput): LineNow {
   if (input.starting) return words("starting", "line.starting", { timed: true });
   const stream = input.stream;
   // With no turn running, the computer says what it does: a turn's own line wins while one runs.
-  if (!input.atWork || queuedAtRest(stream)) return input.installing === undefined ? undefined : installs(input.installing);
+  if (!input.atWork || queuedAtRest(stream)) return input.installing !== undefined ? installs(input.installing) : input.on === true && (input.helpers ?? 0) > 0 ? helping(input.helpers!) : undefined;
   if (stream.tidying) return words("tidying", "line.tidying", { timed: true });
   // The earliest question waiting, wherever the page draws it: its card in the chat, or at the head of 待处理 on the board. An option
   // card does not hold cx, and the line says what cx does.
@@ -139,6 +146,16 @@ function lineNow(input: LineInput): LineNow {
   if (ended !== undefined) return words(`result:${last.key}`, drawn.tools.length > 1 ? "line.results" : "line.result", { timed: true, target: ended.key });
   // The answer is written and the turn has not been heard to end: the line stays on the answer until it does.
   return words(`${last.key}:answer`, "line.answering", { timed: true, target: last.key });
+}
+
+/**
+ * The line to draw now: cx's own steps through the clock, and the helpers at work straight from this draw's answer. The helpers are no
+ * step of cx's: the clock hears the quiet page they stand on, so nothing of them is kept, carried by a `keep` or gone back to after a wait.
+ */
+export function drawnLine(clock: LineClock, now: LineNow, time: number, ports: Parameters<LineClock["at"]>[2]): ReturnType<LineClock["at"]> {
+  if (now === undefined || now === "keep" || now.target !== HELPERS) return clock.at(now, time, ports);
+  clock.at(undefined, time, ports);
+  return { line: now, since: time };
 }
 
 /** When each thing the line said first showed, on the page's clock: a line keeps its time while its `id` stays. */

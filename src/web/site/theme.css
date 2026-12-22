@@ -1,7 +1,7 @@
 /*
  * The theme, A, paper and ink: paper ground and ink text; forest is only what a person acts on, and sand is only money.
  * Final: signed off on 2026-09-29, after four rounds on the style board (spikes/style/).
- * Colours named by their job, a type scale of six sizes, a spacing scale and a radius set, which the pages, cx and the board read,
+ * Colours named by their job, a type scale of seven sizes, a spacing scale and a radius set, which the pages, cx and the board read,
  * and nothing else holds. Light and dark are two value sets under the same names: light on :root, dark on [data-theme="dark"], and
  * either on any element that names it. Switching theme swaps these values and nothing else.
  * Written by theme.mjs from the four brand colours it holds; change them or the derivation there, not here.
@@ -9,18 +9,21 @@
 /* ---- The scales: one set for light and dark ---- */
 :root {
   /* Type. System faces only: the platform's UI face for Latin, PingFang SC and the platform's CJK faces for Chinese, a page's title
-     included; the system monospace for code and figures. No web font is loaded. */
+     included; the system monospace for code and figures, but an amount in the settings window, set in the UI face. No web font is loaded. */
   --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans Mono", "PingFang SC", "Microsoft YaHei", monospace;
-  /* Six sizes, in rem of the browser's own 16px. */
+  /* Seven sizes, in rem of the browser's own 16px. */
   --size-caption: 0.75rem;   /* 12px: a tag, a column head, the fine print */
-  --size-small: 0.8125rem;   /* 13px: the sidebar, a step, the status line, the model card, a card's text, a table */
-  --size-body: 0.9375rem;    /* 15px: the conversation; a card's name; a tab */
-  --size-lead: 1.0625rem;    /* 17px: the wordmark; a heading in an answer; a section's name; a dialog's title */
+  --size-note: 0.8125rem;    /* 13px: a quiet line under a name, and the kinds the settings window draws at 13 */
+  --size-small: 0.875rem;    /* 14px: the interface's one size, as Claude's: the sidebar, a step, the status line, a card's line, a row, a key, a field, a menu, a table */
+  --size-body: 0.9375rem;    /* 15px: the conversation; a card's name; a tab; a dialog's title */
+  --size-lead: 1.0625rem;    /* 17px: the wordmark; a heading in an answer; a section's name */
   --size-title: 1.25rem;     /* 20px: a section's title; the banner's name; the month's figure */
   --size-display: 1.625rem;  /* 26px: a page's title */
   --leading-body: 1.65;
-  --leading-small: 1.5;
+  --leading-small: 1.4286;   /* 20px a line at 14 */
+  --leading-note: 1.5;       /* 19.5px a line at 13; a 12 or 15 px line that keeps 1.5 */
+  --leading-caption: 1.3333; /* 16px a line at 12: a table's head */
   --leading-tight: 1.3;
   --leading-glyph: 1;        /* one glyph centred in its mark */
   --weight-regular: 400;
@@ -35,11 +38,16 @@
   --space-7: 1.5rem;    /* 24px */
   --space-8: 2rem;      /* 32px */
   --space-9: 3rem;      /* 48px */
-  /* A row of a menu or a list: the model card's rows, the plugins' rows. */
-  --row: 2.2rem;
-  /* Radii: a tag, a control, a surface; round only for the avatar, a switch and a dot. */
+  --space-group: 2.5rem; /* 40px: between two groups of a page */
+  /* A row of a menu or a list: 32px for a fine pointer, as Claude's side item; a finger keeps 35.2px (below). */
+  --row: 2rem;
+  /* The settings window's side list, its rule included; a key and a one-line field for a fine pointer. */
+  --side-width: 13.25rem; /* 212px */
+  --key-height: 1.75rem;  /* 28px */
+  /* Radii: a tag, a control, a box of rows, a surface; round only for the avatar, a switch and a dot. */
   --radius-small: 4px;
   --radius: 6px;
+  --radius-box: 8px;
   --radius-large: 12px;
   --radius-round: 999px;
   /* Motion: one quick settle, never a bounce. */
@@ -53,6 +61,7 @@
   --glass-wash: 50%;
   --glass-clear: 360ms;
 }
+@media (pointer: coarse) { :root { --row: 2.2rem; } }
 
 /* ---- A, paper and ink, light ---- */
 :root, [data-theme="light"] {
@@ -64,6 +73,7 @@
   --hover: #EFECE5;            /* ink 4.5% into paper */
   --held: #FDFCF9;             /* raised: the value a choice holds, its pill on the wash */
   --line: #D9D8D2;             /* ink 13% into paper: a rule, and every bar's track */
+  --row-line: #EBE9E2;         /* wash: the rule between two rows of the settings window, fainter than a rule */
   --edge: #818680;             /* the least ink in paper that outlines a control at 3:1 on every ground a control sits on */
   --mark: #DCDBD4;             /* ink 12% into paper: a word a step changed */
   --ink: #1B2420;              /* ink */
@@ -83,6 +93,9 @@
   --act-ink: #FAF7F0;          /* paper */
   --act-hover: #1E3E31;        /* ink 30% into forest */
   --act-wash: #DEE1D8;         /* forest 12% into paper: selected text */
+  /* A plain button: the ink seen through, so it stands as far off whatever ground it lies on */
+  --key: #1B242010;            /* ink seen through at 6.3%: a plain button, as far off its ground as Claude's #F2F2F2 on #FFFFFF */
+  --key-hover: #1B24201E;      /* ink seen through at 11.8%: a plain button under the pointer, as Claude's #E6E6E6 on #FFFFFF */
   /* A step, and work under way */
   --step: #EBE9E2;             /* wash */
   --step-edge: #EBE9E2;        /* wash: a finished step has no edge */
@@ -96,12 +109,18 @@
   --money-bar-1: #4B3D20;      /* ink 55% into money: a spending bar's foot */
   --money-bar-2: #865C1F;      /* money: a spending bar's second part */
   --money-bar-3: #A48456;      /* money 75% into raised: a spending bar's third part */
+  --money-bar-4: #586F61;      /* oklch(0.52 0.035 158): a spending bar's fourth part */
+  --money-bar-5: #705040;      /* oklch(0.46 0.05 48): a spending bar's fifth part */
+  --money-bar-6: #788C7B;      /* oklch(0.62 0.035 150): a spending bar's sixth part */
+  --money-bar-other: #858783;  /* oklch(0.62 0.006 120): 其他's part of a spending bar */
   /* Failure: what failed and may need the person to act, or the most urgent level; a warning is not one */
   --bad: #A43C33;              /* brick, oklch(0.50 0.14 28): the one new hue, for a job no brand colour carries */
   --bad-wash: #F5E8E0;         /* brick 8% into paper */
   --bad-line: #D8A398;         /* brick 45% into paper */
   /* Warning: what needs the person soon and has not failed; a mark only */
   --warn: #9E7B0B;             /* mustard, oklch(0.60 0.12 88), darkened until a mark reads 3:1 on every ground it sits on */
+  /* Settled: what was met and dealt with; a mark only */
+  --settled: #9383B4;          /* purple, oklch(0.64 0.07 299), as signed: a mark on a card at 3:1 */
   /* Over the page: a menu, cx's bubble, a dialog */
   --float-edge: #BEBFB9;       /* ink 24% into paper: the outline of what lies over the page, in a shadow's place */
   --float-hover: #E4E2DB;      /* ink 4.5% into hover: a row under the pointer in a menu or a list of ticks, and the ground under the pointer app-wide on anything a person can press */
@@ -144,6 +163,7 @@
   --hover: #252E29;            /* light ink 6% into ink */
   --held: #3F4641;             /* light ink 20% into ink: the value a choice holds, its pill a step lighter than the wash */
   --line: #363D38;             /* light ink 15% into ink: a rule, and every bar's track */
+  --row-line: #28302C;         /* wash: the rule between two rows of the settings window, fainter than a rule */
   --edge: #757971;             /* the least light ink in ink that outlines a control at 3:1 on every ground a control sits on */
   --mark: #3A413B;             /* light ink 17% into ink: a word a step changed */
   --ink: #EDE8DC;              /* the logo's ink on a dark ground (§8.2) */
@@ -163,6 +183,9 @@
   --act-ink: #1B2420;          /* ink */
   --act-hover: #8DBA9F;        /* light ink 25% into act */
   --act-wash: #273B32;         /* the dark-ground forest 24% into ink: selected text */
+  /* A plain button: the ink seen through, so it stands as far off whatever ground it lies on */
+  --key: #EDE8DC2B;            /* light ink seen through at 16.9%: a plain button, as far off its ground as Claude's #3F3F3F on #1D1D1D */
+  --key-hover: #EDE8DC3E;      /* light ink seen through at 24.3%: a plain button under the pointer, as Claude's #4D4D4D on #1D1D1D */
   /* A step, and work under way */
   --step: #28302C;             /* wash */
   --step-edge: #28302C;        /* wash: a finished step has no edge */
@@ -176,12 +199,18 @@
   --money-bar-1: #E4CFB4;      /* ink 55% into money: a spending bar's foot */
   --money-bar-2: #B0946F;      /* money 78% into raised: a spending bar's second part */
   --money-bar-3: #87755A;      /* money 55% into raised: a spending bar's third part */
+  --money-bar-4: #AAC5B9;      /* oklch(0.80 0.035 166): a spending bar's fourth part */
+  --money-bar-5: #CAA496;      /* oklch(0.75 0.05 42): a spending bar's fifth part */
+  --money-bar-6: #788C7B;      /* oklch(0.62 0.035 150): a spending bar's sixth part */
+  --money-bar-other: #91938F;  /* oklch(0.66 0.006 120): 其他's part of a spending bar */
   /* Failure: what failed and may need the person to act, or the most urgent level; a warning is not one */
   --bad: #E6867A;              /* brick, oklch(0.72 0.12 28): the one new hue, for a job no brand colour carries */
   --bad-wash: #312F2A;         /* brick 12% into ink */
   --bad-line: #714F46;         /* brick 45% into ink */
   /* Warning: what needs the person soon and has not failed; a mark only */
   --warn: #F7CB58;             /* mustard, oklch(0.86 0.14 88) */
+  /* Settled: what was met and dealt with; a mark only */
+  --settled: #8864C0;          /* purple, oklch(0.58 0.14 300), as signed: a mark on a card at 3:1 */
   /* Over the page: a menu, cx's bubble, a dialog */
   --float-edge: #4B514B;       /* light ink 26% into ink: the outline of what lies over the page, in a shadow's place */
   --float-hover: #2F3832;      /* light ink 6% into hover: a row under the pointer in a menu or a list of ticks, and the ground under the pointer app-wide on anything a person can press */

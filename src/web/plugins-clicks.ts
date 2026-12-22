@@ -5,12 +5,6 @@ import { refusalOf, type Click, type PackageList, type PackageRefusal } from "./
  * package the image carries and about fourteen for one from the internet, so two seconds says an end soon after it happens.
  */
 export const REREAD_MS = 2_000;
-/** The longest cx's computer takes to end one change once it starts it: the bound it puts on the change, and the second it gives pi to exit. */
-export const BOX_ENDS_BY_MS = 241_000;
-/** How long a click is read for, counted from the click: the computer's own bound and two reads past it, so an end at the bound is read and not missed. */
-export const WAIT_BOUND_MS = BOX_ENDS_BY_MS + 2 * REREAD_MS;
-/** The rejection of a click the bound passed with no end said: neither done nor failed. */
-export const UNENDED = "unended";
 
 /**
  * The rejection of clicks cx's computer ended as failed: its message is the first one's reason, as a click's refusal always was, and
@@ -94,7 +88,7 @@ export class Clicks {
 
   /**
    * Settles when every click has ended: `done` when the list said each one done, `unsaid` when one ended and the list keeps no word of
-   * how; rejects with the first failed click's reason, or with `UNENDED`.
+   * how; rejects with the first failed click's reason.
    */
   ended(clicks: readonly Click[]): Promise<"done" | "unsaid"> {
     if (clicks.length === 0) return Promise.resolve("done");
@@ -105,9 +99,8 @@ export class Clicks {
     });
   }
 
+  /** A click is read for until the list says its end: cx's computer ends a change only once nothing of it moves. */
   #tick(): void {
-    // A read that hangs or fails keeps no click past its bound.
-    for (const batch of [...this.#batches]) if (this.#now() - batch.since >= WAIT_BOUND_MS) this.#end(batch, () => batch.reject(new Error(UNENDED)));
     if (this.#batches.size > 0 && this.#out === undefined) void this.read().catch(() => undefined);
   }
 

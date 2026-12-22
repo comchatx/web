@@ -16,4 +16,8 @@ describe("the door's words", () => {
     expect(lines("zh")).toEqual(["", "", "", "", "重新发送", "重新发送", "其他方式", "其他方式", "Google 登录未完成。"]);
     expect(lines("en")).toEqual(["", "", "", "", "Resend", "Resend", "Other ways", "Other ways", "Google login was not completed."]);
   });
+  it("say a wrong code in Claude's line at the same place, its apostrophe as Claude writes it, without the count of tries it ends with", () => {
+    expect([VENDOR_WORDS.zh.unstable__errors.form_code_incorrect, VENDOR_WORDS.en.unstable__errors.form_code_incorrect])
+      .toEqual(["验证码不匹配。请使用我们最新发送的验证码。", "That code didn’t match. Use the newest code we sent."]);
+  });
 });

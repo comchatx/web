@@ -1,15 +1,15 @@
 import { dots } from "./account-pages.js";
 import type { Backend, Member, Members, Organization, WaitingInvitation } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
-import { choice, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
+import { choice, dialog, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
 import { inviteStep } from "./invite-step.js";
 import { confirmStep } from "./pay-step.js";
 import { localDay, type Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
-import { Waits } from "./waiting.js";
+import { ringed, Waits } from "./waiting.js";
 
 /** What 成员 asks of the platform. */
-export type MembersBackend = Pick<Backend, "members" | "membersFile" | "invite" | "resendInvitation" | "revokeInvitation" | "removeMember" | "seatsPrice">;
+export type MembersBackend = Pick<Backend, "members" | "membersFile" | "invite" | "resendInvitation" | "revokeInvitation" | "removeMember" | "seatsPrice" | "transferOwner">;
 export type MembersPorts = {
   readonly backend: MembersBackend; readonly say: Say;
   /** The organization as this opening's read of `/me` holds it: the asker's role and the seats. */
@@ -20,6 +20,8 @@ export type MembersPorts = {
   readonly redraw: (key?: string) => void;
   /** Reads `/me` again, so the seats bought are the ones held. */
   readonly reread: () => Promise<void>;
+  /** A removal the platform answered: the boards and the chat read who is who again; other people's open pages are left as they are. */
+  readonly membersChanged: () => void;
   /** 更新银行卡, beside a declined card: 账单, where the card is. */
   readonly toCard: () => void;
   /** Where a step or a line over the window is put. */
@@ -44,8 +46,9 @@ export class MembersPage {
   #filter: (typeof ROLES)[number] = "all";
   #search = "";
   #page = 1;
-  /** What 添加成员 did, said at the page's head once: how many were sent. */
+  /** What 添加成员 did, said at the page's head once: how many were sent, until a revoke, a remove or a resend says its own line. */
   #lead: { readonly sent?: number } | undefined;
+  #leadLine: HTMLElement | undefined;
   /** The rows and the foot, drawn again alone as the search, the filter or the page changes, so the search keeps the words being typed. */
   readonly #panel = h("div", { class: "iv-panel", id: "iv-panel", role: "tabpanel" });
   readonly #input = h("input", { type: "search", class: "iv-search-words", "data-key": "search", autocomplete: "off", spellcheck: "false" });
@@ -69,6 +72,8 @@ export class MembersPage {
   async read(): Promise<void> {
     this.#read = await this.ports.backend.members().catch(() => undefined);
   }
+  /** The members this opening read, for 用量 to name; unread, none. */
+  get list(): readonly Member[] | undefined { return this.#read?.members; }
 
   /** Seats not held by a member or an invitation waiting, as the provider's bound counts them. */
   get #left(): number {
@@ -88,10 +93,11 @@ export class MembersPage {
       inviting && h("div", { class: "iv-head-acts" },
         h("a", { class: "f-btn sw-btn", "data-key": "export", href: this.ports.backend.membersFile(), download: "members.csv" }, say("inv.export")),
         h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "invite", onclick: () => this.#invite() }, say("members.invite"))));
-    if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty", role: "status" }, say("sw.unread")))];
+    if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty", role: "status" }, say("sw.unread")), h("p", { class: "quiet" }, say("sw.retry")))];
+    this.#leadLine = lead === undefined ? undefined : h("div", { class: "sw-leads" },
+      lead.sent !== undefined && h("p", { class: "sw-lead answer", role: "status" }, lead.sent === 1 ? say("inv.sent1") : say("inv.sent", { n: String(lead.sent) })));
     return [
-      lead !== undefined && h("div", { class: "sw-leads" },
-        lead.sent !== undefined && h("p", { class: "sw-lead answer", role: "status" }, lead.sent === 1 ? say("inv.sent1") : say("inv.sent", { n: String(lead.sent) }))),
+      this.#leadLine,
       h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, this.#bar(), this.#panel),
     ].filter((one): one is HTMLElement => one instanceof HTMLElement);
   }
@@ -157,9 +163,25 @@ export class MembersPage {
     }
   }
 
+  /**
+   * The owner's row says 所有者 in its role's place and has no ⋮, whoever looks, as Claude's Primary owner's row; the owner sees
+   * each other admin's role as Claude's role menu, from which 所有者 hands the organization on. Everyone else's role is its word.
+   */
   #memberRow(one: Member): HTMLElement {
+    const say = this.ports.say;
+    const hands = this.ports.organization()?.owner === true && one.role === "admin" && one.owner !== true && one.you !== true;
     return h("tr", {}, h("td", { class: "iv-who" }, h("p", {}, one.name ?? one.email ?? ""), one.name !== undefined && h("p", { class: "quiet" }, one.email ?? "")),
-      h("td", { class: "iv-role" }, this.ports.say(`inv.role.${one.role}`)), h("td", { class: "iv-act" }, one.you === true ? undefined : this.#memberMore(one)));
+      h("td", { class: "iv-role" }, hands ? this.#roleMenu(one) : say(one.owner === true ? "inv.role.owner" : `inv.role.${one.role}`)),
+      h("td", { class: "iv-act" }, one.you === true || one.owner === true ? undefined : this.#memberMore(one)));
+  }
+  /** An admin's role as the owner sees it: Claude's menu, 管理员 held, 所有者 under it, each with its line; 所有者 asks first. */
+  #roleMenu(one: Member): HTMLElement {
+    const say = this.ports.say;
+    const pick = select({ label: say("inv.role"), held: 0, answered: true, values: [say("inv.role.admin"), say("inv.role.owner")], helps: [say("inv.role.adminHelp"), say("inv.role.ownerHelp")],
+      take: (index) => { pick.close(false); if (index === 1) this.#askTransfer(one); } });
+    pick.button.dataset["key"] = `role:${one.id}`;
+    pick.button.classList.add("iv-role-pick");
+    return pick.button;
   }
   /** Where the window is too narrow for the columns, a waiting row says its role and its day on a second line, as Claude's own do. */
   #waitingRow(one: WaitingInvitation, w: Writer): HTMLElement {
@@ -208,6 +230,13 @@ export class MembersPage {
     return [...this.ports.home().querySelectorAll<HTMLElement>("[data-key]")].find((one) => one.dataset["key"] === key);
   }
   #tell(words: string, asks = false): void { this.#told.tell(words, asks); }
+  /** What a revoke, a remove, a resend or a transfer came to, said in its own line: what 添加成员 sent is no longer the page's news. */
+  #answer(words: string, asks = false): void {
+    this.#lead = undefined;
+    this.#leadLine?.remove();
+    this.#leadLine = undefined;
+    this.#tell(words, asks);
+  }
 
   #resend(one: WaitingInvitation): void {
     const key = `more:${one.email}`;
@@ -216,73 +245,97 @@ export class MembersPage {
       // Not sent again, the row is left as it stands and the failure is said: the next read shows what the provider holds.
       try { if (await this.ports.backend.resendInvitation(one.id)) await this.read(); else failed = true; } catch { failed = true; }
     }, this.#control(key)).then(() => {
-      this.#drawPanel();
+      // The list read after a resend that went is not "nothing waits" where it failed: the whole page says it is unavailable.
+      if (this.#read === undefined) this.ports.redraw(); else this.#drawPanel();
       const back = this.#control(key);
       if (back !== undefined && (document.activeElement === document.body || document.activeElement === null)) giveBack(back);
-      this.#tell(this.ports.say(failed ? "inv.resendFailed" : "inv.resent"), failed);
+      this.#answer(this.ports.say(failed ? "inv.resendFailed" : "inv.resent"), failed);
     });
   }
   /** The email's link, for the admin to send it another way; it opens only for the address invited. A copy that fails says nothing. */
   #copy(url: string): void {
     void navigator.clipboard?.writeText(url).then(() => { this.#tell(this.ports.say("inv.copied")); }, () => undefined);
   }
+  /** 撤销邀请 turns in its step until the platform answers, by the rule 移除成员 follows. */
   #askRevoke(one: WaitingInvitation): void {
-    const say = this.ports.say, key = `more:${one.email}`;
+    const say = this.ports.say, key = `more:${one.email}`, at = this.#read?.invitations.indexOf(one) ?? -1;
     confirmStep(this.ports.home(), say, {
       ask: say("inv.revokeAsk"), what: [say("inv.revokeWhat", { email: one.email })], yes: say("inv.revoke"), history: this.ports.history(),
       back: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); },
-      then: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); this.#revoke(one); },
-    });
-  }
-  #revoke(one: WaitingInvitation): void {
-    const key = `more:${one.email}`, at = this.#read?.invitations.indexOf(one) ?? -1;
-    let failed = false;
-    void this.#waits.run(key, async () => {
-      try { await this.ports.backend.revokeInvitation(one.id); await this.read(); } catch { failed = true; }
-    }, this.#control(key)).then(async () => {
-      if (failed) { this.#drawPanel(key); this.#tell(this.ports.say("sw.moveFailed"), true); return; }
-      await this.ports.reread();
-      // The row is gone: the keyboard goes on to the next waiting row's ⋮, else the one before it, else the tab that holds the list.
-      const left = this.#read?.invitations ?? [];
-      const next = left[at] ?? left[at - 1];
-      this.ports.redraw(next === undefined ? `tab:${this.#tab}` : `more:${next.email}`);
-      this.#tell(this.ports.say("inv.revoked", { email: one.email }));
+      wait: async () => { try { await this.ports.backend.revokeInvitation(one.id); await Promise.all([this.read(), this.ports.reread()]); return true; } catch { return false; } },
+      then: () => {
+        // The row is gone: the keyboard goes on to the next waiting row's ⋮, else the one before it, else the tab that holds the list.
+        const left = this.#read?.invitations ?? [];
+        const next = left[at] ?? left[at - 1];
+        this.ports.redraw(next === undefined ? `tab:${this.#tab}` : `more:${next.email}`);
+        this.#answer(this.ports.say("inv.revoked", { email: one.email }));
+      },
     });
   }
 
+  /**
+   * The question names the person, where revoke's names the address; 移除成员 turns in the step, which stays until the
+   * platform answers, as 管理席位's 确认 does, and a failure is said in it.
+   */
   #askRemove(one: Member): void {
     const say = this.ports.say, key = `member:${one.id}`;
-    confirmStep(this.ports.home(), say, {
-      ask: say("inv.removeAsk"), what: [say("inv.removeWhat")], yes: say("inv.remove"), history: this.ports.history(),
-      back: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); },
-      then: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); this.#remove(one); },
-    });
-  }
-  /** Out of the organization, the row is gone and the seats read again, so the seats line counts the one freed. */
-  #remove(one: Member): void {
-    const key = `member:${one.id}`;
     // The removed row's place on its page, which the keyboard goes back to on the page drawn after the removal.
     const page = this.#page, at = Math.max(0, this.#drawnMembers().findIndex((each) => each.dataset["key"] === key));
-    let done: "removed" | "failed" | undefined;
-    void this.#waits.run(key, async () => {
-      try { await this.ports.backend.removeMember(one.id); await this.read(); done = "removed"; } catch { done = "failed"; }
-    }, this.#control(key)).then(async () => {
-      // A press while the removal is out ran nothing, so it says nothing: the one that wrote says what came of it.
-      if (done === undefined) return;
-      if (done === "failed") { this.#drawPanel(key); this.#tell(this.ports.say("sw.moveFailed"), true); return; }
-      await this.ports.reread();
-      this.ports.redraw();
-      // From the ⋮s drawn now: the one at the row's place, else the one before it, the last where its page went; the tab only where none is drawn.
-      const drawn = this.#drawnMembers();
-      (drawn[this.#page < page ? drawn.length - 1 : Math.min(at, drawn.length - 1)] ?? this.#control(`tab:${this.#tab}`))?.focus();
-      this.#tell(this.ports.say("inv.removed"));
+    confirmStep(this.ports.home(), say, {
+      ask: say("inv.removeAsk"), what: [say("inv.removeWhat", { name: one.name ?? who(one) })], yes: say("inv.remove"), history: this.ports.history(),
+      back: () => { const to = this.#control(key); if (to !== undefined) giveBack(to); },
+      wait: async () => { try { await this.ports.backend.removeMember(one.id); this.ports.membersChanged(); await Promise.all([this.read(), this.ports.reread()]); return true; } catch { return false; } },
+      then: () => {
+        this.ports.redraw();
+        // From the ⋮s drawn now: the one at the row's place, else the one before it, the last where its page went; the tab only where none is drawn.
+        const drawn = this.#drawnMembers();
+        (drawn[this.#page < page ? drawn.length - 1 : Math.min(at, drawn.length - 1)] ?? this.#control(`tab:${this.#tab}`))?.focus();
+        this.#answer(this.ports.say("inv.removed"));
+      },
     });
+  }
+
+  /**
+   * 转让所有权, the owner's own act, from the admin's row: Claude's step, the new owner's address typed before its key can be
+   * pressed, as 删除组织 asks for the name. The key turns in the step until the platform answers; then the rows say who owns it now.
+   */
+  #askTransfer(one: Member): void {
+    const say = this.ports.say, email = who(one);
+    let waiting = false;
+    const field = h("input", { type: "text", class: "sw-name-field", "data-key": "transfer-email", "aria-labelledby": "sw-transfer-type", autocomplete: "off", spellcheck: "false" });
+    const failed = h("p", { class: "sw-card-bad", role: "alert", hidden: true }, say("sw.moveFailed"));
+    const no = h("button", { type: "button", class: "f-btn", "data-key": "step-no", onclick: () => box.close() }, say("sw.notNow"));
+    const yes = h("button", { type: "button", class: "f-btn", "data-key": "step-yes", "aria-disabled": "true", onclick: () => { void go(); } }, say("inv.transfer"));
+    const ready = (): boolean => field.value.trim().toLowerCase() === email.toLowerCase();
+    field.addEventListener("input", () => { yes.setAttribute("aria-disabled", String(!ready())); failed.hidden = true; });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void go(); } });
+    const go = async (): Promise<void> => {
+      if (waiting || !ready()) return;
+      waiting = true; failed.hidden = true; field.readOnly = true; no.disabled = true; ringed(yes, true);
+      let done = false;
+      try { await this.ports.backend.transferOwner(one.id); await Promise.all([this.read(), this.ports.reread()]); done = true; } catch { /* said in the step */ }
+      waiting = false; field.readOnly = false; no.disabled = false; ringed(yes, false);
+      if (!done) { failed.hidden = false; yes.focus(); return; }
+      box.close();
+      this.ports.redraw(`tab:${this.#tab}`);
+      this.#answer(say("inv.transferred"));
+    };
+    const box = h("dialog", { class: "f-dialog", "aria-labelledby": "sw-step-ask", "aria-describedby": "sw-step-what" },
+      h("h2", { id: "sw-step-ask" }, say("inv.transferAsk")),
+      h("div", { id: "sw-step-what" }, h("p", {}, say("inv.transferWhat"))),
+      h("label", { class: "f-field-label", id: "sw-transfer-type" }, say("orgs.deleteType", { name: email })), field, failed,
+      h("div", { class: "f-acts" }, no, yes));
+    box.addEventListener("close", () => box.remove());
+    this.ports.home().append(box);
+    dialog(box, field, () => waiting)(this.#control(`role:${one.id}`) ?? no);
   }
 
   /** 添加成员, the step over the window; what it sent stands under 待接受, with how many were sent said at the page's head. */
   #invite(): void {
     const read = this.#read, organization = this.ports.organization(), seats = organization?.seats, w = this.#w;
-    if (read === undefined || seats?.thisPeriod === undefined || w === undefined) return;
+    if (read === undefined || w === undefined) return;
+    // The seats held this period are what a step counts from: unread, the press says so and opens nothing.
+    if (seats?.thisPeriod === undefined) { this.#answer(this.ports.say("sw.unread"), true); return; }
     const opener = this.#control("invite") ?? this.ports.home();
     inviteStep({
       backend: this.ports.backend, say: this.ports.say, w, home: this.ports.home(), opener,
@@ -290,12 +343,14 @@ export class MembersPage {
       known: [...read.members.flatMap((one) => (one.email === undefined ? [] : [one.email])), ...read.invitations.map((one) => one.email)],
       price: this.ports.price(), lastDay: this.ports.lastDay(),
       toCard: this.ports.toCard,
-      // Sent, the page reads its list again behind the step; the step closed, the keyboard goes to 待接受, where the new rows stand.
+      // Sent, the page says so at once, the step closed with the keyboard on 待接受; the list and the seats are read again behind it,
+      // and the new rows and seats are drawn when they answer, the keyboard where it then is.
       sent: async (answer, closed) => {
-        await Promise.all([this.read(), this.ports.reread()]);
         this.#lead = answer.sent > 0 ? { sent: answer.sent } : undefined;
         if (answer.sent > 0) { this.#tab = "pending"; this.#search = ""; this.#filter = "all"; this.#page = 1; }
         if (closed) this.ports.redraw(answer.sent > 0 ? "tab:pending" : "invite"); else this.ports.redraw();
+        await Promise.all([this.read(), this.ports.reread()]);
+        this.ports.redraw();
       },
     });
   }

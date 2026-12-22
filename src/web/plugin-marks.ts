@@ -1,10 +1,11 @@
+import { svg } from "./dom.js";
 /**
  * The Plugins page's marks. A vendor's logo, monochrome in the text's own colour, keyed by its name in the set it comes from. The model
  * plugins' come from one set, @lobehub/icons-static-svg 1.95.1 (MIT; its notice ships as `site/assets/third-party-notices.txt`), by
  * one rule: a maker card wears its vendor's mark where the set has one, else its product's (Amazon's Nova, Ant Group's
  * for its inclusionAI), a host's card its host's, else its initial (the card words' `mark`, from the `comchatx` field of its maker's package or
- * its own (`cardPackage`), names which; the set has none for Elorian, KT, Motif Technologies, Nex AGI, PrismML, Radius, RadixArk, Recursive, Reflection, Ricursive,
- * Thinking Machines Lab or Unbiased). TypeSafe's, Jev's, is the mark its site draws in its header (typesafe.ai, read 2026-11-13). Keepa's is its own site's pinned-tab icon. pi's is pi's
+ * its own (`cardPackage`), names which; the set has none for Elorian, KT, Motif Technologies, PrismML, Radius, RadixArk, Recursive, Reflection, ScaleDown
+ * or Thinking Machines Lab). TypeSafe's, Jev's, is the mark its site draws in its header (typesafe.ai, read 2026-11-13). Keepa's is its own site's pinned-tab icon. pi's is pi's
  * own mark as pi.dev serves it for its tab (`pi.dev/favicon.svg`), drawn on a pi package; npm's and GitHub's are the marks pi.dev's
  * package cards draw beside their links (read 2026-11-05). Trademarks stay their owners'. A record without a logo draws its line icon, a 24-unit path; one with neither draws its initial.
  */
@@ -239,6 +240,17 @@ export const LOGOS: Readonly<Record<string, Logo>> = Object.freeze({
 
 /** A name a package declares, looked up among a set's own names: any other name, an object's inherited ones among them, finds nothing. */
 export const ownMark = <T>(set: Readonly<Record<string, T>>, name: string): T | undefined => (Object.hasOwn(set, name) ? set[name] : undefined);
+
+let drawings = 0;
+/** A vendor's logo drawn; nothing where the set has none of that name. The logos are the repository's own drawings, never a record's or a person's words. */
+export function drawnLogo(name: string): SVGSVGElement | undefined {
+  const logo = ownMark(LOGOS, name);
+  if (logo === undefined) return undefined;
+  const drawn = svg("svg", { viewBox: logo.viewBox, fill: "currentColor", "fill-rule": logo.fillRule ?? "nonzero" });
+  // A mark that names parts of itself (Poolside's mask) names them anew in each drawing, so no drawing reads another's, hidden or gone.
+  drawn.innerHTML = logo.body.replaceAll("_R_0_", `_${++drawings}_`);
+  return drawn;
+}
 
 export const LINES: Readonly<Record<string, string>> = Object.freeze({
   "search": "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",

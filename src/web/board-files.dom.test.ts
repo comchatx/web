@@ -155,13 +155,15 @@ describe("a file of the computer on its own tab of the board", () => {
         return held !== undefined ? { ...rest, bytes: held } : text === undefined ? one : { ...rest, bytes: btoa(String.fromCharCode(...new TextEncoder().encode(text))) };
       }),
       boardViewer: vi.fn(async (kind: string): Promise<BoardViewer | undefined> => viewers[kind]),
-      boardOpened: vi.fn(async (paths: readonly string[]): Promise<readonly OpenedFile[]> => paths.map((file) => {
+      // A file as the box says it is now; the look asks it through the backend's own instance, as the platform's port asks its connection.
+      stat: (file: string): OpenedFile => {
         const held = stats.get(file);
         if (held !== undefined) return held;
         const one = files[file];
         if (one instanceof Error) throw one;
         return one === undefined || one.kind === "gone" ? { file, missing: true } : "size" in one ? { file, size: one.size, modified: one.modified } : { file, missing: true };
-      })),
+      },
+      boardOpened: vi.fn(async function (this: { readonly stat: (file: string) => OpenedFile }, paths: readonly string[]): Promise<readonly OpenedFile[]> { return paths.map((file) => this.stat(file)); }),
     };
     const page = vi.fn(async () => ({ html: "<p>page</p>", by: { kind: "cx" } as const }));
     const view = new BoardView({ backend, say, now: () => 1, time: (time) => `t${time}`, clock: String, day: String, changed: () => {}, frame: { origin: PAGES, appOrigin: APP, read: page }, store: memory(), account: () => "a",
@@ -177,6 +179,34 @@ describe("a file of the computer on its own tab of the board", () => {
   const frame = (): HTMLIFrameElement | null => document.querySelector<HTMLIFrameElement>("#board-frame iframe:not([hidden])");
   const handed = (one: HTMLIFrameElement | null): unknown[] => (windows.get(one!)?.posted ?? []).map(([data]) => data).filter((data) => (data as { cx?: string }).cx === "page" || (data as { cx?: string }).cx === "file");
   const ready = (one: HTMLIFrameElement | null): void => { for (const cx of ["ready", "shown"]) window.dispatchEvent(new MessageEvent("message", { origin: PAGES, source: one!.contentWindow, data: { cx } })); };
+
+  it("keeps a file's tab on its file where this page renamed its board, or the box moved its card to the same tab's done", async () => {
+    const todo = "board/a/Reports/todo/n.md";
+    const files: Record<string, Opened> = { [todo]: { kind: "file", size: 3, modified: 2, text: "# N" }, "board/a/Weekly/w46.md": { kind: "file", size: 9, modified: 7, text: "# Week 46" } };
+    const { view, backend, stats } = board(files, { md: MARKDOWN });
+    const boardTab = vi.fn(async () => {});
+    Object.assign(backend, { boardTab });
+    await view.read();
+    view.openFile("board/a/Reports/w46.md", "chat");
+    view.showTab("Reports");
+    const reports = [...document.querySelectorAll<HTMLElement>(".board-tabs [role=tab]")].find((one) => one.querySelector(".tab-label")?.textContent === "Reports")!;
+    reports.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const field = document.querySelector<HTMLInputElement>(".tab-rename:not([hidden])")!;
+    field.value = "Weekly";
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settle();
+    expect(boardTab).toHaveBeenCalledWith({ op: "rename", tab: "Reports", to: "Weekly" });
+    view.openFile("board/a/Weekly/w46.md", "page");
+    expect(strip().filter((one) => one.startsWith("w46.md"))).toHaveLength(1);
+    // A card's file this page opened, moved to done by the box: the next look finds it there and its tab reads it there.
+    view.openFile(todo, "card");
+    await settle();
+    stats.set(todo, { file: todo, missing: true });
+    files["board/a/Reports/done/n.md"] = { kind: "file", size: 3, modified: 4, text: "# N" };
+    await view.read();
+    await settle(); await settle();
+    expect([view.file, document.querySelector("#board-file")?.textContent?.includes("could not be found") ?? false]).toEqual(["board/a/Reports/done/n.md", false]);
+  });
 
   it("opens at the press after the board's tabs with its kind's mark, opening at once, then drawn by the viewer its kind has, its facts in one row", async () => {
     const { view, backend } = board({ "reports/w46.md": { kind: "file", size: 2048, modified: 7, text: "# Week 46" } }, { md: MARKDOWN });
@@ -235,6 +265,27 @@ describe("a file of the computer on its own tab of the board", () => {
       expect([backend.boardOpen.mock.calls.at(-1), saved[1]!.name, [...new Uint8Array(await saved[1]!.blob.arrayBuffer())]]).toEqual([["exports/orders.xlsx", "chat", true], "orders.xlsx", [1, 2, 3]]);
       made.mockRestore();
       pressed.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says at 复制 that it did not go through where the browser refuses the clipboard, then shows 复制 again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { view } = board({ "reports/w46.md": { kind: "file", size: 9, modified: 7, text: "# Week 46" } }, { md: MARKDOWN });
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => { throw new Error("NotAllowedError"); }) } });
+      const heard = (): string => [...document.querySelectorAll("[role=status]")].map((one) => one.textContent).join("");
+      const acts = (): (string | null)[] => [...document.querySelectorAll(".file-head .address-acts button")].map((one) => one.getAttribute("aria-label"));
+      await view.read();
+      view.openFile("reports/w46.md", "chat");
+      await vi.waitFor(() => expect(acts()).toEqual(["Copy", "Download"]));
+      document.querySelector<HTMLButtonElement>(".file-head .address-acts button")!.click();
+      await vi.waitFor(() => expect(acts()).toEqual(["That did not go through. Try again.", "Download"]));
+      vi.advanceTimersByTime(60);
+      expect(heard()).toBe("That did not go through. Try again.");
+      vi.advanceTimersByTime(1500);
+      expect(acts()).toEqual(["Copy", "Download"]);
     } finally {
       vi.useRealTimers();
     }
@@ -335,7 +386,7 @@ describe("a file of the computer on its own tab of the board", () => {
     const CARD = `board/user_2abc/${TASKS_TAB}/todo/restock.md`;
     const text = "---\nkind: question\ntitle: 补货 YM-10-BLU\nat: 2026-11-25T10:00:00.000Z\n---\n要补多少？";
     const backend = {
-      board: vi.fn(async (): Promise<BoardRead> => ({ shown: true, tab: TASKS_TAB, tabs: [TASKS_TAB, "Reports"], entries: [], pages: [{ tab: TASKS_TAB, by: TASKS_BY }] })),
+      board: vi.fn(async (): Promise<BoardRead> => ({ shown: true, tab: TASKS_TAB, tabs: [TASKS_TAB, "Reports"], entries: [], pages: [{ tab: TASKS_TAB, by: TASKS_BY }], root: "board/user_2abc" })),
       boardOpen: vi.fn(async (): Promise<OpenRead> => ({ kind: "file", size: 40, modified: 5, text })),
       boardViewer: vi.fn(async (): Promise<BoardViewer | undefined> => MARKDOWN),
     };
@@ -365,11 +416,15 @@ describe("a file of the computer on its own tab of the board", () => {
     expect(asks.send.mock.calls).toEqual([[TASKS_TAB, "补 200 件", "todo/restock.md"]]);
     expect(await ask(2, { verb: "read", file: "todo/restock.md" })).toEqual({ cx: "answer", id: 2, ok: true, value: text });
     expect(await ask(3, { verb: "list" })).toMatchObject({ ok: true });
-    expect(await ask(4, { verb: "open", file: "todo/other.md" })).toEqual({ cx: "answer", id: 4, ok: true });
-    expect(asks.open.mock.calls).toEqual([[TASKS_TAB, `board/user_2abc/${TASKS_TAB}/todo/other.md`, "todo/other.md"]]);
-    expect(await ask(5, { verb: "open", file: "todo/none.md" })).toEqual({ cx: "answer", id: 5, ok: false, reason: "gone" });
+    // A file opens under the board's root with no list read for it; one gone since opens a tab that says so.
+    expect([await ask(4, { verb: "open", file: "todo/other.md" }), await ask(5, { verb: "open", file: "todo/none.md" })]).toEqual([{ cx: "answer", id: 4, ok: true }, { cx: "answer", id: 5, ok: true }]);
+    expect(asks.open.mock.calls).toEqual([[TASKS_TAB, `board/user_2abc/${TASKS_TAB}/todo/other.md`, "todo/other.md"], [TASKS_TAB, `board/user_2abc/${TASKS_TAB}/todo/none.md`, "todo/none.md"]]);
+    // A link that leads out of the tab is refused, and the board says so.
+    expect(document.querySelector(".f-toast:not([hidden])")).toBeNull();
+    expect(await ask(8, { verb: "open", file: "../bad.txt" })).toEqual({ cx: "answer", id: 8, ok: false, reason: "malformed" });
+    expect([asks.open.mock.calls.length, document.querySelector(".f-toast:not([hidden])")?.textContent]).toEqual([2, say("sw.moveFailed")]);
     expect([await ask(6, { verb: "count", n: 1 }), await ask(7, { verb: "show", name: "x" })]).toEqual([{ cx: "answer", id: 6, ok: false, reason: "no_tab" }, { cx: "answer", id: 7, ok: false, reason: "no_tab" }]);
-    expect([asks.count.mock.calls.length, asks.show.mock.calls.length, asks.read.mock.calls, asks.files.mock.calls.map((call) => (call as unknown[])[0])]).toEqual([0, 0, [[TASKS_TAB, "todo/restock.md"]], [TASKS_TAB, TASKS_TAB, TASKS_TAB]]);
+    expect([asks.count.mock.calls.length, asks.show.mock.calls.length, asks.read.mock.calls, asks.files.mock.calls.map((call) => (call as unknown[])[0])]).toEqual([0, 0, [[TASKS_TAB, "todo/restock.md"]], [TASKS_TAB]]);
     // A Markdown file of another tab is the viewer's, as before.
     view.openFile("board/user_2abc/Reports/w46.md", "chat");
     await settle();
@@ -386,7 +441,8 @@ describe("a file of the computer on its own tab of the board", () => {
       board: vi.fn(async (): Promise<BoardRead> => ({ shown: true, tab: "Reports", tabs: [TASKS_TAB, "Reports"], entries: [], pages: [{ tab: TASKS_TAB, by: TASKS_BY }] })),
       boardOpen: vi.fn(async (): Promise<OpenRead> => ({ kind: "file", size: 40, modified: at.modified, text })),
       boardViewer: vi.fn(async (): Promise<BoardViewer | undefined> => MARKDOWN),
-      boardOpened: vi.fn(async (paths: readonly string[]): Promise<readonly OpenedFile[]> => paths.map((file) => ({ file, size: 40, modified: at.modified }))),
+      stat: (file: string): OpenedFile => ({ file, size: 40, modified: at.modified }),
+      boardOpened: vi.fn(async function (this: { readonly stat: (file: string) => OpenedFile }, paths: readonly string[]): Promise<readonly OpenedFile[]> { return paths.map((file) => this.stat(file)); }),
     };
     const page = vi.fn(async () => ({ html: "<p>inbox</p>", by: TASKS_BY }));
     const asks = { draft: vi.fn(), send: vi.fn(() => "sent" as const), files: vi.fn(async () => [{ file: "todo/restock.md", modified: at.modified, size: 40, tree: CARD }]), read: vi.fn(async () => text), write: vi.fn(), count: vi.fn(), show: vi.fn(), save: vi.fn(), pressed: vi.fn(), open: vi.fn() };
@@ -511,6 +567,18 @@ describe("a file of the computer on its own tab of the board", () => {
     expect([strip(), document.activeElement?.textContent]).toEqual([["Helpers", "Reports", "two.md*#"], "two.md"]);
     tabs()[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     expect([strip(), document.activeElement?.textContent, view.file]).toEqual([["Helpers", "Reports*"], "Reports", undefined]);
+  });
+
+  it("closes a file's tab not shown at the × a hovering pointer draws on it, the tab shown staying shown with the keyboard", async () => {
+    const { view } = board({ "a/one.md": { kind: "file", size: 1, modified: 1, text: "1" }, "a/two.md": { kind: "file", size: 1, modified: 1, text: "2" } }, { md: MARKDOWN });
+    await view.read();
+    view.openFile("a/one.md", "chat");
+    view.openFile("a/two.md", "chat");
+    await settle();
+    const wrap = (name: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(".file-tab")].find((one) => one.querySelector(".tab-label")!.textContent === name)!;
+    expect([wrap("one.md").classList.contains("closes"), wrap("two.md").classList.contains("closes"), wrap("one.md").querySelector<HTMLElement>(".tab-close")!.hidden]).toEqual([true, false, true]);
+    wrap("one.md").querySelector<HTMLButtonElement>(".tab-close")!.click();
+    expect([strip(), view.file, document.activeElement?.textContent]).toEqual([["Helpers", "Reports", "two.md*#"], "a/two.md", "two.md"]);
   });
 
   it("is the file as it is now: changed while shown it is read again, changed while another tab is shown its tab takes the dot and reads once shown", async () => {

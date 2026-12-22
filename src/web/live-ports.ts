@@ -1,7 +1,8 @@
-import { PlatformBackend } from "./platform-backend.js";
+import { fetchSource, PlatformBackend } from "./platform-backend.js";
 import { sessionPorts, SWITCHED } from "./session-ports.js";
 import { SIGNED_IN_META } from "../shared/session-mark.js";
 import { PAGES_ORIGIN_META } from "../shared/board.js";
+import { clientId } from "./visit.js";
 
 const LEAVING = "cmx-leaving";
 const RENEWING = "cmx-renewing";
@@ -9,8 +10,8 @@ const RENEWING = "cmx-renewing";
 /** The platform as a page it serves from its own origin reaches it: every answer is the platform's, and nothing canned is in the bundle. */
 export const liveBackend = (): PlatformBackend => new PlatformBackend({
   fetch: (input, init) => fetch(input, init),
-  eventSource: (url) => new EventSource(url),
-  clientId: `web-${crypto.randomUUID()}`,
+  eventSource: (url, bearer) => fetchSource((input, init) => fetch(input, init), url, bearer),
+  clientId: clientId(),
   signedInHint: () => document.querySelector(`meta[name="${SIGNED_IN_META}"]`) !== null,
   // The second site a board's page is drawn on, as the page at `/` names it; a name that is no https origin is none.
   ...((): { pagesOrigin?: string } => {

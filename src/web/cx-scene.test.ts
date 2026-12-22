@@ -20,7 +20,7 @@ const working = (items: readonly Item[]): SceneInput => ({ ...awake, stream: at(
 const refused = (reason: string): Blocked => ({ kind: "refused", reason });
 const failed = (status: number | undefined, reason?: string, step: "box" | "session" = "box"): Blocked => ({ kind: "failed", step, status, reason });
 const said = (card: Card, language: "en" | "zh" = "zh") => [text(language, card.title.key, card.title.values), ...card.acts.map((act) => text(language, ACT_WORDS[act]))];
-const KINDS: readonly Kind[] = ["unknown", "off", "starting", "on", "working", "refused", "failed", "balance", "unreachable", "unreachableAsleep"];
+const KINDS: readonly Kind[] = ["unknown", "off", "starting", "on", "working", "failed", "balance", "unreachable", "unreachableAsleep"];
 
 describe("what the answer is doing, from the stream's last block", () => {
   it("is nothing while pi is not at work, whatever the stream holds", () => {
@@ -54,7 +54,7 @@ describe("what the answer is doing, from the stream's last block", () => {
 describe("which of its kinds the corner is in", () => {
   it("is under the floor for an account without a computer, a start while one is asked, and unknown for a box not read, whatever else is known", () => {
     for (const computer of ["unknown", "off", "starting", "on", "closing"] as const) expect(kindOf({ ...awake, computer, pending: true })).toBe("balance");
-    expect(kindOf({ ...asleep, computer: "starting", refusal: refused("global_limit"), floor: true, unreachable: true })).toBe("starting");
+    expect(kindOf({ ...asleep, computer: "starting", refusal: refused("volume_capacity"), floor: true, unreachable: true })).toBe("starting");
     // Off is never drawn for a computer the account has not named: not under the floor, not out of reach, not after a refusal.
     expect(kindOf({ ...asleep, computer: "unknown", refusal: refused("balance"), floor: true, unreachable: true })).toBe("unknown");
   });
@@ -66,6 +66,18 @@ describe("which of its kinds the corner is in", () => {
     expect([kindOf({ ...awake, unreachable: true }), kindOf({ ...working([user("hi")]), unreachable: true }), kindOf({ ...asleep, unreachable: true })]).toEqual(["unreachable", "unreachable", "unreachableAsleep"]);
   });
 
+  it("offers an organization's member no press that stops the work on the computer's card while it runs, cx's Stop kept, and its 关机 at rest", () => {
+    const busy = scene({ ...working([user("hi")]), member: true });
+    expect([busy.cards.computer.acts, busy.cards.cx.acts, scene({ ...awake, member: true }).cards.computer.acts, scene(working([user("hi")])).cards.computer.acts]).toEqual([[], ["stop"], ["off"], ["stopOff"]]);
+  });
+
+  it("offers 停止并关机 on the computer's card while anyone's work runs on it and this page's cx rests, to a person and an admin, never to a member", () => {
+    const acts = (input: Partial<SceneInput>): readonly string[] => scene({ ...awake, ...input }).cards.computer.acts;
+    expect([acts({ boxWorks: true }), acts({ boxWorks: false }), acts({ boxWorks: true, member: false }), acts({ boxWorks: true, member: true }), acts({ boxWorks: true, asking: true })])
+      .toEqual([["stopOff"], ["off"], ["stopOff"], ["off"], []]);
+    expect(scene({ ...awake, boxWorks: true }).cards.computer.title).toEqual(scene(awake).cards.computer.title);
+  });
+
   it("draws cx at rest at its desk out of reach, whatever the turn last heard was doing", () => {
     const writing = working([user("hi"), { kind: "assistant", key: "a", blocks: [{ kind: "text", text: "Point 1." }], draft: true, stopReason: undefined, errorMessage: undefined }]);
     const drawn = (input: SceneInput): readonly unknown[] => { const one = scene(input); return [one.state, one.out, one.signals.reading, one.signals.thinking, one.signals.dot, one.mark]; };
@@ -73,15 +85,15 @@ describe("which of its kinds the corner is in", () => {
     for (const input of [writing, working([user("hi")]), awake]) expect(drawn({ ...input, unreachable: true })).toEqual(["ready", false, false, false, "heard", true]);
   });
 
-  it("ends a start in the one kind its answer names: the balance, the platform full or the box's day of egress spent, an account without a computer, no answer at all, and anything else a failure", () => {
-    expect(["balance", "global_limit", "organisation_limit", "egress", "volume_capacity", "generation_exhausted"].map((reason) => kindOf({ ...asleep, refusal: refused(reason) })))
-      .toEqual(["balance", "refused", "refused", "refused", "failed", "failed"]);
+  it("ends a start in the one kind its answer names: the balance, an account without a computer, no answer at all, and anything else a failure", () => {
+    expect(["balance", "volume_capacity", "generation_exhausted", "not_provisioned"].map((reason) => kindOf({ ...asleep, refusal: refused(reason) })))
+      .toEqual(["balance", "failed", "failed", "failed"]);
     expect(kindOf({ ...asleep, refusal: failed(409, "box_pending") })).toBe("balance");
     expect([kindOf({ ...asleep, refusal: failed(503, "indeterminate") }), kindOf({ ...asleep, refusal: failed(500, "box is closing", "session") })]).toEqual(["failed", "failed"]);
     expect(kindOf({ ...asleep, refusal: failed(undefined) })).toBe("unreachableAsleep");
-    expect(kindOf({ ...asleep, floor: true, refusal: refused("global_limit") })).toBe("balance");
+    expect(kindOf({ ...asleep, floor: true, refusal: refused("volume_capacity") })).toBe("balance");
     // What an open came to is about a computer off: one the account says is on since is on.
-    expect(kindOf({ ...awake, refusal: refused("global_limit"), floor: true })).toBe("on");
+    expect(kindOf({ ...awake, refusal: refused("volume_capacity"), floor: true })).toBe("on");
   });
 });
 
@@ -90,7 +102,7 @@ describe("the two cards", () => {
 
   it("answer in every kind with one line of what each is doing now", () => {
     const inputs: readonly SceneInput[] = [
-      { ...asleep, computer: "unknown" }, asleep, { ...asleep, computer: "starting" }, awake, working([user("hi")]), { ...asleep, refusal: refused("global_limit") },
+      { ...asleep, computer: "unknown" }, asleep, { ...asleep, computer: "starting" }, awake, working([user("hi")]),
       { ...asleep, refusal: failed(502) }, { ...asleep, floor: true }, { ...awake, unreachable: true }, { ...asleep, unreachable: true },
     ];
     expect(inputs.map((input) => scene(input).kind)).toEqual(KINDS);
@@ -102,8 +114,8 @@ describe("the two cards", () => {
 
   it("title cx's card with the computer card's own words in every state where the computer is not on, and with nothing to press", () => {
     const notOn: readonly SceneInput[] = [
-      asleep, { ...asleep, computer: "starting" }, { ...asleep, floor: true }, { ...asleep, refusal: refused("global_limit") }, { ...asleep, refusal: failed(502) },
-      { ...asleep, unreachable: true }, { ...awake, restarting: true }, { ...awake, asking: true, switchingOff: true },
+      asleep, { ...asleep, computer: "starting" }, { ...asleep, floor: true }, { ...asleep, refusal: refused("volume_capacity") }, { ...asleep, refusal: failed(502) },
+      { ...asleep, unreachable: true }, { ...awake, restarting: true }, { ...awake, computer: "closing" },
     ];
     for (const input of notOn) for (const language of ["en", "zh"] as const) {
       const drawn = cards(input, language);
@@ -127,10 +139,11 @@ describe("the two cards", () => {
   });
 
   it("offer Try again and then Get help on the computer's card where a start did not happen, and none on cx's: no control stands in both", () => {
-    expect(cards({ ...asleep, refusal: refused("global_limit") })).toEqual({ cx: ["cx 的电脑暂时无法开机"], computer: ["cx 的电脑暂时无法开机", "重试", "获取帮助"] });
+    // Fly refusing a Machine past the organisation's ceiling answers the open `indeterminate` at the Machine's making: a start that failed.
+    expect(cards({ ...asleep, refusal: failed(503, "indeterminate") })).toEqual({ cx: ["cx 的电脑开机失败"], computer: ["cx 的电脑开机失败", "重试", "获取帮助"] });
+    expect(cards({ ...asleep, refusal: refused("volume_capacity") })).toEqual({ cx: ["cx 的电脑开机失败"], computer: ["cx 的电脑开机失败", "重试", "获取帮助"] });
     expect(cards({ ...asleep, refusal: failed(502) })).toEqual({ cx: ["cx 的电脑开机失败"], computer: ["cx 的电脑开机失败", "重试", "获取帮助"] });
     expect(cards({ ...asleep, refusal: failed(502) }, "en")).toEqual({ cx: ["cx's computer didn't switch on"], computer: ["cx's computer didn't switch on", "Try again", "Get help"] });
-    expect(cards({ ...asleep, refusal: refused("global_limit") }, "en").computer[0]).toBe("cx's computer can't switch on right now");
   });
 
   it("offer Stop on cx and Stop and switch off on its computer while cx works", () => {
@@ -172,13 +185,11 @@ describe("the two cards", () => {
     ]);
   });
 
-  it("say a switch-off on both until it answers, whatever the box says on the way: both in the computer's words, nothing offered, its power light a start's", () => {
-    for (const computer of ["on", "closing"] as const) {
-      expect([cards({ ...awake, computer, asking: true, switchingOff: true }), cards({ ...awake, computer, asking: true, switchingOff: true }, "en")]).toEqual([
-        { cx: ["cx 的电脑正在关机"], computer: ["cx 的电脑正在关机"] }, { cx: ["cx's computer is switching off"], computer: ["cx's computer is switching off"] },
-      ]);
-    }
-    const drawn = scene({ ...awake, asking: true, switchingOff: true });
+  it("say a switch-off on both: both in the computer's words, nothing offered, its power light a start's", () => {
+    expect([cards({ ...awake, computer: "closing" }), cards({ ...awake, computer: "closing" }, "en")]).toEqual([
+      { cx: ["cx 的电脑正在关机"], computer: ["cx 的电脑正在关机"] }, { cx: ["cx's computer is switching off"], computer: ["cx's computer is switching off"] },
+    ]);
+    const drawn = scene({ ...awake, computer: "closing" });
     expect([drawn.state, drawn.signals.dot, drawn.out]).toEqual(["sleeping", "starting", false]);
   });
 
@@ -189,17 +200,17 @@ describe("the two cards", () => {
 
 describe("what cx says as a kind begins", () => {
   it("says nothing of a start, which the line beside cx's desk says, and that the computer came up only after one", () => {
-    for (const was of [undefined, "unknown", "off", "refused", "failed", "balance"] as const) expect(begins(was, "starting"), String(was)).toBeUndefined();
+    for (const was of [undefined, "unknown", "off", "failed", "balance"] as const) expect(begins(was, "starting"), String(was)).toBeUndefined();
     expect(begins("starting", "on")).toEqual({ key: "cx.say.ready", stays: "moment" });
     for (const was of [undefined, "unknown", "off", "working", "unreachable"] as const) expect(begins(was, "on"), String(was)).toBeUndefined();
   });
 
   it("says a start that did not happen until the person acts", () => {
-    expect((["refused", "failed", "balance"] as const).map((now) => begins("starting", now))).toEqual([
-      { key: "cx.say.refused", stays: "act" }, { key: "cx.say.failed", stays: "act" }, { key: "cx.say.balance", stays: "act" },
+    expect((["failed", "balance"] as const).map((now) => begins("starting", now))).toEqual([
+      { key: "cx.say.failed", stays: "act" }, { key: "cx.say.balance", stays: "act" },
     ]);
-    expect((["cx.say.refused", "cx.say.failed", "cx.say.balance", "cx.say.ready"] as const).map((key) => [text("zh", key), text("en", key)])).toEqual([
-      ["暂时无法开机", "Can't switch on right now"], ["开机失败", "Didn't switch on"], ["余额不足", "Balance too low"], ["已就绪", "Ready"],
+    expect((["cx.say.failed", "cx.say.balance", "cx.say.ready"] as const).map((key) => [text("zh", key), text("en", key)])).toEqual([
+      ["开机失败", "Didn't switch on"], ["余额不足", "Balance too low"], ["已就绪", "Ready"],
     ]);
   });
 
@@ -229,9 +240,8 @@ describe("cx at its computer", () => {
     expect([unread.speaks, scene({ ...asleep, computer: "unknown", low: false }).speaks]).toEqual(["unreachable", "unknown"]);
   });
 
-  it("draws a start that did not happen by its glyph: the coin, the seats, the bang, and no signal", () => {
+  it("draws a start that did not happen by its glyph: the coin, the bang, and no signal", () => {
     expect(scene({ ...asleep, floor: true })).toMatchObject({ state: "sleeping", signals: { reason: "balance" } });
-    expect(scene({ ...asleep, refusal: refused("organisation_limit") })).toMatchObject({ state: "sleeping", signals: { reason: "seats" } });
     expect(scene({ ...asleep, refusal: failed(500, undefined, "session") })).toMatchObject({ state: "sleeping", signals: { reason: "failed" } });
     expect(scene({ ...asleep, refusal: refused("generation_exhausted") }).signals.reason).toBe("failed");
     expect(scene({ ...asleep, unreachable: true })).toMatchObject({ state: "sleeping", signals: { reason: "unreachable", dot: "asleep" }, mark: false });

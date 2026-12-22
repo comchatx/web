@@ -1,24 +1,24 @@
 import type { Power, RowHead } from "./plugins-queue.js";
 import { linked, OFFER } from "./box-words.js";
-import { FIRST_PAIR, KeyRefused, MONEY_AS, SignInEnded, formatShown, formatTotal, refusalOf, type ConnectionCheck, type FieldsCheck, type SourcePair, type Features, type StoreConnection, type GrantAccount, type Words, type Account, type Backend, type Model, type Models, type Provider, type Source, type NpmPackage } from "./backend.js";
+import { FIRST_PAIR, KeyRefused, MONEY_AS, SignInEnded, formatShown, formatTotal, refusalOf, type ConnectionCheck, type FieldsCheck, type SourcePair, type StoreConnection, type GrantAccount, type Words, type Account, type Backend, type Model, type Models, type Provider, type Source, type NpmPackage } from "./backend.js";
 import type { Money } from "../shared/money.js";
-import { nameIn, ourShippedBox, vendorIn, type Bundle, type Plugin, type Prompt, type SourceLine, type Way } from "./catalogue.js";
+import { nameIn, ourShippedBox, shippedBox, vendorIn, type Bundle, type Plugin, type Prompt, type SourceLine, type Way } from "./catalogue.js";
 import { wayAt, type WayOn } from "../shared/card-choices.js";
 import { fill, h, placed, refocus, type Child } from "./dom.js";
 import { shapeOf, signInCard, type SignInCard } from "./sign-in-card.js";
 import { badDomain, makesKey, stopsAt, type SignInStep } from "../shared/sign-in.js";
 import { PROVIDERS } from "../shared/model-makers.js";
 import { plainName, shortList } from "../shared/model-series.js";
-import { isBundle, unconnected, connects, isBase, href, idle, madeByUs, vendorModels, wayName, wayWord, signInName, stepsIn, filesMissing, installed, installsOf, isThird, holds, inYours, needsOf, membersOf, missingOf, modelOf, offIn, sourcesOf, reachedOf, readsOn, shippedOf, sourceFor, sourceOf, withPackage, type Held, type Item, balancePays, priced } from "./plugins-model.js";
+import { isBundle, unconnected, connects, isBase, href, idle, madeByUs, vendorModels, wayName, wayWord, signInName, stepsIn, filesMissing, installed, installsOf, isThird, inYours, whole, needsOf, membersOf, missingOf, modelOf, offIn, sourcesOf, reachedOf, readsOn, shippedOf, sourceFor, sourceOf, withPackage, type Held, type Item } from "./plugins-model.js";
 import { bar, block, skeleton, spinner, Waits } from "./waiting.js";
 import { out, outLinks, pageLinks, type OutLink } from "./plugins-card.js";
 import { httpsAddress } from "../shared/https-address.js";
 import { again, cardFor, factLine, failureLine, install, needAgainPlace, needPlace, needsLine, remove, turnOff, turnOn, type CardContext } from "./plugins-cards.js";
-import { endSaid, switching, type About, type Busy, type Doing, type Failed } from "./plugins-doing.js";
+import { endSaid, NotOpened, removalWaits, switching, waitLook, type About, type Busy, type Doing, type Failed } from "./plugins-doing.js";
 import { readmeHtml } from "./markdown.js";
 import { rowUpdate } from "./plugins-update.js";
 import { dialog as modal, switchButton, tip, wayMark, type Menu } from "./forms.js";
-import { heldOff, iconAct, moreMenu, rowIcon } from "./plugins-row.js";
+import { heldForRemoval, iconAct, moreMenu, moreWaits, rowIcon } from "./plugins-row.js";
 import { cancelPlace, retryPlace, type QueueRow } from "./plugins-queue.js";
 import { authored, downloadsWord, galleryPlugin, langOf, npmFacts, npmPageOf, thirdMark } from "./plugins-npm.js";
 import { UNREAD } from "../shared/shipped.js";
@@ -40,8 +40,10 @@ const settledOurs = (kept: KeptReads, key: string): boolean => kept.ours.get(key
 /** What a record's page reads and does, given by the page that holds it. */
 export type ItemContext = {
   readonly held: Held;
-  /** cx's computer as cx's card holds it: a plugin's change is taken only while it is on. */
+  /** cx's computer as cx's card holds it: a plugin's change pressed while it is not on starts it first, and is sent once it is on. */
   readonly power?: () => Power;
+  /** Switches it on for a press, by 开机's own road. */
+  readonly wake?: () => Promise<boolean>;
   /** What stands in ✓'s place while an install of the record waits in the queue or runs: the ring that stands still going to its row, or the ring that turns. */
   readonly queued?: (item: Item) => HTMLElement | undefined;
   /** The queue's failed row of a plugin's install or update, with its two presses, which the head draws where its button stood. */
@@ -95,8 +97,6 @@ export type ItemContext = {
   readonly doing: Doing;
   /** Updates plugins to npm's newest, from the control at `at`; absent where the page offers no Update. */
   readonly update?: (plugins: readonly Plugin[], at: string) => void;
-  /** What the platform offers of the page: a tab or a control with no route behind it is not drawn. */
-  readonly features: Pick<Features, "sourceSettings" | "sourceKeys" | "modelPlugins">;
   /** Waits for the clicks the platform wrote down to end, as the list says they did. */
   readonly ended: CardContext["ended"];
   /** Where a person asks for help, offered from a click's second failure. */
@@ -105,7 +105,8 @@ export type ItemContext = {
 };
 
 /** What a model plugin's page reads beyond the held world, each on its own: a read that fails leaves only its own part empty. */
-type ModelReads = { readonly models?: Models; readonly providers: readonly Provider[]; readonly accounts: readonly Account[] };
+/** What a model's record read for itself; a providers or accounts read that failed is absent. */
+type ModelReads = { readonly models?: Models; readonly providers?: readonly Provider[]; readonly accounts?: readonly Account[] };
 /**
  * The form of a source's own fields: what is typed, field by field and never read back, whether its check is being asked, and what the
  * last save came to: a field the gate refused, the supplier's refusal, or the note that says what to fix.
@@ -191,14 +192,11 @@ export function tabKeys(press: Event): void {
   tab.focus();
   if (tab.getAttribute("aria-selected") !== "true") location.hash = tab.getAttribute("href")!;
 }
-export function tabsOf(plugin: Plugin, held?: Held, features: Pick<Features, "sourceSettings" | "sourceKeys" | "modelPlugins"> = { sourceSettings: true, sourceKeys: true, modelPlugins: true }): readonly Tab[] {
+export function tabsOf(plugin: Plugin): readonly Tab[] {
   const tabs: Tab[] = ["overview"];
   if (plugin.builds.length > 0) tabs.push("deps");
-  // A source's Settings are its stores or its own fields, or its key: a tab only where the platform has what it draws, and it
-  // stays before the source is installed and after it is removed, as a vendor's do where vendors are installed.
-  const has = held === undefined || installed(held, plugin);
-  const stores = held === undefined || held.sources.some((one) => one.name === plugin.source?.name && (one.connections !== undefined || one.checksFields === true));
-  if (plugin.model !== undefined ? has || features.modelPlugins : plugin.source !== undefined && features.sourceSettings && (features.sourceKeys || stores)) tabs.push("settings");
+  // A source's Settings are its stores or its own fields, or its key; they stay before the source is installed and after it is removed, as a vendor's do.
+  if (plugin.model !== undefined || plugin.source !== undefined) tabs.push("settings");
   // cx-feishu's Settings hold the bot it posts to, drawn before it is installed as after.
   if (plugin.box?.package === FEISHU_PACKAGE) tabs.push("settings");
   if (plugin.page !== undefined) tabs.push("interface");
@@ -294,14 +292,14 @@ export { vendorModels };
  * doing a thing and saying what happened.
  */
 /**
- * Why a key that changes what cx's computer holds cannot act now: said while the computer is off, starting or closing, the one power
- * read every door reads. A model plugin's keys are the account's and act at any time.
+ * Whether a press of a key that changes what cx's computer holds switches the computer on first: while it is off, starting or closing,
+ * the one power read every door reads. A model plugin's keys are the account's and act at any time.
  */
-export function heldWhy(power: Power | undefined, item: Item, say: (key: StringKey) => string): string | undefined {
-  return power === undefined || power === "on" || (!isBundle(item) && item.model !== undefined) ? undefined : say("pl.offManage");
+export function wakes(power: Power | undefined, item: Item): boolean {
+  return power !== undefined && power !== "on" && (isBundle(item) || item.model === undefined);
 }
 
-export function cardsFor(context: Omit<ItemContext, "row" | "back" | "ask" | "reload" | "standing" | "modelsUnread" | "sourcesUnread" | "doing" | "help" | "features">, run: CardContext["run"]): CardContext {
+export function cardsFor(context: Omit<ItemContext, "row" | "back" | "ask" | "reload" | "standing" | "modelsUnread" | "sourcesUnread" | "doing" | "help">, run: CardContext["run"]): CardContext {
   const { held, money, language, say } = context;
   const source = (plugin: Plugin): Source | undefined => held.sources.find((one) => one.name === plugin.source?.name);
   const shown = (units: number): string => (money === undefined ? "" : formatShown(units, money, MONEY_AS));
@@ -324,10 +322,13 @@ export function cardsFor(context: Omit<ItemContext, "row" | "back" | "ask" | "re
       const units = (plugin.source !== undefined ? sourceOf(held, plugin)?.month?.spent : modelOf(held, plugin)?.month) ?? 0;
       return units > 0 && money !== undefined ? formatTotal(units, money, MONEY_AS, (amount, owed) => say(owed ? "pl.lessThanOwedMid" : "pl.lessThanMid", { amount })) : undefined;
     },
-    // With cx's computer off or starting, a plugin's change is not taken and its press does nothing, so nothing waits for the next start.
+    // With cx's computer off or starting, a plugin's change starts it by 开机's road and is sent once it is on; a start that does not come on drops it.
     // A model plugin's own press is not cx's computer's.
-    run: (work, told, failed, about) => (context.power !== undefined && context.power() !== "on" && !(about !== undefined && "model" in about.item && about.item.model !== undefined)
-      ? Promise.resolve(false) : run(work, told, failed, about)),
+    run: (work, told, failed, about) => {
+      const wake = context.wake;
+      if (wake === undefined || context.power === undefined || context.power() === "on" || (about !== undefined && "model" in about.item && about.item.model !== undefined)) return run(work, told, failed, about);
+      return about === undefined ? run(async () => { if (!(await wake())) throw new NotOpened(); return work(); }, told, failed) : run(work, told, failed, { ...about, wake });
+    },
     host: context.cards ?? (() => globalThis.document.body),
   };
 }
@@ -396,6 +397,10 @@ export class ItemPage {
   #ownWords: OwnWords | undefined;
   #npm: NpmRead | undefined;
   readonly #ownKept: KeptReads = { ours: new Map(), uses: new Map() };
+  /** The installed versions whose npm read failed on this page, by `name@version`: they claim no date and no template. Reads that answered are kept with the page's (`#kept.ours`). */
+  readonly #installedUnread = new Set<string>();
+  /** The installed versions whose read is out: drawn meanwhile with no date and no template, as one unread, and drawn again once it answers. */
+  readonly #installedOut = new Set<string>();
   get #kept(): KeptReads { return this.context.kept ?? this.#ownKept; }
   /** A package of ours whose record was read in part and that npm did not answer again, `<name>@<version>`: asked again when the page opens again. */
   #ourUnread: string | undefined;
@@ -452,9 +457,9 @@ export class ItemPage {
       // The models, providers and accounts the world already read are taken as held; only what it could not read is asked again.
       const held = this.context.held;
       const [models, providers, accounts] = await Promise.all([
-        held.served ?? backend.models().catch(() => undefined), held.providers ?? backend.providers().catch(() => []), held.accounts ?? backend.accounts().catch(() => []),
+        held.served ?? backend.models().catch(() => undefined), held.providers ?? backend.providers().catch(() => undefined), held.accounts ?? backend.accounts().catch(() => undefined),
       ]);
-      this.#modelReads = { ...(models === undefined ? {} : { models }), providers, accounts };
+      this.#modelReads = { ...(models === undefined ? {} : { models }), ...(providers === undefined ? {} : { providers }), ...(accounts === undefined ? {} : { accounts }) };
     };
     const feishu = (): Promise<void> | undefined => (plugin.box?.package === FEISHU_PACKAGE && tab === "settings" ? backend.feishu().then((read) => { this.#feishu = read; }, () => { this.#feishu = undefined; }) : undefined);
     // A package from npm is drawn from what npm says of it, installed or not; what it uses, and a README of the person's own, follow from that.
@@ -489,9 +494,34 @@ export class ItemPage {
       if (ourAt === undefined || ourKey === undefined || settledOurs(this.#kept, ourKey) || this.#ourUnread === ourKey) return undefined;
       return Promise.resolve().then(() => backend.npmPackage(ourAt.name, ourAt.version)).then((read) => { this.#kept.ours.set(ourKey, read); }, () => { this.#ourUnread = ourKey; });
     };
+    // Installed at an older version than the one drawn, what runs is that version: its date and its templates are read at it.
+    const installedRead = (): Promise<void> | undefined => {
+      const at = this.#installedAt(plugin);
+      const key = at === undefined ? undefined : `${at.name}@${at.version}`;
+      if (at === undefined || key === undefined || this.#kept.ours.has(key) || this.#installedUnread.has(key) || this.#installedOut.has(key)) return undefined;
+      this.#installedOut.add(key);
+      return Promise.resolve().then(() => backend.npmPackage(at.name, at.version)).then((read) => { this.#kept.ours.set(key, read); }, () => { this.#installedUnread.add(key); })
+        .finally(() => { this.#installedOut.delete(key); });
+    };
     const reads = [models(), feishu(), npmRead(), ours()].filter((read) => read !== undefined);
     // Nothing to read, the page is drawn at once, as before any of this was asked.
+    // The installed version's own read waits for nothing: begun now where the version drawn is the record's, after npm's read where npm
+    // names it, and the page is drawn again with that version's date and Try it once it answers.
+    // Drawn again in place: the keyboard stays on the control it was on.
+    const redraw = (read: Promise<void> | undefined): void => {
+      if (read === undefined) return;
+      void read.then(() => {
+        const at = this.#at;
+        if (at?.plugin.id !== plugin.id) return;
+        const active = globalThis.document?.activeElement;
+        const held = active !== null && active !== undefined && this.element.contains?.(active) === true ? active.getAttribute?.("data-focus") ?? null : null;
+        this.drawPlugin(plugin, at.tab);
+        if (held !== null) placed(this.element, held)?.focus({ preventScroll: true });
+      });
+    };
+    redraw(installedRead());
     if (reads.length > 0) await Promise.all(reads);
+    redraw(installedRead());
     this.drawPlugin(plugin, tab);
   }
 
@@ -529,6 +559,45 @@ export class ItemPage {
     return { ...plugin, box: { ...box, ...ourShippedBox(read) } };
   }
 
+  /**
+   * The package and version cx's computer holds, where that is not the version the page draws (npm's newest, or the record's): an npm
+   * package installed, whose list states its version.
+   */
+  #installedAt(plugin: Plugin): { readonly name: string; readonly version: string } | undefined {
+    const held = this.context.held;
+    const name = plugin.npm ?? plugin.box?.package;
+    if (name === undefined || !installed(held, plugin) || sourceFor(held, plugin) !== `npm:${name}`) return undefined;
+    const version = shippedOf(held, plugin).version;
+    const read = this.#npmOf(plugin);
+    const drawn = typeof read === "object" ? read.version : plugin.version;
+    // A record that states no version draws none to differ from: the installed one is the only one said.
+    return version === undefined || version === "" || drawn === undefined || version === drawn ? undefined : { name, version };
+  }
+
+  /** The installed version's read, once it answered: none where the version drawn is the one installed, or the read is out or failed. */
+  #installedRead(plugin: Plugin): NpmPackage | "unread" | undefined {
+    const at = this.#installedAt(plugin);
+    const key = at === undefined ? undefined : `${at.name}@${at.version}`;
+    return key === undefined ? undefined : this.#kept.ours.get(key) ?? (this.#installedUnread.has(key) || this.#installedOut.has(key) ? "unread" : undefined);
+  }
+
+  /**
+   * What runs is what is installed: an installed plugin's Try it and the date beside its version are the installed version's, as its
+   * version already is; its Overview and documents stay npm's newest (ruled 2026-11-05). Not installed, or installed at the version drawn,
+   * the plugin is drawn as it is. An installed version whose read failed claims no date, and keeps no template it cannot vouch for.
+   */
+  #asInstalled(plugin: Plugin): Plugin {
+    const mine = this.#installedRead(plugin);
+    if (mine === undefined) return plugin;
+    const prompts = mine === "unread" ? [] : (madeByUs(plugin) ? ourShippedBox(mine) : shippedBox(mine)).prompts ?? [];
+    const { updated: _updated, ...rest } = plugin;
+    return {
+      ...rest, ...(mine === "unread" ? {} : { updated: mine.updated }),
+      ...(plugin.onNpm === undefined ? {} : { onNpm: (({ published: _published, ...npm }) => (mine === "unread" ? npm : { ...npm, published: mine.updated }))(plugin.onNpm) }),
+      ...(plugin.box === undefined ? {} : { box: { ...plugin.box, prompts } }),
+    };
+  }
+
   drawPlugin(drawn: Plugin, tab: Tab): void {
     // A package npm lists and the person has not installed is who npm says made it, in npm's words for it, but for the Chinese line one
     // made for ComChatX declares in its own field.
@@ -536,8 +605,8 @@ export class ItemPage {
     const declaredZh = drawn.declaredZh;
     const told = typeof read === "object" && drawn.own !== true ? { ...drawn, author: read.author ?? "", about: { en: read.description, zh: declaredZh ?? read.description } } : this.#atVersion(drawn);
     const held = this.#heldFor(drawn);
-    const plugin = typeof read === "object" ? withPackage(held, told, read) : told;
-    const tabs = tabsOf(plugin, held, this.context.features);
+    const plugin = this.#asInstalled(typeof read === "object" ? withPackage(held, told, read) : told);
+    const tabs = tabsOf(plugin);
     const shown = tabs.includes(tab) ? tab : "overview";
     this.#same = this.#at?.plugin.id === plugin.id && this.#at.tab === shown;
     this.#at = { plugin, tab: shown };
@@ -558,7 +627,7 @@ export class ItemPage {
       this.#head(plugin),
       this.#updateFailed(plugin),
       ...this.#needsLine(plugin, shown),
-      idle(this.context.held, plugin) && h("p", { class: "quiet pl-idle", role: "status" }, this.#idleLine(plugin)),
+      idle(this.context.held, plugin) && !this.#waysUnread() && h("p", { class: "quiet pl-idle", role: "status" }, this.#idleLine(plugin)),
       this.#unreadLine(),
       this.#noteLine(),
       ...this.#doingLines(plugin),
@@ -639,13 +708,17 @@ export class ItemPage {
   /** When the held reads failed, the page says so once, with a way to read again, and states nothing about what is held. */
   /** The page says the installed list could not be read: its line is the one note, and no part adds one of its own. */
   #saysList(): boolean { return this.context.unreadSaid !== undefined; }
-  #heldWhy(item: Item): string | undefined { return heldWhy(this.context.power?.(), item, (key) => this.#say(key)); }
-  /** `key` held off while cx's computer is not on (`heldWhy`); else as it was drawn. */
-  #heldKey<T extends HTMLElement>(item: Item, key: T): T { const why = this.#heldWhy(item); return why === undefined ? key : heldOff(key, why); }
   #unreadLine(): Child {
     const said = this.context.unreadSaid ?? { key: "pl.unread", retry: true };
     return this.context.unreadSaid !== undefined && this.context.unreadSays !== false && h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, ...linked(this.#say(said.key), OFFER)),
       said.retry && this.#waits.ring("read-again", h("button", { type: "button", onclick: this.#waits.press("read-again", () => this.context.reload()) }, this.#say("status.retry"))));
+  }
+
+  /** A tab whose own read failed says so where its settings would stand, with the page's way to read again, unless the page's line already says the reads failed. */
+  #unread(): readonly Child[] {
+    if (this.#saysList()) return [];
+    return [h("p", { class: "quiet" }, this.#say("pl.us.unread"), " ",
+      this.#waits.ring("read-again", h("button", { type: "button", onclick: this.#waits.press("read-again", () => this.context.reload()) }, this.#say("status.retry"))))];
   }
 
   drawBundle(bundle: Bundle, tab: Tab): void {
@@ -655,17 +728,18 @@ export class ItemPage {
     // What a bundle holds is said only where the reads of what it installs answered.
     const known = this.context.standing(bundle) !== undefined;
     const gone = missingOf(held, bundle);
-    const whole = holds(held, bundle) && gone.length === 0;
+    const done = whole(held, bundle);
     const count = installsOf(held, bundle).length;
     const busy = this.context.doing.busy(bundle);
+    // While the computer switches on nothing is done yet: what the page says of the record stands, and nothing moves under the pressed key.
+    const opens = busy?.opens !== undefined;
     const stopped = this.context.doing.failed(bundle);
     const off = offIn(held, bundle);
     // A bundle in Yours that lacks a plugin has parts in: its button says what the next press does. A failed press is said once, in its
     // line with the way to try again, and the head keeps the Install that was pressed.
-    const heldBy = this.#heldWhy(bundle);
-    const pressed = h("button", { type: "button", class: "primary", "data-focus": stopped === undefined ? "tool" : "tool again", "data-card": cardFor(held, "install", bundle), onclick: heldBy === undefined ? () => void this.#installBundle(bundle) : undefined },
+    const pressed = h("button", { type: "button", class: "primary", "data-focus": stopped === undefined ? "tool" : "tool again", "data-card": cardFor(held, "install", bundle), onclick: () => void this.#installBundle(bundle) },
       stopped === undefined && gone.length > 0 ? this.#say("pl.installRest") : `+ ${this.#say("pl.install")}`);
-    const install = busy !== undefined ? this.#busyButton(bundle, busy) : heldBy === undefined ? pressed : heldOff(pressed, heldBy);
+    const install = busy !== undefined ? this.#busyButton(bundle, busy) : pressed;
     const names = (plugins: readonly Plugin[]): string => this.context.list(plugins.map((plugin) => this.#name(plugin)));
     this.#same = this.#bundleAt?.bundle.id === bundle.id && this.#bundleAt.tab === shown;
     this.#bundleAt = { bundle, tab: shown };
@@ -678,15 +752,15 @@ export class ItemPage {
           // A bundle has no switch of its own: what it installed that is off now is said under its name.
           off.length > 0 && h("p", { class: "quiet pl-head-off" }, this.#say(off.length > 1 ? "pl.head.offMany" : "pl.head.offOne", { names: names(off) })),
           // What it lacks is said the same way, beside Install the rest.
-          known && busy === undefined && stopped === undefined && gone.length > 0 && h("p", { class: "quiet pl-head-off" }, this.#say(gone.length > 1 ? "pl.head.notInMany" : "pl.head.notInOne", { names: names(gone) }))),
+          known && (busy === undefined || opens) && stopped === undefined && gone.length > 0 && h("p", { class: "quiet pl-head-off" }, this.#say(gone.length > 1 ? "pl.head.notInMany" : "pl.head.notInOne", { names: names(gone) }))),
         // The state, then ⋮, as on a plugin's page (sheet 3c).
-        h("div", { class: "pl-head-tools" }, busy !== undefined ? install : queued !== undefined ? queued : !known ? "" : whole
+        h("div", { class: "pl-head-tools" }, busy !== undefined ? install : queued !== undefined ? queued : !known ? "" : done
           ? h("span", { class: "pl-state pl-done", tabindex: "-1", "data-focus": "tool" }, this.#say("pl.installed"))
           : this.#member ? h("span", { class: "quiet" }, this.#say("pl.side.notInstalled"))
           : install, ...(known && busy === undefined && inYours(held, bundle) && !this.#member ? this.#moreOf(bundle) : []))),
       this.#unreadLine(),
       // What a plugin it installed waits on from the seller, as that plugin's own page says it.
-      ...(busy !== undefined ? [] : installsOf(held, bundle).flatMap((plugin) => needsOf(held, plugin).some((needs) => needs.kind === "connect")
+      ...(busy !== undefined && !opens ? [] : installsOf(held, bundle).flatMap((plugin) => needsOf(held, plugin).some((needs) => needs.kind === "connect")
         ? [h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, this.#say("pl.need.unconnected", { name: this.#name(plugin) })), !this.#member && h("a", { class: "pl-needs-act", href: `${href.item(plugin)}/settings` }, this.#say("pl.need.connectAct", { name: this.#name(plugin) })))] : [])),
       this.#noteLine(),
       ...this.#doingLines(bundle),
@@ -698,6 +772,10 @@ export class ItemPage {
 
   /** The asker is the organization's member: what only its admin changes is not offered on the page. */
   get #member(): boolean { return this.context.held.member === true; }
+  /** Beside a key's field or a sign-in, in an organization's account: what is saved there every member can use. */
+  #sharedSave(): HTMLElement | false {
+    return this.context.held.shared === true && h("span", { class: "quiet", "data-key": "org.sharedSave" }, this.#say("org.sharedSave"));
+  }
 
   /** Under the name, for a member, that the organization manages it, where main says a plugin's files are gone. */
   #managed(key: "org.pluginManaged" | "org.bundleManaged"): HTMLElement {
@@ -728,17 +806,20 @@ export class ItemPage {
     const standing = this.context.standing(plugin);
     const queued = standing === "waiting" ? this.context.queued?.(plugin) : undefined;
     const failed = this.context.failedRow?.(plugin);
+    // A 移除 that waits for cx's computer to switch on waits on ⋮ alone, the key that asked; the rest of the header stands as it was until
+    // the computer is on and the removal itself is under way.
+    const waitsOn = removalWaits(busy) ? busy : undefined;
     // A model plugin is the account's: its header's tools read the model plugins' read. A package's read cx's computer's own list, and a
     // source's the sources' read too, which its Remove card says what is lost from; what waits in the queue stands whatever they say.
-    const tools: readonly Child[] = queued !== undefined ? [queued] : standing === undefined || (plugin.source !== undefined && this.context.sourcesUnread) || (plugin.model !== undefined && !this.context.features.modelPlugins) ? []
+    const tools: readonly Child[] = queued !== undefined ? [queued] : standing === undefined || (plugin.source !== undefined && this.context.sourcesUnread) ? []
       // While a click is out, its control says what is being done and takes no press; nothing reads as installed before the answer.
-      : busy?.act === "install" || busy?.act === "remove" ? [this.#busyButton(plugin, busy)]
+      : busy?.act === "install" || (busy?.act === "remove" && waitsOn === undefined) ? [this.#busyButton(plugin, busy)]
       : queued !== undefined ? [queued]
       : !has ? (failed?.row.act === "install" ? this.#failedEnd(plugin, failed)
         // A member installs nothing: the organization's admin does, so where Install stood the page says it is not installed.
         : this.#member ? [h("span", { class: "quiet" }, this.#say("pl.side.notInstalled"))]
-        : [this.#heldKey(plugin, h("button", { type: "button", class: "primary", "data-focus": "tool", "data-card": cardFor(held, "install", plugin), onclick: this.#heldWhy(plugin) === undefined ? () => void this.#install(plugin, true) : undefined }, `+ ${this.#say("pl.install")}`))])
-      : [...(failed?.row.act === "update" ? this.#failedEnd(plugin, failed) : this.#member ? [] : [this.#updateEnd(plugin)]), ...this.#installedEnd(plugin, busy)];
+        : [h("button", { type: "button", class: "primary", "data-focus": "tool", "data-card": cardFor(held, "install", plugin), onclick: () => void this.#install(plugin, true) }, `+ ${this.#say("pl.install")}`)])
+      : [...(failed?.row.act === "update" ? this.#failedEnd(plugin, failed) : this.#member ? [] : [this.#updateEnd(plugin)]), ...this.#installedEnd(plugin, waitsOn === undefined ? busy : undefined, waitsOn)];
     return h("header", { class: "pl-head" }, this.context.tile(plugin, true),
       h("div", { class: "pl-head-text" }, h("h1", { tabindex: "-1", "data-focus": "heading" }, this.#name(plugin)), // Who checked it stands where who made it does, which is where the eye looks for whose it is.
         this.#headMeta(plugin, meta),
@@ -772,37 +853,42 @@ export class ItemPage {
   }
 
   /**
-   * An installed plugin's end: its state word, the switch and ⋮ (sheet 3c); a single file says its state with no switch, and a vendor,
-   * which is on while it is installed, says 已安装.
+   * An installed plugin's end: its state word, the switch and ⋮ (sheet 3c); a source on with nothing connected has the link that connects
+   * it in the state word's place. A single file says its state with no switch, and a vendor, which is on while it is installed, says 已安装.
    */
-  #installedEnd(plugin: Plugin, busy: Busy | undefined): readonly Child[] {
+  #installedEnd(plugin: Plugin, busy: Busy | undefined, waitsOn?: Busy): readonly Child[] {
     const held = this.context.held;
-    const on = readsOn(held, plugin);
+    // A press of its own, its computer on, is drawn as it asked until the list says it ended.
+    const on = this.context.doing.asked(plugin) ?? readsOn(held, plugin);
     const name = this.#name(plugin);
     const word = (key: StringKey): HTMLElement => h("span", { class: "pl-state" }, this.#say(key));
     // A member is told the state alone: the switch and ⋮ are the admin's.
     if (this.#member) return [word(plugin.model !== undefined ? "pl.installed" : on ? "pl.switch.on" : "pl.switch.off")];
-    if (plugin.model !== undefined) return [word("pl.installed"), ...this.#moreOf(plugin)];
-    if (this.context.doing.facts(plugin).has("single_file")) return [word(on ? "pl.switch.on" : "pl.switch.off"), ...this.#moreOf(plugin)];
+    if (plugin.model !== undefined) return [word("pl.installed"), ...this.#moreOf(plugin, waitsOn)];
+    if (this.context.doing.facts(plugin).has("single_file")) return [word(on ? "pl.switch.on" : "pl.switch.off"), ...this.#moreOf(plugin, waitsOn)];
     // A press asks for the other state than the one held, however often it comes before the page is drawn again; a card closed with
     // nothing done leaves the switch as it was.
-    const toggle = switchButton({ label: name, on, off: this.#heldWhy(plugin) !== undefined, turn: () => void this.#turn(plugin, !on).then(() => { if (toggle.element.isConnected) toggle.set(readsOn(this.context.held, plugin)); }) });
-    this.#heldKey(plugin, toggle.element);
+    const toggle = switchButton({ label: name, on, turn: () => void this.#turn(plugin, !on).then(() => { if (toggle.element.isConnected) toggle.set(readsOn(this.context.held, plugin)); }) });
     toggle.element.setAttribute("data-focus", "tool");
+    if (waitsOn !== undefined) heldForRemoval(toggle.element);
     const card = cardFor(held, on ? "off" : "on", plugin);
     if (card !== undefined) toggle.element.setAttribute("data-card", card);
     // A switch whose click is being written down keeps the keyboard and takes no press; its name says what is being done.
     const turning = switching(busy);
-    if (turning !== undefined) { toggle.busy(true); toggle.element.setAttribute("aria-label", this.#say(`pl.doing.${turning}Name`, { name })); }
-    return [word(on ? "pl.switch.on" : "pl.switch.off"), toggle.element, ...this.#moreOf(plugin)];
+    if (turning !== undefined) { toggle.busy(true); toggle.element.setAttribute("aria-label", this.#say(`pl.doing.${turning}Name`, { name })); waitLook(toggle.element, busy); }
+    const state = needsOf(held, plugin).some((needs) => needs.kind === "connect")
+      ? h("a", { class: "pl-state pl-head-connect f-link", href: `${href.item(plugin)}/settings` }, this.#say("pl.need.connectAct", { name }))
+      : word(on ? "pl.switch.on" : "pl.switch.off");
+    return [state, toggle.element, ...this.#moreOf(plugin, waitsOn)];
   }
 
   /** ⋮, holding 移除, as a row of 我的 draws it (`plugins-row.ts`); its menu is closed before the page is drawn again (`#draw`). */
-  #moreOf(item: Plugin | Bundle): readonly Child[] {
+  #moreOf(item: Plugin | Bundle, waits?: Busy): readonly Child[] {
+    if (waits !== undefined) return [moreWaits(this.#say("pl.doing.removeName", { name: this.#name(item) }), "more")];
     // 移除 closes the menu and gives the keyboard to ⋮ before its card opens, so a card closed with nothing done gives it back there, a
     // press of the address's as much as the seller's.
     const shut = (): void => { built?.menu.close(false); built?.controls[0].focus(); void this.#remove(item); };
-    const built: ReturnType<typeof moreMenu> | undefined = moreMenu(this.#say("pl.head.more"), this.#say("pl.head.remove"), shut, "more", cardFor(this.context.held, "remove", item), this.#heldWhy(item));
+    const built: ReturnType<typeof moreMenu> | undefined = moreMenu(this.#say("pl.head.more"), this.#say("pl.head.remove"), shut, "more", cardFor(this.context.held, "remove", item));
     const { controls: [button, list], menu } = built;
     button.classList.add("pl-more");
     this.#drawing = { menu, list };
@@ -818,9 +904,11 @@ export class ItemPage {
     const missing = filesMissing(this.context.held, plugin);
     const mark = missing ? h("span", { class: "pl-unchecked" }, this.#say("pl.chip.missing")) : (plugin.own !== true && plugin.npm !== undefined && !madeByUs(plugin)) || isThird(plugin) ? thirdMark(this.context.say) : plugin.own === true ? h("span", { class: "pl-unchecked" }, this.#say("pl.own.chip")) : undefined;
     if (typeof npm === "object" && plugin.model === undefined) {
-      const when = ago(npm.updated, this.context.backend.now(), this.context.language, this.context.say);
-      // Installed, the version is the one cx's computer holds, which npm may since have passed; else the one an install gets.
+      // Installed, the version is the one cx's computer holds, which npm may since have passed, and so is its date; else the one an install gets.
       const version = installed(this.context.held, plugin) ? shippedOf(this.context.held, plugin).version : npm.version;
+      const mine = this.#installedRead(plugin);
+      const date = this.#installedAt(plugin) === undefined ? npm.updated : typeof mine === "object" ? mine.updated : undefined;
+      const when = date === undefined ? undefined : ago(date, this.context.backend.now(), this.context.language, this.context.say);
       return h("p", { class: "quiet pl-head-meta pl-third-meta" }, ...npmFacts(this.context.say, this.context.language, { author: npm.author ?? "", version, downloads: npm.downloads, when }), ...(mark === undefined ? [] : [" ", mark]));
     }
     // The mark stands after the line (sheet 3c).
@@ -853,8 +941,8 @@ export class ItemPage {
         : [h("div", { class: "pl-needs f-fact", role: "status" }, h("span", {}, needs.kind === "gone" ? this.#say("pl.need.gone", { plugin: name(plugin), name: name(needs.root) }) : this.#say("pl.need.off", { name: name(needs.root) })))]);
     }
     return needsLine(this.context, plugin, {
-      // A source's own Settings is where its store is connected, so it draws no line sending the seller there, as round 27 does.
-      connect: !(tab === "settings" && connects(this.context.held, plugin)),
+      // A source's head has the link that connects it.
+      connect: !connects(this.context.held, plugin),
       install: (root) => press(needPlace(plugin, root), () => install(this.#cards(), root)), turnOn: (root) => press(needPlace(plugin, root), () => turnOn(this.#cards(), root)),
       under: (root) => {
         const failed = this.context.doing.failed(root);
@@ -975,13 +1063,14 @@ export class ItemPage {
     return h("section", {}, h("h2", {}, this.#say("pl.ov.try")),
       unread && h("p", { class: "quiet" }, this.#say("pl.pkg.promptsUnread")),
       prompts.length > 0 && h("ul", { class: "pl-tries" }, ...prompts.map((prompt) =>
-        h("li", {}, h("button", { type: "button", class: "pl-try", "data-focus": `try ${prompt.name}`, onclick: () => void this.#tryPrompt(plugin, prompt) },
+        // While its install waits in the queue a Try it has nothing to put its sentence to: it is off, as a key that cannot act is.
+        h("li", {}, h("button", { type: "button", class: "pl-try", "data-focus": `try ${prompt.name}`, disabled: this.context.standing(plugin) === "waiting", onclick: () => void this.#tryPrompt(plugin, prompt) },
           h("span", { class: "quiet", "aria-hidden": "true" }, "› "), this.#words(prompt.about))))));
   }
 
   /** That a source can be paid with the person's own key, said by what draws the key's row in its Settings: the tab, and a key the source takes. */
   #ownKeyToo(plugin: Plugin): string {
-    return this.context.features.sourceKeys && this.#listed(plugin)?.ownKey !== undefined ? this.#words(plugin.source?.ownKey) : "";
+    return this.#listed(plugin)?.ownKey !== undefined ? this.#words(plugin.source?.ownKey) : "";
   }
 
   /**
@@ -1093,11 +1182,10 @@ export class ItemPage {
    */
   #sourceSettings(plugin: Plugin): readonly Child[] {
     const source = this.#listed(plugin);
-    if (this.context.sourcesUnread) return [];
+    if (this.context.sourcesUnread) return this.#unread();
     if (source === undefined) return [h("p", {}, this.#say("pl.ms.install"))];
     if (source.checksFields === true && source.connections === undefined) return [this.#fieldsSettings(plugin, source)];
     const stores = source.connections === undefined || source.paired !== true ? [] : this.#paired(plugin, source, source.connections);
-    if (!this.context.features.sourceKeys) return stores;
     return [...stores, ...this.#keySettings(source)];
   }
 
@@ -1133,7 +1221,6 @@ export class ItemPage {
     };
     field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#waits.run("feishu-save", save, placed(this.element, "feishu-save")); } });
     return [h("section", { class: "pl-setting" }, title,
-      h("p", {}, this.#say("pl.fs.none")),
       h("label", { class: "pl-field pl-label", for: "feishu" }, this.#say("pl.fs.label")),
       h("div", { class: "pl-fieldrow" }, field, this.#waits.ring("feishu-save", h("button", { type: "button", class: "primary", "data-focus": "feishu-save", onclick: this.#waits.press("feishu-save", save) }, this.#say("pl.ms.save")))),
       h("p", { class: "quiet pl-field-note", id: "feishu-note", role: "status" }, this.#feishuNote === undefined ? "" : this.#say(this.#feishuNote)),
@@ -1147,7 +1234,7 @@ export class ItemPage {
     const holder = this.#say("pl.src.keyPh", { supplier: source.supplier });
     const field = h("input", { type: "password", class: "pl-key", placeholder: holder, "aria-label": holder, autocomplete: "off", "data-focus": "way-key", size: String(holdsWords(holder)) });
     const row = (way: "platform" | "key", line: string, ...act: readonly Child[]): HTMLElement => h("li", {}, h("div", { class: "pl-row pl-way-row" },
-      h("span", { class: "pl-row-text" }, h("strong", {}, this.#say(way === "platform" ? "card.platform" : "pl.way.key")), h("span", { class: "quiet" }, line)),
+      h("span", { class: "pl-row-text" }, h("strong", {}, this.#say(way === "platform" ? "card.platform" : "pl.way.key")), h("span", { class: "quiet" }, line), way === "key" && !key && this.#sharedSave()),
       h("span", { class: "pl-way-act" }, ...act)));
     // Either press takes its own control away with the key: the keyboard goes to the key's row, where one can be saved again.
     const toBalance = (word: StringKey): HTMLElement => this.#waits.ring(`key-remove ${source.name}`, h("button", { type: "button", "data-focus": word === "pl.src.use" ? "way-platform" : "way-forget", "data-removes": word === "pl.ms.forget" ? true : undefined,
@@ -1524,19 +1611,23 @@ export class ItemPage {
     return this.context.held.providers ?? this.#modelReads?.providers ?? [];
   }
 
+  /** The keys or sign-ins this record read could not be read: its ways are not known, and none is drawn as absent. */
+  #waysUnread(): boolean {
+    const reads = this.#modelReads;
+    return reads !== undefined && ((this.context.held.accounts ?? reads.accounts) === undefined || (this.context.held.providers ?? reads.providers) === undefined);
+  }
+
   #wayStates(plugin: Plugin): readonly Door[] {
     // The page's own read of accounts, which every reload refreshes, where it answered; else this record's.
     const accounts = this.context.held.accounts ?? this.#modelReads?.accounts ?? [];
     const providers = this.#providers();
-    // Where ways are not stored, the balance is one only where the platform serves a model of the maker's on its own credential, not through the person's.
-    const balance = this.context.features.modelPlugins || this.context.held.served === undefined || vendorModels(plugin, this.context.held.served).some((one) => one.own === "platform");
     const doors = (way: "key" | "account"): readonly Door[] => ((way === "key" ? plugin.model?.keys : plugin.model?.accounts) ?? []).flatMap((provider) => {
       const listed = way === "key" ? providers.find((one) => one.id === provider) : accounts.find((one) => one.id === provider);
       return listed === undefined ? [] : [{ way, entry: wayAt(way, provider), provider, on: way === "key" ? (listed as Provider).ownKey : (listed as Account).signedIn }];
     }).map((door, n) => ({ ...door, place: n === 0 ? `way-${way}` : `way-${way}-${door.provider}` }));
     // A sign-in that makes a key stands above the key it makes.
     return (plugin.model?.ways.includes("account") === true ? [] : doors("account"))
-      .concat((plugin.model?.ways ?? []).flatMap((way): readonly Door[] => (way === "platform" ? (balance ? [{ way, entry: "platform" as const, on: true, place: "way-platform" }] : []) : doors(way))));
+      .concat((plugin.model?.ways ?? []).flatMap((way): readonly Door[] => (way === "platform" ? [{ way, entry: "platform" as const, on: true, place: "way-platform" }] : doors(way))));
   }
 
   /**
@@ -1582,13 +1673,6 @@ export class ItemPage {
   }
 
   /**
-   * Whether the vendor's tables draw a price: where the balance is one of the ways that open its models on the account (`priced`).
-   */
-  #priced(plugin: Plugin): boolean {
-    return priced(this.context.held, plugin);
-  }
-
-  /**
    * What a vendor serving nothing waits for: one not installed that a key or a sign-in reaches, its install; an installed one reached by
    * a key, the key, or, holding one, its vendor lists nothing for it; one reached by a sign-in and no key, the sign-in; any other says no
    * model is available.
@@ -1623,21 +1707,25 @@ export class ItemPage {
       return sold.map((model) => rows.get(plainName(model.name))!).filter((row, n, all) => all.indexOf(row) === n);
     }
     return vendorModels(plugin, this.#models()).map((model) => {
-      const rate = this.#modelReads?.providers.find((one) => one.id === model.provider)?.rates.find((one) => one.model === model.id || one.model === model.name);
+      const rate = this.#modelReads?.providers?.find((one) => one.id === model.provider)?.rates.find((one) => one.model === model.id || one.model === model.name);
       return { id: model.id, name: model.name, onBalance: model.own !== "key" && model.own !== "account", ...(rate === undefined ? {} : { price: { input: rate.input, output: rate.output } }) };
     });
   }
 
   /** 概览's models: the vendor's short list, each with its price, and the rest behind 更多模型, which unfolds them under it and goes. */
   #soldTable(plugin: Plugin): HTMLElement | false {
-    const { short, rest } = shortList(plugin.id, this.#sold(plugin), (model) => model.price?.output);
+    // A price is one the platform serves the account: a trial's served list is its own, and a model that list does not hold has none,
+    // however the vendor's list prices it; a member's prices are `/me`'s, served to every account.
+    const served = this.context.held.account === "trial" ? this.context.held.platformServed : undefined;
+    const sold = this.#sold(plugin).map((model): SoldModel => (model.price === undefined || served === undefined || served.some((one) => one.id === model.id || one.id.endsWith(`/${model.id}`) || model.id.endsWith(`/${one.id}`)) ? model : (({ price: _price, ...rest }) => rest)(model)));
+    const { short, rest } = shortList(plugin.id, sold, (model) => model.price?.output);
     if (short.length === 0) return false;
-    // A price is the balance's: drawn beside a model the balance pays for, and the column only where one is.
-    const pays = (model: SoldModel): boolean => model.onBalance && balancePays(this.context.held, model.id);
-    const priced = this.#priced(plugin) && [...short, ...rest].some(pays);
+    // A price is the member's, the balance's as `/me` serves the model, beside its row whatever way reaches it: the column stands where a
+    // row has one, a priceless row beside them saying so; a vendor the balance does not sell is its names alone.
+    const priced = this.context.money !== undefined && [...short, ...rest].some((model) => model.price !== undefined);
     const unfolded = this.#unfolded.has(plugin.id);
     const row = (model: SoldModel, folded: boolean): HTMLElement => h("tr", { hidden: folded || undefined }, h("td", {}, h("strong", { title: model.name }, model.name)),
-      priced && (!pays(model) ? h("td", { class: "num" }, "") : model.price === undefined || this.context.money === undefined ? h("td", { class: "num quiet" }, this.#say("pl.mo.noPrice"))
+      priced && (model.price === undefined ? h("td", { class: "num quiet" }, this.#say("pl.mo.noPrice"))
         : h("td", { class: "num" }, h("span", { class: "pl-nobreak" }, `${this.#shown(model.price.input)} /`), " ", h("span", { class: "pl-nobreak" }, this.#shown(model.price.output)))));
     const more = h("button", { type: "button", class: "f-quiet", "data-focus": "sold-more", onclick: () => {
       this.#unfolded.add(plugin.id);
@@ -1654,7 +1742,7 @@ export class ItemPage {
   }
 
   #modelOverview(plugin: Plugin): readonly Child[] {
-    const ways = h("section", {}, h("h2", {}, this.#say("pl.mo.ways")), this.#ways(plugin));
+    const ways = h("section", {}, h("h2", {}, this.#say("pl.mo.ways")), ...(this.#waysUnread() ? this.#unread() : [this.#ways(plugin)]));
     // A vendor serving nothing today has said so under its header; its Overview sells no model, and keeps its package's own words, which
     // say how it is reached, over the ways it is reached by.
     if (idle(this.context.held, plugin)) return [h("div", { class: "pl-columns" }, h("div", { class: "pl-main pl-model-main" },
@@ -1673,7 +1761,7 @@ export class ItemPage {
    */
   #modelSettings(plugin: Plugin): readonly Child[] {
     const held = this.context.held;
-    if (this.context.modelsUnread) return [];
+    if (this.context.modelsUnread) return this.#unread();
     const has = modelOf(held, plugin) !== undefined;
     const model = modelOf(held, plugin) ?? { id: plugin.id, enabled: false, ways: [] };
     const vendor = vendorIn(plugin, this.context.language);
@@ -1682,10 +1770,7 @@ export class ItemPage {
     const providers = this.#providers();
     const states = this.#wayStates(plugin);
     const backend = this.context.backend;
-    // Where the ways a vendor holds are not stored, they are read: the balance where the platform serves it, the key where one is saved.
-    const stored = this.context.features.modelPlugins;
     const store = (change: (ways: readonly WayOn[]) => readonly WayOn[]): Promise<void> => {
-      if (!stored) return Promise.resolve();
       const out = this.#waysOut.get(plugin.id);
       const ways = change(out?.ways ?? model.ways);
       const done = (out?.done ?? Promise.resolve()).catch(() => undefined).then(() => backend.setModelWays(plugin.id, ways));
@@ -1704,7 +1789,7 @@ export class ItemPage {
     const paying = (door: Door): boolean => door.on && model.ways.includes(door.entry);
     const asked = this.#asked?.card === plugin.id ? this.#asked.way : undefined;
     const switchOf = (door: Door): HTMLElement | false => {
-      if (!stored || !has || member || !door.on) return false;
+      if (!has || member || !door.on) return false;
       const turn = switchButton({ label: this.#doorLabel(plugin, door), on: model.ways.includes(door.entry), turn: (on) => {
         turn.busy(true);
         void this.#act(() => store(on ? (ways) => [...without(door.entry)(ways), door.entry] : without(door.entry))).then(() => placed(this.element, `${door.place}-switch`)?.focus({ preventScroll: true }));
@@ -1772,12 +1857,13 @@ export class ItemPage {
       const account = way === "account" ? accounts.find((one) => one.id === door.provider) : undefined;
       const signingIn = account !== undefined && this.#signIn?.account === account.id ? this.#signIn : undefined;
       return h("li", { id: place, class: paying(door) ? "pl-paying" : undefined }, h("div", { class: "pl-row pl-way-row" }, this.#wayMark(door),
-        h("span", { class: "pl-row-text" }, h("strong", {}, this.#doorLabel(plugin, door)), way !== "platform" && h("span", { class: "quiet" }, ...this.#doorBill(plugin, door)), goes(door) !== undefined && h("span", { class: "quiet" }, goes(door))),
+        h("span", { class: "pl-row-text" }, h("strong", {}, this.#doorLabel(plugin, door)), way !== "platform" && h("span", { class: "quiet" }, ...this.#doorBill(plugin, door)), goes(door) !== undefined && h("span", { class: "quiet" }, goes(door)),
+          !member && !on && (way === "key" || way === "account") && this.#sharedSave()),
         h("span", { class: "pl-way-act" }, ...(member ? [] : control(door)), switchOf(door))),
         stepped(signingIn) && this.#card(signingIn),
         account !== undefined && !on && signingIn === undefined && this.#lastLine(account, nameOf(door)));
     };
-    return [h("section", { class: "pl-setting" }, h("h2", {}, this.#say("pl.ms.connect")), h("ul", { class: "pl-list pl-way-list" }, ...(member ? states.filter(paying) : states).map(row)))];
+    return [h("section", { class: "pl-setting" }, h("h2", {}, this.#say("pl.ms.connect")), ...(this.#waysUnread() ? this.#unread() : [h("ul", { class: "pl-list pl-way-list" }, ...(member ? states.filter(paying) : states).map(row))]))];
   }
 
   /** The page is no longer drawn: a sign-in under way ends, as it lives in its vendor's Settings alone, and its card goes with it. */
@@ -1975,7 +2061,7 @@ export class ItemPage {
     if (at === undefined || at.plugin.id !== pending || this.element.isConnected === false) { this.#toSettings = undefined; return; }
     if (!installed(this.context.held, at.plugin) && this.context.queued?.(at.plugin) === undefined) return;
     this.#toSettings = undefined;
-    if (at.tab === "settings" || !tabsOf(at.plugin, this.context.held, this.context.features).includes("settings")) return;
+    if (at.tab === "settings" || !tabsOf(at.plugin).includes("settings")) return;
     location.hash = `${href.item(at.plugin)}/settings`;
   }
   /**
@@ -2042,12 +2128,15 @@ export class ItemPage {
       // Written down, the removal lands on Yours at once, asleep or awake; what is said of it waits for cx's computer, and a failure then stands on the record.
       return new Promise<boolean>((resolve) => {
         let written = false;
-        this.context.doing.track(about, work, () => { written = true; void landed("").then(resolve); }).then(async (how) => {
+        const tracked = this.context.doing.track(about, work, () => { written = true; void landed("").then(resolve); });
+        // A removal that waits for cx's computer leaves the keyboard on the header's own controls until it lands on 我的.
+        if (about.wake !== undefined) this.#land();
+        tracked.then(async (how) => {
           if (!written && how === "unsaid") { await this.context.reload(); resolve(false); return; }
           if (!written) resolve(await landed("")); else if (how === "done" || how === "unsaid") await this.context.reload();
           const said = endSaid(how, told);
           if (said !== "") this.context.tell?.(said);
-        }, async () => { if (!written) { resolve(await fail()); return; } await this.context.reload(); this.context.tell?.(failed, about, true); });
+        }, async (error: unknown) => { if (error instanceof NotOpened) { resolve(false); return; } if (!written) { resolve(await fail()); return; } await this.context.reload(); this.context.tell?.(failed, about, true); });
       });
     });
     const done = await remove({ ...cards, switched: (plugin) => !this.context.doing.facts(plugin).has("single_file"), returnTo: () => this.element.querySelector?.<HTMLElement>(".pl-more") }, item);
@@ -2062,11 +2151,11 @@ export class ItemPage {
 
   /**
    * A template's sentence is put in the composer, the caret after it, for the person to send, or not; a send sends what the box says.
-   * On a record not installed yet, it is installed first, as its + installs it. A press sends nothing.
+   * On a record not installed yet, it is installed first, as its + installs it; where the list that says so was not read, the sentence is
+   * put all the same. A press sends nothing.
    */
   async #tryPrompt(plugin: Plugin, prompt: Prompt): Promise<void> {
     const standing = this.context.standing(plugin);
-    if (standing === undefined || standing === "waiting") return;
     if (standing === "absent" && !(await this.#install(plugin))) return;
     const sentence = this.#words(prompt.about);
     this.context.ask(sentence, [sentence.length, sentence.length]);
@@ -2089,14 +2178,16 @@ export class ItemPage {
     };
     return new Promise<boolean>((resolve) => {
       let written = false;
-      this.context.doing.track(about, work, () => { written = true; void this.#answered(true, undefined, about, at).then(resolve); }).then(async (how) => {
+      const tracked = this.context.doing.track(about, work, () => { written = true; void this.#answered(true, undefined, about, at).then(resolve); });
+      if (about.wake !== undefined) this.#land();
+      tracked.then(async (how) => {
         if (!written && how === "unsaid") { await this.context.reload(); resolve(false); return; }
         // Said as soon as it is known: an install's or an update's sentence is its write's, never the list's read after it.
         if (written) late(how === "done" ? words() : "");
         // An install is answered at its write, which `#answered` already read the world after: it has no end of its own to read again for.
         if (!written) resolve(await this.#answered(true, undefined, about, at)); else if ((how === "done" || how === "unsaid") && about.act !== "install") await this.context.reload();
         if (!written) late(how === "done" ? words() : "");
-      }, async () => { const answered = this.#answered(false, notSaved(), about, at); if (!written) resolve(await answered); else await answered; });
+      }, async (error: unknown) => { if (error instanceof NotOpened) { resolve(false); return; } const answered = this.#answered(false, notSaved(), about, at); if (!written) resolve(await answered); else await answered; });
     });
   }
 

@@ -1,15 +1,15 @@
-import type { AccountMoney, Backend, Me, MoneyLot, Spaces, Terms } from "./backend.js";
+import type { AccountMoney, Backend, Me, MoneyLot, SeatBounds, Spaces, Terms } from "./backend.js";
 import { accountGroup, firstLetter, inUseName, switchable } from "./account-switch.js";
 import { BillingView, type BillingBackend } from "./billing-page.js";
-import { CreateOrg, orgPlan, SEATS } from "./create-org.js";
+import { CreateOrg, held, orgPlan } from "./create-org.js";
 import { inviteStep } from "./invite-step.js";
 import { fill, h, svg, type Child } from "./dom.js";
-import { hideTipWithin, menu, ORDER, tip } from "./forms.js";
+import { hideTipWithin, menu, ORDER, tip, toast } from "./forms.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
 import "./cx.js";
 import type { DoorLanguage } from "./door-words.js";
 import { Paying } from "./paying.js";
-import { roadSay, type RoadSay } from "./road-words.js";
+import { ANY_LIST, PRO_LIST, roadSay, type RoadSay } from "./road-words.js";
 import { writer } from "./settings-words.js";
 import { SITE_PAGES } from "./site-pages.js";
 import { text } from "./strings.js";
@@ -17,6 +17,7 @@ import { WAIT_MS } from "./visit.js";
 import type { PlatformBackend } from "./platform-backend.js";
 import { LINE_MAX, SHOPS, WANTS, type SurveyAnswers } from "../shared/survey.js";
 import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
+import { planMark } from "./plan-marks.js";
 
 /**
  * The road from the sign-in card to the chat page, one person's (the signed prototype `spike/signup-flow`): 创建账户 with the terms, the
@@ -24,7 +25,7 @@ import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
  * time the page loads, never kept: a computer set up is the chat page; without one, terms not agreed to are the terms page, a member goes
  * on to the name, and anyone else meets the plans, then the name and the questions. Inside one page load the presses move the person on.
  */
-export type RoadBackend = Pick<PlatformBackend, "me" | "accountMoney" | "acceptTerms" | "setName" | "startBox" | "leave" | "spaces" | "use" | "acceptInvitation" | "declineInvitation"> & BillingBackend & Pick<Backend, "returned" | "features" | "terms" | "invite" | "seatsPrice">;
+export type RoadBackend = Pick<PlatformBackend, "me" | "accountMoney" | "acceptTerms" | "setName" | "startBox" | "leave" | "spaces" | "use" | "acceptInvitation" | "declineInvitation"> & BillingBackend & Pick<Backend, "returned" | "features" | "terms" | "invite" | "seatsPrice" | "draw">;
 export type RoadPorts = {
   readonly backend: RoadBackend;
   readonly language: DoorLanguage;
@@ -43,80 +44,89 @@ export type RoadPorts = {
   /** What the chat page's `/me` said of the invitation's link the person followed, handed on with the move, since that read let it go. */
   readonly link?: InvitationLink;
   /**
-   * 账单's address on the chat page, where 调整方案 there opened the plans page: the page's way back, and where 订阅 takes a person with a
+   * 账单's address on the chat page, where 调整 there opened the plans page: the page's way back, and where 订阅 takes a person with a
    * computer. Without it a person with a computer is on the chat page.
    */
   readonly billing?: string;
   /** The door's work sign-in, its code right: the page that names the organisation, under that sign-in. */
   readonly create?: true;
   /**
-   * An organisation just made, in its session: the step that invites, with the seats paid for and whether a work sign-in made it. With no
-   * count, the person came back to one made before, whose seats `/me` reads in its session.
+   * An organisation just made, in its session: the step that invites, with the seats paid for and whether a work sign-in made it, and the
+   * organisation each read asks for. With no count, the person came back to one made before, whose seats `/me` reads in its session.
    */
-  readonly created?: { readonly seats?: number; readonly work: boolean };
+  readonly created?: { readonly seats?: number; readonly work: boolean; readonly organization?: string };
 };
 type SignedIn = Extract<Me, { kind: "signed_in" }>;
 
-const PRO_ICON = ["M6 25.5 16 21l10 4.5v10L16 40 6 35.5v-10Z", "M6 25.5 16 30l10-4.5M16 30v10", "M18 14.5 28 10l10 4.5v10L28 29l-10-4.5v-10Z", "M18 14.5 28 19l10-4.5M28 19v10", "M28 6V3", "M23.5 4.5 25 6M32.5 4.5 31 6"];
 const icon = (d: string): SVGSVGElement => svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, svg("path", { d }));
 const tick = (): SVGSVGElement => icon("M3.5 8.5l3 3 6-7");
+/** The road's ←, in the 24-unit box its head draws its marks in. */
+const backArrow = (): SVGSVGElement => svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" }, svg("path", { d: "M19 12H5M11 18l-6-6 6-6" }));
 // The door holds a sum with what it is a sum of (「$5.00 试用余额」) and lets the line break before it, and keeps a note's last words whole.
-const HELD = /[  ](\$\d+\.\d\d[  ](?:试用余额|of trial balance))/;
-const held = (said: string): readonly Child[] => { const cut = said.split(HELD); return cut.length === 3 ? [`${cut[0]!.replace(/⁠/g, "")} `, h("span", { class: "nowrap" }, cut[1]!), cut[2]!] : [said]; };
-const tail = (said: string): readonly Child[] => { const cut = /^(.*?)(当期有效|valid for the period)$/.exec(said); return cut === null ? [said] : [cut[1]!, h("span", { class: "nowrap" }, cut[2]!)]; };
 
 /**
  * Opens the road on `root`: reads where the person stands and draws that page, or leaves for the chat page or the door. A read that does
  * not come back is said in the road's card, and read again as the chat page reads again; the next answer draws the road's own step.
  */
-export async function openRoad(root: HTMLElement, ports: RoadPorts): Promise<void> {
+export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0): Promise<void> {
   const say = roadSay(ports.language);
-  // The accounts wait on the identity SDK, which may load late or never: the road does not wait on them, and the plans page's head takes
-  // them when they come.
+  // An organisation just made is asked for by its id, so a session another tab of this browser holds on another account turns nothing away.
+  if (ports.created?.organization !== undefined) ports.backend.draw?.(ports.created.organization);
+  // The account read waits on the tab's token, the SDK's to give; the accounts the sign-in holds are read beside it, and the plans page's
+  // head takes them when they come.
   const spaces = ports.backend.spaces().catch(() => undefined);
   const terms = ports.backend.terms().catch(() => undefined);
   const [read, money] = await Promise.all([ports.backend.me().catch(() => undefined), ports.backend.accountMoney().catch(() => undefined)]);
   if (read === undefined) {
     waitCard(root, [h("p", { class: "road-say", role: "status" }, say("status.unreachable")), doing(say("status.reconnecting"))]);
     await later();
-    return openRoad(root, ports);
+    return openRoad(root, ports, waited);
   }
   if (read.kind === "signed_out") { ports.go(DOOR_PATH); return; }
   const me: SignedIn = ports.link !== undefined && read.invitationLink === undefined ? { ...read, invitationLink: ports.link } : read;
+  // A person an admin removed, landing on the road, is told so once, by the chat page's one line at the window's foot.
+  if (me.removedFrom !== undefined) {
+    const notice = toast();
+    document.body.append(notice.element);
+    notice.tell(text(ports.language, "orgs.removed", { org: me.removedFrom }));
+  }
   // An invitation waiting on the person, or the link they followed, is answered on the road's card first: a person with a computer of
   // their own meets it on coming back from the door, and leaves for the chat page after.
   const invited = me.invited?.[0] !== undefined || me.invitationLink !== undefined;
   const paying = new Paying(ports.storage, () => undefined, () => me.account);
   const road = (): Road => new Road(root, ports, me, money, paying, spaces, terms);
   // The organisation just made greets its admin with the step that invites; the work sign-in the door made names its organisation.
-  if (ports.created !== undefined && me.organization?.role === "admin" && seatsOf(ports.created, me) !== undefined) { road().draw("created"); return; }
+  // The account the road draws is the one each later request names, as the chat page's first draw names it; a read it waits past names none.
+  const drawn = (): void => ports.backend.draw?.(me.organization?.id ?? null);
+  if (ports.created !== undefined && me.organization?.role === "admin" && seatsOf(ports.created, me) !== undefined) { drawn(); road().draw("created"); return; }
   // Come back to an organisation made before, as anyone but its admin, or with its seats unread: its chat page.
   if (ports.created !== undefined && ports.created.seats === undefined) { ports.go("/"); return; }
   // Paid, and the switch into the organisation not yet read: the page waits and reads again, and never offers the plans to pay a second time.
+  // Past three reads, the card says the payment is not confirmed yet, as a payment come back unread does, and keeps reading.
   if (ports.created !== undefined) {
-    waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
+    if (waited < UNREAD_AFTER) waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
+    else payUnread(root, ports.language, say);
     await later();
-    return openRoad(root, ports);
+    return openRoad(root, ports, waited + 1);
   }
+  drawn();
   // A work sign-in names its organisation once its terms are agreed to: one not yet agreed to meets the terms below first, as every newcomer does.
   if (creating(ports, me) && agreed(me)) { void road().creates(); return; }
   if (me.box === "provisioned" && !invited && ports.billing === undefined) { ports.go("/"); return; }
-  // 调整方案 in 账单 opens the plans past the road for a person with a computer; an invitation is answered first.
+  // 调整 in 账单 opens the plans past the road for a person with a computer; an invitation is answered first.
   if (me.box === "provisioned") { road().draw(invited ? "invited" : "plans"); return; }
   if (ports.checkout !== undefined) paying.cameBack(ports.checkout);
   // A payment comes back paid to the name, with what was paid at its head, and unpaid to the card it was asked from, which says so.
   // While its answer is read, and while it cannot be, the card says so and the plans are not drawn: a seller who paid is not asked again.
   if (me.terms === true && paying.holding) waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
-  let back = me.terms === true ? await paying.settle(ports.backend, money) : undefined;
+  let back = me.terms === true ? await paying.settle(ports.backend) : undefined;
   while (paying.unread && money?.state !== "member" && !paying.paid) {
-    const once = say("road.payOnce");
-    waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payUnread")),
-      h("p", { class: "road-more" }, ...(ports.language === "zh" ? once.split(/(?<=。)/).map((one) => h("span", { class: "road-whole" }, one)) : [once])),
-      doing(say("status.reconnecting"))]);
+    payUnread(root, ports.language, say);
     await later();
-    back = await paying.settle(ports.backend, money);
+    back = await paying.settle(ports.backend);
   }
-  road().draw(me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid ? "name" : back === "subscribe" ? "pay" : "fork");
+  const step = me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid ? "name" : back === "subscribe" ? "pay" : "fork";
+  if (step === "pay") await road().pay(); else road().draw(step);
 }
 
 /** The door's work sign-in, for an account that holds no organisation yet: the road's step that names one. */
@@ -132,6 +142,16 @@ const seatsOf = (made: NonNullable<RoadPorts["created"]>, me: SignedIn): { reado
   const { thisPeriod, inUse } = me.organization?.seats ?? {};
   return thisPeriod === undefined || inUse === undefined ? undefined : { held: thisPeriod, left: thisPeriod - inUse };
 };
+
+/** The reads of a paid organisation's account before its card says the payment is not confirmed yet. */
+const UNREAD_AFTER = 3;
+/** A payment paid and not confirmed: the card says so, and not to pay again, while the page reads again. */
+function payUnread(root: HTMLElement, language: DoorLanguage, say: RoadSay): void {
+  const once = say("road.payOnce");
+  waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payUnread")),
+    h("p", { class: "road-more" }, ...(language === "zh" ? once.split(/(?<=。)/).map((one) => h("span", { class: "road-whole" }, one)) : [once])),
+    doing(say("status.reconnecting"))]);
+}
 
 const spinner = (): HTMLElement => h("span", { class: "cl-spinner", "aria-hidden": "true" });
 const doing = (said: string): HTMLElement => h("p", { class: "road-doing" }, spinner(), h("span", {}, said));
@@ -150,7 +170,7 @@ function later(): Promise<void> {
   return new Promise((done) => { setTimeout(done, WAIT_MS); });
 }
 
-type Step = "terms" | "invited" | "fork" | "pay" | "name" | "plans" | "create" | "created";
+type Step = "terms" | "invited" | "fork" | "pay" | "name" | "plans" | "created";
 
 class Road {
   readonly #say: RoadSay;
@@ -174,11 +194,14 @@ class Road {
   /** The organization the person just joined, new to ComChatX: the name page leads to its chat page. */
   #joining: string | undefined;
   #termsRead: Terms | undefined;
+  /** `/terms`, read once: what makes an organisation waits on it, as on the list, for the seats' bounds the platform holds. */
+  readonly #termsAsked: Promise<Terms | undefined>;
   readonly #create: CreateOrg;
   constructor(readonly root: HTMLElement, readonly ports: RoadPorts, readonly me: SignedIn, readonly money: AccountMoney | undefined, readonly paying: Paying, spaces: Promise<Spaces | undefined>,
     terms: Promise<Terms | undefined>) {
-    // A seat's price prints once `/terms` is read; the plans and the created card, drawn before it, are drawn again with it.
-    void terms.then((read) => { this.#termsRead = read; if (read?.seat_price !== undefined && (this.#step === "fork" || this.#step === "plans" || this.#step === "created")) this.draw(this.#step); });
+    // A seat's price and the seats' bounds print once `/terms` is read; the plans and the created card, drawn before it, are drawn again with it.
+    this.#termsAsked = terms;
+    void terms.then((read) => { this.#termsRead = read; if (read !== undefined && (this.#step === "fork" || this.#step === "plans" || this.#step === "created")) this.draw(this.#step); });
     this.#asked = spaces;
     void spaces.then((held) => {
       this.#spaces = switchable(held);
@@ -192,12 +215,12 @@ class Road {
     this.#write = writer({ language: ports.language, say, money: me.money, year: ports.year });
     this.#billing = new BillingView({
       backend: ports.backend, say, paying, features: () => ports.backend.features, home: () => root, base: "#/settings",
-      reads: () => ({ money, me, subscription: undefined, record: undefined, spending: undefined, models: undefined, states: () => undefined, terms: undefined }),
+      reads: () => ({ money, me, subscription: undefined, record: undefined, spending: undefined, models: undefined, terms: undefined, kept: undefined }),
       reread: async () => undefined,
       // The form is drawn again after a choice: the choice made keeps the focus, as it does in 账单.
       redraw: (key) => { this.draw("pay"); if (key !== undefined) root.querySelector<HTMLElement>(`[data-key='${key}']`)?.focus(); },
-      // The one address 订阅's card sends the window to is 账单, once a payment is made: on the road the name stands there.
-      go: () => this.draw("name"),
+      // The one address 订阅's page sends the window to is 账单, once a payment is made: on the road the name stands there; from 账单, 账单.
+      go: () => { if (ports.billing === undefined) this.draw("name"); else ports.go(ports.billing); },
     });
     const sayApp = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(ports.language, key, values);
     this.#create = new CreateOrg({
@@ -213,13 +236,13 @@ class Road {
   draw(step: Step): void {
     this.#step = step;
     if (step === "terms") this.#page(this.#terms(), { card: true, foot: true });
-    else if (step === "fork") this.#page(this.#fork(), { head: this.#switch() });
-    else if (step === "pay") this.#page(this.#pay(), { card: true });
+    // The plans and the name pages carry the terms page's foot too, the address and the way to another, so no step of the road is without a way out.
+    else if (step === "fork") this.#page(this.#fork(), { head: this.#switch(), foot: true });
+    else if (step === "pay") this.#page(this.#pay(), { head: this.#payHead(), back: true });
     else if (step === "invited") this.#invitedPage();
-    else if (step === "plans") this.#page(this.#fork(this.ports.billing), { head: this.#back(this.ports.billing!) });
-    else if (step === "create") this.#create.start();
+    else if (step === "plans") this.#page(this.#fork(this.ports.billing), { head: this.#back(this.ports.billing!), back: true });
     else if (step === "created") this.#created();
-    else this.#page(this.#namePage(), {});
+    else this.#page(this.#namePage(), { foot: true });
   }
 
   /**
@@ -278,20 +301,30 @@ class Road {
    * A press that waits on the platform: one at a time, its button off meanwhile; a refusal or no answer says so under it, and it may be
    * pressed again. Off is `aria-disabled`, not `disabled`, so the button pressed keeps the keyboard through the wait and after a failure.
    */
-  async #pressing(buttons: readonly HTMLButtonElement[], bad: HTMLElement, act: () => Promise<boolean>, ring?: HTMLButtonElement): Promise<void> {
+  async #pressing(buttons: readonly HTMLButtonElement[], bad: HTMLElement | undefined, act: () => Promise<boolean>, ring?: HTMLButtonElement): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
     for (const button of buttons) button.setAttribute("aria-disabled", "true");
     // The press that was heard keeps its word's room under a ring until its requests end, and through the page it opens.
-    // Its word, unseen under the ring, stays its name.
-    if (ring !== undefined) { ring.classList.add("busy"); ring.setAttribute("aria-busy", "true"); ring.setAttribute("aria-label", ring.textContent ?? ""); ring.append(h("span", { class: "f-spin", "aria-hidden": "true" })); }
+    // Its word, unseen under the ring, stays its name; a mark with a name of its own (↑) keeps that.
+    const named = ring?.hasAttribute("aria-label") === true;
+    if (ring !== undefined) { ring.classList.add("busy"); ring.setAttribute("aria-busy", "true"); if (!named) ring.setAttribute("aria-label", ring.textContent ?? ""); ring.append(h("span", { class: "f-spin", "aria-hidden": "true" })); }
     const done = await act().catch(() => false);
     this.#busy = false;
     if (done) return;
     for (const button of buttons) button.removeAttribute("aria-disabled");
-    if (ring !== undefined) { ring.classList.remove("busy"); ring.removeAttribute("aria-busy"); ring.removeAttribute("aria-label"); ring.querySelector(".f-spin")?.remove(); }
-    bad.hidden = false;
+    if (ring !== undefined) { ring.classList.remove("busy"); ring.removeAttribute("aria-busy"); if (!named) ring.removeAttribute("aria-label"); ring.querySelector(".f-spin")?.remove(); }
+    if (bad !== undefined) bad.hidden = false;
   }
+
+  /** Claude's payment page, opened once the account's saved cards are read, so a card on file stands as its row. */
+  async pay(): Promise<void> {
+    await this.#billing.readCards();
+    this.draw("pay");
+  }
+
+  /** 订阅 on the plans: it turns while the cards are read, and the payment page follows; the read has no failure to say. */
+  #subscribe(press: HTMLButtonElement): void { void this.#pressing([press], undefined, async () => { await this.pay(); return true; }, press); }
 
   #terms(): readonly Child[] {
     const say = this.#say;
@@ -381,17 +414,32 @@ class Road {
   }
 
   /**
-   * The work sign-in's step that names an organisation, once the list of the person's organisations has answered: an account that holds
-   * one already is taken into it, as a person who paid and closed the tab comes back by the door; one that holds none names its own. Until
-   * the list answers nothing here can be pressed; a list refused, or a switch refused, is the road's unreachable line, read again after
-   * the chat page's wait.
+   * 组织's key on the plans: a person who already administers an organisation is taken into it, the first the list holds, and nothing is
+   * sold again; anyone else, a member of another's organisation too, founds their own, this card being a member's only road to one. A
+   * switch the vendor refuses leaves the plans as they are, as the switcher's does.
+   */
+  #found(seats: SeatBounds): void {
+    const held = this.#belongs();
+    if (held === undefined) { this.#create.start(seats); return; }
+    void this.ports.backend.use(held.id).catch(() => undefined);
+  }
+  /** The organisation the plans' 组织 card switches to, where the person already administers one. */
+  #belongs(): { readonly id: string; readonly name: string } | undefined {
+    return this.#spaces?.organizations.find((one) => one.admin === true);
+  }
+
+  /**
+   * The work sign-in's step that names an organisation, once the list of the person's organisations and `/terms` have answered: an account
+   * that holds one already is taken into it, as a person who paid and closed the tab comes back by the door; one that holds none names its
+   * own. Until both answer nothing here can be pressed. A refused list or switch is the road's unreachable line, read again after the chat
+   * page's wait, as a refused `/terms` is where no organisation is listed; one listed is entered all the same.
    */
   async creates(): Promise<void> {
     waitCard(this.root, [h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
-    const held = await this.#asked;
+    const [held, terms] = await Promise.all([this.#asked, this.#termsAsked]);
     const first = held?.organizations[0];
-    if (held !== undefined && first === undefined) { this.draw("create"); return; }
-    if (first !== undefined && await this.ports.backend.use(first.id, createdPath(undefined, false)).then(() => true, () => false)) return;
+    if (held !== undefined && first === undefined && terms !== undefined) { this.#create.start(terms.seats); return; }
+    if (first !== undefined && await this.ports.backend.use(first.id, createdPath(undefined, false, first.id)).then(() => true, () => false)) return;
     waitCard(this.root, [h("p", { class: "road-say", role: "status" }, this.#say("status.unreachable")), doing(this.#say("status.reconnecting"))]);
     await later();
     return openRoad(this.root, this.ports);
@@ -408,24 +456,40 @@ class Road {
     const { held, left } = seatsOf(made, this.me)!;
     const price = this.#termsRead?.seat_price;
     const host = h("div", { class: "road-invite" });
-    const skip = h("button", { type: "button", class: "road-link", "data-key": "skip", onclick: () => this.ports.go("/") }, say("fork.notNow"));
+    const failed = h("p", { class: "road-bad is-alone", role: "alert", hidden: true }, say("pl.toastNotDone"));
+    // To the chat page: the organisation's computer is set up here, as the survey's 跳过 sets one up, answering nothing, so a person who
+    // gave their name and 身份 on their own account's road is not asked them again; one who never gave a name meets the road's two pages.
+    const toChat = (): void => {
+      if (this.me.name === undefined) { this.ports.go("/"); return; }
+      failed.hidden = true;
+      void this.#pressing([skip], failed, async () => {
+        const done = await this.ports.backend.startBox();
+        if (done) this.ports.go("/");
+        return done;
+      }, skip);
+    };
+    const skip: HTMLButtonElement = h("button", { type: "button", class: "road-link", "data-key": "skip", onclick: toChat }, say("fork.notNow"));
     this.#page([this.#cardBox(
       price !== undefined && made.seats !== undefined && h("p", { class: "road-paid", role: "status" }, say("pay.org.paid", { amount: this.#write.money(made.seats * price) })),
       h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...name][0] ?? ""), h("h1", { class: "cl-headerTitle" }, say("created.title", { org: name }))),
       h("p", { class: "road-words" }, say("created.later")),
-      host,
+      host, failed,
       h("p", { class: "road-fine" }, made.work ? say("created.ownElsewhere") : say("created.ownStays", { org: name })))], { card: true });
     const words = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(this.ports.language, key, values);
+    // The most is the organisation's own from its `/me`, else `/terms`'; the step stands once either is read.
+    const most = this.me.organization?.seats?.most ?? this.#termsRead?.seats.most;
+    if (most === undefined) return;
     inviteStep({
       backend: this.ports.backend, say: words, w: this.#write, home: this.root, opener: skip,
-      held, left, most: SEATS.most, known: this.me.email === undefined ? [] : [this.me.email], price, lastDay: undefined,
-      toCard: () => this.ports.go("/#/organization/billing"), sent: () => this.ports.go("/"),
+      held, left, most, known: this.me.email === undefined ? [] : [this.me.email], price, lastDay: undefined,
+      toCard: () => this.ports.go("/#/organization/billing"), sent: toChat,
     }, { host, skip });
   }
 
-  /** The plans page's head as 账单 opens it: the way back to 账单 at its left edge, in the words 账单's own pages use, and the wordmark. */
+  /** The plans page's head as 账单 opens it: the bare arrow back to 账单, which keeps 账单 as its name for a reader, and the wordmark. */
   #back(billing: string): readonly Child[] {
-    return [h("a", { class: "road-link plan-back", "data-key": "back", href: billing }, `← ${text(this.ports.language, "sw.sec.billing")}`), h("span", { class: "wordmark" }, "ComChatX")];
+    return [h("a", { class: "road-back-arrow", "data-key": "back", href: billing, "aria-label": text(this.ports.language, "sw.sec.billing") }, backArrow()),
+      h("span", { class: "road-brand" }, h("span", { class: "wordmark" }, "ComChatX"))];
   }
 
   /** The account's own sign-up lot, where one still runs: what it holds, its last day, and who invited the person. */
@@ -433,32 +497,37 @@ class Road {
 
   /**
    * The plans. Opened from 账单 (`billing`), the page is past the road: no trial strip, no 跳过, and Pro's press is the person's own —
-   * 当前方案, off, for one who holds Pro; 恢复订阅 for one whose Pro ended; else 订阅 — whose 订阅 is 账单's.
+   * 当前方案, off, for one who holds Pro; else 订阅 — whose 订阅 is 账单's.
    */
   #fork(billing?: string): readonly Child[] {
     const say = this.#say;
     const lot = this.#lot();
     const ended = billing === undefined && this.money !== undefined && this.money.state !== "trial";
-    const sw = (key: "plan.current" | "sw.resume"): string => text(this.ports.language, key);
+    const sw = (key: "plan.current" | "sw.subscribe"): string => text(this.ports.language, key);
     const holds = this.money?.state === "member", lapsed = this.money?.state === "free" && this.money.free?.why === "membership_ended";
-    const go = billing === undefined ? h("button", { type: "button", class: "btn btn-primary btn-block", onclick: () => this.draw("pay") }, say("plan.pro.go"))
+    const subscribe = (event: Event): void => { this.#subscribe(event.currentTarget as HTMLButtonElement); };
+    const go = billing === undefined ? h("button", { type: "button", class: "btn btn-primary btn-block", onclick: subscribe }, say("plan.pro.go"))
       : holds ? h("button", { type: "button", class: "btn btn-block", "aria-disabled": "true" }, sw("plan.current"))
-      : h("button", { type: "button", class: "btn btn-primary btn-block", onclick: () => this.ports.go(`${billing}/subscribe`) }, lapsed ? sw("sw.resume") : say("plan.pro.go"));
+      : h("button", { type: "button", class: "btn btn-primary btn-block", onclick: subscribe }, lapsed ? sw("sw.subscribe") : say("plan.pro.go"));
     // 组织 stands beside Pro where the page takes payments, as Pro's own 订阅 and 账单's 充值 do: without it nothing can make one. It waits on
-    // the list of the person's organisations, as the work sign-in's step that names one does; a list refused leaves it undrawn.
-    const org = (): HTMLElement | false => this.ports.backend.features.checkout && this.#answered && orgPlan(say, this.#write, this.#termsRead?.seat_price, () => this.#create.start());
+    // the list of the person's organisations and on `/terms`, as the work sign-in's step that names one does; either refused leaves it undrawn.
+    const org = (): HTMLElement | false => {
+      const read = this.#termsRead;
+      return this.ports.backend.features.checkout && this.#answered && read !== undefined && orgPlan(say, this.#write, read.seat_price, read.seats, () => this.#found(read.seats), this.#belongs()?.name);
+    };
     const by = lot?.invited?.by;
     const list = (...keys: readonly Parameters<RoadSay>[0][]): HTMLElement => h("ul", { class: "plan-list", role: "list" }, ...keys.map((key) => h("li", {}, tick(), h("span", {}, ...held(say(key))))));
     const pro = h("article", { class: "plan", "aria-labelledby": "plan-pro" },
-      svg("svg", { class: "plan-icon", viewBox: "0 0 44 44", "aria-hidden": "true", focusable: "false" },
-        svg("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linejoin": "round", "stroke-linecap": "round" }, ...PRO_ICON.map((d) => svg("path", { d })))),
+      planMark("pro", "plan-icon"),
       h("h3", { class: "plan-name", id: "plan-pro" }, "Pro"),
+      h("p", { class: "plan-note" }, say("plan.pro.for")),
       h("p", { class: "plan-price" }, "$10.00"),
-      h("p", { class: "plan-note" }, ...tail(say("plan.pro.note"))),
+      h("p", { class: "plan-note" }, ...held(say("plan.pro.note"))),
       go,
+      // Under the key, that the renewal can be cancelled at any time, as the site's card says it; 组织's card keeps the row empty.
       h("p", { class: "plan-fine" }, say("plan.pro.fine")),
       h("hr", { class: "plan-rule" }),
-      h("div", {}, list("plan.l.sources", "plan.l.models", "plan.l.safe", "plan.l.plugins", "plan.l.topUp", "plan.l.invite"), h("p", { class: "plan-lead" }, say("plan.any")), list("plan.l.store", "plan.l.own")));
+      h("div", {}, list(...PRO_LIST), h("p", { class: "plan-lead" }, say("plan.any")), list(...ANY_LIST)));
     const plans = h("div", { class: "plans" });
     this.#fillPlans = (): void => { const card = org(); plans.className = card === false ? "plans is-one" : "plans"; plans.replaceChildren(pro, ...(card === false ? [] : [card])); };
     this.#fillPlans();
@@ -476,32 +545,37 @@ class Road {
     ];
   }
 
-  /** 订阅 as a card on the road: Pro and its price, then the 订阅 pane's own form, whose 支付 goes on to the name; 返回 is the plans. */
+  /**
+   * 订阅 as Claude's payment page: the payment method under the page's heading, and beside it the order card with the total, the day it
+   * renews, the agreement and the press, whose payment goes on to the name. The arrow is the way back to the plans.
+   */
   #pay(): readonly Child[] {
-    const say = this.#say;
     const sw = (key: Parameters<typeof text>[1]): string => text(this.ports.language, key);
-    const money = this.money;
-    return [this.#cardBox(
-      h("h1", { class: "cl-headerTitle road-pay-title" }, sw("sw.subscribe")),
-      h("div", { class: "road-order" },
-        h("p", { class: "road-order-line" }, h("b", {}, "Pro"), money?.renewal.price !== undefined && h("span", { class: "road-order-sum" }, `${this.#write.money(money.renewal.price)} `, h("small", {}, sw("sw.planEach")))),
-        h("p", { class: "road-words" }, ...tail(say("plan.pro.note")))),
-      // Unread, the account's money gives the form nothing to ask: the card says so, and 返回 still stands.
-      h("div", { class: "road-pay" }, ...(money === undefined ? [h("p", { class: "sw-card-bad" }, sw("sw.unread"))] : this.#billing.planCard(this.#write, (on) => this.#holding(on)))),
-      h("p", { class: "road-back" }, h("button", { type: "button", class: "road-link", onclick: () => { this.paying.clearUnpaid(); this.#billing.forget(); this.draw("fork"); } }, say("back"))))];
+    // Unread, the account's money gives the form nothing to ask: the page says so, and the arrow still stands.
+    const read = this.money === undefined ? undefined : this.#billing.planCard(this.#write, (on) => this.#holding(on));
+    return [h("div", { class: "cfg" },
+      h("div", { class: "cfg-head" }, h("h1", { class: "cl-headerTitle" }, sw("sw.g.method"))),
+      h("div", { class: "cfg-left" }, h("section", { class: "cfg-part" }, read?.method ?? h("p", { class: "sw-card-bad road-pay" }, sw("sw.unread")))),
+      read?.order)];
   }
 
-  // While a payment confirms, a choice or 返回 would draw a new form that could be paid as well: they wait for its answer.
+  #payHead(): readonly Child[] {
+    return [h("button", { type: "button", class: "road-back-arrow", "data-key": "back", "aria-label": this.#say("back"), onclick: () => { this.paying.clearUnpaid(); this.#billing.forget(); this.draw(this.ports.billing === undefined ? "fork" : "plans"); } }, backArrow()),
+      h("span", { class: "road-brand" }, h("span", { class: "wordmark" }, "ComChatX"))];
+  }
+
+  // While a payment confirms, the arrow would draw a new form that could be paid as well: it waits for its answer.
   #holding(on: boolean): void {
-    for (const one of this.root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(".road-pay .f-seg > button, .road-back button")) one.disabled = on;
+    for (const one of this.root.querySelectorAll<HTMLButtonElement>(".road-back-arrow")) one.disabled = on;
   }
 
   #cx(): HTMLElement { return h("div", { class: "road-cx-holder" }, this.ports.cx()); }
 
   #namePage(): readonly Child[] {
     const say = this.#say;
-    const field = h("input", { type: "text", id: "call", autocomplete: "nickname", maxlength: "64", "aria-labelledby": "name-ask" });
-    const press: HTMLButtonElement = tip(h("button", { type: "submit", class: "road-go is-icon", "aria-label": say("name.go"), disabled: true }, icon("M8 13V3M3.5 7.5 8 3l4.5 4.5")), say("name.go"));
+    // A name already given, as a member removed from an organisation gave it there, stands in the field, to be kept or changed.
+    const field = h("input", { type: "text", id: "call", autocomplete: "nickname", maxlength: "64", "aria-labelledby": "name-ask", value: this.me.name ?? "" });
+    const press: HTMLButtonElement = tip(h("button", { type: "submit", class: "road-go is-icon", "aria-label": say("name.go"), disabled: field.value.trim() === "" }, icon("M8 13V3M3.5 7.5 8 3l4.5 4.5")), say("name.go"));
     const failed = h("p", { class: "road-bad is-alone", role: "alert", hidden: true }, say("pl.toastNotDone"));
     field.addEventListener("input", () => { press.disabled = field.value.trim() === ""; });
     const form = h("form", { class: "road-name", onsubmit: (event) => {
@@ -516,7 +590,7 @@ class Road {
         if (this.#joining !== undefined) { await this.ports.backend.use(this.#joining); return true; }
         this.#page(this.#ask(false), {});
         return true;
-      });
+      }, press);
     } }, field, press);
     queueMicrotask(() => field.focus());
     const paid = this.paying.lead(this.#write, (key, values) => text(this.ports.language, key, values));
@@ -557,10 +631,11 @@ class Road {
       box.dispatchEvent(new Event("change", { bubbles: true }));
     };
     // An option is a block with nothing drawn before its words; its tick box is kept, not drawn, for the keyboard and a screen reader.
+    // Its name is its words, not its value: a reader that names a box by its value would say the key the survey sends.
     const block = (key: string, words: string, held: Set<string>): HTMLElement => {
-      const box = h("input", { type: "checkbox", class: "door-unseen", value: key, checked: held.has(key), onkeydown: tickOn,
+      const box = h("input", { type: "checkbox", class: "door-unseen", value: key, checked: held.has(key), onkeydown: tickOn, "aria-labelledby": `ask-${key}`,
         onchange: () => { if (box.checked) held.add(key); else held.delete(key); } });
-      return h("label", { class: "f-block" }, box, h("span", {}, words));
+      return h("label", { class: "f-block" }, box, h("span", { id: `ask-${key}` }, words));
     };
     // A space stands before 「可多选」, but not after a full-width mark, which holds its own room.
     const many = (question: string): readonly Child[] => [zh && /[？。！]$/.test(question) ? "" : " ", h("span", { class: "road-many" }, say("ask.many"))];

@@ -8,7 +8,7 @@
 export type CxBox = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 export type CxState = "sleeping" | "waking" | "ready" | "analysing" | "writing" | "greeting";
 /** Why an open was refused, as the computer's screen draws it. */
-export type CxReason = "balance" | "seats" | "unreachable" | "failed";
+export type CxReason = "balance" | "unreachable" | "failed";
 /** The computer's power light. */
 export type CxDot = "ready" | "working" | "starting" | "asleep" | "heard" | "none";
 /** What the scene reads besides the state: each a signal the page already has. */
@@ -24,6 +24,8 @@ export type CxSignals = {
   readonly sleepy: boolean;
   readonly low: boolean;
   readonly heard: boolean;
+  /** In the tutorial: cx's eyes stay open whether its computer is off, coming on or on. */
+  readonly awake: boolean;
   readonly draft: number;
   readonly text: number;
 };
@@ -44,7 +46,11 @@ export type CxScene = {
    * Sends cx to a place on the page, the box its body fills there in client px (which gives the size it is drawn at), or home with `null`;
    * it hops there in an arc and `then` runs once it has landed. While it stands at a place, `away` does not move it. Whether cx is out.
    */
-  goTo(place: CxRect | null, then?: () => void): boolean;
+  goTo(place: CxRect | null, then?: () => void, anchor?: () => DOMRectReadOnly | null): boolean;
+  /** Read again where what cx stands beside (`goTo`'s `anchor`) is: the page under it moved. Each frame does so itself while cx moves. */
+  follow(): void;
+  /** Draws cx's figure over `host` (a modal dialog, cx's own place, the page's root), on the layer of what it points at, or back on its own with `null`. */
+  layer(host: Element | null): void;
   /**
    * cx's hand points at the key whose box `key` gives each frame, once cx has landed; `null` puts the resting arm back. Where its way to
    * the key lies over a box `clear` gives (a word, a press, a picture, the key's tooltip; in client px), the hand reaches less far, aimed.

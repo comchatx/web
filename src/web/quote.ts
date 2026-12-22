@@ -11,11 +11,11 @@ export type Quote = { readonly entry: string; readonly at: string; readonly word
 export type QuoteFrom = { readonly board: string; readonly card?: string; readonly file?: string; readonly label: string };
 
 /**
- * The source line a quote from a board draws, one rule wherever it was quoted: an excerpt of a card with a title, the board's name and
- * the title; a whole card, words in no card, or an excerpt of a card with none, the board's name. A file's is its own name, apart.
+ * The source line a quote from a board draws, one rule wherever it was quoted: words with a title, of a card or handed by a page, the
+ * board's name and the title; a whole card, or words with none, the board's name. A file's is its own name, apart.
  */
 export const boardSource = (name: string, part: { readonly card?: string; readonly title?: string; readonly whole?: boolean }): string =>
-  part.card !== undefined && part.whole !== true && part.title !== undefined && part.title !== "" ? `${name} · ${part.title}` : name;
+  part.whole !== true && part.title !== undefined && part.title !== "" ? `${name} · ${part.title}` : name;
 
 /**
  * A quote waiting in the message box: whose words it holds, which marks the quoted entry as read, and when they were said, which a card

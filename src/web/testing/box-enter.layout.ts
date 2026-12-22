@@ -24,7 +24,7 @@ beforeAll(async () => {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   chrome = await browser();
-}, 60_000);
+});
 afterAll(async () => { await chrome?.close(); await new Promise((done) => server.close(done)); });
 
 // CDP's modifiers: Alt 1, Ctrl 2, ⌘ 4, Shift 8.

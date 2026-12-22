@@ -13,7 +13,7 @@ const me = (more: Partial<Extract<Me, { kind: "signed_in" }>> = {}): Me => ({
 });
 const money = (): AccountMoney => ({
   state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { given: 0, paid: 0 }, lots: [], warning: { below: 0, low: false, model_low: false },
-  renewal: { price: 10 * UNITS, takes: 0, short: 0 }, next_period: { last_day: "2026-12-12", renews_on: "2026-12-13" },
+  renewal: { price: 10 * UNITS }, next_period: { last_day: "2026-12-12", renews_on: "2026-12-13" },
 });
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -28,7 +28,7 @@ function road(person: Me, accept: "accepted" | "full" | "gone" = "accepted", lan
     startBox: vi.fn(async () => true),
     leave: vi.fn(async () => "ended" as const),
     returned: vi.fn(async () => ({ state: "unpaid" as const })),
-    features: { checkout: true, bringYourOwn: true } as Features,
+    features: { checkout: true } as Features,
     spaces: vi.fn(async () => undefined),
     use: vi.fn(async (_organization: string | null) => {}),
     acceptInvitation: vi.fn(async (_id: string) => accept),
@@ -98,7 +98,7 @@ describe("the invitation card", () => {
     await at.settled();
     at.button("接受邀请").click();
     await at.settled();
-    expect(card(at.root)).toEqual(["邀请你加入 Example Trading", "邀请人：Wang Wei", "Example Trading的成员数已达上限，暂时无法加入。请联系Wang Wei。", "使用个人账户"]);
+    expect(card(at.root)).toEqual(["邀请你加入 Example Trading", "邀请人：Wang Wei", "Example Trading 的成员数已达上限，暂时无法加入。请联系 Wang Wei。", "使用个人账户"]);
     at.button("使用个人账户").click();
     expect(vi.mocked(at.ports.go).mock.calls).toEqual([["/"]]);
   });

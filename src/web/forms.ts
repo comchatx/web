@@ -12,7 +12,7 @@ export const EDGE = 8;
 
 export type Side = "above" | "below" | "right" | "left";
 export interface Place { readonly side: Side; readonly left: number; readonly top: number; readonly fits: boolean }
-interface Room { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+export interface Room { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
 /**
  * The places tried, in order: over the target, beside it where over it holds something a person presses, under it for a menu, and before
@@ -67,6 +67,12 @@ export interface TipOptions {
   readonly at?: keyof typeof ORDER;
   /** Its right edge with the target's, not its left. */
   readonly end?: boolean;
+  /** Where a media query holds as it shows, as a window too narrow for a row's keys to stand where they do in a wide one: its order and end there. */
+  readonly narrow?: { readonly media: string; readonly at: keyof typeof ORDER; readonly end?: boolean };
+  /** What it stands beside, where that is more than its target, as a whole line whose mark it is: it never lies over that. */
+  readonly by?: (target: HTMLElement) => Element | null;
+  /** The room it keeps inside, where that is less than its dialog. */
+  readonly room?: (target: HTMLElement) => Room | null;
 }
 export type Words = string | (() => readonly Child[]);
 
@@ -90,7 +96,14 @@ function tipElement(): HTMLElement {
 // the pointer or at any key, and the event goes on as if no tip showed: the page that removes or hides a control has no tip to close.
 const orphaned = (): boolean => { if (tipped === undefined || (tipped.isConnected && tipped.getClientRects().length > 0)) return false; hideTip(); return true; };
 const pressedAway = (event: Event): void => { if (!orphaned() && tipped !== undefined && !tipped.contains(event.target as Node) && tipBox?.contains(event.target as Node) !== true) hideTip(); };
-const movedAway = (): void => hideTip();
+// The scrolls that follow the keyboard's focus until the seller next acts are the page's own: the one bringing its target into view, and
+// the page's settling as what it brought in is drawn. They move the tip that focus showed with its target.
+let focusScrolling = false;
+const acted = (): void => { focusScrolling = false; };
+const movedAway = (): void => {
+  if (focusScrolling && tippedBy === "keys" && tipped !== undefined && tipBox !== undefined && tippedSays !== undefined && document.activeElement === tipped) { seatTip(tipBox, tipped, tippedSays.options); return; }
+  hideTip();
+};
 const pointerMoved = (): void => { orphaned(); };
 const keyed = (event: KeyboardEvent): void => { if (!orphaned() && event.key === "Escape" && !event.isComposing && event.keyCode !== 229 && tipped !== undefined) { hideTip(); event.preventDefault(); event.stopPropagation(); } };
 function listen(on: boolean): void {
@@ -100,6 +113,10 @@ function listen(on: boolean): void {
   change("scroll", movedAway, true);
   change("resize", movedAway);
   change("keydown", keyed as EventListener, true);
+  change("keydown", acted, true);
+  change("pointerdown", acted, true);
+  change("wheel", acted, { capture: true, passive: true });
+  change("touchstart", acted, { capture: true, passive: true });
 }
 
 function showTip(target: HTMLElement, words: Words, options: TipOptions, by: "pointer" | "keys" | "tap"): void {
@@ -113,10 +130,18 @@ function showTip(target: HTMLElement, words: Words, options: TipOptions, by: "po
   tipped = target;
   tippedBy = by;
   tippedSays = { words, options };
+  focusScrolling = by === "keys";
   box.className = options.card === true ? "f-tip f-tip-card" : "f-tip";
   box.replaceChildren(...said);
   box.hidden = false;
-  seat(box, target.getBoundingClientRect(), ORDER[options.at ?? "above"], options.end, roomOf(target));
+  seatTip(box, target, options);
+}
+
+/** A tip seated by its options: beside its target or what it names, in its order and its room, or in its narrow order where that holds. */
+function seatTip(box: HTMLElement, target: HTMLElement, options: TipOptions): void {
+  const narrow = options.narrow !== undefined && globalThis.matchMedia?.(options.narrow.media).matches === true ? options.narrow : undefined;
+  const at = narrow?.at ?? options.at ?? "above", end = narrow === undefined ? options.end : narrow.end;
+  seat(box, (options.by?.(target) ?? target).getBoundingClientRect(), ORDER[at], end, options.room?.(target) ?? roomOf(target));
 }
 
 /** Takes the tip away: any tip, or only the one `target` shows. `hideTip(target)` is the close of the tip `tip` put on `target`. */
@@ -176,9 +201,10 @@ export function tipWouldStand(target: HTMLElement): DOMRect | null {
   if (says === undefined) return null;
   const said = typeof says.words === "string" ? [says.words] : says.words().filter((one): one is Node | string => one !== undefined && one !== false && one !== "");
   if (said.length === 0) return null;
-  const box = h("div", { class: says.options.card === true ? "f-tip f-tip-card" : "f-tip", "aria-hidden": "true", style: "visibility: hidden" }, ...said);
+  // Out of sight by a class, not a style attribute, which the page's content security policy refuses.
+  const box = h("div", { class: says.options.card === true ? "f-tip f-tip-card f-tip-measured" : "f-tip f-tip-measured", "aria-hidden": "true" }, ...said);
   (target.closest("dialog[open]") ?? document.body).append(box);
-  seat(box, target.getBoundingClientRect(), ORDER[says.options.at ?? "above"], says.options.end, roomOf(target));
+  seatTip(box, target, says.options);
   const at = box.getBoundingClientRect();
   box.remove();
   return at;
@@ -216,19 +242,45 @@ export interface Menu { readonly open: () => void; readonly close: (refocus: boo
 
 /**
  * `list` opened by `button`: under it, the keyboard on the row in use or the first. Up and Down wrap, Home and End; Escape and a row pressed close it
- * and return the focus to the button; Tab closes it from the button, so the focus goes on to what follows it; a press outside, the page scrolling or the window changing size closes it.
+ * and return the focus to the button; Tab closes it from the button, so the focus goes on to what follows it; a press outside, a scroll that carries its button away or the window changing size closes it.
  */
 export function menu(button: HTMLElement, list: HTMLElement, options: MenuOptions = {}): Menu {
   // A row that cannot be pressed is drawn and read, and the keyboard passes it.
-  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>("[role^=menuitem], [role=option]")].filter((row) => !row.hidden && !row.matches(":disabled"));
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>("[role^=menuitem], [role=option]")].filter((row) => !row.hidden && !row.matches(":disabled") && row.closest(".f-sub") === pages());
+  const pages = (): HTMLElement | null => list.querySelector<HTMLElement>(".f-sub:not([hidden])");
+  const place = (): void => { seat(list, button.getBoundingClientRect(), options.order ?? ORDER.below, options.end, roomOf(button)); };
+  const openPages = (row: HTMLElement): void => {
+    const sub = row.nextElementSibling as HTMLElement, back = sub.firstElementChild as HTMLElement;
+    const room = roomOf(button) ?? { top: 0, right: innerWidth };
+    back.hidden = true;
+    sub.hidden = false;
+    row.setAttribute("aria-expanded", "true");
+    const at = list.getBoundingClientRect(), foot = row.getBoundingClientRect().bottom;
+    if (at.right + GAP + sub.offsetWidth <= room.right - EDGE) Object.assign(sub.style, { left: `${at.right + GAP}px`, top: `${Math.max(room.top + EDGE, foot - sub.offsetHeight)}px` });
+    else { back.hidden = false; sub.classList.add("f-in-place"); place(); }
+    rows().find((one) => one !== back)?.focus();
+  };
+  const shutPages = (refocus: boolean): void => {
+    const sub = pages();
+    if (sub === null) return;
+    sub.classList.remove("f-in-place");
+    const row = sub.previousElementSibling as HTMLElement;
+    sub.hidden = true;
+    row.setAttribute("aria-expanded", "false");
+    if (refocus) { place(); row.focus(); }
+  };
   // A menu whose button has left the document closes at its own next event, and the event goes on as if no menu were open.
   const orphaned = (): boolean => { if (button.isConnected) return false; close(false); return true; };
   const outside = (event: Event): void => { if (!orphaned() && !list.contains(event.target as Node) && !button.contains(event.target as Node)) close(false); };
-  // The page scrolling under it closes it; its own long list scrolling does not.
-  const scrolled = (event: Event): void => { if (!orphaned() && !list.contains(event.target as Node)) close(false); };
+  // A scroll that carries its button away closes it; one that leaves the button where it stood, as the chat following its own end
+  // while cx writes, and its own long list scrolling, do not.
+  let stood: DOMRect | undefined;
+  const moved = (): boolean => { const now = button.getBoundingClientRect(); return stood === undefined || now.top !== stood.top || now.left !== stood.left; };
+  const scrolled = (event: Event): void => { if (!orphaned() && !list.contains(event.target as Node) && moved()) close(false); };
   const resized = (): void => close(false);
   const close = (refocus: boolean): void => {
     if (list.hidden) return;
+    shutPages(false);
     list.hidden = true;
     button.setAttribute("aria-expanded", "false");
     shutMenu = () => {};
@@ -243,7 +295,8 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
     if (list.parentElement === null) (button.closest("dialog[open]") ?? document.body).append(list);
     list.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    seat(list, button.getBoundingClientRect(), options.order ?? ORDER.below, options.end, roomOf(button));
+    place();
+    stood = button.getBoundingClientRect();
     const all = rows();
     (all.find((row) => row.getAttribute("aria-checked") === "true" || row.getAttribute("aria-selected") === "true") ?? all[0])?.focus();
     window.addEventListener("pointerdown", outside, true);
@@ -258,7 +311,13 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
   button.addEventListener("keydown", (event) => { if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.hidden) { event.preventDefault(); open(); } });
   // A row pressed has done its act by the time its press reaches the list: the menu closes, the focus back on its button.
   // One that cannot act now (`aria-disabled`) leaves the menu open, with the tip that says why.
-  list.addEventListener("click", (event) => { if (!orphaned() && (event.target as Element).closest("[role^=menuitem]:not([aria-disabled='true']), [role=option]") !== null) close(true); });
+  // A row that holds pages opens them, and their way back closes them: the menu stays.
+  list.addEventListener("click", (event) => {
+    if (orphaned()) return;
+    const row = (event.target as Element).closest<HTMLElement>("[aria-haspopup='menu'], .f-back");
+    if (row !== null) { if (row.matches(".f-back, [aria-expanded='true']")) shutPages(true); else openPages(row); return; }
+    if ((event.target as Element).closest("[role^=menuitem]:not([aria-disabled='true']), [role=option]") !== null) close(true);
+  });
   // A press on a row that cannot be pressed brings no click, and leaves the keyboard where it was.
   list.addEventListener("pointerdown", (event) => { if ((event.target as Element).closest?.(":disabled") !== null) event.preventDefault(); });
   list.addEventListener("keydown", (event) => {
@@ -271,6 +330,8 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
       : { ArrowDown: !inGrid ? at + 1 : at + n <= last ? at + n : at, ArrowUp: !inGrid ? Math.max(0, at - 1) : at - n >= grouped ? at - n : Math.max(0, grouped - 1),
           ArrowRight: inGrid && column < n - 1 && at < last ? at + 1 : undefined, ArrowLeft: inGrid && column > 0 ? at - 1 : undefined, Home: 0, End: last } as Readonly<Record<string, number | undefined>>)[event.key];
     if (to !== undefined) { event.preventDefault(); all[to]?.focus(); }
+    else if (event.key === "ArrowRight" && all[at]?.matches("[aria-haspopup='menu']") === true) { event.preventDefault(); openPages(all[at]!); }
+    else if (pages() !== null && (event.key === "ArrowLeft" || event.key === "Escape")) { event.preventDefault(); event.stopPropagation(); shutPages(true); }
     else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
     else if (event.key === "Tab") close(true);
   });
@@ -280,6 +341,17 @@ export function menu(button: HTMLElement, list: HTMLElement, options: MenuOption
 /** A menu's row: a press does `act`, and the menu closes with the focus back on its button. */
 export const menuRow = (words: Child, act: () => void, mark?: Child): HTMLButtonElement =>
   h("button", { type: "button", class: "f-menu-row", role: "menuitem", tabindex: "-1", onclick: act }, mark, h("span", { class: "f-words" }, words));
+
+/**
+ * A menu's row that holds pages, › at its end, and their list. A press or Right opens it beside the menu, its foot at the row's, or, where
+ * that does not fit, in the menu's place under a row back; Left, Escape and the row again close it.
+ */
+export const menuPages = (words: string, back: string, rows: readonly HTMLElement[]): readonly [HTMLElement, HTMLElement] => [
+  h("button", { type: "button", class: "f-menu-row", role: "menuitem", tabindex: "-1", "aria-haspopup": "menu", "aria-expanded": "false" },
+    h("span", { class: "f-words" }, words), h("span", { class: "f-more", "aria-hidden": "true" }, "›")),
+  h("div", { class: "f-menu f-sub", role: "menu", "aria-label": words, hidden: true },
+    h("button", { type: "button", class: "f-menu-row f-back", role: "menuitem", tabindex: "-1" }, h("span", { class: "f-more", "aria-hidden": "true" }, "‹"), h("span", { class: "f-words" }, back)), ...rows),
+];
 
 export interface SelectOptions {
   /** The name a screen reader hears for its list, and, with the value held, for the control. */
@@ -291,6 +363,8 @@ export interface SelectOptions {
   readonly start?: boolean;
   /** A quiet line under each value's words in its list, as a role's list says what each role can do; the control shows the words alone. */
   readonly helps?: readonly string[];
+  /** The value pressed is not held at the press: the control keeps naming the one it had until its owner draws it again. */
+  readonly answered?: boolean;
 }
 
 /**
@@ -314,7 +388,7 @@ export function select(options: SelectOptions): { readonly button: HTMLButtonEle
     const row = (event.target as Element).closest<HTMLElement>("[role=option]");
     if (row === null) return;
     const index = Number(row.dataset["index"]);
-    hold(index);
+    if (options.answered !== true) hold(index);
     options.take(index);
   });
   list.addEventListener("keydown", (event) => {
@@ -399,31 +473,39 @@ export function toastStay(words: string, asks: boolean): number {
   return Math.max(asks ? 5000 : 3200, 1000 + Math.round(read * 400));
 }
 
-/** One line at the window's foot, a status; it stays while the pointer or the focus is on it, and leaves by itself after. */
-export function toast(): { readonly element: HTMLElement; readonly tell: (words: string, asks?: boolean) => void } {
+/** What a toast offers to do about what it says, on a button after its words; it then stays eight seconds. */
+export interface ToastAct { readonly word: string; readonly press: () => void }
+const ACT_STAY_MS = 8000;
+
+/** One line at the window's foot, a status; it stays while the pointer or the focus is on it or in it, and leaves by itself after. */
+export function toast(): { readonly element: HTMLElement; readonly tell: (words: string, asks?: boolean, act?: ToastAct) => void; readonly hide: () => void } {
   const element = h("p", { class: "f-toast", "data-zone": "", role: "status", hidden: true });
   let leaving: ReturnType<typeof setTimeout> | undefined;
   // The pointer and the focus each hold it, apart: one leaving does not end the other's hold.
   const holds = { pointer: false, focus: false };
   let stay = 0;
-  const leave = (): void => { clearTimeout(leaving); if (!holds.pointer && !holds.focus) leaving = setTimeout(() => { element.hidden = true; element.tabIndex = -1; }, stay); };
+  const hide = (): void => { clearTimeout(leaving); holds.pointer = holds.focus = false; element.hidden = true; element.tabIndex = -1; };
+  const leave = (): void => { clearTimeout(leaving); if (!holds.pointer && !holds.focus) leaving = setTimeout(hide, stay); };
   const hold = (by: keyof typeof holds, on: boolean): void => { holds[by] = on; if (on) clearTimeout(leaving); else leave(); };
   element.addEventListener("pointerenter", () => hold("pointer", true));
   element.addEventListener("pointerleave", () => hold("pointer", false));
   element.addEventListener("focus", () => hold("focus", true));
   element.addEventListener("blur", () => hold("focus", false));
+  element.addEventListener("focusin", () => hold("focus", true));
+  element.addEventListener("focusout", () => { if (!element.hidden) hold("focus", false); });
   // A press on it keeps the focus where it was.
   element.addEventListener("mousedown", (event) => event.preventDefault());
-  const tell = (words: string, asks = false): void => {
+  const tell = (words: string, asks = false, act?: ToastAct): void => {
     // Emptied first, so a screen reader hears the same words said twice.
     element.textContent = "";
     element.hidden = false;
-    element.tabIndex = 0;
-    element.textContent = words;
-    stay = toastStay(words, asks);
+    element.tabIndex = act === undefined ? 0 : -1;
+    if (act === undefined) element.textContent = words;
+    else element.append(h("span", {}, words), h("button", { type: "button", onclick: act.press }, act.word));
+    stay = act === undefined ? toastStay(words, asks) : ACT_STAY_MS;
     leave();
   };
-  return { element, tell };
+  return { element, tell, hide };
 }
 
 // ---- Choice ----

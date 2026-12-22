@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { runInNewContext } from "node:vm";
+import { setFlagsFromString } from "node:v8";
 import { expect, it, vi } from "vitest";
 
 // What one test leaves behind on a document, the next finds taken back: each `it` here reads what the one before it left.
@@ -26,6 +28,56 @@ it("finds every one of them taken back once that test ended", async () => {
   await new Promise((resolve) => { setTimeout(resolve, 30); });
   expect([heard, ticking - was, kept.mock.calls]).toEqual([[], 0, []]);
   expect(vi.isMockFunction(setTimeout)).toBe(true);
+});
+
+// A page drawn into the body, its scroll listener hung on the body as on its scroller, as a test's page is where the test gives it no
+// scroller of its own.
+let drawn: WeakRef<object> | undefined;
+
+it("draws a page into the body, which it scrolls, the focus on one of its buttons", () => {
+  const page = { element: document.createElement("button"), rows: Array.from({ length: 1000 }, (_, at) => `row ${at}`) };
+  page.element.addEventListener("click", () => page.rows.length);
+  document.body.addEventListener("scroll", () => page.rows.length, { passive: true });
+  document.body.append(page.element);
+  page.element.focus();
+  expect(document.activeElement).toBe(page.element);
+  drawn = new WeakRef(page);
+});
+
+/** Collects garbage until what `held` reads is gone, or five times over. */
+const collected = async (held: () => unknown): Promise<void> => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc") as () => void;
+  for (let tries = 0; tries < 5 && held() !== undefined; tries++) {
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    collect();
+  }
+};
+
+it("finds that page let go once that test ended: nothing the next test can reach holds it", async () => {
+  await collected(() => drawn?.deref());
+  expect([drawn === undefined, drawn?.deref()]).toEqual([false, undefined]);
+});
+
+// A page that watches its own tree, and a test that spies on the page's backend and restores what it spied on.
+let watched: WeakRef<object> | undefined;
+let spied: WeakRef<object> | undefined;
+
+it("leaves an observer observing a page it drew, and restores a spy on another page's backend, which it answered once", () => {
+  const page = { element: document.createElement("div"), rows: Array.from({ length: 1000 }, (_, at) => `row ${at}`) };
+  new MutationObserver(() => page.rows.length).observe(page.element, { childList: true });
+  document.body.append(page.element);
+  const backend = { rows: Array.from({ length: 1000 }, (_, at) => `row ${at}`), me: (): string => "signed out" };
+  vi.spyOn(backend, "me").mockReturnValueOnce("signed in");
+  expect(backend.me()).toBe("signed in");
+  vi.restoreAllMocks();
+  watched = new WeakRef(page);
+  spied = new WeakRef(backend);
+});
+
+it("finds both let go once that test ended", async () => {
+  await collected(() => watched?.deref() ?? spied?.deref());
+  expect([watched === undefined, watched?.deref(), spied === undefined, spied?.deref()]).toEqual([false, undefined, false, undefined]);
 });
 
 it("asks nothing of the network when a test presses a link to another site, in a new tab or in the page, or puts in a script, a sheet or a frame from one", async () => {

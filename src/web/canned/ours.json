@@ -100,7 +100,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "repository": "https://github.com/comchatx/cx-board",
       "readme": "Reports, findings and drafts cx leaves for later go on a board beside the chat. Have cx add tabs, such as one per store.\n\nSome things you can ask:\n\n- Put this competitor analysis on the board.\n- Add a tab called \"Amazon US\" to the board, and put US reports there from now on.\n- Turn last week's report on the board into a table.\n\n## Files the board opens\n\nA file named in cx's answer opens on a tab of the board. A Word file shows its headings, text, tables and pictures in the type of cx's answers. An Excel file shows each of its sheets as Excel shows its cells, under a switch of their names, with the values the file saved; its hidden sheets are left out. A PDF shows its pages one under another at the tab's width; pictures stored as JBIG2 or JPEG 2000, and Japanese or Korean text in a font the file doesn't carry, don't show. Links in these files show as text and can't be pressed. A Word, Excel or PDF file that is locked or damaged shows “This file can't be read.”\n",
       "readme_cut": false,
@@ -199,7 +199,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.5.0",
+      "version": "0.5.4",
       "repository": "https://github.com/comchatx/cx-board-tasks",
       "readme": "What cx found or changed waits in your Inbox on the board for you to mark as done, beside proposals and questions to answer. Each answer goes to cx as you send it.\n\nSome things you can ask:\n\n- Put these price proposals in my Inbox, and I'll look later.\n- How many in my Inbox are still unanswered?\n- List what I handled in my Inbox last week.\n\nWhat you've handled stays under Done, and nothing is deleted.\n",
       "readme_cut": false,
@@ -259,6 +259,297 @@
       "uses": []
     },
     {
+      "name": "@comchatx/cx-ask-user-question",
+      "description": "cx asks in the chat with options you can pick.",
+      "kinds": [
+        "extension",
+        "skill",
+        "prompt"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-24T08:00:00.000Z",
+      "version": "0.2.4",
+      "repository": "https://github.com/comchatx/cx-ask-user-question",
+      "readme": "When cx needs you to decide, it puts its questions on a card in the chat, each with options to pick. You can also write your own answer or skip. Where a yes or no is enough, the card asks only that. It stays until you answer, and you can still send messages.\n\nThis plugin is made for the ComChatX chat page, which draws its questions as one card.\n\nSome things you can ask:\n\n- Which product should I push next month? Give me a few options to choose from.\n- Before you write the listing, ask me everything I need to decide, in one go.\n- Where you're unsure how deep the promotion should go, ask me before you settle it.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "Question Cards",
+        "nameZh": "提问卡",
+        "about": "cx 在对话里提问时会列出选项，点选即可回答。",
+        "mark": {
+          "on": "cx",
+          "cx": [
+            {
+              "x": 7.744,
+              "y": 16.256,
+              "size": 22.216
+            }
+          ],
+          "draw": [
+            {
+              "d": "M11.696 5.92A6.384 6.384 0 1 1 24.464 5.92A6.384 6.384 0 1 1 11.696 5.92ZM13.702 9.933L16.56 11.787L11.97 13.733Z"
+            },
+            {
+              "d": "M16.074 4.278A2.067 2.067 0 1 1 19.144 6.102C18.506 6.467 18.141 6.862 18.141 7.622",
+              "width": 1.459,
+              "cut": true
+            },
+            {
+              "d": "M17.29 9.75A0.851 0.851 0 1 1 18.992 9.75A0.851 0.851 0 1 1 17.29 9.75Z",
+              "cut": true
+            }
+          ]
+        },
+        "section": "extensions",
+        "order": 105,
+        "skills": {
+          "cx-ask-user-question": {
+            "about": {
+              "en": "Tells cx how to ask you and how your answers come back.",
+              "zh": "告诉 cx 怎样提问、回答如何传回。"
+            }
+          }
+        },
+        "prompts": {
+          "listing-brief": {
+            "zh": "写【商品】的 listing 之前，把要我定的事一次问完"
+          },
+          "next-push": {
+            "zh": "下个月主推哪一款？列几个方案让我选，说清各自的投入和收益"
+          },
+          "promo-plan": {
+            "zh": "规划我的 Prime Day 促销，该我拿主意的地方问我"
+          }
+        }
+      },
+      "shipped": {
+        "readme": "When cx needs you to decide, it puts its questions on a card in the chat, each with options to pick. You can also write your own answer or skip. Where a yes or no is enough, the card asks only that. It stays until you answer, and you can still send messages.\n\nThis plugin is made for the ComChatX chat page, which draws its questions as one card.\n\nSome things you can ask:\n\n- Which product should I push next month? Give me a few options to choose from.\n- Before you write the listing, ask me everything I need to decide, in one go.\n- Where you're unsure how deep the promotion should go, ask me before you settle it.\n",
+        "readme_zh": "cx 在对话里有事要你决定时，会把问题列在一张卡片上，每个问题带几个选项，点选即可回答，也可以自己填写或跳过。只需要你同意或拒绝的事，卡片上只问是或否。卡片会留到你回答为止，这期间可以照常发消息。\n\n本插件专为 ComChatX 的对话页面设计，问题在页面上显示为一张卡片。\n\n你可以这样问：\n\n- 下个月主推哪一款，列几个方案让我选。\n- 写 listing 之前，把要我定的事一次问完。\n- 促销力度拿不准的地方，先问我再定。\n",
+        "skills": [
+          {
+            "name": "cx-ask-user-question",
+            "description": "The question card in the seller's chat, by `ask_user_question`, `propose` and `suggest_plugins`: the seller presses an answer on it. Options written in your words have nothing to press."
+          }
+        ],
+        "prompts": [
+          {
+            "name": "listing-brief",
+            "description": "Before you write the listing for [product], ask me everything I need to decide, in one go",
+            "hint": "<product>"
+          },
+          {
+            "name": "next-push",
+            "description": "Which product should I push next month? Give me a few options to choose from, with what each costs and gains"
+          },
+          {
+            "name": "promo-plan",
+            "description": "Plan my Prime Day promotion, and ask me wherever the choice is mine"
+          }
+        ],
+        "unread": []
+      },
+      "uses": []
+    },
+    {
+      "name": "@comchatx/cx-subagents",
+      "description": "Lets cx hand off long jobs; follow them on the board.",
+      "kinds": [
+        "extension",
+        "prompt"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-26T08:00:00.000Z",
+      "version": "0.16.3",
+      "repository": "https://github.com/comchatx/cx-subagents",
+      "readme": "cx can hand work that takes time to a helper in the background, while you and cx keep talking. Each helper has a card under Helpers on the board, showing the job it is on and the jobs it has finished; when a job is done, cx tells you the result in the conversation. Useful for checking many products at once or running a large comparison.\n\nA card does not list files a helper writes with a command, pages a command fetches, or data cx buys from a data source; what the data cost is listed in Settings › Usage.\n\nSome things you can ask:\n\n- Hand the rival comparison for these 20 ASINs to a helper, and let's talk about something else.\n- Is the job you gave the helper done yet?\n- Turn what the helper found into a report.\n\n## What it costs\n\nHelpers use the same model as cx and are paid the same way. cx's computer stays on while a helper works, and that time is billed.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "cx Helpers",
+        "nameZh": "cx 帮手",
+        "about": "让 cx 把费时的事交给帮手去做，在看板上看进度。",
+        "mark": {
+          "on": "cx",
+          "cx": [
+            {
+              "x": 21.424,
+              "y": 5.008,
+              "size": 12.257,
+              "ink": "cx-forest"
+            },
+            {
+              "x": 15.648,
+              "y": 10.48,
+              "size": 16.471,
+              "ink": "cx-sand"
+            },
+            {
+              "x": 7.744,
+              "y": 17.168,
+              "size": 21.45
+            }
+          ]
+        },
+        "section": "extensions",
+        "env": {
+          "PI_SUBAGENTS_TEMP_ROOT": "{data}/pi-subagents"
+        },
+        "board": {
+          "tab": "帮手",
+          "page": "page/helpers.html",
+          "name": {
+            "zh": "帮手",
+            "en": "Helpers"
+          }
+        },
+        "builds": [
+          {
+            "on": "pi-subagents",
+            "tested": "0.90.0",
+            "why": {
+              "en": "Lets helpers work in the background.",
+              "zh": "用于让帮手在后台做事。"
+            }
+          },
+          {
+            "on": "@comchatx/cx-board",
+            "why": {
+              "en": "Puts helpers' cards on the board.",
+              "zh": "用于在看板上放帮手的卡片。"
+            }
+          }
+        ],
+        "prompts": {
+          "rival-batch": {
+            "zh": "把【ASIN 列表】和各自主要竞品的对比交给帮手，我们先聊别的"
+          },
+          "listing-sweep": {
+            "zh": "让帮手同时检查我所有 ASIN 的 listing，再把各自查到的告诉我"
+          },
+          "review-report": {
+            "zh": "把【ASIN】的评论分析交给帮手，再把它查到的结果整理成报告"
+          }
+        }
+      },
+      "shipped": {
+        "readme": "cx can hand work that takes time to a helper in the background, while you and cx keep talking. Each helper has a card under Helpers on the board, showing the job it is on and the jobs it has finished; when a job is done, cx tells you the result in the conversation. Useful for checking many products at once or running a large comparison.\n\nA card does not list files a helper writes with a command, pages a command fetches, or data cx buys from a data source; what the data cost is listed in Settings › Usage.\n\nSome things you can ask:\n\n- Hand the rival comparison for these 20 ASINs to a helper, and let's talk about something else.\n- Is the job you gave the helper done yet?\n- Turn what the helper found into a report.\n\n## What it costs\n\nHelpers use the same model as cx and are paid the same way. cx's computer stays on while a helper works, and that time is billed.\n",
+        "readme_zh": "费时间的事，cx 可以交给帮手在后台去做，你和 cx 接着聊别的。看板的「帮手」页签上，每个帮手有一张卡片，写着它正在做的事和已经做完的事；每件事做完，cx 在对话里告诉你结果。适合一次查很多商品、做一大批对比这类要花时间的事。\n\n帮手用命令生成的文件、抓取的网页和 cx 从数据源买的数据，不会列在卡片上；买数据的花费记在「设置」的「用量」里。\n\n你可以这样问：\n\n- 把这 20 个 ASIN 的竞品对比交给帮手，我们先聊别的。\n- 交给帮手的那件事做完了吗？\n- 把帮手查到的结果整理成一份报告。\n\n## 费用\n\n帮手和 cx 用同一个模型，付费方式相同。帮手做事时，cx 的电脑保持开机，开机时长照常计费。\n",
+        "skills": [],
+        "prompts": [
+          {
+            "name": "listing-sweep",
+            "description": "Have helpers check the listings of all my ASINs at once, then bring me what each found"
+          },
+          {
+            "name": "review-report",
+            "description": "Give a helper the analysis of [ASIN]'s reviews, then turn what it found into a report",
+            "hint": "<asin>"
+          },
+          {
+            "name": "rival-batch",
+            "description": "Hand a helper the comparison of [ASINs] with their main rivals, and let's talk about something else meanwhile",
+            "hint": "<asins>"
+          }
+        ],
+        "unread": []
+      },
+      "uses": [
+        "@juicesharp/rpiv-todo"
+      ]
+    },
+    {
+      "name": "@comchatx/cx-background",
+      "description": "Lets cx keep working while long commands run.",
+      "kinds": [
+        "extension",
+        "skill",
+        "prompt"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-26T08:00:00.000Z",
+      "version": "0.2.0",
+      "repository": "https://github.com/comchatx/cx-background",
+      "readme": "When a command of cx's runs longer than two minutes, it moves to the background and cx goes on with your conversation. On the board's Background tasks page, Background commands lists each one with when it started and how long it has run; you can stop a running one there, or remove one that has ended. cx's computer stays on while a command runs.\n\n## When commands stop\n\nA command stops after 30 minutes, unless cx gave it a longer limit. When you stop an answer, the commands that moved to the background in it stop too. Opening another conversation, or cx's computer switching off, stops every running command, and cx is told the next time you send a message.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a command running in the background keeps it on.\n\n## What it needs\n\nThe Scheduled Tasks plugin, whose Background tasks page shows the commands, and pi-background, which installs with it.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "Background Commands",
+        "nameZh": "后台命令",
+        "about": "让 cx 在耗时长的命令运行时接着做事。",
+        "skills": {
+          "cx-background": {
+            "en": "Tells cx how long a background command may run, and what stops it.",
+            "zh": "告诉 cx 后台命令能运行多久、什么会让它停止。"
+          }
+        },
+        "prompts": {
+          "backup-files": {
+            "zh": "在后台把我的所有文件打包成一个带日期的 zip，做完告诉我有多大。"
+          },
+          "resize-images": {
+            "zh": "在后台把我文件里的每张商品图四周补白到 2000×2000，另存一份，原图保留。"
+          }
+        },
+        "notices": {
+          "background-job": {
+            "zh": "后台命令已结束",
+            "en": "Background command ended"
+          },
+          "cx-background.lost": {
+            "zh": "后台命令已中断",
+            "en": "Background command interrupted"
+          },
+          "cx-background.limit": {
+            "zh": "后台命令达到时间上限，已停止",
+            "en": "Background command stopped at the time limit"
+          }
+        },
+        "mark": {
+          "draw": [
+            {
+              "d": "M4.4 6.2L10.8 12L4.4 17.8",
+              "width": 3.2
+            },
+            {
+              "d": "M12.9 17.8H19.8",
+              "width": 3.2
+            }
+          ]
+        },
+        "section": "extensions",
+        "order": 40,
+        "builds": [
+          "pi-background",
+          "@comchatx/cx-schedule"
+        ]
+      },
+      "shipped": {
+        "readme": "When a command of cx's runs longer than two minutes, it moves to the background and cx goes on with your conversation. On the board's Background tasks page, Background commands lists each one with when it started and how long it has run; you can stop a running one there, or remove one that has ended. cx's computer stays on while a command runs.\n\n## When commands stop\n\nA command stops after 30 minutes, unless cx gave it a longer limit. When you stop an answer, the commands that moved to the background in it stop too. Opening another conversation, or cx's computer switching off, stops every running command, and cx is told the next time you send a message.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a command running in the background keeps it on.\n\n## What it needs\n\nThe Scheduled Tasks plugin, whose Background tasks page shows the commands, and pi-background, which installs with it.\n",
+        "readme_zh": "cx 的命令运行超过两分钟时，会转到后台继续运行，cx 接着和你对话。看板的「后台任务」页里，「后台命令」一组列出每条命令的开始时间和运行了多久；你可以在那里停止正在运行的命令，或移除已结束的。命令运行期间，cx 的电脑保持开机。\n\n## 命令何时停止\n\n命令运行 30 分钟后会停止，cx 为它设了更长时限的除外。你停止某轮回答时，这轮转到后台的命令会一起停止；打开别的对话，或 cx 的电脑关机时，正在运行的命令都会停止，你下次发消息时 cx 会知道。\n\n## 费用\n\ncx 的电脑保持开机的时长需要付费，后台命令运行时也会让它保持开机。\n\n## 需要\n\n「定时任务」插件（「后台任务」页由它显示），以及随本插件一起安装的 pi-background。\n",
+        "skills": [
+          {
+            "name": "cx-background",
+            "description": "Commands that run on in the background in the seller's box - a long download, build, report pull or test run: a bash command still running after 120 s, or a `bg_run` job - run by `pi-background`, which cx-background needs; what its own words miss here: each job's time limit, what the seller sees and can stop, and what a reload or a new conversation does to a running job. cx-background needs `pi-background`: where no `bg_run` tool is there, it is not installed, and the seller installs it in Plugins, which installs it with cx-background. cx-background installs from Plugins, or with `pi install -l npm:@comchatx/cx-background` run in /tenant (without -l it is gone at the box's next start)."
+          }
+        ],
+        "prompts": [
+          {
+            "name": "backup-files",
+            "description": "In the background, pack all my files into one dated zip, and tell me its size when it's done.",
+            "hint": "[your words]"
+          },
+          {
+            "name": "resize-images",
+            "description": "In the background, make a 2000 × 2000 copy of every product photo in my files, padded with white, and keep the originals.",
+            "hint": "[your words]"
+          }
+        ],
+        "unread": []
+      },
+      "uses": []
+    },
+    {
       "name": "cx-amazon-seller",
       "description": "Tells cx you sell on Amazon and come to it for your store.",
       "kinds": [
@@ -307,7 +598,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-25T08:00:00.000Z",
-      "version": "0.1.17",
+      "version": "0.1.21",
       "repository": "https://github.com/comchatx/cx-amazon-sp-api",
       "readme": "Connect your Amazon store to cx so it can read your orders, listings, inventory, reports and finances in Seller Central, and make changes for you. cx totals orders and sales by marketplace, finds FBA stock about to run out and listings Amazon flags, breaks down each transaction's fees, and changes listings and prices. Useful for checking each day's sales, tracing fees and fixing listing problems. It connects through SP-API, Amazon's official interface for seller tools, in the regions you authorise.\n\nSome things you can ask:\n\n- What were B0EXAMPLE1's traffic and conversion rate last week?\n- Change B0EXAMPLE1's price on Amazon US to $24.99.\n- Which fees did Amazon take from last month's sales?\n\n## Connecting your store\n\nOn the plugin's Settings, connect a store for each region you sell in: North America, Europe or the Far East. Amazon's guide to self-authorisation shows where to find what Settings asks for. Your keys stay with ComChatX and are never given to cx.\n\n## What it costs\n\nNothing. Neither Amazon nor ComChatX charges for it.\n",
       "readme_cut": false,
@@ -362,7 +653,6 @@
         "source": {
           "name": "amazon-sp-api",
           "help": "https://developer-docs.amazon/sp-api/docs/self-authorization",
-          "aspects": {},
           "fields": {
             "client_id": {
               "label": {
@@ -484,7 +774,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-25T08:00:00.000Z",
-      "version": "0.1.10",
+      "version": "0.1.12",
       "repository": "https://github.com/comchatx/cx-amazon-ads",
       "readme": "Connect your Amazon advertising account to cx so it can read your ads and change them for you. cx shows each campaign's spend, sales and ACOS, negates search terms that don't sell, adjusts budgets and bids, and creates campaigns with the keywords and bids Amazon recommends. Useful for checking each day whether your ads pay off, and stopping what spends without selling. It connects through the Ads API, Amazon's official interface for advertising, for Sponsored Products, Brands and Display.\n\nSome things you can ask:\n\n- Which search terms in B0EXAMPLE1's ads led to sales?\n- Create an automatic Sponsored Products campaign for B0EXAMPLE1 at $20 a day.\n- What was the ACOS of Sponsored Products and of Sponsored Brands last month?\n\n## Connecting your store\n\nOn the plugin's Settings, connect a store for each region you advertise in: North America, Europe or the Far East. Settings asks for your Ads API application's details and a Refresh token, and Amazon's guide to authorization grants shows how to get them. Your keys stay with ComChatX and are never given to cx.\n\n## What it costs\n\nNothing. Neither Amazon nor ComChatX charges for it. What your ads spend is between you and Amazon.\n",
       "readme_cut": false,
@@ -534,7 +824,6 @@
         "source": {
           "name": "amazon-ads",
           "help": "https://advertising.amazon.com/API/docs/en-us/guides/account-management/authorization/authorization-grants",
-          "aspects": {},
           "fields": {
             "client_id": {
               "label": {
@@ -654,7 +943,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-26T08:00:00.000Z",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "repository": "https://github.com/comchatx/cx-feishu",
       "readme": "cx sends reports, reminders and check results to your Feishu group, where you and everyone in it can read them without opening ComChatX.\n\nSome things you can ask:\n\n- Send this weekly report to the Feishu group.\n- From now on, send me every check of B0EXAMPLE1 in Feishu.\n- Send a test message to Feishu to see whether the bot gets it.\n\n## What it needs\n\nA custom bot in a Feishu group, with its webhook address pasted into the plugin's Settings. The bot's security settings can use a custom keyword, but not a signature check or an IP whitelist, which stop every message.\n",
       "readme_cut": false,
@@ -696,13 +985,15 @@
       "name": "@comchatx/cx-schedule",
       "description": "Lets cx do things for you at the times you set.",
       "kinds": [
-        "skill"
+        "extension",
+        "skill",
+        "prompt"
       ],
       "author": "ComChatX",
       "updated": "2026-09-26T08:00:00.000Z",
-      "version": "0.3.8",
+      "version": "0.10.3",
       "repository": "https://github.com/comchatx/cx-schedule",
-      "readme": "Tell cx what to do and when, such as summing up yesterday's orders at 9 every morning, and cx keeps it as a scheduled job and does it on time, in the conversation where you asked. Jobs that read your store need your Amazon seller account connected.\n\nSome things you can ask:\n\n- At 9 every morning, sum up yesterday's orders and sales in each marketplace.\n- Check B0EXAMPLE1's Buy&nbsp;Box every hour, and tell me if someone takes it.\n- Remind me every Friday afternoon to look at the ads report.\n\n## When jobs run\n\nJobs run only while cx's computer is on, that is, while you use cx or after you turn on Keep it on in Settings. If cx's computer is off when a job falls due, the job doesn't run and doesn't switch it on, and the missed run isn't made up once it's back on. A job set to run once never runs if it's missed. Jobs stay after cx's computer switches off.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a job that runs often keeps it on.\n",
+      "readme": "Tell cx what to do and when, such as summing up yesterday's orders at 9 every morning, and cx keeps it as a scheduled job and does it on time, in the conversation where you asked. Jobs that read your store need your Amazon seller account connected.\n\nSome things you can ask:\n\n- At 9 every morning, sum up yesterday's orders and sales in each marketplace.\n- Check B0EXAMPLE1's Buy&nbsp;Box every hour, and tell me if someone takes it.\n- Remind me every Friday afternoon to look at the ads report.\n\n## When jobs run\n\nJobs run only while cx's computer is on, that is, while you use cx or after you set Switch off when idle to Never on cx's computer card. If cx's computer is off when a job falls due, the job doesn't run and doesn't switch it on, and the missed run isn't made up once it's back on. A job set to run once never runs if it's missed. If a job's last run is still going when it falls due, that run is skipped. Jobs stay after cx's computer switches off.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a job that runs often keeps it on.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
@@ -713,6 +1004,14 @@
           "cx-schedule": {
             "en": "Tells cx when a scheduled task runs and in which conversation.",
             "zh": "告诉 cx 定时任务何时运行、在哪个对话里做。"
+          }
+        },
+        "prompts": {
+          "weekly-review": {
+            "zh": "每周一早上 8 点，对比每个 ASIN 上周和前一周的销售额和访问量，指出变化最大的几个。"
+          },
+          "stock-watch": {
+            "zh": "每天上午 10 点，列出按现在的销量 FBA 库存撑不过 14 天的 SKU，以及该补多少。"
           }
         },
         "mark": {
@@ -736,18 +1035,48 @@
           "pi-scheduler": {
             "dataDir": "{tree}/.pi/pi-scheduler"
           }
+        },
+        "board": {
+          "tab": "后台任务",
+          "page": "page/tasks.html",
+          "name": {
+            "zh": "后台任务",
+            "en": "Background tasks"
+          },
+          "commands": [
+            "cron",
+            "bg",
+            "cx-background"
+          ]
+        },
+        "notices": {
+          "cx-schedule.run": {
+            "zh": "定时任务",
+            "en": "Scheduled tasks"
+          }
         }
       },
       "shipped": {
-        "readme": "Tell cx what to do and when, such as summing up yesterday's orders at 9 every morning, and cx keeps it as a scheduled job and does it on time, in the conversation where you asked. Jobs that read your store need your Amazon seller account connected.\n\nSome things you can ask:\n\n- At 9 every morning, sum up yesterday's orders and sales in each marketplace.\n- Check B0EXAMPLE1's Buy&nbsp;Box every hour, and tell me if someone takes it.\n- Remind me every Friday afternoon to look at the ads report.\n\n## When jobs run\n\nJobs run only while cx's computer is on, that is, while you use cx or after you turn on Keep it on in Settings. If cx's computer is off when a job falls due, the job doesn't run and doesn't switch it on, and the missed run isn't made up once it's back on. A job set to run once never runs if it's missed. Jobs stay after cx's computer switches off.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a job that runs often keeps it on.\n",
-        "readme_zh": "把要做的事和时间告诉 cx，比如每天早上 9 点汇总前一天的订单，cx 会记成定时任务，到点在原来的对话里做完。读取店铺数据的任务，要先连接你的亚马逊店铺。\n\n你可以这样问：\n\n- 每天早上 9 点，按站点汇总前一天的订单数和销售额。\n- 每小时看一次 B0EXAMPLE1 的 Buy&nbsp;Box，被别人拿走就告诉我。\n- 每周五下午提醒我看广告报表。\n\n## 任务何时运行\n\n定时任务只在 cx 的电脑开机时运行，即你正在使用 cx 时，或在设置里打开「保持开机」之后。到点时如果 cx 的电脑已关机，任务不会运行，也不会让它开机；开机后，错过的那次不会补做。只运行一次的任务，错过就不再运行。cx 的电脑关机后，任务仍会保留。\n\n## 费用\n\ncx 的电脑保持开机的时长需要付费，运行频繁的任务也会让它保持开机。\n",
+        "readme": "Tell cx what to do and when, such as summing up yesterday's orders at 9 every morning, and cx keeps it as a scheduled job and does it on time, in the conversation where you asked. Jobs that read your store need your Amazon seller account connected.\n\nSome things you can ask:\n\n- At 9 every morning, sum up yesterday's orders and sales in each marketplace.\n- Check B0EXAMPLE1's Buy&nbsp;Box every hour, and tell me if someone takes it.\n- Remind me every Friday afternoon to look at the ads report.\n\n## When jobs run\n\nJobs run only while cx's computer is on, that is, while you use cx or after you set Switch off when idle to Never on cx's computer card. If cx's computer is off when a job falls due, the job doesn't run and doesn't switch it on, and the missed run isn't made up once it's back on. A job set to run once never runs if it's missed. If a job's last run is still going when it falls due, that run is skipped. Jobs stay after cx's computer switches off.\n\n## What it costs\n\nYou pay for the time cx's computer is kept on, and a job that runs often keeps it on.\n",
+        "readme_zh": "把要做的事和时间告诉 cx，比如每天早上 9 点汇总前一天的订单，cx 会记成定时任务，到点在原来的对话里做完。读取店铺数据的任务，要先连接你的亚马逊店铺。\n\n你可以这样问：\n\n- 每天早上 9 点，按站点汇总前一天的订单数和销售额。\n- 每小时看一次 B0EXAMPLE1 的 Buy&nbsp;Box，被别人拿走就告诉我。\n- 每周五下午提醒我看广告报表。\n\n## 任务何时运行\n\n定时任务只在 cx 的电脑开机时运行，即你正在使用 cx 时，或在「cx 的电脑」卡片里把「自动关机」设为「永不」之后。到点时如果 cx 的电脑已关机，任务不会运行，也不会让它开机；开机后，错过的那次不会补做。只运行一次的任务，错过就不再运行。到点时如果上一次还没做完，这次就跳过。cx 的电脑关机后，任务仍会保留。\n\n## 费用\n\ncx 的电脑保持开机的时长需要付费，运行频繁的任务也会让它保持开机。\n",
         "skills": [
           {
             "name": "cx-schedule",
             "description": "Scheduled tasks in the seller's box - a recurring check, a task at a time - run by `@amaster.ai/pi-task-scheduler`, which cx-schedule needs, and its `scheduler_*` tools; what the tools' own words miss here. cx-schedule needs `@amaster.ai/pi-task-scheduler`: where no `scheduler_*` tool is there, the scheduler is not installed, and the seller installs it in Plugins, which installs it with cx-schedule. cx-schedule installs from Plugins, or with `pi install -l npm:@comchatx/cx-schedule` run in /tenant (without -l it is gone at the box's next start)."
           }
         ],
-        "prompts": [],
+        "prompts": [
+          {
+            "name": "stock-watch",
+            "description": "Every day at 10 am, list the SKUs whose FBA stock won't last 14 days at the current sales rate, and how many to send.",
+            "hint": "[your words]"
+          },
+          {
+            "name": "weekly-review",
+            "description": "Every Monday at 8 am, compare each ASIN's sales and sessions last week with the week before, and point out the biggest changes.",
+            "hint": "[your words]"
+          }
+        ],
         "unread": []
       },
       "uses": []
@@ -761,9 +1090,9 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-25T08:00:00.000Z",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "repository": "https://github.com/comchatx/cx-keepa",
-      "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product.\n",
+      "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. It is priced by the Keepa token.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
@@ -837,8 +1166,8 @@
         "mcp": "keepa"
       },
       "shipped": {
-        "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. The plugin's page shows the price of one product.\n",
-        "readme_zh": "竞品和你的商品哪天调价、上了优惠券、Buy&nbsp;Box 易主、BSR 起落，cx 都能查到：Keepa 记着每个商品逐日的历史。cx 也能按搜索词、畅销榜或卖家找出商品，放在一起对比。数据来自 Keepa，覆盖亚马逊 11 个站点。\n\n你可以这样问：\n\n- 我的 B0EXAMPLE1 和这三个竞品，上周谁调了价、谁上了优惠券？\n- 抢走 B0EXAMPLE1 Buy&nbsp;Box 的卖家，店里还在卖哪些商品？\n- 这个类目里，哪些商品月销量过千、评论却不到 100 条？\n\ncx 可以按 ASIN 或商品名称查找商品。\n\n## 站点\n\n美国、英国、德国、法国、日本、加拿大、意大利、西班牙、印度、墨西哥和巴西。\n\n## 费用\n\ncx 每读取一个商品或做一次查询，都会从你的 ComChatX 余额扣费；保存了你自己的 Keepa API Key 后，改由 Keepa 收费，不再从余额扣。插件页面会显示读取一个商品的价格。\n",
+        "readme": "cx tells you when your products and rivals' changed price, coupon, Buy&nbsp;Box or BSR, from the day-by-day history Keepa keeps for each product. It also finds products by search, best-seller list or seller. It all comes from Keepa, on 11 Amazon marketplaces.\n\nSome things you can ask:\n\n- Which of my B0EXAMPLE1 and these three rivals changed price or ran a coupon last week?\n- What else does the seller who took B0EXAMPLE1's Buy&nbsp;Box sell?\n- In this category, which products sell over 1,000 a month with under 100 reviews?\n\ncx finds a product by its ASIN or by its name.\n\n## Marketplaces\n\nAmazon US, UK, DE, FR, JP, CA, IT, ES, IN, MX and BR.\n\n## What it costs\n\nEach product cx reads, and each lookup, is billed to your ComChatX balance; once you save your own Keepa API Key, Keepa bills you for them instead. It is priced by the Keepa token.\n",
+        "readme_zh": "竞品和你的商品哪天调价、上了优惠券、Buy&nbsp;Box 易主、BSR 起落，cx 都能查到：Keepa 记着每个商品逐日的历史。cx 也能按搜索词、畅销榜或卖家找出商品，放在一起对比。数据来自 Keepa，覆盖亚马逊 11 个站点。\n\n你可以这样问：\n\n- 我的 B0EXAMPLE1 和这三个竞品，上周谁调了价、谁上了优惠券？\n- 抢走 B0EXAMPLE1 Buy&nbsp;Box 的卖家，店里还在卖哪些商品？\n- 这个类目里，哪些商品月销量过千、评论却不到 100 条？\n\ncx 可以按 ASIN 或商品名称查找商品。\n\n## 站点\n\n美国、英国、德国、法国、日本、加拿大、意大利、西班牙、印度、墨西哥和巴西。\n\n## 费用\n\ncx 每读取一个商品或做一次查询，都会从你的 ComChatX 余额扣费；保存了你自己的 Keepa API Key 后，改由 Keepa 收费，不再从余额扣。按 Keepa token 计价。\n",
         "skills": [
           {
             "name": "keepa",
@@ -869,16 +1198,16 @@
     },
     {
       "name": "cx-listing-playbook",
-      "description": "Lets cx review your listings, log each change and tell whether it worked.",
+      "description": "Finds why a listing won't sell, then judges if each fix worked.",
       "kinds": [
         "skill",
         "prompt"
       ],
       "author": "ComChatX",
       "updated": "2026-09-15T08:00:00.000Z",
-      "version": "0.1.1",
+      "version": "0.5.12",
       "repository": "https://github.com/comchatx/cx-listing-playbook",
-      "readme": "Lets cx look after your Amazon listings and keep a record of every change made to them.\n\n## What cx can do with it\n\n- Give cx an ASIN, and it reads that listing and what Amazon reports on it, says what holds it back, and proposes changes with its reasons.\n- For each change, cx writes down the listing before and after, what the change was meant to do, and when Amazon accepted it.\n- Some time after a change, cx compares the listing before and after, and tells you whether the change worked, did not, or cannot be told yet.\n- Tell cx in your own words how to look after a listing, such as “check it every day and tell me only when something needs changing”, and cx keeps to it.\n\nIt reads your listings and Amazon's reports through Amazon SP-API, and uses Keepa's history where it compares a listing with the market.",
+      "readme": "cx checks a listing from search to purchase, finds why it isn't selling, and proposes a change with the figures behind it. Once enough time has passed, it tells you whether the change worked, did not, or cannot be told yet.\n\nSome things you can ask:\n\n- B0EXAMPLE1 gets plenty of traffic. Why doesn't it convert?\n- Why doesn't my offer hold the Buy&nbsp;Box?\n- Did last month's title change work?\n\ncx also creates listings from your product's data in the stores you name, and reads each one back until buyers can find it and buy it. It keeps a record of every change, with before and after, what was expected, and Amazon's receipt.\n\n## What it uses\n\n- **Your Amazon seller account:** cx reads your listings, offers and reports there, and changes your listings there.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
@@ -890,8 +1219,8 @@
         "order": 50
       },
       "shipped": {
-        "readme": "Lets cx look after your Amazon listings and keep a record of every change made to them.\n\n## What cx can do with it\n\n- Give cx an ASIN, and it reads that listing and what Amazon reports on it, says what holds it back, and proposes changes with its reasons.\n- For each change, cx writes down the listing before and after, what the change was meant to do, and when Amazon accepted it.\n- Some time after a change, cx compares the listing before and after, and tells you whether the change worked, did not, or cannot be told yet.\n- Tell cx in your own words how to look after a listing, such as “check it every day and tell me only when something needs changing”, and cx keeps to it.\n\nIt reads your listings and Amazon's reports through Amazon SP-API, and uses Keepa's history where it compares a listing with the market.",
-        "readme_zh": "让 cx 帮你照看亚马逊 listing，并记下每一次修改。\n\n## cx 能用它做什么\n\n- 给 cx 一个 ASIN，它会读取这个 listing 和亚马逊的相关报告，指出问题所在，并给出修改建议和理由。\n- 每次修改，cx 都会记下改前改后的内容、这次修改想达到的效果，以及亚马逊接受修改的时间。\n- 修改一段时间后，cx 会对比修改前后的表现，告诉你这次修改见效了、没见效，还是暂时无法判断。\n- 用你自己的话告诉 cx 怎样照看某个 listing，比如“每天帮我看一下，有需要改的再告诉我”，cx 会照此执行。\n\n它通过亚马逊 SP-API 读取你的 listing 和亚马逊的报告，需要和市场对比时会用到 Keepa 的历史数据。",
+        "readme": "cx checks a listing from search to purchase, finds why it isn't selling, and proposes a change with the figures behind it. Once enough time has passed, it tells you whether the change worked, did not, or cannot be told yet.\n\nSome things you can ask:\n\n- B0EXAMPLE1 gets plenty of traffic. Why doesn't it convert?\n- Why doesn't my offer hold the Buy&nbsp;Box?\n- Did last month's title change work?\n\ncx also creates listings from your product's data in the stores you name, and reads each one back until buyers can find it and buy it. It keeps a record of every change, with before and after, what was expected, and Amazon's receipt.\n\n## What it uses\n\n- **Your Amazon seller account:** cx reads your listings, offers and reports there, and changes your listings there.\n",
+        "readme_zh": "cx 从搜索到下单逐步检查一条 listing，找出它卖不动的原因，提出修改，并附上理由和依据的数据。观察期结束后，cx 判断修改已见效、未见效，还是暂时无法确定。\n\n你可以这样问：\n\n- B0EXAMPLE1 流量不少，为什么转化上不去？\n- 我的报价为什么没拿到 Buy&nbsp;Box？\n- 上个月改的标题见效了吗？\n\ncx 也能用你的产品资料，在指定站点创建 listing，并回查到买家能搜到、能购买为止。每次修改都留一份记录，写明改前改后、预期效果和亚马逊的回执。\n\n## 用到的数据\n\n- **你的亚马逊店铺**：cx 在这里读取你的 listing、报价和报告，也在这里修改 listing。\n",
         "skills": [],
         "prompts": [],
         "unread": []
@@ -974,7 +1303,7 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-25T08:00:00.000Z",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "repository": "https://github.com/comchatx/cx-s3-storage",
       "readme": "To change a listing's main image, Amazon needs a link to the picture that anyone can open. Connect your own cloud storage to cx, and cx stores images and other files there, each with a public link a listing can use as its main image; it can also list, read, copy and delete them. Useful for keeping and sorting product images. Amazon S3, Cloudflare R2 and other S3-compatible storage all work; providers call the place a bucket.\n\nSome things you can ask:\n\n- Store these images in my bucket's listings folder, and give me each one's link.\n- Which images are in my bucket's listings folder?\n- Copy last year's images in listings to an archive folder, then delete the originals.\n\n## Connecting your bucket\n\nOn the plugin's Settings, enter the endpoint, bucket, region, Access key ID, Secret access key and public address. Your provider's guide shows where to find each one. A key limited to one bucket keeps cx to that bucket. Your keys stay with ComChatX and are never given to cx.\n\n## What it costs\n\nNothing on ComChatX. Your provider bills your own account as usual.\n",
       "readme_cut": false,
@@ -1010,7 +1339,6 @@
         "source": {
           "name": "s3-storage",
           "help": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html",
-          "aspects": {},
           "fields": {
             "endpoint": {
               "label": {
@@ -1077,6 +1405,115 @@
           }
         ],
         "prompts": [],
+        "unread": []
+      },
+      "uses": [
+        "cx-sources"
+      ]
+    },
+    {
+      "name": "@comchatx/cx-shopify",
+      "description": "Checks your Shopify orders, payouts and stock.",
+      "kinds": [
+        "skill"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-25T08:00:00.000Z",
+      "version": "0.1.3",
+      "repository": "https://github.com/comchatx/cx-shopify",
+      "readme": "Connect your Shopify store to cx so it can read the store's orders, refunds, Shopify Payments payouts, products and inventory at each location. The steps below grant reads only; a write scope you add lets cx change what that scope covers. It connects through the Admin API, Shopify's official interface, with an app made for the store in Shopify.\n\nSome things you can ask:\n\n- How many orders did my Shopify store take last month, and for how much?\n- Which Shopify Payments payouts reached my bank account last week, and for how much?\n- How much of each product is left at each location?\n\n## Connecting your store\n\nThe person step 1 names makes an app for the store in Shopify's Dev Dashboard, then enters the store's myshopify.com URL and the app's Client ID and Client secret in the Shopify plugin's settings in ComChatX.\n\n1. You need a Shopify user with app development permissions in the organisation the store belongs to. The app and the store must belong to the same organisation; owning a store, or having an app installed on it, does not place it in your organisation. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), requirements; [client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant))\n2. On desktop, in the store's admin, click the store name, then **View Dev Dashboard**. ([Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard))\n3. On **Apps**, select **Create app**, then **Start from Dev Dashboard**. Name the app, then select **Create**. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), step 1)\n4. On the app's **Versions** page, create a version, fill it in as below, then release it. (Same page, step 2)\n   - **App URL**: this app is not embedded in the Shopify admin, so enter the address Shopify gives, `https://shopify.dev/apps/default-app-home`.\n   - **Allowed redirection URL(s)**: leave it empty.\n   - **Webhooks API version**: typically the newest version.\n   - **Scopes**: tick these.\n     - `read_orders` and `read_all_orders`. `read_all_orders` reaches orders older than 60 days when declared beside `read_orders` or `write_orders`; here its companion is `read_orders`. It needs no Shopify approval for an app made in the Dev Dashboard under the store's own organisation. ([Access scopes](https://shopify.dev/docs/api/usage/access-scopes), orders permissions)\n     - `read_shopify_payments_accounts` and `read_shopify_payments_payouts`\n     - `read_products`, `read_inventory` and `read_locations`\n\n   cx uses every scope you grant, a write scope too: it reads and changes what the scopes allow.\n5. Optional, for large exports: in the app's **Settings**, under **Access requests**, enable bulk queries; Shopify grants it at once. An app that has started no bulk query for 31 days must have it enabled again. ([Bulk operations](https://shopify.dev/docs/apps/build/apis/graphql-admin/bulk-operations/queries))\n6. Open the app and select **Install app** on the **Installs** card. In the new tab, choose the store, then select **Install**, approving the scopes. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), step 3; [access scopes](https://shopify.dev/docs/api/usage/access-scopes))\n7. In the app's **Settings**, copy the **Client ID** and the **Client secret**. (Same page, step 4)\n8. The store's myshopify.com URL is on the **Domains** page of the store's admin. It is neither the store's own domain nor an `admin.shopify.com` address. ([Domains](https://help.shopify.com/en/manual/domains))\n9. In ComChatX, open the Shopify plugin's settings, enter the myshopify.com URL, `https://<name>.myshopify.com`, the Client ID and the Client secret, then save. cx checks them with Shopify at once.\n\nTo add a scope later, release a new version of the app with it, then approve the change in the store's admin. The Client ID never changes. ComChatX does not show a saved Client secret again; the app's **Settings** in the Dev Dashboard still shows it, and Shopify's credentials page describes rotating it. ([Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant); [manage credentials](https://shopify.dev/docs/apps/build/authentication-authorization/manage-credentials))\n\n## What it costs\n\nNothing from ComChatX. Shopify limits how much the store's app can read and write each second, by the store's plan.\n\n## What it needs\n\nSomeone with app development permissions in the store's Shopify organisation creates an app for the store and gives its myshopify.com URL, Client ID and Client secret. These stay with ComChatX and are never given to cx.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "Shopify Admin API",
+        "nameZh": "Shopify 后台接口",
+        "about": "查你 Shopify 店铺的订单、打款和库存。",
+        "mark": {
+          "draw": [
+            {
+              "d": "M19.96 4.63C19.94 4.5 19.84 4.44 19.75 4.43C19.66 4.42 17.95 4.4 17.95 4.4S16.53 3.01 16.38 2.87C16.24 2.73 15.97 2.77 15.86 2.8C15.86 2.8 15.59 2.88 15.14 3.02A5.03 5.03 0 0 0 14.8 2.18C14.29 1.21 13.55 0.69 12.65 0.69H12.64C12.58 0.69 12.52 0.7 12.45 0.7A2.75 2.75 0 0 0 12.37 0.61C11.98 0.19 11.48 -0.01 10.88 0C9.71 0.04 8.56 0.88 7.62 2.37C6.96 3.42 6.45 4.74 6.31 5.76L4.02 6.47C3.35 6.68 3.33 6.7 3.24 7.33C3.17 7.81 1.41 21.45 1.41 21.45L16.19 24L22.59 22.41S19.98 4.75 19.96 4.63ZM14.4 3.25L13.26 3.61C13.25 3.02 13.18 2.2 12.9 1.49C13.79 1.66 14.22 2.66 14.4 3.25ZM12.48 3.85L10.02 4.61C10.25 3.7 10.71 2.79 11.26 2.19C11.47 1.97 11.76 1.72 12.1 1.58C12.42 2.25 12.49 3.2 12.48 3.85ZM10.9 0.78C11.17 0.77 11.4 0.83 11.6 0.96C11.28 1.12 10.98 1.36 10.7 1.66C9.96 2.46 9.39 3.69 9.17 4.87C8.46 5.09 7.77 5.3 7.14 5.5C7.54 3.63 9.1 0.83 10.9 0.78Z",
+              "ink": "#95BF47"
+            },
+            {
+              "d": "M19.75 4.43C19.66 4.42 17.96 4.4 17.96 4.4S16.53 3.01 16.38 2.87C16.33 2.82 16.26 2.79 16.19 2.78L16.19 24L22.59 22.41S19.98 4.75 19.96 4.63C19.94 4.5 19.84 4.44 19.75 4.43Z",
+              "ink": "#5E8E3E"
+            },
+            {
+              "d": "M12.64 7.72L11.89 10.51S11.06 10.13 10.08 10.19C8.64 10.28 8.62 11.19 8.64 11.42C8.72 12.66 11.99 12.93 12.17 15.85C12.32 18.14 10.96 19.71 9 19.84C6.64 19.98 5.35 18.6 5.35 18.6L5.85 16.47S7.15 17.46 8.19 17.39C8.88 17.35 9.12 16.79 9.09 16.4C8.99 14.78 6.33 14.87 6.16 12.21C6.02 9.96 7.49 7.69 10.74 7.48C12 7.4 12.64 7.72 12.64 7.72Z",
+              "ink": "#FFFFFF"
+            }
+          ]
+        },
+        "section": "data",
+        "order": 23,
+        "skills": {
+          "shopify": {
+            "zh": "读取你的 Shopify 店铺：订单、打款、商品和库存；授予了写入权限，也能修改。",
+            "en": "Reads your Shopify store: orders, payouts, products and stock; with a write scope granted, it can change them too."
+          }
+        },
+        "prompts": {
+          "refunds": {
+            "zh": "按商品列出上个月 Shopify 的退款，并核对每笔钱是否已退回给顾客。"
+          },
+          "payout-match": {
+            "zh": "把上个月每笔 Shopify Payments 打款对到它的订单、退款和手续费，列出对不上的。"
+          },
+          "stock-runout": {
+            "zh": "按最近 60 天的订单，找出 30 天内会卖完的商品，以及它们现在的库存在哪些地点。"
+          }
+        },
+        "source": {
+          "name": "shopify",
+          "help": "https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard",
+          "fields": {
+            "store": {
+              "label": {
+                "en": "myshopify.com URL",
+                "zh": "myshopify.com URL"
+              }
+            },
+            "client_id": {
+              "label": {
+                "en": "Client ID",
+                "zh": "Client ID"
+              }
+            },
+            "client_secret": {
+              "label": {
+                "en": "Client secret",
+                "zh": "Client secret"
+              }
+            }
+          }
+        }
+      },
+      "shipped": {
+        "readme": "Connect your Shopify store to cx so it can read the store's orders, refunds, Shopify Payments payouts, products and inventory at each location. The steps below grant reads only; a write scope you add lets cx change what that scope covers. It connects through the Admin API, Shopify's official interface, with an app made for the store in Shopify.\n\nSome things you can ask:\n\n- How many orders did my Shopify store take last month, and for how much?\n- Which Shopify Payments payouts reached my bank account last week, and for how much?\n- How much of each product is left at each location?\n\n## Connecting your store\n\nThe person step 1 names makes an app for the store in Shopify's Dev Dashboard, then enters the store's myshopify.com URL and the app's Client ID and Client secret in the Shopify plugin's settings in ComChatX.\n\n1. You need a Shopify user with app development permissions in the organisation the store belongs to. The app and the store must belong to the same organisation; owning a store, or having an app installed on it, does not place it in your organisation. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), requirements; [client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant))\n2. On desktop, in the store's admin, click the store name, then **View Dev Dashboard**. ([Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard))\n3. On **Apps**, select **Create app**, then **Start from Dev Dashboard**. Name the app, then select **Create**. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), step 1)\n4. On the app's **Versions** page, create a version, fill it in as below, then release it. (Same page, step 2)\n   - **App URL**: this app is not embedded in the Shopify admin, so enter the address Shopify gives, `https://shopify.dev/apps/default-app-home`.\n   - **Allowed redirection URL(s)**: leave it empty.\n   - **Webhooks API version**: typically the newest version.\n   - **Scopes**: tick these.\n     - `read_orders` and `read_all_orders`. `read_all_orders` reaches orders older than 60 days when declared beside `read_orders` or `write_orders`; here its companion is `read_orders`. It needs no Shopify approval for an app made in the Dev Dashboard under the store's own organisation. ([Access scopes](https://shopify.dev/docs/api/usage/access-scopes), orders permissions)\n     - `read_shopify_payments_accounts` and `read_shopify_payments_payouts`\n     - `read_products`, `read_inventory` and `read_locations`\n\n   cx uses every scope you grant, a write scope too: it reads and changes what the scopes allow.\n5. Optional, for large exports: in the app's **Settings**, under **Access requests**, enable bulk queries; Shopify grants it at once. An app that has started no bulk query for 31 days must have it enabled again. ([Bulk operations](https://shopify.dev/docs/apps/build/apis/graphql-admin/bulk-operations/queries))\n6. Open the app and select **Install app** on the **Installs** card. In the new tab, choose the store, then select **Install**, approving the scopes. ([Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard), step 3; [access scopes](https://shopify.dev/docs/api/usage/access-scopes))\n7. In the app's **Settings**, copy the **Client ID** and the **Client secret**. (Same page, step 4)\n8. The store's myshopify.com URL is on the **Domains** page of the store's admin. It is neither the store's own domain nor an `admin.shopify.com` address. ([Domains](https://help.shopify.com/en/manual/domains))\n9. In ComChatX, open the Shopify plugin's settings, enter the myshopify.com URL, `https://<name>.myshopify.com`, the Client ID and the Client secret, then save. cx checks them with Shopify at once.\n\nTo add a scope later, release a new version of the app with it, then approve the change in the store's admin. The Client ID never changes. ComChatX does not show a saved Client secret again; the app's **Settings** in the Dev Dashboard still shows it, and Shopify's credentials page describes rotating it. ([Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant); [manage credentials](https://shopify.dev/docs/apps/build/authentication-authorization/manage-credentials))\n\n## What it costs\n\nNothing from ComChatX. Shopify limits how much the store's app can read and write each second, by the store's plan.\n\n## What it needs\n\nSomeone with app development permissions in the store's Shopify organisation creates an app for the store and gives its myshopify.com URL, Client ID and Client secret. These stay with ComChatX and are never given to cx.\n",
+        "readme_zh": "把你的 Shopify 店铺连到 cx，cx 就能读取店铺的订单、退款、Shopify Payments 打款、商品和各地点的库存。下面的步骤只开读取权限；你另外授予写入权限，cx 也能修改相应的数据。连接用的是 Shopify 的官方接口 Admin API，通过在 Shopify 里为店铺创建的应用。\n\n你可以这样问：\n\n- 我的 Shopify 店铺上个月有多少订单，金额多少？\n- 上周 Shopify Payments 打到银行账户的款有哪几笔，各多少？\n- 每个商品在各个库存地点还剩多少？\n\n## 连接店铺\n\n店铺所属 Shopify 组织里有应用开发权限的人，在 Shopify 的 Dev Dashboard 里为店铺创建一个应用，再把店铺的 myshopify.com URL、应用的 Client ID 和 Client secret 填进 ComChatX 里 Shopify 插件的设置。\n\n1. 你需要是店铺所属组织里有应用开发权限的 Shopify 用户。应用和店铺必须属于同一个组织：拥有一家店铺，或店铺上装了某个应用，都不代表店铺属于你的组织。（[Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard)，requirements；[client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)）\n2. 在电脑上打开店铺后台，点击店铺名称，再点击 **View Dev Dashboard**。（[Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard)）\n3. 在 **Apps** 页选择 **Create app**，再选择 **Start from Dev Dashboard**。给应用起名，然后选择 **Create**。（[Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard)，第 1 步）\n4. 在应用的 **Versions** 页创建一个版本，照下面填好，然后发布。（同一页，第 2 步）\n   - **App URL**：这个应用不嵌在 Shopify 后台里，填 Shopify 给的地址 `https://shopify.dev/apps/default-app-home`。\n   - **Allowed redirection URL(s)**：留空。\n   - **Webhooks API version**：一般选最新的版本。\n   - **Scopes**：勾选以下权限。\n     - `read_orders` 和 `read_all_orders`。`read_all_orders` 能读到 60 天前的订单，要和 `read_orders` 或 `write_orders` 一起勾；这里和它一起的是 `read_orders`。在店铺所属组织的 Dev Dashboard 里创建的应用，勾它不需要 Shopify 审批。（[Access scopes](https://shopify.dev/docs/api/usage/access-scopes)，orders permissions）\n     - `read_shopify_payments_accounts` 和 `read_shopify_payments_payouts`\n     - `read_products`、`read_inventory` 和 `read_locations`\n\n   你授予的每一项权限 cx 都会用到，写入权限也一样：权限允许读的，cx 会读；允许改的，cx 也会改。\n5. 需要导出大量数据时（可选）：在应用的 **Settings** 里，在 **Access requests** 下开启 bulk queries，Shopify 会立即批准。应用连续 31 天没有发起批量查询，就要重新开启。（[Bulk operations](https://shopify.dev/docs/apps/build/apis/graphql-admin/bulk-operations/queries)）\n6. 打开应用，在 **Installs** 卡片上选择 **Install app**。在新打开的标签页里选择店铺，再选择 **Install**，同意这些权限。（[Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard)，第 3 步；[access scopes](https://shopify.dev/docs/api/usage/access-scopes)）\n7. 在应用的 **Settings** 里，复制 **Client ID** 和 **Client secret**。（同一页，第 4 步）\n8. 店铺的 myshopify.com URL 在店铺后台的 **Domains**（域名）页。它不是店铺自己的域名，也不是 `admin.shopify.com` 开头的地址。（[Domains](https://help.shopify.com/en/manual/domains)）\n9. 在 ComChatX 里打开 Shopify 插件的设置，填入 myshopify.com URL `https://<name>.myshopify.com`、Client ID 和 Client secret，然后保存。cx 会立即向 Shopify 核对。\n\n之后要加权限：发布一个带新权限的应用版本，再到店铺后台批准这次更改。Client ID 不会变。保存后，ComChatX 不会再显示 Client secret；Dev Dashboard 里应用的 **Settings** 仍能看到它，怎样更换见 Shopify 的凭据页。（[Client credentials grant](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)；[manage credentials](https://shopify.dev/docs/apps/build/authentication-authorization/manage-credentials)）\n\n## 费用\n\nComChatX 不收费。Shopify 按店铺的套餐，限制应用每秒能读写多少数据。\n\n## 需要\n\n店铺所属 Shopify 组织里有应用开发权限的人，为店铺创建一个应用，并提供店铺的 myshopify.com URL，以及应用的 Client ID 和 Client secret。这三项保存在 ComChatX，不会交给 cx。\n",
+        "skills": [
+          {
+            "name": "shopify",
+            "description": "The seller's own Shopify store through Shopify's Admin GraphQL API — orders, refunds, transactions, Shopify Payments payouts and balance transactions, products, inventory by location, customers and the other objects the store's app was granted, read and changed through `cx raw`, a page at a time or as a bulk export. The `cx raw` command comes from cx-sources, which installs with this plugin."
+          }
+        ],
+        "prompts": [
+          {
+            "name": "payout-match",
+            "description": "Match each of last month's Shopify Payments payouts to its orders, refunds and fees, and show any that don't add up.",
+            "hint": "[your words]"
+          },
+          {
+            "name": "refunds",
+            "description": "List last month's Shopify refunds by product, and check whether each one's money went back to the customer.",
+            "hint": "[your words]"
+          },
+          {
+            "name": "stock-runout",
+            "description": "From the last 60 days of orders, find the products that will run out within 30 days, and where their stock is now.",
+            "hint": "[your words]"
+          }
+        ],
         "unread": []
       },
       "uses": [

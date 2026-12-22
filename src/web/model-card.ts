@@ -1,6 +1,8 @@
 import { makerOf } from "../shared/model-makers.js";
+import { puzzleIcon } from "./board-view.js";
+import { drawnLogo } from "./plugin-marks.js";
 import { plainName, shortList } from "../shared/model-series.js";
-import type { Account, Handed, MenuRow, Model, Models, PendingPick, Provider } from "./backend.js";
+import { following, isDefault, type Account, type Handed, type MenuRow, type Model, type Models, type PendingPick, type Provider } from "./backend.js";
 import { pluginName } from "./catalogue.js";
 import type { CardWords } from "../shared/maker-words.js";
 import { h, svg } from "./dom.js";
@@ -21,14 +23,15 @@ type Named = { readonly provider: string; readonly id: string };
  * A vendor's row as the menu draws it: the card, how it is paid, the provider pi lists it through, and its list split by the short list's
  * rule; `short` and `rest` absent while pi has not listed it, which the row says with a spinner and by opening nothing.
  */
-export type MenuVendor = { readonly key: string; readonly card: string; readonly name: string; readonly way: Source; readonly provider: string; readonly short?: readonly Model[]; readonly rest?: readonly Model[] };
+export type MenuVendor = { readonly key: string; readonly card: string; readonly name: string; readonly way: Source; readonly provider: string; /** Its card's mark, by the set's name for it. */ readonly logo?: string; readonly short?: readonly Model[]; readonly rest?: readonly Model[] };
 /** The model in use: its name as the menu names it, how it is paid where a row says, and whether any row still offers it. */
 export type Current = Named & { readonly name: string; readonly way?: Source; /** Among the models offered; one that is not stays the current one, said so. */ readonly served: boolean };
 /**
- * `default` is the platform's default model, which its row tags 默认. `off`: the computer is off, so nothing can be changed: the line
- * names the model it last had and opens nothing.
+ * `default` is the platform's default model by its own name: a row of its own, always there, tagged 默认 as its row in a vendor's list
+ * is. `follows`: the chat is on it because the seller stored no pick, and its own row alone holds the ✓. `off`: the computer is off, so nothing can be changed: the line
+ * names the model it last had, or the default where it kept none, as a new account's computer starts on it, and opens nothing.
  */
-export type CardView = { readonly vendors: readonly MenuVendor[]; readonly current: Current | undefined; readonly default: Named | undefined; readonly off?: true };
+export type CardView = { readonly vendors: readonly MenuVendor[]; readonly current: Current | undefined; readonly default: (Named & { readonly name: string; readonly way?: Source }) | undefined; readonly follows?: true; readonly off?: true ; /** A pick of the person's is out: pi has not answered it, and the ring stands beside the control. */ readonly waits?: true };
 /** The menu before the box has answered: no vendor, no model in use, no default. */
 export const NO_VIEW: CardView = Object.freeze({ vendors: Object.freeze([]), current: undefined, default: undefined });
 /** A list the menu shows: the vendors, a vendor's own, or its 更多模型. */
@@ -68,22 +71,32 @@ const dearness = (model: Model): number | undefined => model.price?.output ?? mo
  */
 export function cardView(rows: readonly MenuRow[], models: Models, made: CardWords): CardView {
   const vendors = rows.map((row): MenuVendor => {
-    const listed = row.models === undefined ? undefined : shortList(row.card, row.models, dearness);
-    return { key: `${row.card}\u0000${row.way}\u0000${row.provider}`, card: row.card, name: pluginName(row.card, made) ?? row.card, way: row.way, provider: row.provider, ...(listed === undefined ? {} : { short: listed.short, rest: listed.rest }) };
+    // The default and the model in use are never behind 更多模型.
+    const listed = row.models === undefined ? undefined : shortList(row.card, row.models, dearness, [], (model) => isDefault(model, models.default) || isDefault(model, models.current));
+    const logo = made[row.card]?.mark?.logo;
+    return { key: `${row.card}\u0000${row.way}\u0000${row.provider}`, card: row.card, name: pluginName(row.card, made) ?? row.card, way: row.way, provider: row.provider, ...(logo === undefined ? {} : { logo }), ...(listed === undefined ? {} : { short: listed.short, rest: listed.rest }) };
   });
+  const offering = (one: Named): MenuVendor | undefined => vendors.find((vendor) => [...vendor.short ?? [], ...vendor.rest ?? []].some((model) => same(model, one)));
   const current = models.current;
-  const offered = vendors.find((vendor) => [...vendor.short ?? [], ...vendor.rest ?? []].some((model) => current !== undefined && same(model, current)));
+  const offered = current === undefined ? undefined : offering(current);
   const known = current === undefined ? undefined : models.available.find((model) => same(model, current));
   const way = offered?.way ?? known?.own;
+  const fallback = models.default;
+  const listed = fallback === undefined ? undefined : models.available.find((model) => same(model, fallback));
+  const fallbackWay = fallback === undefined ? undefined : offering(fallback)?.way ?? listed?.own;
   return {
     vendors,
     current: current === undefined ? undefined : { provider: current.provider, id: current.id, name: plainName(known?.name ?? current.name ?? current.id), served: offered !== undefined || known !== undefined, ...(way === undefined ? {} : { way }) },
-    default: models.default,
+    default: fallback === undefined ? undefined : { ...fallback, name: plainName(listed?.name ?? fallback.id.split("/").at(-1)!), ...(fallbackWay === undefined ? {} : { way: fallbackWay }) },
+    ...(following(models) ? { follows: true as const } : {}),
   };
 }
 
-/** The one line the closed menu is: the model in use by its own name, or the press's words while there is none. */
-export const label = (view: CardView, say: Say): string => view.current?.name ?? say("model.choose");
+/** The model the line names: the one in use, else, off, the default, which a computer that kept none starts on. */
+const named = (view: CardView): (Named & { readonly name: string; readonly way?: Source }) | undefined => view.current ?? (view.off === true ? view.default : undefined);
+
+/** The one line the closed menu is: the model it names by its own name, or the press's words while there is none. */
+export const label = (view: CardView, say: Say): string => named(view)?.name ?? say("model.choose");
 
 /** A model's name inside its vendor's list, as Claude's reads "Opus 5.5": the vendor's own word goes, the row above already saying it. */
 export const bareName = (vendor: string, name: string): string => {
@@ -115,6 +128,15 @@ export function glyphSpec(vendor: { readonly id: string; readonly name: string }
   return { shape: SHAPE_NAMES[hash % SHAPE_NAMES.length]!, letter: [...vendor.name.trim()][0]?.toUpperCase() ?? "?" };
 }
 
+/** A vendor's mark in its row: its card's own, else its initial. */
+function markOf(vendor: MenuVendor): SVGSVGElement {
+  const logo = vendor.logo === undefined ? undefined : drawnLogo(vendor.logo);
+  if (logo === undefined) return glyph({ id: vendor.card, name: vendor.name });
+  logo.setAttribute("class", "mp-glyph");
+  logo.setAttribute("aria-hidden", "true");
+  return logo;
+}
+
 function glyph(vendor: { readonly id: string; readonly name: string }): SVGSVGElement {
   const spec = glyphSpec(vendor);
   const shape = SHAPES[spec.shape]();
@@ -126,7 +148,10 @@ function glyph(vendor: { readonly id: string; readonly name: string }): SVGSVGEl
 
 export type CardPorts = {
   readonly say: Say;
-  readonly choose: (provider: string, modelId: string) => void;
+  /** `follow`: the default's own row, which clears the stored pick. */
+  readonly choose: (provider: string, modelId: string, follow?: true) => void;
+  /** The last row: the Plugins page's models. */
+  readonly add: () => void;
   /** It opens: the one menu open beside it closes, its owner says which. */
   readonly opens?: () => void;
 };
@@ -138,7 +163,7 @@ const EDGE = 8;
 
 /**
  * The menu's element: the trigger line, and the menu that opens upward from it, with the lists it opens beside it. With no vendor on
- * offer — the box unreachable — a control that chooses nothing is not drawn: the line is the model in use in plain words, or nothing. A
+ * offer and no default known — the box unreachable — a control that chooses nothing is not drawn: the line is the model in use in plain words, or nothing. A
  * stream event redraws the composer many times a second, so the rows are drawn again only when what they show has changed.
  */
 export class ModelCard {
@@ -219,16 +244,16 @@ export class ModelCard {
   /** The line's words: the way's mark that pays the model in use, then the model. */
   #line(): readonly Node[] {
     const words = label(this.#view, this.ports.say);
-    const way = this.#view.current?.way;
+    const way = named(this.#view)?.way;
     return [...(way === undefined ? [] : [wayMark(way)]), h("span", { class: "mp-model" }, words)];
   }
 
   /** How the line is spoken: the model and the way that pays it. */
   #spoken(): string {
     const say = this.ports.say;
-    const current = this.#view.current;
-    if (current === undefined) return say("model.choose");
-    return say("model.spoken", { model: current.way === undefined ? current.name : `${current.name} · ${say(`card.${current.way}`)}` });
+    const shown = named(this.#view);
+    if (shown === undefined) return say("model.choose");
+    return say("model.spoken", { model: shown.way === undefined ? shown.name : `${shown.name} · ${say(`card.${shown.way}`)}` });
   }
 
   /** Draws again in the language of the moment. */
@@ -244,7 +269,7 @@ export class ModelCard {
       this.#plain = true;
       return;
     }
-    if (this.#view.vendors.length === 0) {
+    if (this.#view.vendors.length === 0 && this.#view.default === undefined) {
       this.close();
       const current = this.#view.current;
       // The model goes by one name whether or not there is anything to choose: the line the menu's button would read.
@@ -259,8 +284,11 @@ export class ModelCard {
       this.element.replaceChildren(this.#trigger, this.#card);
       this.#plain = false;
     }
-    this.#trigger.replaceChildren(...(this.#lead === undefined ? this.#line() : [this.#lead, h("span", { class: "cc-chosen" }, ...this.#line())]));
+    // A pick still out: the ring beside the control, until pi answers it, however long cx keeps pi busy.
+    const ring = this.#view.waits === true ? [h("span", { class: "f-spin", "aria-hidden": "true" })] : [];
+    this.#trigger.replaceChildren(...(this.#lead === undefined ? this.#line() : [this.#lead, h("span", { class: "cc-chosen" }, ...this.#line())]), ...ring);
     this.#trigger.setAttribute("aria-label", this.#spoken());
+    if (this.#view.waits === true) this.#trigger.setAttribute("aria-busy", "true"); else this.#trigger.removeAttribute("aria-busy");
     this.#hint = this.#view.current?.served === false ? say("card.notServed") : say("model.choose");
     this.#trigger.classList.toggle("mp-unserved", this.#view.current?.served === false);
     this.#card.setAttribute("aria-label", say("model.choose"));
@@ -290,14 +318,7 @@ export class ModelCard {
   /** The rows of a list. A list in the menu's own place leads with its way back; a list beside it needs none. */
   #rowsOf(level: Level, inPlace: boolean): readonly HTMLElement[] {
     const say = this.ports.say;
-    const vendors = this.#view.vendors;
-    if (level === "vendors") {
-      // One vendor whose list is read: the menu is its list, under its name and its way's mark, named and tipped as a row's is. Not read
-      // yet, it is its row being read.
-      if (vendors.length !== 1 || vendors[0]!.short === undefined) return vendors.map((vendor) => this.#vendorRow(vendor));
-      const [vendor] = vendors as [MenuVendor];
-      return [h("div", { class: "mp-row mp-head" }, h("span", { class: "mp-slot", "aria-hidden": "true" }, glyph({ id: vendor.card, name: vendor.name })), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, vendor.name), wayTag(vendor.way, say(`card.${vendor.way}`)))), ...this.#list(vendor)];
-    }
+    if (level === "vendors") return [...this.#vendorRows(), ...this.#lastRows()];
     const vendor = this.#vendor(level.vendor)!;
     const back = (title: string, way?: Source): HTMLElement => h("button", { type: "button", class: "mp-row mp-title", role: "menuitem", "data-row": "back", "aria-label": say("card.backTo", { vendor: title }), onclick: () => this.#back(this.#card) },
       h("span", { class: "mp-slot", "aria-hidden": "true" }, "‹"), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, title), ...(way === undefined ? [] : [wayTag(way, say(`card.${way}`))])));
@@ -305,12 +326,40 @@ export class ModelCard {
     return [...(inPlace ? [back(vendor.name, vendor.way)] : []), ...this.#list(vendor)];
   }
 
+  /** The vendors' rows, or one vendor's own list. */
+  #vendorRows(): readonly HTMLElement[] {
+    const say = this.ports.say;
+    const vendors = this.#view.vendors;
+    // One vendor whose list is read: the menu is its list, under its name and its way's mark, named and tipped as a row's is. Not read
+    // yet, it is its row being read.
+    if (vendors.length !== 1 || vendors[0]!.short === undefined) return vendors.map((vendor) => this.#vendorRow(vendor));
+    const [vendor] = vendors as [MenuVendor];
+    return [h("div", { class: "mp-row mp-head" }, h("span", { class: "mp-slot", "aria-hidden": "true" }, markOf(vendor)), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, vendor.name), wayTag(vendor.way, say(`card.${vendor.way}`)))), ...this.#list(vendor)];
+  }
+
+  /** The default's own row, in every menu, then the way to the Plugins page's models. */
+  #lastRows(): readonly HTMLElement[] {
+    const say = this.ports.say;
+    const fallback = this.#view.default;
+    const rule = (): HTMLElement => h("div", { class: "mp-sep", role: "separator" });
+    const inUse = this.#view.follows === true;
+    return [
+      ...(fallback === undefined ? [] : [...(this.#view.vendors.length === 0 ? [] : [rule()]), h("button", { type: "button", class: `mp-row${inUse ? " mp-in-use" : ""}`, role: "menuitemradio", "aria-checked": String(inUse), "data-row": "default", onclick: () => { this.ports.choose(fallback.provider, fallback.id, true); this.close(); } },
+        h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, fallback.name), h("span", { class: "f-tag" }, say("card.default"))), this.#end(inUse))]),
+      rule(),
+      h("button", { type: "button", class: "mp-row", role: "menuitem", "data-row": "plugins:models", onclick: () => { this.close(); this.ports.add(); } }, h("span", { class: "mp-slot", "aria-hidden": "true" }, puzzleIcon()), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, say("card.toModels")))),
+    ];
+  }
+
+  /** The model the vendors' rows tick: none while the chat follows the default, whose own row holds the ✓. */
+  get #picked(): Current | undefined { return this.#view.follows === true ? undefined : this.#view.current; }
+
   /** A vendor's own list: its short list, then, where pi lists more, 更多模型. */
   #list(vendor: MenuVendor): readonly HTMLElement[] {
     const rest = vendor.rest ?? [];
     if (rest.length === 0) return (vendor.short ?? []).map((model) => this.#modelRow(vendor, model));
     const more = h("button", { type: "button", class: "mp-row", role: "menuitem", "aria-haspopup": "menu", "aria-expanded": String(this.#beside(vendor.key, true)), "data-row": `more:${vendor.key}`, onclick: (event: Event) => this.#open(event.currentTarget as HTMLElement, { vendor: vendor.key, more: true }) },
-      h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, this.ports.say("card.others"))), this.#end(holds(vendor, this.#view.current, true), "›"));
+      h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, this.ports.say("card.others"))), this.#end(holds(vendor, this.#picked, true), "›"));
     return [...(vendor.short ?? []).map((model) => this.#modelRow(vendor, model)), h("div", { class: "mp-sep", role: "separator" }), more];
   }
 
@@ -325,25 +374,31 @@ export class ModelCard {
 
   #vendorRow(vendor: MenuVendor): HTMLElement {
     const say = this.ports.say;
-    const named = [h("span", { class: "mp-slot" }, glyph({ id: vendor.card, name: vendor.name })), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, vendor.name), wayTag(vendor.way, say(`card.${vendor.way}`)))];
+    const named = [h("span", { class: "mp-slot" }, markOf(vendor)), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, vendor.name), wayTag(vendor.way, say(`card.${vendor.way}`)))];
     // A list still being read: the set's spinner where › stands, and the row opens nothing until the list comes.
     if (vendor.short === undefined) return h("div", { class: "mp-row", role: "menuitem", tabindex: "-1", "aria-disabled": "true", "aria-busy": "true", "data-row": `vendor:${vendor.key}` }, ...named, this.#end(false, "spin"));
     return h("button", { type: "button", class: "mp-row", role: "menuitem", "aria-haspopup": "menu", "aria-expanded": String(this.#beside(vendor.key, false)), "data-row": `vendor:${vendor.key}`, onclick: (event: Event) => this.#open(event.currentTarget as HTMLElement, { vendor: vendor.key }) },
-      ...named, this.#end(holds(vendor, this.#view.current), "›"));
+      ...named, this.#end(holds(vendor, this.#picked), "›"));
   }
 
   #modelRow(vendor: MenuVendor, model: Model): HTMLElement {
-    const current = this.#view.current;
+    const current = this.#picked;
     const inUse = current !== undefined && same(current, model);
-    const fallback = this.#view.default !== undefined && same(this.#view.default, model);
+    const fallback = isDefault(model, this.#view.default);
     return h("button", { type: "button", class: `mp-row${inUse ? " mp-in-use" : ""}`, role: "menuitemradio", "aria-checked": String(inUse), "data-row": `model:${model.provider}/${model.id}`, onclick: () => { this.ports.choose(model.provider, model.id); this.close(); } },
       h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, bareName(vendor.name, model.name)), ...(fallback ? [h("span", { class: "f-tag" }, this.ports.say("card.default"))] : [])), this.#end(inUse));
   }
 
-  /** Whether a list can stand beside `from`: its right edge, the gap, a list's width and the edge every float keeps from the window. */
+  /** Whether a list can stand beside `from`: its right edge, the gap, a list's width and the edge every float keeps from the room's. */
   #roomRight(from: HTMLElement): boolean {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    return from.getBoundingClientRect().right + FLY_GAP + FLY_REM * rem + EDGE <= innerWidth;
+    return from.getBoundingClientRect().right + FLY_GAP + FLY_REM * rem + EDGE <= this.#roomEnd();
+  }
+
+  /** Where the menu's room ends on the right: the chat page's edge, since an open board stands over what lies past it, else the window's. */
+  #roomEnd(): number {
+    const page = this.element.closest(".page");
+    return page === null ? innerWidth : Math.min(innerWidth, page.getBoundingClientRect().right);
   }
 
   /** Opens a vendor's list or its 更多模型: beside the list its row is in where the window has room, else in that list's place. */
@@ -424,7 +479,7 @@ export class ModelCard {
     const from = row.closest(".mp-card")!.getBoundingClientRect();
     const at = row.getBoundingClientRect();
     let left = from.right + FLY_GAP - host.left;
-    if (host.left + left + fly.offsetWidth > innerWidth - EDGE) left = from.left - FLY_GAP - fly.offsetWidth - host.left;
+    if (host.left + left + fly.offsetWidth > this.#roomEnd() - EDGE) left = from.left - FLY_GAP - fly.offsetWidth - host.left;
     fly.style.left = `${left}px`;
     let bottom = host.bottom - at.bottom - FLY_GAP;
     const top = host.bottom - bottom - fly.offsetHeight;
@@ -509,17 +564,27 @@ export type PickWords = "model.pickRefused";
  */
 export class Picks {
   #failed: PickWords | undefined;
+  #out = 0;
+  #detail: string | undefined;
   /** `answered`: pi took or holds the pick (`known`), or its outcome is unknown, which the account and pi are read again for. */
   constructor(readonly send: (pick: PendingPick) => Promise<Handed>, readonly answered: (pick: Choice, known: boolean) => void) {}
   /** The last word on the person's choice, until the next pick or a reload. */
   get failed(): PickWords | undefined { return this.#failed; }
-  async choose(provider: string, modelId: string): Promise<void> {
+  /** Whether a pick is out, not yet answered: the platform waits for pi as long as pi lives. */
+  get waiting(): boolean { return this.#out > 0; }
+  /** What pi said as it refused the last pick, as given; none where it said nothing or took the pick. */
+  get detail(): string | undefined { return this.#detail; }
+  async choose(provider: string, modelId: string, follow?: true): Promise<void> {
     this.#failed = undefined;
+    this.#detail = undefined;
     const pick: Choice = { provider, modelId };
-    const code = await this.send(pick).then(() => undefined, (error: unknown) => (error instanceof Error ? error.message : ""));
+    this.#out++;
+    let detail: unknown;
+    const code = await this.send(follow === true ? { ...pick, follow } : pick).then(() => undefined, (error: unknown) => { detail = (error as { detail?: unknown } | undefined)?.detail; return error instanceof Error ? error.message : ""; }).finally(() => { this.#out--; });
     // pi's refusal is said, the model kept; a computer gone off says nothing, the row turning to its off line at the visit's next read.
     // Any other failure leaves the outcome unknown: the account and pi are read again, and nothing is said of what was kept.
     this.#failed = code === "model_refused" ? "model.pickRefused" : undefined;
+    if (code === "model_refused" && typeof detail === "string") this.#detail = detail;
     if (code !== "model_refused" && code !== "computer_off") this.answered(pick, code === undefined);
   }
 }

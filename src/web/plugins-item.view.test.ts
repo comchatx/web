@@ -364,6 +364,18 @@ it("draws a model's Settings from the accounts and providers the world lists, by
   }
 });
 
+it("puts the sentence of a pressed Try it while what is installed is not known: cx's computer off, or its list unread; nothing is installed", async () => {
+  for (const world of [{ off: true }, { unread: true }]) {
+    const { view, root, ask, calls } = page({ ...world, catalogue: tried() });
+    await view.load();
+    view.show({ kind: "plugin", id: "keepa" });
+    await settle();
+    click(tryCard(root, "compare"));
+    await settle();
+    expect([ask.mock.calls, calls]).toEqual([[["Compare two products", [20, 20]]], []]);
+  }
+});
+
 it("installs a plugin first when Try it is pressed on one not installed, and fills the box only once it is", async () => {
   const refused = page({ catalogue: tried(), packages: [pack("cx-sources")], sources: [keepa(false)], refuse: true });
   await refused.view.load();
@@ -765,13 +777,13 @@ it("draws a gallery package from what npm's newest ships, installed or not: its 
   expect(byClass(fresh.root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/p/cx-sources", "#/plugins/n/pi-mcp-adapter", "#/plugins/n/pi-unanswered"]);
   expect(text(byClass(fresh.root, "pl-row")[1]!)).toContain("Adapts MCP servers.");
   for (const name of ["pi-mcp-adapter", "pi-unanswered"]) expect(fresh.backend.npmPackage).toHaveBeenCalledWith(name);
-  // Held at an older version, it is drawn at npm's newest all the same: the version cx's computer holds is only its head's number.
+  // Held at an older version, its Overview is npm's newest all the same; what runs is what is held: its Try it and date are read at 0.40.0.
   const held = page({ packages: [fetched], npm: shipping });
   await held.view.load();
   held.view.show(WEB_AT as never);
   await settle(); await settle();
   expect(held.backend.npmPackage).toHaveBeenCalledWith("pi-web-access");
-  expect(held.backend.npmPackage).not.toHaveBeenCalledWith("pi-web-access", "0.40.0");
+  expect(held.backend.npmPackage).toHaveBeenCalledWith("pi-web-access", "0.40.0");
   expect([String(byClass(held.root, "pl-readme")[0]?.innerHTML).includes("Searches the web from its own files."), byClass(held.root, "pl-try").map((one) => one.textContent)]).toEqual([true, ["› Find a page"]]);
   expect(byClass(held.root, "pl-head-meta")[0]!.textContent).toContain(" · 0.40.0 · ");
 });
@@ -854,7 +866,7 @@ it("draws no side card on a plugin ComChatX made that reads no data source and n
   expect([byClass(root, "pl-side"), root.textContent!.includes("pl.side.title")]).toEqual([[], false]);
 });
 
-it("names in a package's 数据源 the data sources its checks read, from what 用到的插件 lists, and says none only where it reads none", async () => {
+it("names in a package's 数据源 the data sources it requires and none it can work without, which its 可选 lists", async () => {
   // cx-featured-offer as our organization publishes it: SP-API required for the store, Keepa for the Featured Offer's history.
   const featured = { id: "cx-featured-offer", name: "cx-featured-offer", author: "ComChatX", section: "extensions" as const, about: { en: "f", zh: "f" },
     builds: [{ on: "amazon-sp-api", need: "required" as const, why: { en: "w", zh: "w" } }, { on: "keepa", need: "optional" as const, why: { en: "w", zh: "w" } }], box: { package: "cx-featured-offer", skills: [] } };
@@ -863,7 +875,10 @@ it("names in a package's 数据源 the data sources its checks read, from what �
   view.show({ kind: "plugin", id: "cx-featured-offer" });
   await settle();
   const side = byClass(root, "pl-side")[0]!;
-  expect([byClass(side, "pl-side-row").map((row) => row.props["href"]), side.textContent.includes("pl.side.none")]).toEqual([["#/plugins/p/amazon-sp-api", "#/plugins/p/keepa"], false]);
+  expect([byClass(side, "pl-side-row").map((row) => row.props["href"]), side.textContent.includes("pl.side.none")]).toEqual([["#/plugins/p/amazon-sp-api"], false]);
+  view.show({ kind: "plugin", id: "cx-featured-offer", tab: "deps" });
+  await settle();
+  expect(byClass(root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/p/amazon-sp-api", "#/plugins/p/keepa"]);
 });
 
 it("draws no 数据源 box on a data source's own page, where the box would name only the page's own package", async () => {
@@ -1058,7 +1073,9 @@ it("draws a switch or a removal as the seller asked once it is written down, whi
       await vi.advanceTimersByTimeAsync(0);
       const drawn = (): unknown => (act === "remove" ? (globalThis.location as { hash: string }).hash : byClass(root, "f-switch").map((one) => [one.props["aria-checked"], one.props["aria-busy"]]));
       const asked = act === "remove" ? "#/plugins" : [[String(act === "on"), undefined]];
-      expect([drawn(), byClass(root, "pl-busy").length, byClass(root, "pl-working").length, box.world.list.waiting?.length, text(root).includes(`pl.toast`)], act).toEqual([asked, 0, 0, 1, false]);
+      // A switch is drawn as asked; a removal, cx's computer on, turns the record's mark until the list says it ended.
+      const turning = act === "remove" ? 1 : 0;
+      expect([drawn(), byClass(root, "pl-busy").length, byClass(root, "pl-working").length, box.world.list.waiting?.length, text(root).includes(`pl.toast`)], act).toEqual([asked, turning, 0, 1, false]);
       await vi.advanceTimersByTimeAsync(60_000);
       expect([drawn(), text(root).includes(`pl.toast`)], act).toEqual([asked, false]);
     }

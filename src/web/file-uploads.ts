@@ -18,7 +18,7 @@ export type FileCard = {
   readonly why?: UploadWhy | undefined;
 };
 /** The causes of a computer that did not start that the page tells apart, each by the words it already prints for it. */
-export type UploadWhy = "cx.say.balance" | "status.unreachable" | "cx.say.refused" | "cx.say.failed";
+export type UploadWhy = "cx.say.balance" | "status.unreachable" | "cx.say.failed";
 
 export type FileUploadsPorts = {
   /** A session command, as `POST /command` takes it. */

@@ -25,19 +25,18 @@ export const reloadButton = (say: Say, act: () => void): HTMLButtonElement => pr
 
 /**
  * 复制: what `take` hands the clipboard, then the tick and 已复制 for a moment, to the eye, to the tip and to a screen reader, as the chat's
- * row does. A clipboard that refuses leaves the button as it was.
+ * row does. A clipboard that refuses is said the same way, the mark left as it was.
  */
 export function copyButton(say: Say, take: () => Promise<void>, announce: (words: string) => void): HTMLButtonElement {
   let back: ReturnType<typeof setTimeout> | undefined;
-  const draw = (mark: SVGElement, word: "quote.copy" | "quote.copied"): void => { button.replaceChildren(mark); button.setAttribute("aria-label", say(word)); redrawTip(); };
-  const button = press(say, "quote.copy", copyIcon(), () => {
-    void take().then(() => {
-      draw(tickIcon(), "quote.copied");
-      announce(say("quote.copied"));
-      clearTimeout(back);
-      back = setTimeout(() => draw(copyIcon(), "quote.copy"), COPIED_MS);
-    }, () => {});
-  });
+  const draw = (mark: SVGElement, word: "quote.copy" | "quote.copied" | "sw.moveFailed"): void => { button.replaceChildren(mark); button.setAttribute("aria-label", say(word)); redrawTip(); };
+  const said = (mark: SVGElement, word: "quote.copied" | "sw.moveFailed"): void => {
+    draw(mark, word);
+    announce(say(word));
+    clearTimeout(back);
+    back = setTimeout(() => draw(copyIcon(), "quote.copy"), COPIED_MS);
+  };
+  const button = press(say, "quote.copy", copyIcon(), () => { void take().then(() => said(tickIcon(), "quote.copied"), () => said(copyIcon(), "sw.moveFailed")); });
   return button;
 }
 

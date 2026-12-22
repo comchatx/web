@@ -97,8 +97,8 @@ export function signInCard(card: SignInCard, ports: SignInCardPorts): HTMLElemen
     : shape === "code" ? say("signIn.goCode", { host: host(link.url) }) : say("signIn.goSignIn", { host: host(link.url) }));
   const codeBox = (code: string): HTMLElement => {
     const copy = h("button", { type: "button", class: "f-btn", "data-focus": "sign-in-copy", onclick: () => {
-      void globalThis.navigator?.clipboard?.writeText(code).catch(() => undefined);
-      copy.textContent = say("signIn.copied");
+      // Copied is said once the clipboard took the code: a browser that refuses leaves the key as it was.
+      void globalThis.navigator?.clipboard?.writeText(code).then(() => { copy.textContent = say("signIn.copied"); }, () => undefined);
     } }, say("signIn.copy"));
     return h("div", { class: "dialog-code" }, h("code", {}, code), copy);
   };

@@ -1,9 +1,9 @@
-import { heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
+import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
 import { boardIcon } from "./board-column.js";
 import type { CardAnswered, CardAsked, CardRow, CardState } from "../shared/board.js";
 import type { Dialog, Notice } from "../shared/dialog.js";
 import { askedRecord, dialogCard, noticeLine, type DialogPorts } from "./dialog-card.js";
-import { confirmCard, confirmRows, formRows, optionCard, optionRows, pluginsCard, recordRows, type Heard } from "./option-card.js";
+import { confirmCard, confirmRows, formRows, optionCard, optionRows, pluginsCard, recordRows, type Heard, type PluginsAsked } from "./option-card.js";
 import { isOptionCard } from "../shared/dialog.js";
 import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readOptionRecord } from "../shared/option-form.js";
 import { carried, fill, h, svg } from "./dom.js";
@@ -14,12 +14,15 @@ import { GUIDE_LINES, GUIDE_VALUE, guideMarkdown, guidePieces, SELLERS } from ".
 import type { FileNames } from "./paths.js";
 import { fileBox } from "./board-files.js";
 import { dayKey } from "./days.js";
-import { message, NOTICE_MS, working, type Block, type Item, type StreamState } from "./stream-model.js";
+import { anothers, message, NOTICE_MS, working, type Block, type Item, type StreamState } from "./stream-model.js";
 import type { Language, StringKey } from "./strings.js";
 import type { NoticeHeadings } from "../shared/maker-words.js";
 import { unquoted, type Quote } from "./quote.js";
 import type { RowOf, WaitingOf } from "./message-rows.js";
 import { readBoardMessage, readFromBoard, type BoardPair } from "./board-message.js";
+
+/** A card's row in the chat: as its board reads it, with the letter of the organization's mark where the card is on the organization's board. */
+export type ChatCardRow = CardRow & { readonly organization?: string };
 
 /** The keys that press an option card's main button: ⌘ and Enter on a Mac, Ctrl and Enter elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -37,7 +40,12 @@ export type StreamViewPorts = {
   /** The account the page is signed in as; absent, nothing chosen in an option card is kept in the tab. */
   readonly account?: () => string | undefined;
   /** A board card's title and where it stands, once read; none until then, or where it cannot be read, and the chat draws what it drew. */
-  readonly card?: (card: BoardCard) => CardRow | undefined;
+  readonly card?: (card: BoardCard) => ChatCardRow | undefined;
+  /**
+   * The row of the card an answer became, where the board can show it now and the card it read holds the answer's words whole; `null`
+   * until the board and the card are read; none otherwise, and the words stand.
+   */
+  readonly answerCard?: (card: BoardCard, answer: { readonly entryId: string; readonly words: string }) => ChatCardRow | null | undefined;
   /** Shows the board at a card. */
   readonly openCard?: (card: BoardCard) => void;
   /** A model's name as the page says it; absent, its id. */
@@ -58,6 +66,8 @@ export type StreamViewPorts = {
   readonly balanceOff?: (model: { readonly provider: string; readonly id: string }) => { readonly words: "stream.turnOn" | "stream.chooseAgain"; readonly go: () => void } | undefined;
   /** The Plugins page's rows for the names a plugin card asks of, which tell `heard` what is pressed. Absent, no plugin card is drawn. */
   readonly pluginRows?: (names: readonly string[], heard: Heard) => HTMLElement;
+  /** A plugin card's answer once its press's install has landed, to the card pi asked again since. Absent, no plugin card is drawn. */
+  readonly answerAgain?: PluginsAsked["ports"]["again"];
   /** The files the board lists, a new value each time the list changes: a file cx names is drawn as the file box only where it is one of them. */
   readonly names?: () => FileNames;
   /** The page's clock: a command the page saw start is timed on it. */
@@ -76,6 +86,11 @@ export type StreamViewPorts = {
   readonly late?: (key: string) => boolean;
   /** What stands under a message the person sent, by when it was said, and a stamp that changes when it does: the chat's word on an install it waited for that failed. */
   readonly beneath?: { readonly stamp: (said: string) => string; readonly draw: (said: string) => readonly HTMLElement[] };
+  /**
+   * Retry under the answer that ended the last turn badly: whether the message box would send now — cx at rest, the box open, the page in
+   * reach — and the send of the person's words again. Absent, no answer carries it.
+   */
+  readonly again?: { readonly may: () => boolean; readonly send: (words: string) => void };
   readonly rows?: { readonly board?: (pairs: readonly BoardPair[]) => HTMLElement; readonly quoted: (quotes: readonly Quote[]) => HTMLElement | undefined; readonly filed: (names: readonly string[]) => HTMLElement | undefined; readonly under: (message: RowOf) => HTMLElement; readonly waiting: (message: WaitingOf) => HTMLElement };
 };
 
@@ -135,7 +150,9 @@ export class StreamView {
     if (path !== null && path !== undefined) this.ports.openFile?.(path);
   } });
   /** What is drawn, by item key, in the stream's order: an earlier part put first leaves every drawn item's element as it was. */
-  #rendered = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep?: boolean; readonly cards?: string; readonly names?: FileNames | undefined; readonly beneath?: string; readonly under?: HTMLElement | undefined }>();
+  /** The answers that became cards, by the entry pi wrote each under, as the state last drawn says. */
+  #answerCards: ReadonlyMap<string, { readonly tab: string; readonly file: string }> = new Map();
+  #rendered = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep?: boolean; readonly again?: string | undefined; readonly cards?: string; readonly names?: FileNames | undefined; readonly beneath?: string; readonly under?: HTMLElement | undefined }>();
   /** The day rows drawn, by day: one whose words have not changed is the same row. */
   #days = new Map<string, DayRow>();
   /** The next update keeps the reader where they are, wherever that is: a far stretch the reader read on through has met the latest. */
@@ -158,6 +175,8 @@ export class StreamView {
   readonly #ran = new Map<string, number>();
   #ticker: ReturnType<typeof setInterval> | undefined;
   readonly #tail = h("div", { class: "stream-tail" });
+  /** The height an answer gave up as it became its card's row, kept empty below the last item until the person's next message. */
+  readonly #room = h("div", { class: "stream-room", "aria-hidden": "true" });
   /** After the last item: what a package said in passing. */
   readonly #dialogs = h("div", { class: "stream-dialogs" });
   /** At the end of the conversation, above the message box: the card of what is new in the seller's plugins. */
@@ -166,6 +185,8 @@ export class StreamView {
   readonly #asked = new Map<Dialog | Notice, HTMLElement>();
   /** The askings whose card's answer is on its way: a card asked again, or drawn anew, meanwhile is drawn going. */
   readonly #going = new Set<string>();
+  /** The askings of plugin cards whose press waits on its install: a card asked again meanwhile is drawn with no ×. */
+  readonly #watching = new Set<string>();
   #marked: { readonly element: HTMLElement; readonly timer: ReturnType<typeof setTimeout> } | undefined;
   /** What a screen reader is told when an option card leaves: said, not drawn. */
   readonly #told = h("p", { class: "oc-told", role: "status" });
@@ -177,6 +198,14 @@ export class StreamView {
   readonly #before = h("div", { class: "stream-earlier", "aria-live": "off" });
   /** The view stays at the bottom as the stream's box changes height, until the person scrolls away from it. */
   #following = false;
+  #roomPx = 0;
+  /** The seller's last message the room was kept under: a later one, sent here or arriving, takes the room back. */
+  #roomUnder: string | undefined;
+  /** Whether the last drawing held an answer still being written, and the answers whose record took such a one's place since. */
+  #drafting = false;
+  readonly #watched = new Set<string>();
+  /** Rows that took an answer's place, by its key, lit until then: each drawing within the moment keeps the light. */
+  readonly #lit = new Map<string, number>();
   /** Away from the bottom, the first line in view and how far below the view's top it stood: what the view keeps where it is. */
   #first: Placed | undefined;
   /**
@@ -217,6 +246,17 @@ export class StreamView {
     this.#following = false;
     this.#markFor(held.element);
     return true;
+  }
+
+  /** The row that took an answer's place, lit for what is left of its moment in this drawing of it. */
+  #light(key: string, element: HTMLElement): void {
+    const until = this.#lit.get(key);
+    const row = element.querySelector<HTMLElement>(".answer-card");
+    if (until === undefined || row === null) return;
+    const left = until - Date.now();
+    if (left <= 0) { this.#lit.delete(key); return; }
+    row.classList.add("revealed");
+    setTimeout(() => row.classList.remove("revealed"), left);
   }
 
   /** One item is marked at a time, for the whole moment from its last landing. */
@@ -463,10 +503,16 @@ export class StreamView {
     const split = this.#loaded ? keyed.length : inLog >= 0 ? inLog : keyed.findLastIndex(({ key }) => this.#rendered.get(key)?.element.parentNode === this.#before) + 1;
     this.#loaded = false;
     const waits = heldForNext(state.items);
+    // The person's next message, sent here or arriving, takes the room an answer left.
+    const under = state.items.findLast((item) => item.kind === "user")?.key;
+    if (latest || under !== this.#roomUnder) { this.#roomPx = 0; this.#roomUnder = under; }
+    this.#answerCards = new Map(state.cards.flatMap((one) => (one.card === undefined ? [] : [[one.target, one.card] as const])));
     const tooLongs = tooLongAnswers(state.items);
     const onSteps = stopsOnSteps(state.items);
-    const drawn = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep: boolean; readonly cards: string; readonly names: FileNames | undefined; readonly beneath: string; readonly under?: HTMLElement | undefined }>();
+    const target = this.ports.again?.may() === true ? againOf(state.items, tooLongs, onSteps) : undefined;
+    const drawn = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep: boolean; readonly again: string | undefined; readonly cards: string; readonly names: FileNames | undefined; readonly beneath: string; readonly under?: HTMLElement | undefined }>();
     const turn = working(state);
+    let drafting = false;
     const reach = this.ports.reachable?.() !== false;
     let parent: HTMLElement = this.#before;
     let next: ChildNode | null = this.#before.firstChild;
@@ -476,8 +522,10 @@ export class StreamView {
       const marked = item.key === waits;
       // Send now is offered on a message waiting behind a turn that runs: it is that turn it stops, so the box must be in reach. Out of
       // reach, a message already handed to the box cannot be taken back either, answered or not; one the page still holds can.
-      const now = reach && turn && item.kind === "user" && item.pending && item.queued === true;
-      const cancel = this.ports.late?.(item.key) !== true && (reach || (item.kind === "user" && this.ports.holds?.(item.key) === true));
+      // Another page's message is drawn from pi's queue for this page to see, with no key at all: it is that page's to send or take back.
+      const mine = !anothers(item);
+      const now = mine && reach && turn && item.kind === "user" && item.pending && item.queued === true;
+      const cancel = mine && this.ports.late?.(item.key) !== true && (reach || (item.kind === "user" && this.ports.holds?.(item.key) === true));
       // The model's name is drawn as the page knows it, which a list read later may change.
       const tooLong = item.kind === "assistant" && item.model !== undefined && tooLongs.has(item.key) ? this.ports.modelName?.(item.model) ?? item.model.id : undefined;
       // A board card's row is drawn again as the card is read, or changes where it stands.
@@ -487,8 +535,16 @@ export class StreamView {
       const beneath = item.kind === "user" && !item.pending ? this.ports.beneath?.stamp(item.echo ?? item.key) ?? "" : "";
       // A stop its step already says is not said again by the empty message after it.
       const onStep = onSteps.has(item.key);
-      const element = live ?? (held?.item === item && held.waits === marked && held.now === now && held.cancel === cancel && held.tooLong === tooLong && held.onStep === onStep && held.cards === cards && held.names === names ? held.element
-        : item.kind === "day" ? h("p", { class: "day-line" }, item.words) : onStep ? h("div", { class: "item", hidden: true }) : this.#draw(item, marked, now, cancel, tooLong));
+      // Retry stands under one answer at a time, and leaves it as soon as the box would not send.
+      const again = target?.key === item.key ? target.words : undefined;
+      const element = live ?? (held?.item === item && held.waits === marked && held.now === now && held.cancel === cancel && held.tooLong === tooLong && held.onStep === onStep && held.again === again && held.cards === cards && held.names === names ? held.element
+        : item.kind === "day" ? h("p", { class: "day-line" }, item.words) : onStep ? h("div", { class: "item", hidden: true }) : this.#draw(item, marked, now, cancel, tooLong, again));
+      // An answer the page watched being written that becomes its card's row keeps its height as room below the last item, so nothing
+      // above it moves, and the row is lit. One the page caught up on, at a load or a late read of the board, only takes its row.
+      if (item.kind === "assistant" && item.draft) drafting = true;
+      else if (item.kind === "assistant" && held === undefined && this.#drafting) this.#watched.add(key);
+      const became = this.#watched.has(key) && held !== undefined && held.element !== element && held.element.isConnected && element.querySelector(".answer-card") !== null && held.element.querySelector(".answer-card") === null;
+      const was = became ? held.element.getBoundingClientRect().height : 0;
       if (held !== undefined && held.element !== element) {
         // What follows is placed against the drawing now in the page, not the one that left it.
         if (next === held.element) next = element;
@@ -510,16 +566,22 @@ export class StreamView {
         if (under === next) next = under.nextSibling;
         else parent.insertBefore(under, next);
       }
-      drawn.set(key, { item, element, waits: marked, now, cancel, tooLong, onStep, cards, names, beneath, under });
+      if (became) { this.#roomPx += Math.max(0, was - element.getBoundingClientRect().height); this.#lit.set(key, Date.now() + REVEALED_MS); this.#watched.delete(key); this.#light(key, element); }
+      else if (held?.element !== element && this.#lit.has(key)) this.#light(key, element);
+      drawn.set(key, { item, element, waits: marked, now, cancel, tooLong, onStep, again, cards, names, beneath, under });
     });
     for (const [key, held] of this.#rendered) {
       if (drawn.get(key)?.element !== held.element) { hideTipWithin(held.element); held.element.remove(); }
       if (held.under !== undefined && drawn.get(key)?.under !== held.under) held.under.remove();
     }
     this.#rendered = drawn;
+    this.#drafting = drafting;
     // pi writing the summary is said on the line beside cx's desk alone: the conversation draws no line of its own for it.
     fill(this.#tail, later ? h("p", { class: "quiet stream-later", role: "status" }, this.ports.say("stream.loadingLater")) : undefined);
     this.element.append(this.#tail);
+    this.#room.style.height = `${this.#roomPx}px`;
+    this.#room.hidden = this.#roomPx === 0;
+    this.element.append(this.#room);
     this.#drawAsked(state);
     this.#tick();
     const holding = this.#holding;
@@ -571,12 +633,13 @@ export class StreamView {
     // The option cards stand under the newest output, in the order asked, and what a package said in passing after them.
     // A plugin card is drawn with the Plugins page's own rows; without them, it is not drawn. A member's is the rows alone, and answers nothing.
     const cards = this.ports.pluginRows;
-    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || cards !== undefined);
+    const again = this.ports.answerAgain;
+    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || (cards !== undefined && again !== undefined));
     [...options, ...state.notices].forEach((one, at) => {
       const told = (words: string): void => { this.#told.textContent = words; };
       const element = this.#asked.get(one) ?? (one.method === "notify" ? noticeLine(one, NOTICE_MS, this.ports.language?.() ?? "zh")
         : one.form.form === PLUGINS_FORM ? pluginsCard(one.title, (heard) => cards!(one.form.form === PLUGINS_FORM ? one.form.packages : [], heard),
-          this.ports.member?.() === true ? undefined : { id: one.id, ask: one.form.ask, ports: { say: this.ports.say, answer: answer!, going: this.#going, told } })
+          this.ports.member?.() === true ? undefined : { id: one.id, ask: one.form.ask, ports: { say: this.ports.say, answer: answer!, going: this.#going, told, again: again!, watching: this.#watching } })
         : one.form.form === CONFIRM_FORM ? confirmCard({ id: one.id, title: one.form.title, ask: one.form.ask, ...(one.form.message === undefined ? {} : { message: one.form.message }) }, { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC })
         : optionCard(one as Parameters<typeof optionCard>[0], { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC, account: () => this.ports.account?.() }));
       this.#asked.set(one, element);
@@ -658,13 +721,13 @@ export class StreamView {
   }
 
   /** An item's drawing, or an empty place where pi draws nothing, so every item keeps its place in the stream. */
-  #draw(item: Item, waits = false, now = false, cancel = true, tooLong?: string): HTMLElement { return this.#item(item, waits, now, cancel, tooLong) ?? h("div", { class: "item", hidden: true }); }
+  #draw(item: Item, waits = false, now = false, cancel = true, tooLong?: string, resent?: string): HTMLElement { return this.#item(item, waits, now, cancel, tooLong, resent) ?? h("div", { class: "item", hidden: true }); }
 
-  #item(item: Item, waits: boolean, now: boolean, cancel: boolean, tooLong: string | undefined): HTMLElement | undefined {
+  #item(item: Item, waits: boolean, now: boolean, cancel: boolean, tooLong: string | undefined, resent?: string): HTMLElement | undefined {
     if (item.kind === "user") return this.#user(item, waits, now, cancel);
     // pi draws a tool's result on its call's card, and one whose call is not held is drawn by nobody.
     if (item.kind === "tool_result") return undefined;
-    if (item.kind === "assistant") return this.#answer(item, tooLong);
+    if (item.kind === "assistant") return this.#answer(item, tooLong, resent);
     if (item.kind === "guide") return this.#guide(item);
     if (item.kind === "asked" && item.form !== undefined) return item.form.form === PLUGINS_FORM ? this.#leftPlugins(item.key, item.title, item.form.packages, "value" in item.answer ? readAddedValue(item.answer.value) : undefined) : h("article", { class: "item asked", "data-key": item.key }, formRows(item.form, item.answer, this.ports.say, this.#joiner()));
     if (item.kind === "asked" && item.method === "confirm") return h("article", { class: "item asked", "data-key": item.key }, confirmRows(item.title, item.answer, this.ports.say));
@@ -781,8 +844,9 @@ export class StreamView {
   #flip(key: string): void { if (this.#open.has(key)) this.#open.delete(key); else this.#open.add(key); }
 
   /** One message as pi draws it: its text and thinking in order, where it stopped (a stop the person made apart from an error), then its steps' cards. */
-  #answer(item: Extract<Item, { kind: "assistant" }>, tooLong: string | undefined): HTMLElement | undefined {
+  #answer(item: Extract<Item, { kind: "assistant" }>, tooLong: string | undefined, again?: string): HTMLElement | undefined {
     const drawn = answer(item, tooLong);
+    const { became, row } = this.#became(item);
     if (drawn.pieces.length === 0 && drawn.stop.length === 0 && drawn.tools.length === 0) return undefined;
     const article = h("article", { class: item.draft ? "item assistant draft" : "item assistant", "data-key": item.key });
     // Thinking is the model's own words, drawn whole where it came, as pi draws it by default: the page shortens none of what the model said.
@@ -799,7 +863,9 @@ export class StreamView {
       return drawing.cloneNode(true) as HTMLElement;
     };
     let thought = 0;
-    for (const piece of drawn.pieces) article.append(piece.kind === "text" ? texts[texts.push(markdown(piece.markdown)) - 1]! : h("div", { class: "thinking", "data-step": `${item.key}:thinking:${thought++}` }, h("span", { class: "thinking-label" }, this.#say({ key: "stream.thinking" })), markdown(piece.markdown)));
+    const first = drawn.pieces.findIndex((piece) => piece.kind === "text");
+    const pieces = row === undefined ? drawn.pieces : drawn.pieces.filter((piece, at) => piece.kind !== "text" || at === first);
+    for (const piece of pieces) article.append(piece.kind === "text" && row !== undefined ? h("div", { class: "told answer-card", "data-step": `${item.key}:card` }, this.#cardRow(became!, row)) : piece.kind === "text" ? texts[texts.push(markdown(piece.markdown)) - 1]! : h("div", { class: "thinking", "data-step": `${item.key}:thinking:${thought++}` }, h("span", { class: "thinking-label" }, this.#say({ key: "stream.thinking" })), markdown(piece.markdown)));
     if (item.draft) this.#written = written;
     const stopClass = drawn.stopped ? "stop stopped" : "stop";
     // A stop the person made is the step's stop tag, standing alone on its line; a failure is said in words.
@@ -822,9 +888,14 @@ export class StreamView {
         if (row !== undefined) article.append(h("div", { class: "told", "data-step": `${card.key}:${made.tab}/${made.file}` }, this.#cardRow(made, row)));
       }
     }
-    // The row stands under the words that end an answer: a message that goes on to a step, or is still being written, has none.
-    if (!item.draft && texts.length > 0 && drawn.tools.length === 0 && this.ports.rows !== undefined) {
-      article.append(this.ports.rows.under({ who: "cx", key: item.key, entryId: item.entryId, time: item.at, words: () => texts.map((one) => one.innerText ?? one.textContent ?? "").join("\n\n").trim(), first: true }));
+    // The row stands under the words that end an answer: a message that goes on to a step, or is still being written, has none. The answer
+    // that ended the last turn badly has one wherever it stopped, Retry in it, and Copy where it wrote words.
+    const resend = again === undefined || this.ports.again === undefined ? undefined : (): void => this.ports.again!.send(again);
+    if (!item.draft && this.ports.rows !== undefined && (resend !== undefined || (texts.length > 0 && drawn.tools.length === 0))) {
+      article.append(this.ports.rows.under({
+        who: "cx", key: item.key, entryId: item.entryId, time: item.at, words: () => texts.map((one) => one.innerText ?? one.textContent ?? "").join("\n\n").trim(), first: true,
+        ...(texts.length === 0 ? { bare: true as const } : {}), ...(resend === undefined ? {} : { again: resend }),
+      }));
     }
     return article;
   }
@@ -898,11 +969,11 @@ export class StreamView {
   }
 
   /** A board card's row: the board's mark, its title and where it stands; its press shows the board at it. */
-  #cardRow(card: BoardCard, row: CardRow): HTMLElement {
+  #cardRow(card: BoardCard, row: ChatCardRow): HTMLElement {
     const many = row.state === "toAnswer" && row.asked?.form === OPTION_FORM && row.asked.questions.length > 1 ? row.asked.questions.length : undefined;
     const state = many === undefined ? this.ports.say(CARD_STATES[row.state]) : this.ports.say("board.toAnswerMany", { n: String(many) });
-    return h("button", { type: "button", class: "told-card", "aria-label": this.ports.say("board.toldOpen", { title: row.title, state }), onclick: () => this.ports.openCard?.(card) },
-      boardIcon(), h("span", { class: "told-title", dir: "auto" }, row.title), row.level !== undefined && levelMark(row.level), h("span", { class: "told-state" }, state));
+    return h("button", { type: "button", class: "told-card", "aria-label": this.ports.say(row.organization === undefined ? "board.toldOpen" : "board.toldOpenOrg", { title: row.title, state }), onclick: () => this.ports.openCard?.(card) },
+      row.organization === undefined ? boardIcon() : h("span", { class: "org-key-mark", "aria-hidden": "true" }, h("span", {}, row.organization)), h("span", { class: "told-title", dir: "auto" }, row.title), row.level !== undefined && levelMark(row.level), h("span", { class: "told-state" }, state));
   }
 
   /** What an answered card that asked with options leaves under its row: a question a row, its answer under it, as an option card does. */
@@ -911,12 +982,28 @@ export class StreamView {
     return optionRows(asked.questions, "answers" in answered ? answered.answers : [], this.ports.say, this.#joiner());
   }
 
+  /**
+   * An answer a package said became a card, and the row it stands as where its words stood: only an answer that ended as it should, and
+   * only while pressing the row opens those words. Till the board and the card are read, the row takes its title from the answer's first line.
+   */
+  #became(item: Row): { readonly became?: BoardCard; readonly row?: ChatCardRow } {
+    if (item.kind !== "assistant" || item.draft || item.stopReason !== "stop" || item.entryId === undefined) return {};
+    const became = this.#answerCards.get(item.entryId);
+    if (became === undefined) return {};
+    const words = item.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("");
+    const row = this.ports.answerCard?.(became, { entryId: item.entryId, words });
+    if (row === undefined) return {};
+    return { became, row: row ?? { title: words.trim().split(/\r?\n/, 1)[0]!.replace(/^[\s#>*+-]+|[*_`~]+/g, "").trim(), state: "toRead" } };
+  }
+
   /** The rows an item draws for board cards, as they stand now: the card a page's answer names, and the cards cx's steps wrote. */
   #cardsOf(item: Row): string {
     const read = this.ports.card;
     if (read === undefined) return "";
     const named: BoardCard[] = [];
     if (item.kind === "user") { const from = readFromBoard(item.text); if (from?.card !== undefined) named.push({ tab: from.board, file: from.card }); }
+    const { became, row: stands } = this.#became(item);
+    const answered = became === undefined || stands === undefined ? "" : `${became.tab}/${became.file}\u0000${stands.state}\u0000${stands.title}\u0000${stands.level ?? ""}`;
     if (item.kind === "assistant") for (const block of item.blocks) {
       const path = block.kind === "tool_call" && block.name === "write" && block.args !== undefined ? block.args["file_path"] ?? block.args["path"] : undefined;
       const card = typeof path === "string" ? boardCard(path) : undefined;
@@ -926,7 +1013,7 @@ export class StreamView {
         if (made !== undefined) named.push(made);
       }
     }
-    return named.map((card) => { const row = read(card); return row === undefined ? "" : `${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; }).join("\u0001");
+    return [answered, ...named.map((card) => { const row = read(card); return row === undefined ? "" : `${card.tab}/${card.file}\u0000${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; })].join("\u0001");
   }
 
   #head(name: Name, settings: readonly Words[], tags: readonly (HTMLElement | false)[]): HTMLElement {

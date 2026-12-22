@@ -338,7 +338,23 @@ describe("a package's Overview, from the README its files hold", () => {
   });
 });
 
-it("draws a package of ours from npm's newest whatever version cx's computer holds: its head says the one held, its Overview the newest's README, pictures and templates, each in the newest's Chinese", async () => {
+it("draws Keepa's Try it off while its install waits in the queue, and on once it is installed", async () => {
+  const keepa = CATALOGUE.plugins.find((one) => one.id === "keepa")!;
+  const record = ourRecord({
+    name: "cx-keepa", description: "Keepa.", kinds: ["skill"], updated: "", version: "1.0.0", readme: "", readme_cut: false, ours: true, uses: [],
+    comchatx: { name: "Keepa", source: keepa.source, prompts: { look: { zh: "看看" } } },
+    shipped: { readme: "Keepa.", skills: [], prompts: [{ name: "look", description: "Look it up." }], unread: [] },
+  }, (name) => name);
+  const tries = async (over: Parameters<typeof world>[0]): Promise<readonly boolean[]> => {
+    document.body.replaceChildren();
+    const { view } = world({ features: FIRST_RELEASE, catalogue: { plugins: [record], bundles: [], words: {} }, ...over });
+    await opened(view);
+    return [...view.element.querySelectorAll<HTMLButtonElement>(".pl-try")].map((one) => one.disabled);
+  };
+  expect([await tries({ list: "waiting", waits: "npm:cx-keepa" }), await tries({})]).toEqual([[true], [false]]);
+});
+
+it("draws a package of ours from npm's newest whatever version cx's computer holds, its Overview the newest's README and pictures, and its head and Try it the version held, each in its own Chinese", async () => {
   const keepa = CATALOGUE.plugins.find((one) => one.id === "keepa")!;
   const edition = (version: string, words: string, template: string, zh: string): NpmPackage => ({
     name: "cx-keepa", description: "Keepa.", kinds: ["skill"], updated: "", version, readme: "", readme_cut: false, ours: true, uses: [],
@@ -355,11 +371,13 @@ it("draws a package of ours from npm's newest whatever version cx's computer hol
     expect(view.element.querySelector(".pl-head-meta")?.textContent).toContain(held);
     expect(view.element.querySelector(".pl-readme")?.textContent).toContain("The newest edition.");
     expect(view.element.querySelector(".pl-readme img")?.getAttribute("src")).toBe("https://cdn.jsdelivr.net/npm/cx-keepa@2.0.0/edition.png");
-    expect([...view.element.querySelectorAll(".pl-try")].map((one) => one.getAttribute("data-focus"))).toEqual(["try newest-only"]);
-    expect(words(view.element, ".pl-try")[0]).toContain(language === "en" ? "The newest edition. Try it." : "最新版的模板");
+    // What runs is what is held: Try it is the held version's template.
+    const mine = held === "2.0.0";
+    expect([...view.element.querySelectorAll(".pl-try")].map((one) => one.getAttribute("data-focus"))).toEqual([mine ? "try newest-only" : "try older-only"]);
+    expect(words(view.element, ".pl-try")[0]).toContain(language === "en" ? (mine ? "The newest edition. Try it." : "The older edition. Try it.") : mine ? "最新版的模板" : "旧版的模板");
   }
-  // Nothing is read at the version held.
-  expect(asked).toEqual([]);
+  // The version held is read once on each page held at 0.1.0, for its Try it and its date; none at 2.0.0, the version drawn.
+  expect(asked).toEqual(["cx-keepa@0.1.0", "cx-keepa@0.1.0"]);
 });
 
 it("asks again for a package of ours whose catalogue record npm answered in part, at that record's version, npm's newest, whatever version is held, through the platform's adapter, and keeps a whole read across tabs", async () => {
@@ -397,7 +415,7 @@ it("asks again for a package of ours whose catalogue record npm answered in part
     await settle();
     for (const tab of ["overview", "skills", "overview"]) { view.show({ kind: "plugin", id: "keepa", tab } as never); await settle(); }
     // Read whole, the record is drawn from that read and asked no more, however many tabs open after.
-    expect([held, between, view.element.querySelector(".pl-readme")?.textContent?.includes("Recovered cx-keepa@2.0.0."), asked]).toEqual([held, between, true, ["2.0.0", "2.0.0"]]);
+    expect([held, between, view.element.querySelector(".pl-readme")?.textContent?.includes("Recovered cx-keepa@2.0.0."), asked]).toEqual([held, between, true, held === "0.1.0" ? ["2.0.0", "0.1.0", "2.0.0"] : ["2.0.0", "2.0.0"]]);
   }
 });
 
@@ -426,10 +444,10 @@ describe("each control reads the one read that holds its fact", () => {
     expect(head(view)).toEqual([true, []]);
   });
 
-  it("says nothing of Yours being empty where the platform answered only that nothing waits, the box's list not known", async () => {
+  it("says on Yours that what is installed could not be loaded, with Try again, and not that it is empty, where the platform answered only that nothing waits, the box's list not known", async () => {
     const { view } = world({ list: "row", waits: "" });
     await yours(view);
-    expect([view.element.textContent?.includes(text("en", "pl.noneYours")), view.element.textContent?.includes(text("en", "pl.unread"))]).toEqual([false, false]);
+    expect([view.element.textContent?.includes(text("en", "pl.noneYours")), words(view.element, ".pl-body .pl-empty")]).toEqual([false, [`${text("en", "pl.unread")}${text("en", "pl.tryAgain")}`]]);
   });
 
   it("names no part of a bundle not installed and offers no Install the rest where the box's list is not known", async () => {
@@ -439,13 +457,19 @@ describe("each control reads the one read that holds its fact", () => {
     view.show({ kind: "bundle", id: bundle.id } as never);
     await settle();
     expect([all(view.element, ".pl-head .pl-head-off").length, all(view.element, ".pl-head-tools button").length]).toEqual([0, 0]);
-    // With a member's own install waiting, the bundle draws that it is being installed, and says no member is not installed.
+    // A member's own install waiting leaves the bundle as it stood.
     document.body.replaceChildren();
     const waiting = world({ list: "row", waits: "npm:cx-keepa" }).view;
     await waiting.load();
     waiting.show({ kind: "bundle", id: bundle.id } as never);
     await settle();
-    expect([all(waiting.element, ".pl-head .pl-head-off").length, all(waiting.element, ".pl-head-tools [aria-busy='true']").length]).toEqual([0, 1]);
+    expect([all(waiting.element, ".pl-head .pl-head-off").length, all(waiting.element, ".pl-head-tools [aria-busy='true']").length]).toEqual([0, 0]);
+  });
+
+  it("says on Keepa's Settings that its source could not be read just now, with Try again, where the sources' read failed", async () => {
+    const { view } = world({ sourcesUnread: true });
+    await opened(view, "settings");
+    expect([words(body(view), "p").join(" "), words(body(view), "button")]).toEqual([`${text("en", "pl.us.unread")} ${text("en", "status.retry")}`, [text("en", "status.retry")]]);
   });
 
   for (const over of [{ modelsUnread: true }, { sourcesUnread: true }] as const) {

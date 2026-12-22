@@ -52,9 +52,9 @@ export function selected(scroller: HTMLElement, selection: Selection | null, loc
 
 /**
  * Quote on a selection: words selected in an answer, however they were selected, float the control just above the selection's first
- * line. It is a pointer's control — not a Tab stop, never holding the focus — and keeps no state of its own: the selection is the
- * state. Every change of the selection and every scroll of the conversation places it again, shown when a selection of written words
- * has its first line in view and hidden otherwise. A press hides it and it remembers nothing of it. Escape hides it for as long as
+ * line. It is a pointer's control — not a Tab stop, never holding the focus — and keeps no state of its own but whether a pointer is
+ * down, and then it does not appear: the selection is the state. Every change of the selection and every scroll of the conversation
+ * places it again, shown when a selection of written words has its first line in view and hidden otherwise. A press hides it and it remembers nothing of it. Escape hides it for as long as
  * that selection stands, whatever the conversation draws meanwhile, so it takes one Escape and the next is the page's. A keyboard
  * quotes a message from its row.
  */
@@ -62,6 +62,7 @@ export class QuotePick {
   readonly element = h("button", { type: "button", class: "quote-pick", tabindex: "-1", hidden: true });
   readonly #spent = new WeakSet<Event>();
   #dismissed = false;
+  #down = false;
   constructor(readonly ports: QuotePickPorts) {
     // The press takes neither the selection it acts on nor the focus.
     this.element.addEventListener("mousedown", (event) => event.preventDefault());
@@ -73,6 +74,9 @@ export class QuotePick {
       ports.quote({ key: picked.key, words: picked.words });
     });
     document.addEventListener("selectionchange", () => { this.#dismissed = false; ports.soon(() => this.place()); });
+    // Nothing appears under a pointer still selecting, and a press on the control finds it as it stood.
+    document.addEventListener("pointerdown", (event) => { if (event.button !== 0) return; this.#down = true; if (!this.element.contains(event.target as Node)) this.hide(); }, true);
+    for (const up of ["pointerup", "pointercancel"]) document.addEventListener(up, () => { this.#down = false; ports.soon(() => this.place()); }, true);
     ports.scroller.addEventListener("scroll", () => this.place(), { passive: true });
     document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) { if (!this.element.hidden) { this.#spent.add(event); this.#dismissed = true; } this.hide(); } });
   }
@@ -88,6 +92,7 @@ export class QuotePick {
     const { main, scroller } = this.ports;
     const picked = this.#selected();
     if (picked === undefined || this.#dismissed) { this.hide(); return; }
+    if (this.#down) return;
     const first = picked.range.getClientRects()[0] ?? picked.range.getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
     if (first.bottom < view.top || first.top > view.bottom) { this.hide(); return; }

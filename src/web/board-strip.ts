@@ -79,8 +79,20 @@ export class StripPlaces {
   takeOff(key: string): void { if (!this.isOff(key)) this.#off.names = [...this.#off.names, key]; }
   putBack(key: string): void { if (this.isOff(key)) this.#off.names = this.#off.names.filter((one) => one !== key); }
   /** A board deleted: its place goes, so a new board of its name stands where a new one does. */
-  forget(key: string): void { if (this.#order.names.includes(key)) this.#order.names = this.#order.names.filter((one) => one !== key); this.putBack(key); }
+  forget(key: string): number {
+    const at = this.#order.names.indexOf(key);
+    if (at >= 0) this.#order.names = this.#order.names.filter((one) => one !== key);
+    this.putBack(key);
+    return at;
+  }
+  /** A board brought back takes the place `forget` found it at, none where it had none. */
+  restore(key: string, at: number): void { if (at >= 0) this.#order.names = this.#order.names.toSpliced(at, 0, key); }
 }
+
+/** The half of the board a tab dragged down from the strip is set on. */
+export type Half = "left" | "right";
+/** Where a tab held over the board would go: the half, and where it lies across the board, from its left edge, in pixels. */
+export type HalfAt = { readonly half: Half; readonly at: number; readonly wide: number };
 
 export interface DragPorts {
   /** The width of the strip's fade at an end where tabs lie past it. */
@@ -91,21 +103,43 @@ export interface DragPorts {
   readonly moved: (keys: readonly string[]) => void;
   /** A drag ended, whichever way: the keyboard goes back to the tab shown. */
   readonly ended?: () => void;
+  /**
+   * Down off the strip, into the board (sheet 4 §二): the half a tab held at `x`, `y` would take, none where it cannot go there; the half
+   * marked while it is held over it; and let go there, the tab set on it.
+   */
+  readonly out?: { readonly half: (key: string, x: number, y: number) => HalfAt | undefined; readonly mark: (half: HalfAt | undefined) => void; readonly drop: (key: string, half: Half) => void };
 }
 
 /**
  * A tab dragged along the strip (sheet 2 §二, as Chrome's and VS Code's): a press that moves more than 4 px lifts it; it follows the pointer
  * inside the strip, short of a fade, the others stepping aside where it would land; near a faded end the strip scrolls under it. Let go
  * inside the strip, it stays; let go outside it, Escape, a cancel, or the pointer lost with no button down put it back. A press that does
- * not move is a press. Each tab's wrap carries its key (`data-key`).
+ * not move is a press. Each of the strip's places carries its key (`data-key`), and two joined their second (`data-pair`), moving as one.
+ *
+ * Held over the board's place (`out`), a tab that can go there leaves the row: the others step back, the tab follows the pointer, and the
+ * half it would take is marked; let go there, it is set on that half. Back over the row it is moved along it again. What tells the two
+ * apart is where the pointer is, not how it got there: over the row, a move along it; over a half the board can take it on, a split;
+ * anywhere else, nothing.
  *
  * The press owns the pointer from the moment it goes down until it ends, by listeners on the window rather than a capture, which would
  * take the click from the tab pressed; each way it ends takes them away.
  */
+/** The tab held over the board, as the lifted tab is drawn, under the pointer: its name alone, taking no pointer. */
+const ghostOf = (wrap: HTMLElement): HTMLElement => {
+  const ghost = document.createElement("div");
+  ghost.className = "board-tab-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.textContent = wrap.querySelector(".tab-label")?.textContent ?? "";
+  document.body.append(ghost);
+  return ghost;
+};
+
 export function dragAlong(strip: HTMLElement, ports: DragPorts): void {
   interface Drag {
-    readonly key: string; readonly x: number; readonly id: number; lifted: boolean; last: number;
+    readonly key: string; readonly x: number; readonly y: number; readonly id: number; lifted: boolean; last: number;
     wraps: HTMLElement[]; from: number; to: number; rects: DOMRect[]; scroll0: number;
+    /** Over the board, the half it would take, and the tab drawn under the pointer. */
+    over?: HalfAt | undefined; ghost?: HTMLElement | undefined;
   }
   let drag: Drag | undefined;
   let scrolling = 0;
@@ -137,6 +171,9 @@ export function dragAlong(strip: HTMLElement, ports: DragPorts): void {
       if (at > held.from && centre > middle) to = Math.max(to, at);
       if (at < held.from && centre < middle) to = Math.min(to, at);
     });
+    // Held against an end of the row in sight, it takes the end place, so a joined pair passes a tab shorter than itself there.
+    if (left <= lo && !strip.classList.contains("cut-start")) to = 0;
+    if (left >= hi && hi > lo && !strip.classList.contains("cut-end")) to = held.rects.length - 1;
     const width = mine.width;
     held.wraps.forEach((one, at) => {
       if (at === held.from) return;
@@ -150,9 +187,21 @@ export function dragAlong(strip: HTMLElement, ports: DragPorts): void {
     if (held === undefined || event.pointerId !== held.id) return;
     // The release went where the page did not hear it: the press is over, and what it moved goes back.
     if ((event.buttons & 1) === 0) { settle(false); return; }
-    if (!held.lifted && Math.abs(event.clientX - held.x) > 4) lift(held);
+    if (!held.lifted && (Math.abs(event.clientX - held.x) > 4 || (ports.out !== undefined && Math.abs(event.clientY - held.y) > 4))) lift(held);
     if (!held.lifted || drag !== held) return;
     held.last = event.clientX;
+    const over = ports.out?.half(held.key, event.clientX, event.clientY);
+    if (over !== undefined) {
+      // Off the row: the others back in their places, the tab under the pointer, its half marked.
+      if (held.over === undefined) { for (const one of held.wraps) one.style.transform = ""; held.to = held.from; held.ghost = ghostOf(held.wraps[held.from]!); strip.classList.add("out"); }
+      held.over = over;
+      held.ghost!.style.left = `${event.clientX + 8}px`;
+      held.ghost!.style.top = `${event.clientY + 8}px`;
+      ports.out!.mark(over);
+      cancelAnimationFrame(scrolling);
+      return;
+    }
+    if (held.over !== undefined) { held.over = undefined; held.ghost?.remove(); held.ghost = undefined; strip.classList.remove("out"); ports.out?.mark(undefined); }
     follow(held);
     const room = strip.getBoundingClientRect(), fade = ports.fade();
     const step = event.clientX > room.right - fade ? 6 : event.clientX < room.left + fade ? -6 : 0;
@@ -172,6 +221,8 @@ export function dragAlong(strip: HTMLElement, ports: DragPorts): void {
   const released = (event: PointerEvent): void => {
     if (drag === undefined || event.pointerId !== drag.id) return;
     const room = strip.getBoundingClientRect();
+    const over = drag.lifted ? ports.out?.half(drag.key, event.clientX, event.clientY) : undefined;
+    if (over !== undefined) { const key = drag.key; settle(false); ports.out!.drop(key, over.half); return; }
     settle(event.clientX >= room.left && event.clientX <= room.right && event.clientY >= room.top && event.clientY <= room.bottom);
   };
   const cancelled = (event: PointerEvent): void => { if (drag !== undefined && event.pointerId === drag.id) settle(false); };
@@ -191,27 +242,33 @@ export function dragAlong(strip: HTMLElement, ports: DragPorts): void {
     own(false);
     cancelAnimationFrame(scrolling);
     if (held === undefined || !held.lifted) return;
+    held.ghost?.remove();
+    strip.classList.remove("out");
+    if (held.over !== undefined) ports.out?.mark(undefined);
     for (const one of held.wraps) one.style.transform = "";
     held.wraps[held.from]?.classList.remove("lifted");
     strip.classList.remove("dragging");
     justMoved = true;
     setTimeout(() => { justMoved = false; }, 0);
     if (keep && held.to !== held.from) {
-      const keys = held.wraps.map((one) => one.dataset["key"]!);
-      const [key] = keys.splice(held.from, 1);
-      keys.splice(held.to, 0, key!);
-      ports.moved(keys);
+      const places = held.wraps.map((one) => [one.dataset["key"]!, ...(one.dataset["pair"] === undefined ? [] : [one.dataset["pair"]])]);
+      const [place] = places.splice(held.from, 1);
+      places.splice(held.to, 0, place!);
+      ports.moved(places.flat());
     }
     ports.ended?.();
   }
   strip.addEventListener("pointerdown", (event) => {
     const target = event.target instanceof Element ? event.target : undefined;
     const wrap = target?.closest<HTMLElement>(".board-tab-wrap");
-    if (wrap === undefined || wrap === null || event.button !== 0 || target?.closest(".tab-close, .tab-rename") !== null) return;
-    const key = wrap.dataset["key"];
+    // The × of a tab not shown lies over the tab's end only under the pointer (`.closes`), so a press there still takes the tab; let go
+    // unmoved, it is the ×'s press.
+    if (wrap === undefined || wrap === null || event.button !== 0 || target?.closest(".tab-rename") != null || (target?.closest(".tab-close") != null && !wrap.classList.contains("closes"))) return;
+    // The place the tab stands in: itself, or the block of two it is joined in.
+    const key = wrapsOf().find((one) => one.contains(wrap))?.dataset["key"];
     if (key === undefined) return;
     if (drag !== undefined) settle(false);
-    drag = { key, x: event.clientX, id: event.pointerId, lifted: false, last: event.clientX, wraps: [], from: -1, to: -1, rects: [], scroll0: 0 };
+    drag = { key, x: event.clientX, y: event.clientY, id: event.pointerId, lifted: false, last: event.clientX, wraps: [], from: -1, to: -1, rects: [], scroll0: 0 };
     own(true);
   });
   // The press that ends a drag is not a press on the tab.

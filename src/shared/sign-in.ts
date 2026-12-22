@@ -9,6 +9,7 @@ export const SIGN_INS = Object.freeze(["anthropic", "github-copilot", "kimi-codi
 /** pi's sign-ins the platform does not run, and why. */
 export const NOT_RUN: Readonly<Record<string, string>> = Object.freeze({
   "openai-codex": "pi's legacy entry for the ChatGPT plan, whose sign-in is OpenAI's own",
+  "google-ai-ultra": "pi's own Google desktop client, whose refresh token is bound to a key made on the machine pi runs on",
 });
 export type SignIn = (typeof SIGN_INS)[number];
 export const runsSignIn = (provider: string): provider is SignIn => (SIGN_INS as readonly string[]).includes(provider);

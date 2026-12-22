@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="../assets/js/appearance.js"></script>
+<link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/css/theme.css">
+<link rel="stylesheet" href="../assets/css/base.css">
+<link rel="stylesheet" href="../assets/css/chrome.css">
+<link rel="stylesheet" href="../assets/css/sign-in.css">
+<link rel="stylesheet" href="../assets/css/pricing.css">
+<link rel="alternate" hreflang="zh-CN" href="../changelog/">
+<link rel="alternate" hreflang="en" href="../en/changelog/">
+<!-- Before the page draws: the script is on; ?still asks for a picture, with nothing moving; and the first page of a visit lets
+     the header come down into place (chrome.css). -->
+<script>(() => {
+  const root = document.documentElement;
+  root.classList.add("js");
+  if (new URLSearchParams(location.search).has("still")) root.classList.add("still");
+  try { if (!sessionStorage.getItem("cmx-site-entered")) { sessionStorage.setItem("cmx-site-entered", "1"); root.classList.add("enter"); } }
+  catch { root.classList.add("enter"); }
+})()</script>
+<script src="../assets/js/chrome.js" defer></script>
+<script src="../assets/js/sign-in.js" defer></script>
+<script src="../assets/js/pricing.js" defer></script>
+<link rel="stylesheet" href="../assets/css/changelog.css">
+<script src="../assets/js/changelog.js" defer></script>
+<link rel="alternate" type="application/rss+xml" title="ComChatX 更新日志" href="rss.xml">
+<title>更新日志 — ComChatX</title>
+<meta name="description" content="ComChatX 的新功能和改进。">
+</head>
+<body data-page="changelog">
+<a class="skip-link" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="container header-row">
+    <a class="brand" href="../"><span class="wordmark">ComChatX</span></a>
+    <nav class="nav" aria-label="主导航">
+      <ul class="nav-list" role="list">
+        <li><a class="nav-link" href="../pricing/">价格</a></li>
+      </ul>
+      <a class="btn btn-outline" href="../contact/">联系销售</a>
+      <a class="btn btn-primary way-in" href="https://comchatx.com/login">试用 ComChatX</a>
+    </nav>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="菜单"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h16M4 16h16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  </div>
+  <div class="mobile-menu" id="mobile-menu" role="dialog" aria-modal="true" aria-label="菜单" hidden>
+    <div class="mobile-menu-head">
+      <a class="brand" href="../"><span class="wordmark">ComChatX</span></a>
+      <button class="menu-toggle menu-close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </div>
+    <ul class="mobile-menu-list" role="list">
+      <li><a class="mm-link" href="../pricing/">价格</a></li>
+    </ul>
+    <div class="mobile-menu-actions">
+      <a class="btn btn-outline" href="../contact/">联系销售</a>
+      <a class="btn btn-primary way-in" href="https://comchatx.com/login">试用 ComChatX</a>
+    </div>
+  </div>
+</header>
+<!-- Claude's bar under the header: where the page sits, and a menu of what can be done with it. -->
+<div class="cl-bar">
+  <div class="cl-bar-row">
+    <nav aria-label="面包屑导航"><ol class="cl-crumbs" role="list"><li><span aria-current="page">更新日志</span></li></ol></nav>
+    <div class="cl-explore">
+      <button type="button" aria-expanded="false" aria-controls="cl-explore-menu" data-cl-explore>探索本页<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <ul class="cl-explore-menu" id="cl-explore-menu" role="list" hidden>
+        <li><button type="button" data-cl-markdown data-done="已复制" data-source="来源：">复制为 Markdown</button></li>
+      </ul>
+    </div>
+  </div>
+</div>
+<main id="main" class="page-enter">
+<!-- claude.com/changelog, part for part (read 2026-12-11): the title and its line, then the search, the filters, the feed's RSS
+     link and Copy link in a column that stays in view on a wide screen; beside it the feed, a day at a time on a rail, newest
+     first. An entry is written here once, both languages side by side, newest at the top: its id, its date, its tags with the
+     filter value each stands for, its headline, one or two sentences, and a picture where it has one. The build writes the
+     page in both languages and the feed's rss.xml beside each. -->
+<div class="cl-shell">
+  <div class="cl-lead">
+    <div class="cl-intro">
+      <h1 class="cl-title">更新日志</h1>
+      <p>ComChatX 的新功能和改进。</p>
+    </div>
+    <div class="cl-controls">
+      <div class="cl-search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input type="search" placeholder="搜索更新" aria-label="搜索更新" data-cl-search><button type="button" aria-label="清除搜索" hidden data-cl-search-clear><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
+      <div class="cl-filter-head">
+        <span data-count="筛选（{n}）" data-cl-count>筛选</span>
+        <button type="button" hidden data-cl-reset>重置</button>
+      </div>
+      <div class="cl-filters">
+        <details>
+          <summary>发布阶段<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="stage" value="deprecated">已停用</label>
+          </div>
+        </details>
+        <details>
+          <summary>功能<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="feature" value="billing">账单</label>
+            <label><input type="checkbox" name="feature" value="board">看板</label>
+            <label><input type="checkbox" name="feature" value="chat">对话</label>
+            <label><input type="checkbox" name="feature" value="computer">cx 的电脑</label>
+            <label><input type="checkbox" name="feature" value="plugins">插件</label>
+            <label><input type="checkbox" name="feature" value="settings">设置</label>
+          </div>
+        </details>
+        <details>
+          <summary>账户类型<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="account" value="individual">个人</label>
+            <label><input type="checkbox" name="account" value="organisation">组织</label>
+          </div>
+        </details>
+      </div>
+      <div class="cl-feed-link">
+        <a class="cl-rss" href="rss.xml"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 2.75A10.25 10.25 0 0 1 13.25 13M3 7a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="3.75" cy="12.25" r="1.25" fill="currentColor"/></svg>通过 RSS 获取更新</a>
+        <button class="cl-copy" type="button" aria-live="polite" data-cl-copy data-done="已复制"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8.5 11.5a3 3 0 0 0 4.24 0l2.83-2.83a3 3 0 0 0-4.24-4.24l-1.06 1.06M11.5 8.5a3 3 0 0 0-4.24 0l-2.83 2.83a3 3 0 0 0 4.24 4.24l1.06-1.06" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>复制链接</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="cl-feed" data-cl-more="再显示 {n} 个">
+    <div class="cl-empty" hidden data-cl-empty>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 12.5V5.75a1.5 1.5 0 0 1 3 0V11m0-.5V4a1.5 1.5 0 0 1 3 0v7m0-.25V5.75a1.5 1.5 0 0 1 3 0V11m0-1.25a1.5 1.5 0 0 1 3 0v4.75A6.5 6.5 0 0 1 13.5 21h-.75a6.5 6.5 0 0 1-5-2.35l-3.1-3.75a1.5 1.5 0 0 1 2.2-2.05L8 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>没有符合条件的更新</h2>
+      <p>请尝试其他搜索词，或清除部分筛选。</p>
+      <button type="button" data-cl-clear-all>清除全部筛选</button>
+    </div>
+    <!-- The thirteenth deploy (brief 2331). Its day stands open: 21 December is when the deploy is being pasted; it is set to the day the deploy goes live before this is merged. -->
+    <section class="cl-day cl-latest" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-21">2026 年 12 月 21 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-any-size" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#computer-any-size">cx 的电脑可选任意配置</a></h2>
+            <div class="cl-summary"><p>在「设置 › cx 的电脑」里可以选「共享」或「独享」的任意一档，价格写在旁边；先「查看更改」，再「确认更改」。组织的管理员也可以更改。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="storage-your-limit" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#storage-your-limit">存储可以自己扩容</a></h2>
+            <div class="cl-summary"><p>付过费的账户可以在「设置 › cx 的电脑」里增加存储空间，并设置「自动扩容上限」，最多 500 GB；扩容后不能缩小。组织由管理员设置。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="answers-as-rows" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#answers-as-rows">回答收成一行</a></h2>
+            <div class="cl-summary"><p>装了「看板收件箱」时，cx 写完的回答在对话里收成一行，点一下在收件箱里看全文；cx 的电脑关机时，对话里照常显示全文。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="long-paste-file" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#long-paste-file">太长的粘贴变成文件</a></h2>
+            <div class="cl-summary"><p>粘贴的文字一条消息放不下时，会变成「粘贴的文本」文件，随消息发送。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugin-long-install" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#plugin-long-install">大插件也能装完</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，插件下载多久都能装完，页面会显示仍在进行；连续 10 分钟没有进展才停止。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="data-no-charge" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#data-no-charge">数据没送到不收费</a></h2>
+            <div class="cl-summary"><p>数据源没有交付数据、也没有报数时不再收费；平台重启打断的数据请求，预留的金额会退回余额。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-usage-by-member" data-feature="billing" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#org-usage-by-member">按成员查看用量</a></h2>
+            <div class="cl-summary"><p>组织的管理员在「用量」里可以「按成员」查看，导出的文件写明每笔是谁花的。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-removed-member" data-feature="settings" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#org-removed-member">移除成员后立即停止</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，管理员移除成员时，这位成员在组织电脑上的 cx 立即停止，定时任务也不再运行。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="pricing-org-plan" data-feature="billing" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">2026 年 12 月 21 日</time>
+            <h2><a href="#pricing-org-plan">定价页加入组织方案</a></h2>
+            <div class="cl-summary"><p>定价页和登录页列出「组织」方案：每个席位每月 $20.00。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-18">2026 年 12 月 18 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-helper-acts" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-18">2026 年 12 月 18 日</time>
+            <h2><a href="#buy-box-helper-acts">Buy Box 帮手会处理问题</a></h2>
+            <div class="cl-summary"><p>帮手会查出 Buy Box 有风险或丢失的原因，在你的指令允许的范围内处理，其余写成计划放进收件箱；指令没写到的，由帮手决定改还是问你，改价不低于你定的底价。在「插件 › 我的」更新「亚马逊 Buy Box 守护」即可。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-17">2026 年 12 月 17 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-helper-card" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">2026 年 12 月 17 日</time>
+            <h2><a href="#buy-box-helper-card">Buy Box 页显示守护的帮手</a></h2>
+            <div class="cl-summary"><p>装了「cx 帮手」时，Buy Box 页显示守护的帮手：指令、定时任务和做完的检查。在「插件 › 我的」更新「亚马逊 Buy Box 守护」即可。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-instructions" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">2026 年 12 月 17 日</time>
+            <h2><a href="#buy-box-instructions">守护按你的规则检查</a></h2>
+            <div class="cl-summary"><p>你告诉守护的规则写在帮手卡片的「指令」里，每次检查都照做；只针对某些站点、店铺或 listing 的规则会写明对象。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-today" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">2026 年 12 月 17 日</time>
+            <h2><a href="#buy-box-today">今天的 Buy Box 按检查显示</a></h2>
+            <div class="cl-summary"><p>Amazon 还没给出今天的数字时，今天按 cx 的检查显示，如「5 次检查中赢得 4 次」；每个站点都显示站点名，如「巴西站」。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-check-cost" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">2026 年 12 月 17 日</time>
+            <h2><a href="#buy-box-check-cost">Buy Box 检查费用不再逐日增加</a></h2>
+            <div class="cl-summary"><p>守护第一天和第九十天，每次检查的花费一样。以前每次检查都要读这个 listing 的全部记录，记录越长花费越多。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <!-- The twelfth deploy (brief 2157), live on 16 December at 06:03 UTC; the days here are UTC days. -->
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-16">2026 年 12 月 16 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="board-split" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#board-split">看板支持分屏</a></h2>
+            <div class="cl-summary"><p>把页签拖到看板的左半或右半，或在页签菜单里选「分屏」，两个页签即可并排显示，也可以左右互换或退出分屏。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="board-way-back" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#board-way-back">看板新增返回箭头</a></h2>
+            <div class="cl-summary"><p>插件的页面带你到另一个页签上的卡片后，地址栏最前面会出现返回箭头，按一下回到原来的位置。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-owner" data-feature="settings" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#org-owner">组织新增「所有者」</a></h2>
+            <div class="cl-summary"><p>每个组织有一位所有者，显示在成员列表里。只有所有者可以删除组织，或把所有权转让给另一位管理员。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-computer" data-feature="computer" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#org-computer">管理员可以为组织的电脑选配置</a></h2>
+            <div class="cl-summary"><p>管理员可以选择组织的电脑配置。只要有成员在使用，管理员都能「停止并关机」；「自动关机」只有管理员能改。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-member-models" data-feature="chat" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#org-member-models">组织成员各用各的模型</a></h2>
+            <div class="cl-summary"><p>在组织里，每位成员选的模型和思考程度只影响自己的对话；cx 的电脑下次开机后，成员的帮手产生的模型费用记在这位成员名下。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="member-tutorial" data-feature="chat" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#member-tutorial">受邀成员也有新手教程</a></h2>
+            <div class="cl-summary"><p>通过邀请加入组织的成员，会由新手教程带着走一遍成员能用的功能。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="stop-floor" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#stop-floor">出字前停止，各模型最低收费相同</a></h2>
+            <div class="cl-summary"><p>回答还没出字就按下「停止」或超时，供应商没有报出费用时，每次模型调用收同一个最低价，用哪个模型都一样。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="no-egress-stop" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#no-egress-stop">不再因流量关机</a></h2>
+            <div class="cl-summary"><p>cx 的电脑一天发送的流量再多，也不会被关机或无法开机。流量照旧按 US$0.08/GB 收费。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="storage-grows" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#storage-grows">存储扩容更及时</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，一次保存放不下时会立即请求扩容，不必等用量达到 90%；文件、插件和对话的合计上限从 2 GB 提高到 3 GB。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="more-helpers" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#more-helpers">可以同时运行更多帮手</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，一个对话里可以同时有最多 20 个帮手在后台工作，以前最多 2 个。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="tasks-while-busy" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#tasks-while-busy">cx 工作时也能管理定时任务</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，cx 正在工作时也能关掉、删除或运行在「定时任务」里设的任务。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugin-remove-fast" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#plugin-remove-fast">移除插件只需几秒</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，移除插件只需几秒，不再需要几分钟。电脑开机时，插件页会显示「cx 的电脑正在开机」。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="model-list" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#model-list">模型列表更新</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，模型列表有增有减；正在使用已移除模型的对话，需要先选择其他模型。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="queue-every-tab" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#queue-every-tab">排队的消息在每个标签页都能看到</a></h2>
+            <div class="cl-summary"><p>cx 的电脑下次开机后，同一对话开着多个标签页时，排队等待的消息在每个标签页都会显示；停止或撤回消息时，不会再丢掉其他标签页的消息。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="feature-card-film" data-feature="plugins" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">2026 年 12 月 16 日</time>
+            <h2><a href="#feature-card-film">功能卡可以播放短片</a></h2>
+            <div class="cl-summary"><p>插件带有短片时，功能卡的最后一页会播放它。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-15">2026 年 12 月 15 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-15">2026 年 12 月 15 日</time>
+            <h2><a href="#buy-box-page">Buy Box 守护页新增数字卡和「已处理」</a></h2>
+            <div class="cl-summary"><p>页面顶部显示 Buy Box 百分比、守护中的 listing 和待处理数；有两家以上店铺时按店铺分组；「已处理」列出处理过的问题。在「插件 › 我的」更新即可。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-14">2026 年 12 月 14 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="helpers-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">2026 年 12 月 14 日</time>
+            <h2><a href="#helpers-page">「帮手」页每个帮手一张卡片</a></h2>
+            <div class="cl-summary"><p>每张卡片显示帮手的头像、名字、指令、定时任务和正在做的事，做完的事收在「已完成 N 项」里。在「插件 › 我的」更新「cx 帮手」即可。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="helper-runs-task" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">2026 年 12 月 14 日</time>
+            <h2><a href="#helper-runs-task">定时任务可以交给帮手执行</a></h2>
+            <div class="cl-summary"><p>定时任务可以交给帮手在后台执行，不占用和 cx 的对话；「后台任务」页每个任务前显示执行者的头像。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-commands" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">2026 年 12 月 14 日</time>
+            <h2><a href="#background-commands">「后台任务」页列出后台命令</a></h2>
+            <div class="cl-summary"><p>定时任务下方列出 cx 在后台运行的命令和用时，按 ■ 可停止，按 × 可移除已结束的。在「插件 › 我的」更新「定时任务」和「后台命令」即可。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-11">2026 年 12 月 11 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="bundle-members" data-feature="plugins" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">2026 年 12 月 11 日</time>
+            <h2><a href="#bundle-members">cx 基础功能整合包新增四个插件</a></h2>
+            <div class="cl-summary"><p>安装「cx 基础功能整合包」时，会一并安装提问卡、cx 帮手、定时任务和后台命令。之前装过整合包的，对话里会出现一张「新插件」卡片，列出这四个插件；关掉不需要的，再点击「安装」。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../assets/changelog/bundle-members.zh.png" width="1212" height="1453" loading="lazy" decoding="async" alt="对话里的「cx 基础功能整合包」卡片，列出新加入的插件"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="settings-layout" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">2026 年 12 月 11 日</time>
+            <h2><a href="#settings-layout">设置采用新布局</a></h2>
+            <div class="cl-summary"><p>设置窗口新增标题栏，左侧列表更宽并配有图标，文字更大；「付款方式」里每张银行卡前会显示卡组织的标志。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="admin-stop" data-feature="computer" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">2026 年 12 月 11 日</time>
+            <h2><a href="#admin-stop">组织管理员可以「停止并关机」</a></h2>
+            <div class="cl-summary"><p>cx 正在使用组织的电脑时，管理员的电脑卡片会和个人电脑一样显示「停止并关机」，按下会停止所有成员正在进行的对话和帮手。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-10">2026 年 12 月 10 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-traffic" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-10">2026 年 12 月 10 日</time>
+            <h2><a href="#computer-traffic">用量单独列出 cx 的电脑流量</a></h2>
+            <div class="cl-summary"><p>cx 的电脑对外发送的流量在「用量」的图表、表格和导出里单独成一行，价格和扣费不变。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="dedicated-1-core" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-10">2026 年 12 月 10 日</time>
+            <h2><a href="#dedicated-1-core">第三档配置换成「独享 1 核 2 GB」</a></h2>
+            <div class="cl-summary"><p>「设置 › cx 的电脑」的第三档由 2 核 4 GB 换成「独享 1 核 2 GB」，也是新个人账户的默认配置。已经在用 2 核 4 GB 的电脑照旧运行、照旧计价，换成其他配置后不能再选回。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-09">2026 年 12 月 9 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="plugin-card-continues" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">2026 年 12 月 9 日</time>
+            <h2><a href="#plugin-card-continues">在对话里装好插件后会告诉 cx</a></h2>
+            <div class="cl-summary"><p>在对话里的插件卡上点击「安装」，第一个装好的插件会告诉 cx，cx 随即接着回答，不用你再发消息，照常计费。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-board" data-feature="board" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">2026 年 12 月 9 日</time>
+            <h2><a href="#org-board">组织成员可以使用「组织看板」</a></h2>
+            <div class="cl-summary"><p>组织的成员在自己的看板旁边多了一块「组织看板」，有新内容或待处理的事项时会标出来。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../assets/changelog/org-board.zh.png" width="1200" height="636" loading="lazy" decoding="async" alt="看板顶部的组织按钮，悬停时显示「组织看板」"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="cancel-queued-install" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">2026 年 12 月 9 日</time>
+            <h2><a href="#cancel-queued-install">等待安装的插件可以取消</a></h2>
+            <div class="cl-summary"><p>插件还在等待安装时，点击这一行的 × 即可移出队列；组织里由管理员取消。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="usage-redesign" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">2026 年 12 月 9 日</time>
+            <h2><a href="#usage-redesign">用量采用新设计</a></h2>
+            <div class="cl-summary"><p>「设置 › 用量」可以按最近 7 天、最近 30 天、本月、上月或自选日期查看，按类型、插件或模型分组，以图表或表格显示，并可以导出。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-08">2026 年 12 月 8 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-settings" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-08">2026 年 12 月 8 日</time>
+            <h2><a href="#computer-settings">「cx 的电脑」设置页采用新设计</a></h2>
+            <div class="cl-summary"><p>「设置 › cx 的电脑」显示配置、价格、存储用量和三张负载图；你选的配置就是开机和计费的配置。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-guard-page" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-08">2026 年 12 月 8 日</time>
+            <h2><a href="#buy-box-guard-page">Buy Box 守护新增看板页</a></h2>
+            <div class="cl-summary"><p>「亚马逊 Buy Box 守护」在看板上新增「Buy Box」页，按天显示每个商品的 Buy Box 占有率，并标出出过问题的日子。检查只在 cx 的电脑开着时运行，费用是开机时长和读取的数据。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-07">2026 年 12 月 7 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="shopify-plugin" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#shopify-plugin">新增插件「Shopify 后台接口」</a></h2>
+            <div class="cl-summary"><p>「Shopify 后台接口」已上架，连接店铺后，cx 可以查看你 Shopify 店铺的订单、打款和库存。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-plugin" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#background-plugin">新增插件「后台命令」</a></h2>
+            <div class="cl-summary"><p>「后台命令」已上架，耗时长的命令运行时，cx 可以接着做别的事。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-tasks-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#background-tasks-page">看板新增「后台任务」页</a></h2>
+            <div class="cl-summary"><p>安装「定时任务」后，看板的「后台任务」页会列出当前对话里安排的定时任务。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="more-try-it" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#more-try-it">更多插件提供「试一试」</a></h2>
+            <div class="cl-summary"><p>后台命令、Shopify 后台接口、定时任务、cx 帮手等 12 个插件的概览页新增「试一试」，点击一句示例即放进消息框，不会直接发送；插件还没安装的，会先安装。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="helpers-working" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#helpers-working">cx 旁边显示正在工作的帮手</a></h2>
+            <div class="cl-summary"><p>cx 空闲、帮手还在工作时，cx 旁边会显示「1 个帮手正在工作」；点击即可打开看板的「帮手」页签。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../assets/changelog/helpers-working.zh.png" width="1232" height="200" loading="lazy" decoding="async" alt="cx 在电脑前，旁边显示「1 个帮手正在工作」"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="resize-while-on" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">2026 年 12 月 7 日</time>
+            <h2><a href="#resize-while-on">cx 的电脑开着时也可以更换配置</a></h2>
+            <div class="cl-summary"><p>在「设置 › cx 的电脑」选择一档配置并确认后，电脑会立即重启并换成新配置，正在进行的回答、帮手、后台命令和定时任务都会停止；文件和已安装的插件不受影响。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx 的电脑</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-04">2026 年 12 月 4 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="pro-by-card" data-stage="deprecated" data-feature="billing" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+            <h2><a href="#pro-by-card">Pro 改为银行卡按月订阅</a></h2>
+            <div class="cl-summary"><p>单月购买和用余额续费 Pro 已停用。已经买下的一期照常用到结束，之后用银行卡订阅即可继续使用 Pro；余额仍可支付用量，充值不变。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag cl-tag-type" href="?stage=deprecated">已停用</a>
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="usage-export-columns" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+            <h2><a href="#usage-export-columns">用量导出新增供应方和缓存读取</a></h2>
+            <div class="cl-summary"><p>导出的用量里，每次从余额付费的模型调用都写明由哪家供应方提供，以及输入中有多少来自缓存读取；供应方没有报告的数字留空。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="retry" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+            <h2><a href="#retry">最新回答下方新增「重试」</a></h2>
+            <div class="cl-summary"><p>最新一条回答出错、断线、被停止或没有结束时，下方会出现「重试」；点击后同一句话会作为新的一轮重新发送，照常计费，原来的回答保留在上方。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../assets/changelog/retry.zh.png" width="1212" height="333" loading="lazy" decoding="async" alt="已停止的回答下方，复制旁边的「重试」按钮"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="answers-to-inbox" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+            <h2><a href="#answers-to-inbox">cx 的回答也会放进收件箱</a></h2>
+            <div class="cl-summary"><p>cx 答完后，答案会作为一张卡片放进收件箱；如果这一轮里 cx 已经往收件箱写过内容或向你提问，就不再另放。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugins-while-off" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+            <h2><a href="#plugins-while-off">cx 的电脑关机时也可以管理插件</a></h2>
+            <div class="cl-summary"><p>电脑关着时，插件页照常列出「我的」和「发现」；点击安装、更新、开关或移除，cx 的电脑会先开机再完成，开机后照常计费。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-03">2026 年 12 月 3 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="board-opens-new-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">2026 年 12 月 3 日</time>
+            <h2><a href="#board-opens-new-page">cx 可以在看板上打开它新做的页面</a></h2>
+            <div class="cl-summary"><p>cx 在看板上新做一页后，可以直接把看板切到这一页。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">看板</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="ads-search-query-performance" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">2026 年 12 月 3 日</time>
+            <h2><a href="#ads-search-query-performance">广告分析手册用上「搜索查询表现」</a></h2>
+            <div class="cl-summary"><p>品牌已在亚马逊备案、店铺的连接有品牌分析报告的权限时，「亚马逊广告分析手册」挑选搜索词会用上「搜索查询表现」，看到主要搜索词在整个搜索结果页的流量和你的商品所占的份额。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="about-menu" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">2026 年 12 月 3 日</time>
+            <h2><a href="#about-menu">账户菜单新增「关于 ComChatX」</a></h2>
+            <div class="cl-summary"><p>在账户菜单里打开价格、条款、隐私政策和使用政策。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">设置</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-01">2026 年 12 月 1 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="install-while-answering" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-01">2026 年 12 月 1 日</time>
+            <h2><a href="#install-while-answering">cx 回答时也可以安装和更新插件</a></h2>
+            <div class="cl-summary"><p>cx 正在回答时，可以照常安装或更新插件，回答不会中断；装好的插件从下一轮开始可用。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-11-30">2026 年 11 月 30 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="own-key-no-balance" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-30">2026 年 11 月 30 日</time>
+            <h2><a href="#own-key-no-balance">用自己的 API Key 或订阅时，模型不从余额扣费</a></h2>
+            <div class="cl-summary"><p>在一家供应方的模型卡上保存 API Key 或登录订阅后，这家的所有模型不再从余额付费；cx 的电脑仍从余额扣费。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">账单</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="model-menu-by-vendor" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-30">2026 年 11 月 30 日</time>
+            <h2><a href="#model-menu-by-vendor">模型菜单按供应方分组</a></h2>
+            <div class="cl-summary"><p>每家供应方下，每种付费方式各占一行：余额、订阅或 API Key，其余模型收在「更多模型」里。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-11-29">2026 年 11 月 29 日</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="plugin-suggestions" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">2026 年 11 月 29 日</time>
+            <h2><a href="#plugin-suggestions">cx 可以在对话里推荐插件</a></h2>
+            <div class="cl-summary"><p>cx 觉得某些插件用得上时，会在对话里出一张卡片推荐一到三个，你可以在卡上直接安装。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../assets/changelog/plugin-suggestions.zh.png" width="1212" height="363" loading="lazy" decoding="async" alt="对话里的插件卡片，推荐三个插件：两个已安装，一个带「安装」按钮"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="provider-limit-stops" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">2026 年 11 月 29 日</time>
+            <h2><a href="#provider-limit-stops">自己的 API Key 或订阅额度用完时，cx 会停下</a></h2>
+            <div class="cl-summary"><p>cx 会停下并显示供应方自己的说明，不会自动改用余额付费。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">对话</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="fetched-data-files" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">2026 年 11 月 29 日</time>
+            <h2><a href="#fetched-data-files">取回的数据按日期存为文件</a></h2>
+            <div class="cl-summary"><p>cx 从数据源取回的数据，按来源和日期存为文件，保存在 cx 的电脑里。</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">插件</a>
+              <a class="cl-tag" href="?account=individual">个人</a>
+              <a class="cl-tag" href="?account=organisation">组织</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+</div>
+</main>
+<footer class="site-footer" data-theme="dark">
+<div class="container">
+  <div class="footer-grid">
+    <a class="footer-logo" href="../"><span class="wordmark">ComChatX</span></a>
+    <nav class="footer-cols" aria-label="页脚">
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="../pricing/">价格</a></li>
+      <li><a class="way-in" href="https://comchatx.com/login">登录</a></li>
+    </ul>
+  </div>
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="../pricing/#faq">常见问题</a></li>
+      <li><a href="../changelog/">更新日志</a></li>
+      <li><a href="../contact/">联系销售</a></li>
+    </ul>
+  </div>
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="/terms/">服务条款</a></li>
+      <li><a href="/privacy/">隐私政策</a></li>
+    </ul>
+  </div>
+</nav>
+    <p class="footer-copy">© 2026 ComChatX</p>
+  </div>
+  <div class="footer-bar">
+    <!-- ComChatX has no X or LinkedIn account yet: the two icons stand where the links will go, and link nowhere until then. -->
+<ul class="footer-social" role="list" aria-label="社交媒体">
+  <li><a class="footer-social-link" role="link" aria-disabled="true" aria-label="X"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 1.5h4l9 13h-4Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M14.5 1.5 9.18 6.82M6.82 9.18 1.5 14.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg></a></li>
+  <li><a class="footer-social-link" role="link" aria-disabled="true" aria-label="LinkedIn"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M2.25.75h11.5a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5H2.25a1.5 1.5 0 0 1-1.5-1.5V2.25a1.5 1.5 0 0 1 1.5-1.5Zm1.6 4.8a1.34 1.34 0 1 0 0-2.68 1.34 1.34 0 0 0 0 2.68ZM2.68 6.56h2.34v6.57H2.68Zm3.73 0h2.23v.95c.36-.61 1.14-1.12 2.17-1.12 1.81 0 2.51 1.17 2.51 2.96v3.78h-2.34v-3.29c0-.87-.27-1.45-1.09-1.45-.89 0-1.25.62-1.25 1.45v3.29H6.41Z"/></svg></a></li>
+</ul>
+    <div class="lang-switch">
+  <button type="button" aria-expanded="false" aria-controls="lang-menu" aria-label="语言：中文"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.6 10h14.8M10 2.5c2 2.1 3 4.6 3 7.5s-1 5.4-3 7.5c-2-2.1-3-4.6-3-7.5s1-5.4 3-7.5Z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span>中文</span><svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <ul class="lang-menu" id="lang-menu" role="list">
+    <li><a href="../changelog/" hreflang="zh-CN" lang="zh-CN" aria-current="true">中文</a></li>
+    <li><a href="../en/changelog/" hreflang="en" lang="en">English</a></li>
+  </ul>
+</div>
+  </div>
+</div>
+</footer>
+</body>
+</html>

@@ -9,6 +9,7 @@ import type { Click, ClickEnd, PackageList } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { piWords } from "./plugins-cards.js";
 import { iconAct, rowIcon } from "./plugins-row.js";
+import { doingName, sentences, type Busy } from "./plugins-doing.js";
 import { spinner } from "./waiting.js";
 import type { Language, StringKey } from "./strings.js";
 
@@ -18,18 +19,21 @@ type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) 
 export type Stands = "turn" | "running" | "failed";
 export type QueueAct = "install" | "update";
 /** One row: the plugin, the act, where it stands, the entry's id while it waits, and npm's words where it failed. */
-export type QueueRow = { readonly plugin: Plugin; readonly act: QueueAct; readonly stands: Stands; readonly source: string; readonly id?: string; readonly detail?: string };
+export type QueueRow = { readonly plugin: Plugin; readonly act: QueueAct; readonly stands: Stands; readonly source: string; readonly id?: string; readonly reason?: string; /** pi's own words, where pi is what refused. */ readonly detail?: string };
 
 /** cx's computer as cx's card holds it: off (or closing), starting, or on. */
 export type Power = "off" | "starting" | "on";
-/** What the queue reads beside the list. `installed` says whether the list names a source; undefined where no list says so, as the platform's queue alone does not. */
-export type Computer = { readonly installed?: (source: string) => boolean | undefined };
+/**
+ * What the queue reads beside the list. `installed` says whether the list names a source; undefined where no list says so, as the
+ * platform's queue alone does not. `on` is whether cx's computer is on: off or starting it runs nothing, so nothing in the queue runs.
+ */
+export type Computer = { readonly installed?: (source: string) => boolean | undefined; readonly on?: boolean };
 
 export const queued = (op: Click["op"]): op is QueueAct => op === "install" || op === "update";
 
 /**
- * The rows, failures first, oldest first, then what waits in the row's order: the first runs and the rest wait their turn, whether
- * or not cx is answering. The list is read only while cx's computer is on. A failure the list keeps
+ * The rows, failures first, oldest first, then what waits in the row's order: with cx's computer on the first runs and the rest wait their
+ * turn, whether or not cx is answering; off or starting, every one waits, as the platform's list kept while it is off says them. A failure the list keeps
  * for a source that something waits on again is that click's, and is not drawn; nor is a failed update of a package no longer installed,
  * which has nothing to update.
  */
@@ -40,14 +44,15 @@ export function queueOf(list: PackageList | undefined, of: (source: string) => P
   const rows: QueueRow[] = [];
   for (const end of failures) {
     const plugin = of(end.source);
-    if (plugin !== undefined) rows.push({ plugin, act: end.op, stands: "failed", source: end.source, ...(end.detail === undefined ? {} : { detail: end.detail }) });
+    // pi's words are quoted as pi's; what cx's computer said of an op in its own words is never shown.
+    if (plugin !== undefined) rows.push({ plugin, act: end.op, stands: "failed", source: end.source, ...(end.reason === undefined ? {} : { reason: end.reason }), ...(end.reason !== "pi_failed" || end.detail === undefined ? {} : { detail: end.detail }) });
   }
   // A click the list names ahead of the queue's — a pick, a switch — runs before them: the first of the queue runs only once nothing is ahead of it.
   const ahead = list.waiting.length > 0 && !queued(list.waiting[0]!.op);
   waits.forEach((click, place) => {
     const plugin = of(click.source);
     if (plugin === undefined) return;
-    const stands: Stands = place === 0 && !ahead ? "running" : "turn";
+    const stands: Stands = place === 0 && !ahead && computer.on !== false ? "running" : "turn";
     rows.push({ plugin, act: click.op, stands, source: click.source, id: click.id });
   });
   return rows;
@@ -85,9 +90,13 @@ export type QueueContext = {
   readonly language: Language;
   readonly head: (plugin: Plugin, focus: string) => RowHead;
   readonly cancel: (row: QueueRow) => void;
+  /** The row's × as its press is: turning from the press until the page has read the queue again. */
+  readonly cancelling?: (row: QueueRow, control: HTMLButtonElement) => HTMLButtonElement;
   readonly retry: (row: QueueRow) => void;
   /** A member of an organization: what fails is theirs to take back, never to try again, and what waits is the admin's to cancel. */
   readonly member?: boolean;
+  /** A press of 重试 that waits for the computer, where its key stood. */
+  readonly busy?: (plugin: Plugin) => Busy | undefined;
 };
 
 /** Where the keyboard is put on a row's end: 取消 by the row's source, 重试 beside it. */
@@ -95,12 +104,14 @@ export const cancelPlace = (row: QueueRow): string => `cancel ${row.act} ${row.s
 export const retryPlace = (row: QueueRow): string => `retry ${row.act} ${row.source}`;
 
 /**
- * A failed install or update in the page's words under a message on the chat: the plugin's sentence and npm's words quoted. While a 重试
+ * A failed install or update in the page's words under a message on the chat: the plugin's sentence, then why where cx's computer stopped
+ * it at its bound, or npm's words quoted. While a 重试
  * runs, it keeps the sentence alone. The queue's row says the failure without its reason.
  */
 export function failedLine(say: Say, language: Language, row: QueueRow): HTMLElement {
   const failed = row.stands === "failed";
-  const named = say(row.act === "update" ? "pl.fail.update" : "pl.fail.install", { name: nameIn(row.plugin, language) });
+  // An op cx's computer stopped at its four minutes says so in the page's words; pi's own refusal is quoted after the sentence.
+  const named = sentences([say(row.act === "update" ? "pl.fail.update" : "pl.fail.install", { name: nameIn(row.plugin, language) }), failed && row.reason === "timed_out" ? say("pl.why.long") : undefined]);
   const words = failed && row.detail !== undefined && row.detail.trim() !== "" ? say("signIn.quoted", { words: piWords(row.detail) }) : "";
   return h("span", { class: "pl-failed-text", role: failed ? "alert" : "status" },
     named, words !== "" && " ", words !== "" && h("span", { class: "pl-failed-words", lang: "en" }, words));
@@ -121,11 +132,13 @@ export function queueRow(context: QueueContext, row: QueueRow): HTMLElement {
   const { say, language } = context;
   const update = row.act === "update";
   const name = nameIn(row.plugin, language);
-  const cancel = iconAct("close", say(update ? "pl.q.cancelUpdate" : "pl.q.cancelInstall", { name }), () => context.cancel(row), { off: row.stands === "running", focus: cancelPlace(row) });
+  const drawn = iconAct("close", say(update ? "pl.q.cancelUpdate" : "pl.q.cancelInstall", { name }), () => context.cancel(row), { off: row.stands === "running", focus: cancelPlace(row) });
+  const cancel = context.cancelling?.(row, drawn) ?? drawn;
   const word = (words: string): HTMLElement => h("span", { class: "pl-q-state-word" }, words);
+  const waits = context.busy?.(row.plugin);
   const end: readonly Child[] = row.stands === "failed"
     ? [h("span", { class: "pl-q-state pl-q-state-bad", role: "alert" }, rowIcon("alert"), word(say(update ? "pl.fail.updateHere" : "pl.fail.installHere"))),
-      context.member !== true && iconAct("again", say(update ? "pl.q.retryUpdate" : "pl.q.retryInstall", { name }), () => context.retry(row), { focus: retryPlace(row) }), cancel]
+      context.member !== true && (waits !== undefined ? h("button", { type: "button", class: "f-icon", "aria-disabled": "true", "aria-busy": "true", "aria-label": doingName(say, language, row.plugin, waits), "data-focus": retryPlace(row) }, spinner()) : iconAct("again", say(update ? "pl.q.retryUpdate" : "pl.q.retryInstall", { name }), () => context.retry(row), { focus: retryPlace(row) })), cancel]
     : [h("span", { class: "pl-q-state", role: row.stands === "running" ? "status" : undefined }, h("span", { class: row.stands === "running" ? "pl-spin" : "pl-spin pl-still", "aria-hidden": "true" }), word(standsWords(say, row))), (context.member !== true || row.stands === "running") && cancel];
   const head = context.head(row.plugin, `queue ${row.act} ${row.source}`);
   return h("li", { class: "pl-row-item pl-q-row", "data-source": row.source },
@@ -171,11 +184,11 @@ export function failedUnder(rows: readonly QueueRow[], waited: ReadonlySet<strin
  * What the chat says under a message: the failure line the queue's row draws, in the page's failure block, with 重试, whose place
  * turns the ring while it runs again.
  */
-export function failureUnder(say: Say, language: Language, row: QueueRow, retry: (() => void) | undefined): HTMLElement {
+export function failureUnder(say: Say, language: Language, row: QueueRow, retry: (() => void) | undefined, retrying = false): HTMLElement {
   const update = row.act === "update";
   // A member tries nothing again: the line says what failed, and the admin installs.
   return h("div", { class: "pl-failed pl-failed-chat", "data-for": rowKey(row) }, failedLine(say, language, row),
-    retry !== undefined && h("span", { class: "pl-failed-acts" }, row.stands === "failed" ? retryButton(say, language, row, retry)
+    retry !== undefined && h("span", { class: "pl-failed-acts" }, row.stands === "failed" && !retrying ? retryButton(say, language, row, retry)
       : h("button", { type: "button", class: "pl-again pl-busy pl-hold", "aria-disabled": "true", "aria-busy": "true", "aria-label": say(update ? "pl.doing.updateName" : "pl.doing.installName", { name: nameIn(row.plugin, language) }) },
         h("span", { class: "pl-hold-word", "aria-hidden": "true" }, say("pl.tryAgain")), spinner())));
 }

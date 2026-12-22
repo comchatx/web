@@ -1,9 +1,11 @@
 import { RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanId, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
 import { dollars } from "../shared/money.js";
+import { readBoxRates, type BoxRates } from "../shared/box-price.js";
 import { makerOf } from "../shared/model-makers.js";
+import { plainName } from "../shared/model-series.js";
 import { keyProvidersOf, platformPaysFor } from "../shared/provider-packages.js";
 import type { StreamEvent } from "./stream-model.js";
 import { DOOR_KEY, DOOR_PATH, WORK_PARAM, type DoorReason, type DoorWork } from "../shared/door.js";
@@ -11,13 +13,14 @@ import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark } from "../shared/drawn-mark.js";
 import { catalogueWith, sourceWords, type Catalogue } from "./catalogue.js";
 import { readWaitingEntry, sendableSource } from "../shared/package-request.js";
-import { BOARD_TAB, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, type BoardFileRow, type OpenedFile } from "../shared/board.js";
+import { BOARD_ROOT, BOARD_TAB, ORGANIZATION_BOARD, PERSON, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, readParts, readReaches, type BoardFileRow, type OpenedFile } from "../shared/board.js";
 import { base64 } from "./file-uploads.js";
 import type { DialogAnswer } from "../shared/dialog.js";
 import { readSignInFrame, type SignInEnd } from "../shared/sign-in.js";
 import { readShipped } from "../shared/shipped.js";
 import { UPLOAD_VERB } from "../shared/upload.js";
 import { httpsAddress } from "../shared/https-address.js";
+import type { Why } from "../shared/cancel-why.js";
 
 /** The part of the browser's `EventSource` the page uses; a test hands in its own. */
 export type EventSourceLike = {
@@ -28,7 +31,8 @@ export type EventSourceLike = {
 
 export type PlatformPorts = {
   readonly fetch: typeof fetch;
-  readonly eventSource: (url: string) => EventSourceLike;
+  /** Opens the live stream; `bearer` is the tab's own token where the SDK gave one. */
+  readonly eventSource: (url: string, bearer?: string) => EventSourceLike;
   /** Names this tab to `POST /command`. */
   readonly clientId: string;
   /** Leaves the pages for an address. */
@@ -42,11 +46,11 @@ export type PlatformPorts = {
   readonly renewing: { readonly set: (carried: string) => void; readonly take: () => string | undefined };
   /**
    * The session token, asked of the identity SDK through the page's port before each request: it answers from its cache or fetches a new
-   * one, and writes the session cookie the request then carries. One that throws or answers nothing leaves the request as it was.
+   * one, and writes the session cookie the request then carries. None is a person signed out; a refusal is a token that could not be had.
    */
-  readonly token?: () => Promise<unknown> | undefined;
+  readonly token?: (organization?: string | null) => Promise<unknown> | undefined;
   /** A token minted anew rather than the cached one: the claims it carries are the account's as written now. */
-  readonly renew?: () => Promise<unknown> | undefined;
+  readonly renew?: (organization?: string | null) => Promise<unknown> | undefined;
   /** Whether the vendor's SDK still holds a session: after a fresh token, a 401 where it holds none is a sign-out. */
   readonly session?: () => boolean;
   /** The person's photo as the vendor's SDK holds it, setting it, and word of a change, through the page's port; none where it is not there. */
@@ -74,9 +78,11 @@ export type PlatformPorts = {
 /** A checkout is offered where the platform says money can be paid in. */
 const PAYING: Features = Object.freeze({ ...FIRST_RELEASE, checkout: true });
 /** The events of `GET /stream` the page reads; `end` is read apart, since it closes the connection. */
-const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "dialog_ended", "sleep", "turn", "compaction", "charge", "charges", "board"] as const;
+const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "dialog_ended", "sleep", "turn", "queue", "compaction", "helpers", "work", "charge", "charges", "board", "machine"] as const;
 /** The platform's own test source; production's gate does not serve it, and a person is never shown it. */
 const TEST_SOURCE = "cx-fixture";
+/** How long an answer of ours that is not whole, or that failed, is kept before a page's own load reads it again: npm's first whole read takes about 40 s. */
+export const OURS_SHORT_MS = 30_000;
 /** A provider as the platform lists it; for one the person holds a key at, the models the platform's catalogue lists there. */
 type ProviderPresence = { readonly id: string; readonly name: string; readonly own_key: boolean; readonly tail?: string; readonly signed_in: boolean; readonly models: readonly Model[] };
 /** `GET /model-providers` as read: the providers a key is held for, and the ones pi signs in to. */
@@ -86,8 +92,11 @@ const heldAs = (one: ProviderPresence): "key" | "account" => (one.own_key ? "key
 const wayOfModel = (model: Model): WayOn | undefined => (model.own === undefined ? undefined : model.own === "platform" ? "platform" : wayAt(model.own, model.provider));
 type Presence = { readonly providers: readonly ProviderPresence[]; readonly accounts: readonly Account[] };
 
-/** The `data` of each event of a stream the platform itself writes: one line of JSON an event, a blank line after it, and nothing else but comments. */
-async function* eventData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+/**
+ * Each event of a stream the platform itself writes: its name, its own id where it has one, and its `data`, one line of JSON an event, a
+ * blank line after it, and nothing else but comments.
+ */
+async function* frames(body: ReadableStream<Uint8Array>): AsyncGenerator<{ readonly event: string; readonly id: string; readonly data: string }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let pending = "";
@@ -95,14 +104,48 @@ async function* eventData(body: ReadableStream<Uint8Array>): AsyncGenerator<stri
     for (;;) {
       const { done, value } = await reader.read();
       if (done) return;
-      pending += decoder.decode(value, { stream: true });
+      // A line may end in CRLF where a proxy rewrote the stream; a pair cut between two reads meets again in `pending`.
+      pending = (pending + decoder.decode(value, { stream: true })).replaceAll("\r\n", "\n");
       for (let end = pending.indexOf("\n\n"); end !== -1; end = pending.indexOf("\n\n")) {
-        const data = pending.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
+        const lines = pending.slice(0, end).split("\n");
         pending = pending.slice(end + 2);
-        if (data !== undefined) yield data.slice(6);
+        const field = (name: string): string | undefined => lines.find((line) => line.startsWith(`${name}: `))?.slice(name.length + 2);
+        const data = field("data");
+        if (data !== undefined) yield { event: field("event") ?? "message", id: field("id") ?? "", data };
       }
     }
   } finally { void reader.cancel().catch(() => undefined); }
+}
+
+/**
+ * The live stream as a `fetch` that carries the tab's own token, since the browser's `EventSource` can carry no header and would ask as
+ * whichever account the browser's one cookie names. Each event goes to its name's listener; an answer that is no event stream, a body
+ * that ends and a request or read that fails each end it once, as an `EventSource`'s error does, unless it was closed first.
+ */
+export function fetchSource(fetching: typeof fetch, url: string, bearer?: string): EventSourceLike {
+  const listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
+  const stopped = new AbortController();
+  const source: EventSourceLike = {
+    addEventListener: (type, listener) => { listeners.set(type, [...(listeners.get(type) ?? []), listener]); },
+    onerror: null,
+    close: () => stopped.abort(),
+  };
+  const failed = (): void => { if (!stopped.signal.aborted) { stopped.abort(); source.onerror?.(new Event("error")); } };
+  void (async () => {
+    const answer = await fetching(url, { headers: { accept: "text/event-stream", ...(bearer === undefined ? {} : { authorization: `Bearer ${bearer}` }) }, credentials: "same-origin", cache: "no-store", signal: stopped.signal });
+    // The platform's stream is a 200 of `text/event-stream`; any other answer is none, and ends it at its headers as an EventSource's does.
+    const stream = answer.status === 200 && answer.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "text/event-stream";
+    if (!stream || answer.body === null) { await answer.body?.cancel().catch(() => undefined); failed(); return; }
+    for await (const frame of frames(answer.body)) {
+      if (stopped.signal.aborted) return;
+      // A listener's throw is reported and the stream reads on, as an EventSource's does: it is the page's, not the stream's.
+      for (const listener of listeners.get(frame.event) ?? []) {
+        try { listener(new MessageEvent(frame.event, { data: frame.data, lastEventId: frame.id })); } catch (error) { console.error(error); }
+      }
+    }
+    failed();
+  })().catch(failed);
+  return source;
 }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -133,17 +176,23 @@ function readCarried(text: string): Carried {
 /** An answer whose body is not read: dropping it is a courtesy, and a body that errs while it is dropped says nothing about the open. */
 const drop = async (answer: Response): Promise<void> => { await answer.body?.cancel().catch(() => undefined); };
 /**
- * The vendor asked for its token: a promise to wait on, its rejection caught, or nothing to wait for where no port, no SDK or a throw
- * answers, so the request then goes in the same tick. The call and the reading of what it answered are guarded alike: a failure in
- * either sends the request without waiting.
+ * The vendor asked for its token: a promise of the token, or of nothing where the person is signed out, refused where the token could not
+ * be had (the session script or its SDK failed, its load failed, or a session's token call did); or `undefined` where no identity port is
+ * wired, as on the canned backend, and the request goes as it was in the same tick.
  */
-const asked = (token: (() => Promise<unknown> | undefined) | undefined): Promise<unknown> | undefined => {
+const asked = (token: (() => Promise<unknown> | undefined) | undefined): Promise<string | undefined> | undefined => {
   if (token === undefined) return undefined;
+  const held = (bearer: unknown): string | undefined => (typeof bearer === "string" && bearer !== "" ? bearer : undefined);
+  const unheld = (): never => { throw new Error("no token to be had"); };
   try {
     const answer = token();
-    return typeof (answer as { readonly then?: unknown } | undefined)?.then === "function" ? Promise.resolve(answer).catch(() => undefined) : undefined;
-  } catch { return undefined; }
+    return answer === undefined ? undefined : Promise.resolve(answer).then(held, unheld);
+  } catch { return Promise.reject(new Error("no token to be had")); }
 };
+/** What the page answers itself where the tab has no token: no one to ask about, so nothing is sent, and the page reads it as a 401. */
+const unasked = (): Response => new Response(null, { status: 401 });
+/** A request's headers as one plain record, whichever form they were given in. */
+const plainHeaders = (given: HeadersInit | undefined): Record<string, string> => Object.fromEntries(new Headers(given).entries());
 const refusedZone = async (answer: Response): Promise<boolean> => ((await answer.clone().json().catch(() => undefined)) as { readonly error?: unknown } | undefined)?.error === "time_zone";
 
 /** A `/command` answer's JSON, read whole; one that cannot be read is empty. */
@@ -191,7 +240,7 @@ const LOT_KINDS: readonly LotKind[] = ["included", "top_up", "reward", "sign_up"
 const lotKind = (value: unknown): value is LotKind => LOT_KINDS.some((kind) => kind === value);
 const FREE_WHYS = ["trial_ended", "membership_ended"] as const;
 const STEPS: readonly SpanSpending["step"][] = ["minute", "five_minutes", "hour", "day", "month"];
-const SPEND_KINDS = ["model", "source", "box_time", "box_storage"] as const;
+const SPEND_KINDS = ["model", "source", "box_time", "box_storage", "box_egress"] as const;
 /** A read of 用量 or 账单 that breaks its shape is no answer: the page says it could not be read, never a figure it made up. */
 const unreadable = (path: string): Error => new Error(`${path} unreadable`);
 
@@ -225,7 +274,8 @@ export function readMembers(value: unknown): Members {
     members: value["members"].map((one: unknown): Member => {
       if (!record(one)) return fail();
       const id = typeof one["id"] === "string" ? one["id"] : fail(), name = word(one["name"]), email = word(one["email"]);
-      return { id, ...(name === undefined ? {} : { name }), ...(email === undefined ? {} : { email }), role: role(one["role"]), ...(one["you"] === true ? { you: true as const } : {}) };
+      const person = typeof one["person"] === "string" && PERSON.test(one["person"]) ? one["person"] : undefined;
+      return { id, ...(name === undefined ? {} : { name }), ...(email === undefined ? {} : { email }), role: role(one["role"]), ...(one["you"] === true ? { you: true as const } : {}), ...(one["owner"] === true ? { owner: true as const } : {}), ...(person === undefined ? {} : { person }) };
     }),
     invitations: value["invitations"].map((one: unknown): WaitingInvitation => {
       if (!record(one) || word(one["id"]) === undefined || word(one["email"]) === undefined || !count(one["expires"])) return fail();
@@ -253,20 +303,18 @@ export function readAccountMoney(value: unknown): AccountMoney {
   const { figure, model_figure: modelFigure, debt, blocks, lots, member, free, warning, renewal, next_period: next } = value;
   if (!count(figure) || !count(modelFigure) || !count(debt) || !record(blocks) || !count(blocks["given"]) || !count(blocks["paid"]) || !Array.isArray(lots)) throw fail;
   if (!record(warning) || !count(warning["below"]) || typeof warning["low"] !== "boolean" || typeof warning["model_low"] !== "boolean") throw fail;
-  const withTopUp = record(renewal) ? renewal["with_top_up"] : undefined;
-  if (withTopUp !== undefined && !(record(withTopUp) && count(withTopUp["takes"]) && count(withTopUp["short"]))) throw fail;
   // An organisation's renewal is sent without its price where the vendor gave none: the answer's other facts stand.
-  if (!record(renewal) || (renewal["price"] !== undefined && !count(renewal["price"])) || !count(renewal["takes"]) || !count(renewal["short"]) || !record(next) || !day(next["last_day"]) || !day(next["renews_on"])) throw fail;
+  if (!record(renewal) || (renewal["price"] !== undefined && !count(renewal["price"])) || !record(next) || !day(next["last_day"]) || !day(next["renews_on"])) throw fail;
   const read = lots.map(readMoneyLot);
   if (read.some((lot) => lot === undefined)) throw fail;
   if (member !== undefined && (!record(member) || !day(member["last_day"]) || !day(member["renews_on"]))) throw fail;
   const why = record(free) ? FREE_WHYS.find((one) => one === free["why"]) : undefined;
   return {
     state: value["state"] as AccountMoney["state"], figure, model_figure: modelFigure, debt, blocks: { given: blocks["given"], paid: blocks["paid"] }, lots: read as MoneyLot[],
-    ...(record(member) ? { member: { last_day: member["last_day"] as string, renews_on: member["renews_on"] as string, ...(typeof member["switch"] === "boolean" ? { switch: member["switch"] } : {}) } } : {}),
+    ...(record(member) ? { member: { last_day: member["last_day"] as string, renews_on: member["renews_on"] as string } } : {}),
     ...(record(free) ? { free: { ...(why === undefined ? {} : { why }), ...(day(free["ended_on"]) ? { ended_on: free["ended_on"] } : {}) } } : {}),
     warning: { below: warning["below"], low: warning["low"], model_low: warning["model_low"] },
-    renewal: { ...(count(renewal["price"]) ? { price: renewal["price"] } : {}), takes: renewal["takes"] as number, short: renewal["short"], ...(record(withTopUp) ? { with_top_up: { takes: withTopUp["takes"] as number, short: withTopUp["short"] as number } } : {}) },
+    renewal: count(renewal["price"]) ? { price: renewal["price"] } : {},
     next_period: { last_day: next["last_day"], renews_on: next["renews_on"] },
   };
 }
@@ -284,12 +332,16 @@ export function readSeats(value: unknown): Seats | undefined {
     ...(day(value["on"]) ? { on: value["on"] } : {}),
   };
 }
+/** Which board an ask names: the member's own, by naming none, or the organization's. */
+type BoardOn = { readonly board?: typeof ORGANIZATION_BOARD };
+const ON_OWN: BoardOn = Object.freeze({});
+const ON_ORGANIZATION: BoardOn = Object.freeze({ board: ORGANIZATION_BOARD });
 /** The organization `/me` names, where the session has one active. */
 const organizationOf = (value: unknown): { readonly organization?: Organization } => {
   if (!record(value) || word(value["id"]) === undefined) return {};
   const role = value["role"] === "admin" || value["role"] === "member" ? value["role"] : undefined;
   const seats = readSeats(value["seats"]);
-  return { organization: { id: value["id"] as string, ...(role === undefined ? {} : { role }), ...(word(value["name"]) === undefined ? {} : { name: value["name"] as string }), ...(seats === undefined ? {} : { seats }) } };
+  return { organization: { id: value["id"] as string, ...(role === undefined ? {} : { role }), ...(word(value["name"]) === undefined ? {} : { name: value["name"] as string }), ...(seats === undefined ? {} : { seats }), ...(typeof value["board"] === "string" && PERSON.test(value["board"]) ? { board: value["board"] } : {}), ...(value["owner"] === true ? { owner: true as const } : {}) } };
 };
 /** `/billing/subscription`: a status, and for a charge being tried again its next try, whole or not at all. */
 export function readSubscription(value: unknown): Subscription {
@@ -330,17 +382,20 @@ export function readReturned(value: unknown): Returned {
   if (credited === undefined) return { state };
   const kind = record(credited) ? (["membership", "top_up", "seats"] as const).find((one) => one === credited["kind"]) : undefined;
   if (state !== "paid" || !record(credited) || kind === undefined || !count(credited["amount"]) || !count(credited["debt_repaid"]) || credited["debt_repaid"] > credited["amount"]) throw unreadable("/billing/return");
-  return { state, credited: { kind, amount: credited["amount"], debt_repaid: credited["debt_repaid"] } };
+  const money = record(value) && value["money"] !== undefined ? readAccountMoney(value["money"]) : undefined;
+  return { state, credited: { kind, amount: credited["amount"], debt_repaid: credited["debt_repaid"] }, ...(money === undefined ? {} : { money }) };
 }
 export function readTerms(value: unknown): Terms {
   const fail = unreadable("/terms");
   if (!record(value) || !record(value["trial"])) throw fail;
-  const { units_per_dollar: perDollar, price, top_up_from: from, paid_months: months, trial, friends, reward, reward_window_days: window, promotion_last_day: last, seat_price: seat } = value as Record<string, unknown> & { trial: Record<string, unknown> };
+  const { units_per_dollar: perDollar, price, top_up_from: from, paid_months: months, trial, friends, reward, reward_window_days: window, promotion_last_day: last, seat_price: seat, seats } = value as Record<string, unknown> & { trial: Record<string, unknown> };
+  if (!record(seats) || ![seats["least"], seats["most"]].every(count)) throw fail;
   if (![perDollar, price, from, months, trial["direct"], trial["invited"], trial["days"], friends, reward, window].every(count) || (last !== undefined && !day(last)) || (seat !== undefined && !count(seat))) throw fail;
   return {
     units_per_dollar: perDollar as number, price: price as number, top_up_from: from as number, paid_months: months as number,
     trial: { direct: trial["direct"] as number, invited: trial["invited"] as number, days: trial["days"] as number },
     friends: friends as number, reward: reward as number, reward_window_days: window as number, ...(last === undefined ? {} : { promotion_last_day: last as string }), ...(seat === undefined ? {} : { seat_price: seat as number }),
+    seats: { least: seats["least"] as number, most: seats["most"] as number },
   };
 }
 
@@ -362,20 +417,30 @@ export function readInvitations(value: unknown): Invitations {
   return { ...(value["link"] === undefined ? {} : { link: value["link"] as string }), coupons };
 }
 
+/** A span named, or days picked as `span=range` with the first and last. */
+const spanQuery = (span: SpanAsk): string => (typeof span === "string" ? `span=${span}` : `span=range&from=${span.from}&to=${span.to}`);
+
 function readByKind(value: unknown): ByKind | undefined {
   if (!record(value)) return undefined;
-  const { model, source, box_time: boxTime, box_storage: boxStorage } = value;
-  return count(model) && count(source) && count(boxTime) && count(boxStorage) ? { model, source, box_time: boxTime, box_storage: boxStorage } : undefined;
+  const { model, source, box_time: boxTime, box_storage: boxStorage, box_egress: boxEgress } = value;
+  return count(model) && count(source) && count(boxTime) && count(boxStorage) && count(boxEgress) ? { model, source, box_time: boxTime, box_storage: boxStorage, box_egress: boxEgress } : undefined;
 }
 
 /** `/account/spending`, refused whole where a line or a bar breaks its shape: a chart missing a bar would read as a span that spent less. */
 /** How a bar names the part of the calendar it holds: under a day, its first instant with the offset it was read at; else its day or its month. */
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/u;
 const STAMPED: Readonly<Record<SpanSpending["step"], RegExp>> = { minute: INSTANT, five_minutes: INSTANT, hour: INSTANT, day: /^\d{4}-\d{2}-\d{2}$/u, month: /^\d{4}-\d{2}$/u };
+/** `people` as the platform writes it, each a member's id and amount, the computer's without an id; anything else is not read. */
+function readPeople(value: unknown): People | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const read = value.map((one: unknown) => (record(one) && count(one["units"]) && (one["person"] === undefined || typeof one["person"] === "string")
+    ? { ...(typeof one["person"] === "string" ? { person: one["person"] } : {}), units: one["units"] as number } : undefined));
+  return read.some((one) => one === undefined) ? undefined : read as People;
+}
 export function readSpanSpending(value: unknown): SpanSpending {
   const fail = unreadable("/account/spending");
   if (!record(value)) throw fail;
-  const span = [...SPANS_NOW, ...SPANS_CALENDAR].find((one) => one === value["span"]);
+  const span = [...SPANS_NOW, ...SPANS_CALENDAR, "range" as const].find((one) => one === value["span"]);
   const step = STEPS.find((one) => one === value["step"]);
   const kinds = readByKind(value["kinds"]);
   const { first_day: first, last_day: last, from, to, total, lines, other, bars } = value;
@@ -390,12 +455,15 @@ export function readSpanSpending(value: unknown): SpanSpending {
     if (!record(bar) || typeof bar["at"] !== "string" || !STAMPED[step].test(bar["at"]) || !count(bar["total"]) || !Array.isArray(bar["lines"])) return undefined;
     const barKinds = readByKind(bar["kinds"]);
     const parts = bar["lines"].map((part: unknown) => (record(part) && count(part["line"]) && Number.isInteger(part["line"]) && part["line"] >= 0 && part["line"] < lines.length && count(part["units"]) ? { line: part["line"], units: part["units"] } : undefined));
-    return barKinds === undefined || parts.some((part) => part === undefined) ? undefined : { at: bar["at"], total: bar["total"], kinds: barKinds, lines: parts as { line: number; units: number }[] };
+    const people = readPeople(bar["people"]);
+    return barKinds === undefined || parts.some((part) => part === undefined) ? undefined : { at: bar["at"], total: bar["total"], kinds: barKinds, lines: parts as { line: number; units: number }[], ...(people === undefined ? {} : { people }) };
   });
   if (readBars.some((bar) => bar === undefined)) throw fail;
+  const people = readPeople(value["people"]);
   return {
     span, step, first_day: first, last_day: last, ...(clock(from) && clock(to) ? { from, to } : {}), total, kinds,
     lines: readLines as SpanSpending["lines"], ...(record(other) ? { other: { from: other["from"] as number, units: other["units"] as number } } : {}), bars: readBars as SpanSpending["bars"],
+    ...(people === undefined ? {} : { people }),
   };
 }
 
@@ -571,13 +639,21 @@ const onSinceOf = (value: unknown): { readonly onSince?: number } => {
   return Number.isFinite(at) ? { onSince: at } : {};
 };
 /** The computer's parts as `/me` says them: each figure a whole number in its range, else that figure is none. */
+/** How the storage is set, where `/me` says all of it; a part missing leaves the whole out, as the platform leaves it out unread. */
+const storageSetOf = (said: Readonly<Record<string, unknown>>): { readonly storageSet?: StorageSet } => {
+  const gb = (key: string): number | undefined => { const n = said[key]; return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined; };
+  const [ceilingGb, ceilingLeastGb, growsAt, stepGb, mostGb, gbMonthUnits] = ["storage_ceiling_gb", "storage_ceiling_least_gb", "storage_grows_at_pct", "storage_step_gb", "storage_most_gb", "storage_gb_month_units"].map(gb);
+  const maySet = said["storage_may_set"];
+  if (ceilingGb === undefined || ceilingLeastGb === undefined || growsAt === undefined || stepGb === undefined || mostGb === undefined || typeof maySet !== "boolean") return {};
+  return { storageSet: { ceilingGb, ceilingLeastGb, growsAt, stepGb, mostGb, ...(gbMonthUnits === undefined ? {} : { gbMonthUnits }), maySet } };
+};
 const partsOf = (value: unknown): { readonly parts?: Parts } => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   const said = value as Readonly<Record<string, unknown>>;
   const share = (figure: unknown): figure is number => typeof figure === "number" && Number.isInteger(figure) && figure >= 0 && figure <= 100;
   const size = said["storage_gb"];
   const parts: Parts = { ...(share(said["cpu_pct"]) ? { cpu: said["cpu_pct"] } : {}), ...(share(said["ram_pct"]) ? { memory: said["ram_pct"] } : {}),
-    ...(typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? { storageGb: size } : {}), ...(share(said["storage_pct"]) ? { storage: said["storage_pct"] } : {}) };
+    ...(typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? { storageGb: size } : {}), ...(share(said["storage_pct"]) ? { storage: said["storage_pct"] } : {}), ...storageSetOf(said) };
   return Object.keys(parts).length === 0 ? {} : { parts };
 };
 /** A size as the platform names it, else none. */
@@ -588,14 +664,16 @@ const sizeOf = (value: unknown): Size | undefined => {
     ? { kind, cpus: cpus as number, memoryMb: memoryMb as number } : undefined;
 };
 const unitsOf = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
-/** The computer's size and the sizes on offer, as `/me` says them. */
-const sizesOf = (body: Readonly<Record<string, unknown>>): { readonly size?: Size; readonly sizes?: readonly Offered[] } => {
+const ratesOf = (value: unknown): BoxRates | undefined => { try { return value === undefined ? undefined : readBoxRates(JSON.stringify(value)); } catch { return undefined; } };
+/** The computer's size and the sizes on offer, as `/me` says them, with the rates any other size is priced by. */
+const sizesOf = (body: Readonly<Record<string, unknown>>): { readonly size?: Size; readonly sizes?: readonly Offered[]; readonly rates?: BoxRates } => {
   const size = sizeOf(body["box_size"]);
   const offered = Array.isArray(body["box_sizes"]) ? body["box_sizes"].flatMap((one): Offered[] => {
     const shape = sizeOf(one), hourUnits = record(one) ? unitsOf(one["hour_units"]) : undefined;
     return shape === undefined || hourUnits === undefined ? [] : [{ ...shape, hourUnits }];
   }) : undefined;
-  return { ...(size === undefined ? {} : { size }), ...(offered === undefined ? {} : { sizes: offered }) };
+  const rates = ratesOf(body["box_rates"]);
+  return { ...(size === undefined ? {} : { size }), ...(offered === undefined ? {} : { sizes: offered }), ...(rates === undefined ? {} : { rates }) };
 };
 const usageShare = (figure: unknown): figure is number => typeof figure === "number" && Number.isFinite(figure) && figure >= 0 && figure <= 100;
 /** `/computer/usage` as the page draws it; throws where the answer is not one. */
@@ -659,7 +737,7 @@ function readList(body: Readonly<Record<string, unknown>> & { readonly packages:
  */
 
 /** The reads that sum or date, asked in the seller's zone; a route's trip is the route's, whatever zone it was asked in. */
-const ZONED: ReadonlySet<string> = new Set(["/me", "/sources", "/account/money", "/account/spending", "/account/record", "/billing/subscription", "/billing/payments", "/terms", "/invitations"]);
+const ZONED: ReadonlySet<string> = new Set(["/me", "/sources", "/account/money", "/account/spending", "/account/record", "/billing/subscription", "/billing/payments", "/billing/return", "/terms", "/invitations"]);
 const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const names = (value: unknown): value is string[] => Array.isArray(value) && value.every((name) => typeof name === "string");
@@ -700,18 +778,60 @@ export class PlatformBackend implements Backend {
    * relay has it; a message whose answer the page did not wait for is not carried, since it may have arrived. Where the vendor still holds a
    * session, the 401 is that route's refusal, and the read's.
    */
+  /**
+   * The account the page drew: an organization's id, `null` for the person's own account, as the app sets it where it draws one (`draw`);
+   * none before, when a token is asked for the account the SDK holds. Each token is asked for it, whatever another tab switched the
+   * session to since.
+   */
+  #drawn: string | null | undefined;
+  draw(organization: string | null): void { this.#drawn = organization; }
+  /**
+   * The token port asking for the drawn account. An ask refused sends nothing; `/me` alone, the page's read of where it stands, is
+   * asked again with none, and the app draws what it names by its own path.
+   */
+  #token(mine = false): (() => Promise<unknown> | undefined) | undefined {
+    const token = this.ports.token;
+    if (token === undefined) return undefined;
+    return () => {
+      const drawn = this.#drawn;
+      const asking = token(drawn);
+      if (!mine || typeof drawn !== "string" || asking === undefined) return asking;
+      return Promise.resolve(asking).catch(() => token(null));
+    };
+  }
+
   async #call(path: string, init: RequestInit = {}, renewable = true, carrying?: () => string | undefined): Promise<Response> {
-    const send = (to: string): Promise<Response> => this.ports.fetch(to, { ...init, credentials: "same-origin", cache: "no-store", redirect: init.redirect ?? "error" });
-    // Each fetch on a route the page may renew asks the vendor first, the UTC fallback's too, and waits only on a promise: with no vendor
-    // standing at the call, the request goes in the same tick, as it always did; a call that throws, rejects or answers nothing leaves the
-    // request as it was.
-    const token = renewable ? this.ports.token : undefined;
-    const ask = (to: string): Promise<Response> => { const waiting = asked(token); return waiting === undefined ? send(to) : waiting.then(() => send(to)); };
+    // The token the tab's own SDK answers names the account this tab is in; the cookie is one for the whole browser and names whichever
+    // tab wrote it last, so a request that asks for a token goes only with one, and without one it is not sent.
+    const send = (to: string, bearer?: string): Promise<Response> => {
+      const headers = bearer !== undefined ? { ...plainHeaders(init.headers), authorization: `Bearer ${bearer}` } : init.headers;
+      return this.ports.fetch(to, { ...init, ...(headers === undefined ? {} : { headers }), credentials: "same-origin", cache: "no-store", redirect: init.redirect ?? "error" });
+    };
+    // Each fetch on a route the page may renew asks the vendor first, the UTC fallback's too: the token port waits for the session script
+    // and its SDK's load, so a page's first requests carry the tab's token too. Where it settles with none, the SDK loaded and holds no
+    // session, the request is not sent and is read as a 401, the door. Where the token could not be had it is not sent either, and the
+    // call fails as a request with no answer does, so each page draws its failed read. A port that answers nothing at once is no identity
+    // port, and the request goes as it was.
+    const token = renewable ? this.#token(path === "/me") : undefined;
+    const ask = (to: string): Promise<Response> => { const waiting = asked(token); return waiting === undefined ? send(to) : waiting.then((bearer) => (bearer === undefined ? unasked() : send(to, bearer))); };
     const zone = ZONED.has(path.split("?")[0]!) ? (this.ports.zone ?? browserZone)() : undefined;
     const zoned = (name: string): string => `${path}${path.includes("?") ? "&" : "?"}tz=${encodeURIComponent(name)}`;
     let answer = await ask(zone === undefined ? path : zoned(zone));
     // A zone the platform's runtime cannot read is asked once more in UTC, the charter's fixed zone for times, and that answer is the read's.
     if (zone !== undefined && zone !== "UTC" && answer.status === 400 && await refusedZone(answer)) { await drop(answer); answer = await ask(zoned("UTC")); this.#inUtc.add(answer); }
+    // Whatever asked, a session of a deleted organization, or of one the person was removed from, goes to the person's own account, as a
+    // switch to it does; nothing is asked again, and this page waits to be left.
+    if (answer.status === 410) {
+      const said: unknown = await answer.clone().json().catch(() => undefined);
+      // A deletion's answer names the organization, and the member's own page says it once, by its own line (app.ts, ENDED_KEY); a
+      // removal is said by their own account's /me.
+      if (record(said) && (said["error"] === "organization_deleted" || said["error"] === "organization_left")) {
+        await drop(answer);
+        if (typeof said["name"] === "string") { try { sessionStorage.setItem("cmx-organization-ended", said["name"]); } catch { /* nothing is said */ } }
+        await this.use(null);
+        return await new Promise<never>(() => {});
+      }
+    }
     if (!renewable || answer.status !== 401 || this.ports.session === undefined || this.ports.session()) return answer;
     await drop(answer);
     // A message waiting on an open the platform refused so is carried as one whose own command was refused: neither reached the relay.
@@ -769,13 +889,15 @@ export class PlatformBackend implements Backend {
     const account = record(body["account"]) ? body["account"] : {};
     this.#billing = body["billing"] === true;
     return {
-      kind: "signed_in", account: word(account["id"]) ?? "", email: word(account["email"]), name: word(account["name"]), ...(account["public_mailbox"] === true ? { publicMailbox: true as const } : {}), ...(typeof account["terms"] === "boolean" ? { terms: account["terms"] } : {}), ...(account["guide_closed"] === true ? { guideClosed: true as const } : {}),
+      kind: "signed_in", account: word(account["id"]) ?? "", email: word(account["email"]), name: word(account["name"]), ...(typeof account["created_at"] === "number" ? { madeAt: account["created_at"] } : {}), ...(account["public_mailbox"] === true ? { publicMailbox: true as const } : {}), ...(typeof account["terms"] === "boolean" ? { terms: account["terms"] } : {}), ...(account["guide_closed"] === true ? { guideClosed: true as const } : {}),
       box: state === "provisioned" ? "provisioned" : "pending", machine: readMachine(body["box"]["machine"]), ...(body["box"]["newer"] === true ? { newer: true } : {}), ...onSinceOf(body["box"]["on_since"]), ...partsOf(body["box"]["parts"]),
       ...(typeof body["box_hour_units"] === "number" && Number.isFinite(body["box_hour_units"]) && body["box_hour_units"] >= 0 ? { hourUnits: body["box_hour_units"] } : {}), balance: readBalance(body["balance"]),
       money: dollars(body["units_per_dollar"]), spending: readMonth(body["month"]), ...sizesOf(body),
       ...(Array.isArray(body["held_messages"]) ? { held: body["held_messages"].flatMap((one) => readHeld(one) ?? []) } : {}),
       ...organizationOf(body["organization"]),
       ...invitedOf(body["invited"], body["invitation_link"]),
+      ...(word(body["removed_from"]) === undefined ? {} : { removedFrom: body["removed_from"] as string }),
+      ...(typeof body["board_shown"] === "boolean" ? { boardShown: body["board_shown"] } : {}),
     };
   }
 
@@ -827,40 +949,50 @@ export class PlatformBackend implements Backend {
     if (!answer.ok && !(answer.status === 409 && body["error"] === "gone")) throw new Error(`cancel answered ${answer.status}`);
   }
 
-  async restart(): Promise<"restarted" | "busy"> {
-    const answer = await this.#post({ box: "restart", tz: (this.ports.zone ?? browserZone)() });
-    const body = answer.ok ? (await drop(answer), {}) : await answerBody(answer);
-    if (answer.status === 409 && body["error"] === "busy") return "busy";
-    if (!answer.ok) throw new Error(`restart answered ${answer.status}`);
-    return "restarted";
+  async restart(size?: Size): Promise<Size | undefined> {
+    const answer = await this.#post({ box: "restart", tz: (this.ports.zone ?? browserZone)(), ...(size === undefined ? {} : { size: { cpu_kind: size.kind, cpus: size.cpus, memory_mb: size.memoryMb } }) });
+    if (!answer.ok) { await drop(answer); throw new Error(`restart answered ${answer.status}`); }
+    return sizeOf((await answerBody(answer))["size_unfit"]);
   }
 
-  async close(): Promise<"closed" | "busy" | "unanswered"> {
+  async close(): Promise<"closed" | "unanswered"> {
     const answer = await this.#post({ box: "close" }).catch(() => undefined);
     if (answer === undefined) return "unanswered";
     const body = answer.ok ? (await drop(answer), {}) : await answerBody(answer);
-    if (answer.status === 409 && body["error"] === "busy") return "busy";
-    if (answer.status === 502 && body["error"] === "box_unreachable") return "unanswered";
+    // `box_closing` is an earlier press's close, still under way.
+    if ((answer.status === 502 && body["error"] === "box_unreachable") || (answer.status === 409 && body["error"] === "box_closing")) return "unanswered";
     if (!answer.ok) throw new Error(`close answered ${answer.status}`);
     return "closed";
   }
 
   /** A connection of its own every time: the browser's own reconnect would send the last entry's id and never `<epoch>:0`, which only the page knows. */
   stream(since: string | undefined, listener: (event: StreamEvent) => void, broken: () => void): () => void {
-    const source = this.ports.eventSource(since === undefined ? "/stream" : `/stream?since=${encodeURIComponent(since)}`);
+    const url = since === undefined ? "/stream" : `/stream?since=${encodeURIComponent(since)}`;
     let over = false;
-    const close = (): void => { over = true; source.close(); };
-    for (const name of FRAMES) {
-      source.addEventListener(name, (event) => {
-        if (over) return;
-        // A new life's pi is another pi: a models read shared from before it answers for the last one, so the next caller asks anew.
-        if (name === "life") this.#modelsReading = undefined;
-        // The browser keeps the last id it was sent for every later event; only an entry's own id, or a batch's, is a place to resume from.
-        listener({ event: name, data: parse(event.data), ...((name === "entry" || name === "entries") && event.lastEventId !== "" ? { id: event.lastEventId } : {}) });
-      });
-    }
-    source.addEventListener("end", (event) => { if (over) return; close(); listener({ event: "end", data: parse(event.data) }); });
-    source.onerror = () => { if (over) return; close(); broken(); };
+    let source: EventSourceLike | undefined;
+    const close = (): void => { over = true; source?.close(); };
+    const open = (bearer?: string): void => {
+      const opened = this.ports.eventSource(url, bearer);
+      source = opened;
+      for (const name of FRAMES) {
+        opened.addEventListener(name, (event) => {
+          if (over) return;
+          // A new life's pi is another pi: a models read shared from before it answers for the last one, so the next caller asks anew.
+          if (name === "life") this.#modelsReading = undefined;
+          // Only an entry's own id, or a batch's, is a place to resume from.
+          listener({ event: name, data: parse(event.data), ...((name === "entry" || name === "entries") && event.lastEventId !== "" ? { id: event.lastEventId } : {}) });
+        });
+      }
+      opened.addEventListener("end", (event) => { if (over) return; close(); listener({ event: "end", data: parse(event.data) }); });
+      opened.onerror = () => { if (over) return; close(); broken(); };
+    };
+    // The stream asks as the tab's own token names it, by the rule every other call keeps, asked anew at each connection: with none, or
+    // none to be had, it is not opened and ends as a broken one does, whose road reads the account. A port that answers nothing at once is
+    // no identity port.
+    const waiting = asked(this.#token());
+    const unopened = (): void => { if (over) return; close(); broken(); };
+    if (waiting === undefined) open();
+    else void waiting.then((bearer) => { if (over) return; if (bearer === undefined) unopened(); else open(bearer); }, unopened);
     return close;
   }
 
@@ -925,7 +1057,7 @@ export class PlatformBackend implements Backend {
       const own = providers?.find((one) => one.id === model.provider && (one.own_key || one.signed_in));
       return own === undefined ? model : { ...model, via: own.name, own: heldAs(own) };
     });
-    return { current: models.current, available, ...fallback, ...thinking };
+    return { current: models.current, available, ...fallback, ...thinking, ...(models.follows === true ? { follows: true as const } : {}) };
   }
 
   #held(): Promise<Presence | undefined> {
@@ -1015,21 +1147,47 @@ export class PlatformBackend implements Backend {
     });
   }
 
-  async board(before?: string, tab?: string): Promise<BoardRead> {
-    const answer = await this.#call(`/board?${new URLSearchParams({ ...(tab === undefined ? {} : { tab }), ...(before === undefined ? {} : { before }) })}`);
+  board(before?: string, tab?: string): Promise<BoardRead> { return this.#board(ON_OWN, before, tab); }
+  boardNamed(tab: string | undefined, files: readonly string[]): Promise<BoardRead> { return this.#board(ON_OWN, undefined, tab, files); }
+
+  /** The organization's board: each ask the member's own board's, naming the organization's (`parts/cx-board.md` §3). */
+  readonly organizationBoard: OrganizationBoard = Object.freeze({
+    board: (before?: string, tab?: string) => this.#board(ON_ORGANIZATION, before, tab),
+    boardPage: (tab: string) => this.#boardPage(ON_ORGANIZATION, tab),
+    boardFiles: (tab: string) => this.#boardFiles(ON_ORGANIZATION, tab),
+    boardFile: (tab: string, file: string) => this.#boardFile(ON_ORGANIZATION, tab, file),
+    boardWrite: (tab: string, file: string, text: string, at?: number) => this.#boardWrite(ON_ORGANIZATION, tab, file, text, at),
+    boardCommand: (tab: string, by: string, name: string, text: string, person?: string) => this.#boardCommand(ON_ORGANIZATION, tab, by, name, text, person),
+    boardCount: (tab: string, n: number, words: string | undefined) => this.#boardCount(ON_ORGANIZATION, tab, n, words),
+  });
+
+  async #board(on: BoardOn, before?: string, tab?: string, files?: readonly string[]): Promise<BoardRead> {
+    const answer = await this.#call(`/board?${new URLSearchParams({ ...on, ...(tab === undefined ? {} : { tab }), ...(before === undefined ? {} : { before }), ...(files === undefined ? {} : { files: JSON.stringify(files) }) })}`);
     if (!answer.ok) { await drop(answer); throw new Error(`/board answered ${answer.status}`); }
     const body = await answer.json() as unknown;
     const part = record(body) && body["shown"] === true ? readBoardPart(body) : undefined;
     if (!record(body) || typeof body["shown"] !== "boolean" || (body["shown"] && part === undefined)) throw unreadable("/board");
     const tabOf = typeof body["tab"] === "string" && BOARD_TAB.test(body["tab"]) ? body["tab"] : undefined;
+    const counts = record(body["counts"]) ? Object.fromEntries(Object.entries(body["counts"]).flatMap(([tab, one]) => (BOARD_TAB.test(tab) && record(one) && Number.isSafeInteger(one["n"]) && (one["n"] as number) > 0 ? [[tab, { n: one["n"] as number, ...(typeof one["words"] === "string" && one["words"] !== "" ? { words: one["words"] } : {}) }]] : []))) : undefined;
     const pages = Array.isArray(body["pages"]) ? body["pages"].flatMap((one) => { const by = record(one) && typeof one["tab"] === "string" && BOARD_TAB.test(one["tab"]) ? readPageMaker(one["by"]) : undefined; const name = by === undefined ? undefined : readBoardLabel((one as Record<string, unknown>)["name"]); return by === undefined ? [] : [{ tab: (one as Record<string, unknown>)["tab"] as string, by, ...(name === undefined ? {} : { name }) }]; }) : undefined;
-    return { shown: body["shown"], ...(tabOf === undefined ? {} : { tab: tabOf }), ...(part?.tabs === undefined ? {} : { tabs: part.tabs }), ...(pages === undefined ? {} : { pages }), entries: part?.entries ?? [], ...(part?.next === undefined ? {} : { next: part.next }), ...(typeof body["kept_at"] === "number" ? { keptAt: body["kept_at"] } : {}) };
+    return { shown: body["shown"], ...(tabOf === undefined ? {} : { tab: tabOf }), ...(part?.tabs === undefined ? {} : { tabs: part.tabs }), ...(pages === undefined ? {} : { pages }), entries: part?.entries ?? [], ...(part?.next === undefined ? {} : { next: part.next }), ...(typeof body["kept_at"] === "number" ? { keptAt: body["kept_at"] } : {}), ...(counts === undefined ? {} : { counts }), ...(typeof body["root"] === "string" && body["root"].startsWith(`${BOARD_ROOT}/`) && PERSON.test(body["root"].slice(BOARD_ROOT.length + 1)) ? { root: body["root"] } : {}) };
   }
 
   get pagesOrigin(): string | undefined { return this.ports.pagesOrigin; }
+  get filmOrigin(): string | undefined { return this.ports.pagesOrigin; }
 
-  async boardPage(tab: string): Promise<BoardPageRead> {
-    const answer = await this.#call(`/board/page?${new URLSearchParams({ tab })}`);
+  async film(name: string, version: string): Promise<string> {
+    const answer = await this.#call(`/plugins/film?${new URLSearchParams({ name, version })}`);
+    if (!answer.ok) { await drop(answer); throw new Error(`/plugins/film answered ${answer.status}`); }
+    const body: unknown = await answer.json().catch(() => undefined);
+    if (!record(body) || typeof body["html"] !== "string") throw unreadable("/plugins/film");
+    return body["html"];
+  }
+
+  boardPage(tab: string): Promise<BoardPageRead> { return this.#boardPage(ON_OWN, tab); }
+
+  async #boardPage(on: BoardOn, tab: string): Promise<BoardPageRead> {
+    const answer = await this.#call(`/board/page?${new URLSearchParams({ ...on, tab })}`);
     if (!answer.ok) { await drop(answer); throw new Error(`/board/page answered ${answer.status}`); }
     // The page's head line, then the page as written (`parts/cx-board.md` §3); an answer cut short breaks the read, and the page did not load.
     const text = await answer.text();
@@ -1038,8 +1196,10 @@ export class PlatformBackend implements Backend {
     try { head = at === -1 ? undefined : JSON.parse(text.slice(0, at)); } catch { head = undefined; }
     const by = record(head) ? readPageMaker(head["by"]) : undefined;
     const kit = record(head) ? head["kit"] : undefined;
-    if (by === undefined || (kit !== undefined && (!record(kit) || typeof kit["css"] !== "string" || typeof kit["js"] !== "string"))) throw unreadable("/board/page");
-    return { html: text.slice(at + 1), by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }) };
+    const reaches = record(head) ? readReaches(head["reaches"]) : undefined;
+    const parts = record(head) ? readParts(head["parts"]) : undefined;
+    if (by === undefined || reaches === null || parts === null || (kit !== undefined && (!record(kit) || typeof kit["css"] !== "string" || typeof kit["js"] !== "string"))) throw unreadable("/board/page");
+    return { html: text.slice(at + 1), by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }), ...(reaches === undefined ? {} : { reaches }), ...(parts === undefined ? {} : { parts }) };
   }
 
   async boardOpen(path: string, from: OpenedFrom, bytes: boolean): Promise<OpenRead> {
@@ -1086,15 +1246,19 @@ export class PlatformBackend implements Backend {
     return files;
   }
 
-  async boardFiles(tab: string): Promise<readonly BoardFileRow[]> {
-    const body = await this.#boardAsk(await this.#call(`/board/files?${new URLSearchParams({ tab })}`));
+  boardFiles(tab: string): Promise<readonly BoardFileRow[]> { return this.#boardFiles(ON_OWN, tab); }
+
+  async #boardFiles(on: BoardOn, tab: string): Promise<readonly BoardFileRow[]> {
+    const body = await this.#boardAsk(await this.#call(`/board/files?${new URLSearchParams({ ...on, tab })}`));
     const files = readBoardFiles(body);
     if (files === undefined) throw new BoardRefused("unreadable");
     return files;
   }
 
-  async boardFile(tab: string, file: string): Promise<string> {
-    const answer = await this.#call(`/board/file?${new URLSearchParams({ tab, file })}`);
+  boardFile(tab: string, file: string): Promise<string> { return this.#boardFile(ON_OWN, tab, file); }
+
+  async #boardFile(on: BoardOn, tab: string, file: string): Promise<string> {
+    const answer = await this.#call(`/board/file?${new URLSearchParams({ ...on, tab, file })}`);
     if (!answer.ok) await this.#boardAsk(answer);
     // A head line, then the file's words as written (`parts/cx-board.md` §3); an answer cut short breaks the read.
     const text = await answer.text().catch(() => undefined);
@@ -1103,10 +1267,32 @@ export class PlatformBackend implements Backend {
     return text.slice(at + 1);
   }
 
-  async boardWrite(tab: string, file: string, text: string): Promise<{ readonly modified: number; readonly size: number }> {
-    const body = await this.#boardAsk(await this.#call("/board/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, file, text }) }));
+  boardWrite(tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }> { return this.#boardWrite(ON_OWN, tab, file, text, at); }
+
+  async #boardWrite(on: BoardOn, tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }> {
+    const body = await this.#boardAsk(await this.#call("/board/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...on, tab, file, text, ...(at === undefined ? {} : { at }) }) }));
     if (!record(body) || typeof body["modified"] !== "number" || typeof body["size"] !== "number") throw new BoardRefused("unreadable");
     return { modified: body["modified"], size: body["size"] };
+  }
+
+  boardCommand(tab: string, by: string, name: string, text: string, person?: string): Promise<void> { return this.#boardCommand(ON_OWN, tab, by, name, text, person); }
+
+  boardCount(tab: string, n: number, words: string | undefined): Promise<void> { return this.#boardCount(ON_OWN, tab, n, words); }
+
+  async #boardCount(on: BoardOn, tab: string, n: number, words: string | undefined): Promise<void> {
+    await this.#boardAsk(await this.#call("/board/count", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...on, tab, n, ...(words === undefined ? {} : { words }) }) }));
+  }
+
+  async #boardCommand(on: BoardOn, tab: string, by: string, name: string, text: string, person?: string): Promise<void> {
+    const answer = await this.#call("/board/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...on, tab, by, name, text, ...(person === undefined ? {} : { person }) }) });
+    if (!answer.ok) {
+      const body = await answer.clone().json().catch(() => undefined) as unknown;
+      if (record(body) && body["error"] === "command_error" && typeof body["words"] === "string") throw new BoardRefused(`command_error: ${body["words"]}`);
+      // A platform from before the route answers it as no route at all: the opening is not there, as on an older box.
+      if (record(body) && body["error"] === "unknown_route") throw new BoardRefused("unavailable");
+    }
+    const body = await this.#boardAsk(answer);
+    if (!record(body) || body["handled"] !== true) throw new BoardRefused("unreadable");
   }
 
   async boardTab(ask: BoardTabAsk): Promise<void> {
@@ -1118,7 +1304,8 @@ export class PlatformBackend implements Backend {
     const body = await answer.json().catch(() => undefined) as unknown;
     if (answer.ok) return body;
     const now = record(body) && Number.isSafeInteger(body["n"]) && typeof body["newest"] === "number" ? { n: body["n"] as number, newest: body["newest"] } : undefined;
-    throw new BoardRefused(record(body) && typeof body["error"] === "string" ? body["error"] : `status_${answer.status}`, now);
+    const present = record(body) && body["error"] === "moved" && typeof body["modified"] === "number" ? { modified: body["modified"], ...(typeof body["text"] === "string" ? { text: body["text"] } : {}) } : undefined;
+    throw new BoardRefused(record(body) && typeof body["error"] === "string" ? body["error"] : `status_${answer.status}`, now, present);
   }
 
   search(epoch: string, words: string, before?: string): Promise<ListPart<FoundRow>> {
@@ -1277,7 +1464,11 @@ export class PlatformBackend implements Backend {
     const field = body["comchatx"];
     return { ...listed, version: body["version"], readme: body["readme"], readme_cut: body["readme_cut"], ours: body["ours"], ...repositoryAt(repository), ...(record(field) ? { comchatx: field } : {}), shipped: readShipped(body["shipped"]), uses: usesOf(body["uses"]) };
   }
-  async accounts(): Promise<readonly Account[]> { return (await this.#held())?.accounts ?? []; }
+  async accounts(): Promise<readonly Account[]> {
+    const held = await this.#held();
+    if (held === undefined) throw new Error("providers unavailable");
+    return held.accounts;
+  }
   /** The platform runs the sign-in and answers with its steps as a stream, which ends with how the sign-in ended; one that ends unsaid did not sign in. */
   async signIn(account: string, steps?: SignInPorts): Promise<void> {
     const cancelled = (): boolean => steps?.signal?.aborted === true;
@@ -1292,7 +1483,7 @@ export class PlatformBackend implements Backend {
     }
     let end: SignInEnd | undefined;
     try {
-      for await (const data of eventData(answer.body)) {
+      for await (const { data } of frames(answer.body)) {
         let frame: unknown;
         try { frame = JSON.parse(data); } catch { continue; }
         const read = readSignInFrame(frame);
@@ -1349,7 +1540,9 @@ export class PlatformBackend implements Backend {
     const said = await answer.json().catch(() => undefined) as unknown;
     if (answer.ok && record(said) && (said["state"] === "taken" || said["state"] === "handed")) return said["state"];
     const code = record(said) ? said["error"] : undefined;
-    throw new Error(code === refused || code === "computer_off" ? code : `${path} answered ${answer.status}`);
+    // A refusal carries the computer's own words where it gave some, for the page to quote as given.
+    const detail = code === refused && record(said) && typeof said["detail"] === "string" && said["detail"].trim() !== "" ? said["detail"] : undefined;
+    throw Object.assign(new Error(code === refused || code === "computer_off" ? code : `${path} answered ${answer.status}`), detail === undefined ? {} : { detail });
   }
   async ruleSeen(): Promise<boolean> { return (await this.#choices())?.seen?.[RULE_SEEN] !== undefined; }
   async seeRule(): Promise<void> {
@@ -1377,19 +1570,24 @@ export class PlatformBackend implements Backend {
   #ours: Promise<Catalogue> | undefined;
   /** The last answer that was not whole, which a read that fails while no whole answer is kept does not take away. */
   #oursKnown: Catalogue | undefined;
+  /** When the kept answer came in not whole or failed with no whole one before it, so that it is kept a while before the next read. */
+  #oursShortAt: number | undefined;
   /**
    * The catalogue with ours as npm holds them, read once a page while the platform's answer is whole, and again when asked `again`: the
    * platform keeps npm's read, so a page asks it only then. A read that fails or is not whole stands for the whole answer kept before it,
    * and nothing asks again until the next `again`. With no whole answer kept, one not whole is drawn as `partial`; where it could not be
-   * read, the last answer stands, else none of ours as `failed`; the console says why; and the next ask reads again.
+   * read, the last answer stands, else none of ours as `failed`; the console says why; and that answer is kept for `OURS_SHORT_MS`, so
+   * the page's own loads, every few seconds while the computer is set up or a queue waits, ask again only past it or on `again`.
    */
   catalogue(again = false): Promise<Catalogue> {
-    if (!again && this.#ours !== undefined) return this.#ours;
+    const short = this.#oursShortAt !== undefined && this.#now() - this.#oursShortAt >= OURS_SHORT_MS;
+    if (!again && !short && this.#ours !== undefined) return this.#ours;
     const before = this.#ours;
+    this.#oursShortAt = undefined;
     const instead = async (own: () => Catalogue): Promise<Catalogue> => {
       const kept = await before?.catch(() => undefined);
       if (kept !== undefined && kept.oursRead === undefined) return kept;
-      this.#ours = undefined;
+      if (this.#ours === mine) this.#oursShortAt = this.#now();
       return own();
     };
     const read = Promise.all([this.#call("/plugins/ours").then(async (answer) => {
@@ -1397,11 +1595,12 @@ export class PlatformBackend implements Backend {
       if (!record(body) || !Array.isArray(body["packages"])) throw unreadable("/plugins/ours");
       return { ours: body["packages"].flatMap((one) => readOurs(one) ?? []), whole: body["whole"] !== false };
     }), this.#official()]).then(([{ ours, whole }, official]) => ({ catalogue: catalogueWith(ours, official), whole }));
-    this.#ours = read.then(({ catalogue, whole }) => (whole ? catalogue : instead(() => (this.#oursKnown = { ...catalogue, oursRead: "partial" }))), (error: unknown) => {
+    const mine = read.then(({ catalogue, whole }) => (whole ? catalogue : instead(() => (this.#oursKnown = { ...catalogue, oursRead: "partial" }))), (error: unknown) => {
       console.warn("Plugins: ours could not be read:", error);
       return instead(() => this.#oursKnown ?? { ...catalogueWith([]), oursRead: "failed" });
     });
-    return this.#ours;
+    this.#ours = mine;
+    return mine;
   }
   /**
    * The official bundles as the platform serves them, in its order; where it does not answer, or answers what cannot be read, the code's
@@ -1556,10 +1755,14 @@ export class PlatformBackend implements Backend {
     const [{ available }, choices] = await Promise.all([this.models(), this.#choices()]);
     const plugins = choices?.plugins ?? {};
     const sold: Record<string, Model[]> = Object.fromEntries(Object.keys(plugins).map((card) => [card, []]));
+    // Each row carries the price the balance serves its model at, whatever way reaches it now: the member's price, where `/me` names one.
+    const served = (card: string, model: Model): Model["price"] | undefined =>
+      (this.#served ?? []).find((one) => makerOf(one.provider, one.id) === card && plainName(one.name ?? one.id) === plainName(model.name))?.price;
     for (const model of available) {
       const card = makerOf(model.provider, model.id);
       const way = wayOfModel(model);
-      if (card !== undefined && way !== undefined && plugins[card] !== undefined && waysOn(plugins[card], card).includes(way)) sold[card]!.push(model);
+      const price = card === undefined || model.price !== undefined ? undefined : served(card, model);
+      if (card !== undefined && way !== undefined && plugins[card] !== undefined && waysOn(plugins[card], card).includes(way)) sold[card]!.push(price === undefined ? model : { ...model, price });
     }
     for (const one of this.#served ?? []) {
       const card = makerOf(one.provider, one.id);
@@ -1576,7 +1779,7 @@ export class PlatformBackend implements Backend {
     if (!answer.ok) { await drop(answer); throw new Error(`${path.split("?")[0]!} answered ${answer.status}`); }
     return reader(await answer.json().catch(() => undefined));
   }
-  accountMoney(topUp?: number): Promise<AccountMoney> { return this.#read(topUp === undefined ? "/account/money" : `/account/money?top_up=${topUp}`, readAccountMoney); }
+  accountMoney(): Promise<AccountMoney> { return this.#read("/account/money", readAccountMoney); }
   terms(): Promise<Terms> { return this.#read("/terms", readTerms); }
   invitations(): Promise<Invitations> { return this.#read("/invitations", readInvitations); }
   async setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined> {
@@ -1638,6 +1841,7 @@ export class PlatformBackend implements Backend {
   }
   revokeInvitation(id: string): Promise<void> { return this.#write("/organization/invitations/revoke", { id }); }
   removeMember(id: string): Promise<void> { return this.#write("/organization/members", { id }, "DELETE"); }
+  transferOwner(id: string): Promise<void> { return this.#write("/organization/owner", { id }, "PUT"); }
   /** The road's 创建账户: the terms agreed to, and whether the person takes the promotional email. */
   acceptTerms(news: boolean): Promise<void> { return this.#write("/account/terms", { news }); }
   /** What the person asked to be called, which the identity provider keeps as their name. */
@@ -1647,7 +1851,9 @@ export class PlatformBackend implements Backend {
    */
   async setName(name: string): Promise<void> {
     await this.#write("/account/name", { name });
-    await asked(this.ports.renew);
+    // A vendor that cannot mint leaves the name written: the token carries it from its next renewal.
+    const renew = this.ports.renew;
+    await asked(renew === undefined ? undefined : () => renew(this.#drawn))?.catch(() => undefined);
   }
   closeGuide(): Promise<void> { return this.#write("/account/guide", {}); }
   devices(): Promise<readonly Device[]> { return this.#read("/account/sessions", readDevices); }
@@ -1695,8 +1901,7 @@ export class PlatformBackend implements Backend {
   async returned(session: string): Promise<Returned> { return this.#read(`/billing/return?session=${encodeURIComponent(session)}`, readReturned); }
   cancelRenewal(): Promise<void> { return this.#move("/billing/cancel", "POST", {}); }
   resumeRenewal(): Promise<void> { return this.#move("/billing/resume", "POST", {}); }
-  renewNow(): Promise<void> { return this.#move("/billing/renew-now", "POST", {}); }
-  setRenewal(on: boolean): Promise<void> { return this.#move("/billing/renewal", "PUT", { from_balance: on }); }
+  cancelReason(why: Why, more: string | undefined): Promise<void> { return this.#move("/billing/cancel/reason", "POST", more === undefined ? { why } : { why, more }); }
   /** A move of the account's billing: refused here where the platform names none, and with the platform's own word where it refuses. */
   async #move(path: string, method: string, body: object): Promise<void> {
     if (!this.#billing) return offered();
@@ -1712,8 +1917,8 @@ export class PlatformBackend implements Backend {
     if (!answer.ok || secret === undefined) throw new Error(word(read["error"]) ?? `${path} answered ${answer.status}`);
     return secret;
   }
-  async spending(span: SpanId): Promise<SpanSpending> {
-    const path = `/account/spending?span=${span}`;
+  async spending(span: SpanAsk, by: SpendBy = "maker", person?: string): Promise<SpanSpending> {
+    const path = `/account/spending?${spanQuery(span)}${by === "model" ? "&by=model" : ""}${person === undefined ? "" : `&person=${encodeURIComponent(person)}`}`;
     const answer = await this.#call(path);
     if (!answer.ok) { await drop(answer); throw new Error(`/account/spending answered ${answer.status}`); }
     const read = readSpanSpending(await answer.json().catch(() => undefined));
@@ -1723,12 +1928,16 @@ export class PlatformBackend implements Backend {
   record(): Promise<readonly RecordEntry[]> { return this.#read("/account/record", readRecord); }
   computerUsage(span: UsageSpan): Promise<Usage> { return this.#read(`/computer/usage?span=${span}`, readUsage); }
   async resize(size: Size): Promise<{ readonly size: Size; readonly hourUnits: number }> {
-    const answer = await this.#call("/computer/size", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cpus: size.cpus, memory_mb: size.memoryMb }) });
+    const answer = await this.#call("/computer/size", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ cpu_kind: size.kind, cpus: size.cpus, memory_mb: size.memoryMb }) });
     const read = await answerBody(answer);
     const now = sizeOf(read["box_size"]), hourUnits = unitsOf(read["box_hour_units"]);
     if (!answer.ok || now === undefined || hourUnits === undefined) throw new Error(word(read["error"]) ?? `/computer/size answered ${answer.status}`);
     return { size: now, hourUnits };
   }
-  spendingFile(span: SpanId): string { return `/account/spending.csv?span=${span}&tz=${encodeURIComponent((this.ports.zone ?? browserZone)())}`; }
+  async storage(change: { readonly sizeGb: number } | { readonly ceilingGb: number }): Promise<void> {
+    const answer = await this.#call("/computer/storage", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify("sizeGb" in change ? { size_gb: change.sizeGb } : { ceiling_gb: change.ceilingGb }) });
+    if (!answer.ok) throw new Error(word((await answerBody(answer))["error"]) ?? `/computer/storage answered ${answer.status}`);
+  }
+  spendingFile(span: SpanAsk, by: SpendBy = "maker", person?: string): string { return `/account/spending.csv?${spanQuery(span)}${by === "model" ? "&by=model" : ""}${person === undefined ? "" : `&person=${encodeURIComponent(person)}`}&tz=${encodeURIComponent((this.ports.zone ?? browserZone)())}`; }
   recordFile(): string { return `/account/record.csv?tz=${encodeURIComponent((this.ports.zone ?? browserZone)())}`; }
 }

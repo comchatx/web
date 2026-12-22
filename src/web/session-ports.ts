@@ -1,9 +1,11 @@
 import { SESSION_CHANGED, SESSION_PORTS } from "../shared/session-mark.js";
 import type { Spaces } from "./backend.js";
 
+/** The account a token is asked for: an organization's id, `null` for the person's own account, none for the one the SDK holds. */
+export type Asked = string | null | undefined;
 type SessionPorts = {
-  readonly token?: () => Promise<unknown> | undefined;
-  readonly renew?: () => Promise<unknown> | undefined;
+  readonly token?: (organization?: Asked) => Promise<unknown> | undefined;
+  readonly renew?: (organization?: Asked) => Promise<unknown> | undefined;
   readonly session?: () => boolean;
   readonly spaces?: () => Promise<Spaces | undefined>;
   readonly use?: (organization: string | null) => Promise<unknown>;
@@ -12,9 +14,9 @@ type SessionPorts = {
   readonly setPhoto?: (file: Blob | null) => Promise<unknown>;
 };
 export type PagePorts = {
-  readonly token: () => Promise<unknown> | undefined;
+  readonly token: (organization?: Asked) => Promise<unknown> | undefined;
   /** A token the SDK mints anew, not its cached one, which writes the session cookie with the claims the account holds now. */
-  readonly renew: () => Promise<unknown> | undefined;
+  readonly renew: (organization?: Asked) => Promise<unknown> | undefined;
   readonly session: () => boolean;
   readonly spaces: () => Promise<Spaces | undefined>;
   readonly use: (organization: string | null) => Promise<unknown>;
@@ -30,9 +32,9 @@ export const SWITCHED = "cmx-switched";
 
 /**
  * The page's identity ports, from the global the platform's session script sets: read when each is called, since that script runs after
- * the pages' own. Where it is not there, the token port answers nothing at once, so the request is not held, no session stands, no photo
- * is held and a photo set is refused; the accounts and the switch wait for it until the document has been read, and past that hold no
- * account and switch nothing.
+ * the pages' own. Where it is not there yet, the token, the accounts and the switch wait for it until the document has been read; past
+ * that the script failed, so the token is refused, as the script refuses one it could not read, and the page sends no request that asks
+ * for one; no session stands, no photo is held, a photo set is refused, and the accounts and the switch hold no account and switch nothing.
  */
 export function sessionPorts(scope: object = globalThis): PagePorts {
   const ports = (): SessionPorts | undefined => (scope as Record<string, SessionPorts | undefined>)[SESSION_PORTS];
@@ -47,8 +49,10 @@ export function sessionPorts(scope: object = globalThis): PagePorts {
     return ports();
   };
   return {
-    token: () => ports()?.token?.(),
-    renew: () => ports()?.renew?.(),
+    // The page's first requests can be asked before the session script has run: the token waits for it, so none is taken for absent
+    // while the tab's own token is still to come.
+    token: (organization) => { const now = ports(); return now !== undefined ? now.token?.(organization) : published().then((later) => { if (later?.token === undefined) throw new Error("no session script"); return later.token(organization); }); },
+    renew: (organization) => ports()?.renew?.(organization),
     session: () => ports()?.session?.() === true,
     spaces: async () => await (await published())?.spaces?.(),
     use: async (organization) => await (await published())?.use?.(organization),

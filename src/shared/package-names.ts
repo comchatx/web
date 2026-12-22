@@ -13,12 +13,14 @@ const PUBLISHED_BARE: readonly string[] = Object.freeze(["cx-sources", "cx-keepa
 export const isOurs = (name: string): boolean => name.startsWith(`${NPM_SCOPE}/`) || PUBLISHED_BARE.includes(name);
 
 /**
- * cx Core Bundle's members, in the order a press of the bundle installs them, each by its npm name: who cx is, then Topics, then the
- * board's base and its to-do and question module, then pi-web-access, which searches and reads the web with no key, then billion-context,
- * which keeps a long conversation inside a small context by compressing what came before. A new account starts with none; the seller's
- * press of the bundle writes one install of each, `npm:` and its name with no version.
+ * cx Core Bundle's members, in the order a press of the bundle installs them, each by its npm name, a needed member before what needs it:
+ * who cx is, then Topics, then the board's base and its to-do and question module, then Question Cards, which draws cx's question on a card
+ * and a plugin it offers on an install card, then cx's helpers, scheduled tasks and background commands, then pi-web-access, which searches
+ * and reads the web with no key, then billion-context, which keeps a long conversation inside a small context by compressing what came
+ * before. A new account starts with none; the seller's press of the bundle writes one install of each, `npm:` and its name with no version.
  */
-export const DEFAULT_PACKAGES: readonly string[] = Object.freeze(["@comchatx/cx-assistant", "@comchatx/cx-topics", "@comchatx/cx-board", "@comchatx/cx-board-tasks", "pi-web-access", "billion-context"]);
+export const DEFAULT_PACKAGES: readonly string[] = Object.freeze(["@comchatx/cx-assistant", "@comchatx/cx-topics", "@comchatx/cx-board", "@comchatx/cx-board-tasks", "@comchatx/cx-ask-user-question",
+  "@comchatx/cx-subagents", "@comchatx/cx-schedule", "@comchatx/cx-background", "pi-web-access", "billion-context"]);
 
 /** The source a default's install names: the registry's current version, as every other `npm:` record names it. */
 export const defaultSource = (name: string): string => `npm:${name}`;

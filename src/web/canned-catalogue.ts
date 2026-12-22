@@ -1,5 +1,6 @@
 import makers from "./canned/makers.json" with { type: "json" };
 import ours from "./canned/ours.json" with { type: "json" };
+import films from "./canned/films.json" with { type: "json" };
 import s3 from "./canned/s3-storage.json" with { type: "json" };
 import type { NpmPackage } from "./backend.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
@@ -11,6 +12,12 @@ import { cardWords, type CardWords } from "../shared/maker-words.js";
  * their repositories would publish them, each with its `comchatx` field. A test holds this repository's to their own `package.json`.
  */
 export const OURS: readonly NpmPackage[] = ours.packages as readonly NpmPackage[];
+/**
+ * Ours as the preview's platform reads them: `OURS`, with a film declared on a package ahead of the release that declares it, so the
+ * feature card's last page draws it (`canned/films.json`; `canned/film/`, the package's own film file).
+ */
+const FILMS: Readonly<Record<string, { readonly page: string }>> = films;
+export const OURS_READ: readonly NpmPackage[] = OURS.map((pkg) => (FILMS[pkg.name] === undefined ? pkg : { ...pkg, comchatx: { ...(pkg.comchatx as object), film: FILMS[pkg.name] } }));
 /**
  * cx-s3-storage as npm holds the version the root pins (`canned/s3-storage.json`, its entry in `canned/ours.json` with its own date):
  * the package the `s3_*` states draw.
@@ -31,4 +38,4 @@ export const WORDS: CardWords = cardWords([...MAKERS, ...Object.entries(makers.f
 export const OFFICIAL: readonly OfficialBundle[] = OFFICIAL_BUNDLES;
 
 /** The catalogue the preview and the tests draw: the repository's, with ours and the makers' packages as the preview's npm holds them, and the official bundles. */
-export const CATALOGUE: Catalogue = catalogueWith([...OURS, ...MAKERS], OFFICIAL, undefined, WORDS);
+export const CATALOGUE: Catalogue = catalogueWith([...OURS_READ, ...MAKERS], OFFICIAL, undefined, WORDS);

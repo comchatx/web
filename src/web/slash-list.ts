@@ -64,8 +64,8 @@ export function typedName(value: string, caret: number): string | undefined {
 }
 
 /**
- * The / list over the message box: what cx can be asked by name, read once each time the list opens — pi's `get_commands` while cx's
- * computer runs, and while it sleeps the Plugins page's list, so typing / wakes nothing. The box keeps the focus; the arrows, Enter, Tab
+ * The / list over the message box: what cx can be asked by name, read once each time the list opens from pi's `get_commands` while cx's
+ * computer runs; while it sleeps nothing is asked and no list shows, so typing / wakes nothing. The box keeps the focus; the arrows, Enter, Tab
  * and Escape are the list's while it is open.
  */
 export class SlashList {

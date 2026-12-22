@@ -189,6 +189,23 @@ describe("the board's column", () => {
     expect(parseFloat(none.made.element.style.width)).toBe(Math.min(MEET, 30 * REM, Math.max(24 * REM, 0.26 * innerWidth)));
   });
 
+  it("gives the keyboard back, at Escape over the chat, to the row that opened it, found again where the row was drawn anew meanwhile", () => {
+    const over = column(false);
+    over.made.install(true);
+    const chat = document.createElement("div");
+    document.body.append(chat);
+    const drawnRow = (): HTMLButtonElement => { const row = document.createElement("button"); chat.replaceChildren(row); return row; };
+    drawnRow().focus();
+    over.made.set(true, () => chat.querySelector<HTMLButtonElement>("button") ?? undefined);
+    const now = drawnRow();
+    expect(over.made.took(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true);
+    expect([over.made.open, document.activeElement]).toEqual([false, now]);
+    over.made.set(true, () => undefined);
+    over.made.took(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(over.made.icon);
+    chat.remove();
+  });
+
   it("opens as a sheet over the chat with the focus on its tab in view, by a press or by the keyboard, and beside the chat leaves the focus where it was", () => {
     const over = column(false);
     over.made.install(true);

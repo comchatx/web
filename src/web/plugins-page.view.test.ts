@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { ComputerPending, EVERYTHING, FIRST_RELEASE, type Backend, type Features, type Readme, type Me, type ModelPlugin, type Models, type NpmPackage, type Package, type PackageList, type Source } from "./backend.js";
 import { CATALOGUE } from "./canned-catalogue.js";
 import { catalogueWith, withRecords, type Catalogue } from "./catalogue.js";
-import { REREAD_MS, WAIT_BOUND_MS } from "./plugins-clicks.js";
+import { REREAD_MS } from "./plugins-clicks.js";
 import { clickStub, listOf, sellsOf } from "./plugins-test-kit.js";
 
 // The page's DOM-construction port is replaced, not what it decides to draw.
@@ -104,7 +104,7 @@ const extra = (count: number): Catalogue => withRecords(pinned, {
   plugins: Array.from({ length: count }, (_, n) => ({ id: `x${n}`, name: `Extra ${n}`, author: "someone", section: "extensions", about: { en: `extra ${n}`, zh: `extra ${n}` }, builds: [], box: { package: `x${n}`, skills: [] } })),
 });
 
-function page(world: { series?: Record<string, unknown>; catalogue?: Catalogue; packages?: readonly Package[]; sources?: readonly Source[]; models?: readonly ModelPlugin[]; unread?: boolean | string; pending?: boolean; asked?: number; listWait?: Promise<void>; readsWait?: Promise<void>; npmWait?: Promise<void>; npm?: (name: string) => Promise<NpmPackage>; hold?: boolean; refuse?: boolean | string; features?: Features; readme?: Readme; wait?: Promise<void>; served?: Models; starting?: () => boolean } = {}) {
+function page(world: { member?: boolean; series?: Record<string, unknown>; catalogue?: Catalogue; packages?: readonly Package[]; sources?: readonly Source[]; models?: readonly ModelPlugin[]; unread?: boolean | string; pending?: boolean; asked?: number; listWait?: Promise<void>; readsWait?: Promise<void>; npmWait?: Promise<void>; npm?: (name: string) => Promise<NpmPackage>; hold?: boolean; refuse?: boolean | string; features?: Features; readme?: Readme; wait?: Promise<void>; served?: Models; starting?: () => boolean } = {}) {
   const installModel = vi.fn(async () => { await world.wait; if (world.refuse === true) throw new Error("503"); });
   const box = clickStub(world.packages ?? [pack("cx-sources"), pack("@comchatx/cx-topics"), pack("cx-keepa")]);
   box.world.hold = world.hold === true;
@@ -128,7 +128,7 @@ function page(world: { series?: Record<string, unknown>; catalogue?: Catalogue; 
     installModel, installPackage, setPackage, pressBundle, removeBundle: box.removeBundle, bundleState: box.bundleState,
   } as unknown as Backend;
   const host = new Element("body");
-  const view = new PluginsPage({ power: box.power, say, language: () => "en", backend, me: () => me, ask, announce: () => undefined, cards: () => host as unknown as HTMLElement, changed, ...(world.starting === undefined ? {} : { starting: world.starting }) });
+  const view = new PluginsPage({ power: box.power, say, language: () => "en", backend, me: () => (world.member === true ? { ...me, organization: { id: "org", role: "member" } } : me) as typeof me, ask, announce: () => undefined, cards: () => host as unknown as HTMLElement, changed, ...(world.starting === undefined ? {} : { starting: world.starting }) });
   return { view, host: host as Node, root: view.element as unknown as Node, installModel, installPackage, setPackage, pressBundle, ask, send, changed, box };
 }
 
@@ -141,7 +141,7 @@ it("draws Discover's Bundles shelf ahead of its Data sources and its shelves fro
   // Beside Pi plugins, ComChatX's are a section of their own and each shelf a heading under its title.
   expect(byClass(root, "pl-section-title").map((one) => [one.tag, one.textContent])).toEqual([["h2", "pl.section.ours"], ["h2", "pl.section.pi"]]);
   const shelves = byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent);
-  expect(shelves).toEqual(["pl.shelf.bundles3", "pl.shelf.data4", "pl.shelf.extensions9", expect.stringMatching(/^pl\.shelf\.models\d+$/)]);
+  expect(shelves).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions12", expect.stringMatching(/^pl\.shelf\.models\d+$/)]);
   const keepaCard = cardOf(root, "#/plugins/p/keepa")!;
   expect(byClass(keepaCard, "pl-chip-paid")).toHaveLength(0);
   view.show({ kind: "home", view: "discover", filter: "bundles", shelf: "bundles" });
@@ -160,7 +160,7 @@ it("shows six cards a shelf with a Show all for the rest, and the whole shelf on
   expect(byClass(extensions, "pl-showall")[0]?.props["href"]).toBe("#/plugins/discover/shelf/extensions");
   expect(byClass(root, "pl-banner")).toHaveLength(0);
   view.show({ kind: "home", view: "discover", filter: "plugins", shelf: "extensions" });
-  expect(byClass(root, "pl-card")).toHaveLength(9 + 7);
+  expect(byClass(root, "pl-card")).toHaveLength(12 + 7);
   expect(byClass(root, "pl-showall")).toHaveLength(0);
 });
 
@@ -195,8 +195,8 @@ it("narrows by search and offers to ask cx when nothing matches", async () => {
   (nodes(empty).find((node) => node.tag === "button")!.props["onclick"] as () => void)();
   expect(ask).toHaveBeenCalledWith('pl.noMatchDraft{"q":"zzzz"}');
   (input.props["oninput"] as (event: unknown) => void)({ target: { value: "keepa" } });
-  // The listing playbook's README says it reads Keepa's history and Amazon Seller's Overview names Keepa's; cx-sources' README names no source.
-  expect(cardHrefs(root)).toEqual(["#/plugins/b/amazon-seller", "#/plugins/p/keepa", "#/plugins/p/cx-listing-playbook"]);
+  // Amazon Seller's Overview names Keepa's; the listing playbook's README and cx-sources' name no source.
+  expect(cardHrefs(root)).toEqual(["#/plugins/b/amazon-seller", "#/plugins/p/keepa"]);
   view.leave();
   view.show({ kind: "home", view: "discover", filter: "all" });
   expect(byClass(root, "pl-nomatch")).toHaveLength(0);
@@ -432,20 +432,21 @@ it("answers the pointer in its words where a view, a quiet button or a link has 
   const quiet = ".pl-quietbtn:hover:not(:disabled)";
   expect(ruleOf(css, quiet)).toBe(`${quiet} { border-color: transparent; background: none; color: var(--ink); }`);
   // After the rule that fills every button of these pages under the pointer, and more particular than it.
-  expect(css.indexOf(`${quiet} {`)).toBeGreaterThan(css.indexOf(":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]) {"));
+  expect(css.indexOf(`${quiet} {`)).toBeGreaterThan(css.indexOf(":where(.pl-page) button:hover:not(:disabled) {"));
   // A link takes the one ground under the pointer, and nothing is underlined.
   expect(css).toMatch(/^[^{]*\.pl-showall:hover[^{]* \{\s*border-radius: var\(--radius-small\); background: var\(--shade\);/m);
   expect(css).not.toContain("underline");
 });
 
-it("answers the pointer on a surface where the fill's step is too slight to see: a filled quiet button and the banner's link in their edge, a row that is a link in its name", () => {
+it("answers the pointer on a surface where the fill's step is too slight to see: a filled quiet button and the banner's link in their edge, a row that is a link in its name; a Discover card in its whole fill", () => {
   const css = sheet();
-  const filled = ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])";
+  const filled = ":where(.pl-page) button:hover:not(:disabled)";
   // Its ground is every button's, the one under the pointer.
   expect(ruleOf(css, filled)).toBe(`${filled} { border-color: var(--edge); }`);
   // The edge at rest is the faint one a shelf card has, which goes to the same edge under the pointer.
   expect(ruleOf(css, ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input")).toContain("border-color: var(--line);");
-  expect(ruleOf(css, ".pl-card:hover")).toBe(".pl-card:hover { border-color: var(--edge); cursor: pointer; }");
+  // A Discover card is the exception: the whole card darkens one step, as the signed prototype draws it, and its edge stays.
+  expect(ruleOf(css, ".pl-card:hover")).toBe(".pl-card:hover { background: var(--wash); cursor: pointer; }");
   // A button with no edge of its own to show, and one that is busy, keep theirs.
   expect(ruleOf(css, ".pl-quietbtn:hover:not(:disabled)")).toContain("border-color: transparent;");
   expect(ruleOf(css, "button.pl-act-doing:hover:not(:disabled), button.pl-busy:hover:not(:disabled)")).toContain("border-color: var(--live-edge);");
@@ -467,12 +468,12 @@ it("gives + and Update the theme's ground for a row over the page, with no outli
   const acts = ".pl-act, .pl-news-acts button:not(.primary), .pl-update-end button";
   expect(css.match(/^.*\.pl-.*var\(--float-hover\).*$/gm)!.map((line) => line.slice(0, line.indexOf(" {")))).toEqual([acts]);
   expect(ruleOf(css, acts)).toBe(`${acts} { border-color: transparent; background: var(--float-hover); }`);
-  const pressed = ".pl-act:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled)";
+  const pressed = ".pl-act:hover:not(:disabled), .pl-news-acts button:not(.primary):hover:not(:disabled), .pl-update-end button:hover:not(:disabled)";
   expect(ruleOf(css, pressed)).toBe(`${pressed} { border-color: transparent; background: var(--line); }`);
   // The message box's / list reads it too, by a rule of its own.
   expect(ruleOf(css, '.slash-row[aria-selected="true"]')).toBe('.slash-row[aria-selected="true"] { background: var(--float-hover); }');
   expect(ruleOf(css, "a.pl-row:hover")).toBe("a.pl-row:hover { background: var(--shade); }");
-  expect(ruleOf(css, ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])")).toBe(":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"]) { border-color: var(--edge); }");
+  expect(ruleOf(css, ":where(.pl-page) button:hover:not(:disabled)")).toBe(":where(.pl-page) button:hover:not(:disabled) { border-color: var(--edge); }");
 });
 
 it("pads the page's sides a step less on a narrow window, as the site's other pages are padded", () => {
@@ -540,10 +541,10 @@ it("draws a list, a card, a dialog and every control on them as one surface dark
   // Every button, field, tick box and radio of the page, and every field of its cards: the surface, the faint edge, and under the pointer the edge and the one ground.
   const control = ":where(.pl-page) button, :where(.pl-page, .pl-card-dialog) input";
   expect(ruleOf(css, control)).toBe(`${control} { border-color: var(--line); background: var(--hover); }`);
-  const under = ":where(.pl-page) button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"])";
+  const under = ":where(.pl-page) button:hover:not(:disabled)";
   expect(ruleOf(css, under)).toBe(`${under} { border-color: var(--edge); }`);
   // After the site's own button, field and link-button, which are the lighter surface inside the strong edge, and weighing no more than they do, so a filled button keeps its fill and its edge.
-  for (const own of ["\na.button {", "\nbutton:hover:not(:disabled, [aria-describedby=\"pl-held-why\"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)) {", "\nselect, input {"]) {
+  for (const own of ["\na.button {", "\nbutton:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button, .f-toast > button)) {", "\nselect, input {"]) {
     expect(css.indexOf(own)).toBeGreaterThan(-1);
     expect(css.indexOf(control)).toBeGreaterThan(css.indexOf(own));
   }
@@ -653,8 +654,8 @@ it("keeps the gaps under the tab rule and a part's closing hairline on the scale
 it("keeps a card's title a step above its body, its sentences a step apart, and an act that cannot be pressed yet grey", () => {
   const css = sheet();
   const forms = readFileSync(new URL("./site/forms.css", import.meta.url), "utf8");
-  // The title is the set's dialog title, at the lead size.
-  expect(forms).toMatch(/^\.f-dialog h2 \{[^}]*font-size: var\(--size-lead\)/m);
+  // The title is the set's dialog title, at the body's size, a step above the card's 14 px words.
+  expect(forms).toMatch(/^\.f-dialog h2 \{[^}]*font-size: var\(--size-body\)/m);
   expect(css).not.toContain(".pl-card-body > p.pl-rule:first-child");
   expect(ruleOf(css, ".pl-card-body > p + p")).toContain("margin-top: var(--space-2);");
   expect(ruleOf(css, ".pl-card-body section > p + p")).toContain("margin-top: var(--space-6);");
@@ -693,6 +694,11 @@ it("draws the states with nothing to list in one form at the left: the set's emp
   await none.view.load();
   none.view.show({ kind: "home", view: "yours", filter: "all" });
   expect(form(none.root)).toEqual([1, "div", ["pl.noneYours"], []]);
+  // A member of an organisation with nothing installed has no key to install by: their line says whom to ask, and offers nothing to press.
+  const member = page({ member: true, packages: [], sources: [], models: [] });
+  await member.view.load();
+  member.view.show({ kind: "home", view: "yours", filter: "all" });
+  expect(form(member.root)).toEqual([1, "div", ["pl.noneYoursMember"], []]);
   const failed = page({ unread: true });
   await failed.view.load();
   failed.view.show({ kind: "home", view: "yours", filter: "all" });
@@ -1055,30 +1061,26 @@ it("draws at first release the official bundles, and every model maker as a plug
   expect(byClass(root, "pl-banner")).toHaveLength(0);
   // The one row of filters is the third-party plugins' kinds.
   expect(byClass(root, "f-seg").map((one) => one.props["class"])).toEqual(["f-seg pl-views", "f-seg pl-kinds"]);
-  expect(byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent).slice(0, 3)).toEqual(["pl.shelf.bundles3", "pl.shelf.data4", "pl.shelf.extensions9"]);
+  expect(byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent).slice(0, 3)).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions12"]);
   expect(nodes(root).filter((node) => node.tag === "a").map((one) => one.props["href"])).not.toContain("#/plugins/models");
-  // A maker the platform serves no model of is a plugin too; where makers are not plugins, it has no card.
+  // A maker the platform serves no model of is a plugin too.
   view.show({ kind: "home", view: "discover", filter: "all", shelf: "models" });
   expect(cardOf(root, "#/plugins/p/z-ai")).toBeDefined();
-  const served = page({ features: { ...FIRST_RELEASE, modelPlugins: false } });
-  await served.view.load();
-  served.view.show({ kind: "home", view: "discover", filter: "all", shelf: "models" });
-  expect(cardOf(served.root, "#/plugins/p/z-ai")).toBeUndefined();
 });
 
 it("answers a list address with nothing at it as any address with nothing there, and quotes no search that was not typed", async () => {
   const unknown = (root: Node) => [nodes(root).filter((node) => node.tag === "h1" || node.tag === "input").length, byClass(root, "back").map((one) => one.textContent), byClass(root, "quiet").map((one) => one.textContent)];
-  // A build that offers no bundle: a bundles filter or shelf has nothing at it.
-  const first = page({ features: { ...FIRST_RELEASE, bundles: false } });
+  // A catalogue of no bundle: Discover's bundles filter and shelf have nothing at them.
+  const first = page({ catalogue: { ...CATALOGUE, bundles: [] } });
   await first.view.load();
-  for (const route of [{ view: "discover", filter: "bundles" }, { view: "yours", filter: "bundles" }, { view: "discover", filter: "all", shelf: "bundles" }] as const) {
+  for (const route of [{ view: "discover", filter: "bundles" }, { view: "discover", filter: "all", shelf: "bundles" }] as const) {
     first.view.show({ kind: "home", ...route });
     expect(unknown(first.root), JSON.stringify(route)).toEqual([0, ["← nav.plugins"], ["pl.unknown"]]);
   }
   // An address with nothing at it is not the list a record opened after it goes back to, nor where a removal lands.
   first.view.show({ kind: "plugin", id: "keepa" });
   expect(byClass(first.root, "back").flatMap((one) => nodes(one).filter((node) => node.tag === "a").map((link) => link.props["href"]))).toEqual(["#/plugins/discover"]);
-  // The lists such a build does draw stand at their addresses.
+  // The lists such a catalogue does draw stand at their addresses.
   first.view.show({ kind: "home", view: "discover", filter: "plugins" });
   expect(first.root.textContent).not.toContain("pl.unknown");
   expect(byClass(first.root, "pl-shelf").length).toBeGreaterThan(0);
@@ -1210,16 +1212,20 @@ it("keeps a failed install the list keeps in the queue, said again whenever the 
   } finally { restore(); }
 });
 
-it("keeps the queue as the last list said it where a list carries no word of clicks", async () => {
+it("draws no queue from a list that carries no word of clicks, and the queue again from the next that does", async () => {
   try {
     const entry = { id: "00000000000000a1", op: "install", source: SELLER } as const;
     const { view, root, box } = await shelf({}, { waiting: [entry] });
     expect([doing(root), ticked(root)]).toEqual([RUNS, 0]);
-    // The platform could not read what it keeps: the list has neither field, and the queue stays as it was.
-    const { waiting: _waiting, ends: _ends, ...wordless } = box.world.list;
+    // The platform could not read what it keeps: the list has neither field, and the page keeps no queue of its own beside it.
+    const worded = box.world.list;
+    const { waiting: _waiting, ends: _ends, ...wordless } = worded;
     box.world.list = wordless;
     await view.load();
-    expect([doing(root), ticked(root), failures(root)]).toEqual([RUNS, 0, []]);
+    expect([doing(root), ticked(root), failures(root)]).toEqual([[], 0, []]);
+    box.world.list = worded;
+    await view.load();
+    expect([doing(root), ticked(root)]).toEqual([RUNS, 0]);
     // A page opened on such a list holds no queue at all.
     restore();
     const fresh = await shelf({}, {});
@@ -1230,18 +1236,16 @@ it("keeps the queue as the last list said it where a list carries no word of cli
   } finally { restore(); }
 });
 
-it("reads the list again while an install runs, and no more once the queue has stood unchanged past the bound; the next opening reads it", async () => {
+it("reads the list again while an install runs, past four minutes and on, and says it runs until cx's computer says it ended", async () => {
   try {
     const { view, root, box, press, reads } = await shelf({ hold: true });
     void press();
-    await vi.advanceTimersByTimeAsync(WAIT_BOUND_MS - REREAD_MS);
-    expect([doing(root), ticked(root)]).toEqual([RUNS, 0]);
-    await vi.advanceTimersByTimeAsync(4 * REREAD_MS);
-    // Not failed: cx's computer has not said it ended, so the queue still says it runs.
+    await vi.advanceTimersByTimeAsync(4 * 60_000 + 10 * REREAD_MS);
+    // Not failed and not given up: cx's computer has not said it ended, so the queue still says it runs.
     expect([doing(root), failures(root), ticked(root)]).toEqual([RUNS, [], 0]);
     const read = reads.mock.calls.length;
     await vi.advanceTimersByTimeAsync(20 * REREAD_MS);
-    expect([reads.mock.calls.length, vi.getTimerCount()]).toEqual([read, 0]);
+    expect(reads.mock.calls.length).toBeGreaterThan(read);
     box.world.fail = "timed_out";
     box.release();
     await view.load();
@@ -1305,7 +1309,7 @@ it("sends every click of a bundle's install before it waits for any, and draws t
     // The list names the bundle nowhere: its plugins' entries are what waits, and its Install is not offered over them.
     // One press, one sentence.
     expect(toast(root)).toBe("pl.q.added");
-    // A bundle's state is its members': while they run in the queue its corner is the turning ring, with no + and no ✓.
+    // A bundle's own press: while what it brought runs in the queue its corner is the turning ring, with no + and no ✓.
     const waits = [undefined, 0, 1];
     const drawn = (): unknown[] => [bundleAct(root), byClass(pinnedCard(root), "pl-queued").length, byClass(pinnedCard(root), "pl-act-doing").length];
     expect(drawn()).toEqual(waits);

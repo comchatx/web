@@ -29,7 +29,7 @@ const STORE: readonly StoreConnection[] = [{ store: "c-us", region: "na", accoun
  * store, Amazon's check, and what it saved removed again where the check does not pass or fails outright. Amazon's answer, and what its
  * check reaches, are the test's to give.
  */
-function world(over: { connections?: readonly StoreConnection[]; saved?: boolean; language?: "en" | "zh"; installed?: boolean; sources?: boolean; catalogue?: Catalogue; features?: Features; ads?: readonly StoreConnection[]; adsInstalled?: boolean; keepa?: boolean; keepaKey?: boolean; seller?: boolean; extra?: readonly Source[] } = {}) {
+function world(over: { connections?: readonly StoreConnection[]; saved?: boolean; language?: "en" | "zh"; installed?: boolean; sources?: boolean; catalogue?: Catalogue; features?: Features; ads?: readonly StoreConnection[]; adsInstalled?: boolean; keepa?: boolean; keepaKey?: boolean; seller?: boolean; extra?: readonly Source[]; turnedOff?: boolean } = {}) {
   const calls: string[] = [];
   const fails = new Set<string>();
   let connections = [...(over.connections ?? [])];
@@ -51,7 +51,7 @@ function world(over: { connections?: readonly StoreConnection[]; saved?: boolean
     connectionFields: [{ name: "store", secret: false }, { name: "region", secret: false }, { name: "refresh_token", secret: true }], paired: true, pairs: [...pairs] }) as unknown as Source;
   const adsSource = (): Source => ({ name: "amazon-ads", supplier: "Amazon-Ads", nativeUnit: "requests", enabled: ads.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 }, fields: { client_id: false, client_secret: false }, connections: [...ads], regions: ["na", "eu", "fe"] }) as unknown as Source;
   const keepa = { name: "keepa", supplier: "Keepa", nativeUnit: "tokens", unitsPerNative: 1, enabled: true, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 118_000 }, freshness: { "amazon/<market>/<asin>/product": "1h" }, ownKey: { held: over.keepaKey === true } } as unknown as Source;
-  const box = clickStub([...(over.sources === false ? [] : [pack("cx-sources")]), ...(over.keepa === false ? [] : [pack("keepa")]), ...(over.seller === false ? [] : [pack("cx-amazon-seller")]), ...(over.installed === false ? [] : [pack("amazon-sp-api")]), ...(over.adsInstalled === true ? [pack("amazon-ads")] : [])]);
+  const box = clickStub([...(over.sources === false ? [] : [pack("cx-sources")]), ...(over.keepa === false ? [] : [pack("keepa")]), ...(over.seller === false ? [] : [pack("cx-amazon-seller")]), ...(over.installed === false ? [] : [over.turnedOff === true ? { ...pack("amazon-sp-api"), enabled: false } : pack("amazon-sp-api")]), ...(over.adsInstalled === true ? [pack("amazon-ads")] : [])]);
   /** A store saved under a name the platform makes in a pair, then Amazon's check; one that does not pass is removed again, with the pair made for it. */
   const connect = async (pair: string, added: boolean): Promise<ConnectionCheck> => {
     made += 1;
@@ -272,12 +272,30 @@ it("removes a store with its own button, says so, and gives the keyboard to the 
   expect([focused(), words(body(view), "section > h2"), words(body(view), ".pl-field > span")[0]]).toEqual(["sp-client_id", ["Connect your store"], "Client identifier"]);
 });
 
-it("draws no line that SP-API is not connected on its own Settings, where it is connected, as round 27 filters it, and draws it on its other tabs", async () => {
-  const { view } = world();
-  await opened(view, "amazon-sp-api", "settings");
-  expect([view.element.querySelectorAll(".pl-needs").length, words(body(view), "section > h2")]).toEqual([0, ["Connect your store"]]);
+it("draws in an unconnected source's head the link that connects it, where On stands once it is connected, with no line under the head on any tab", async () => {
+  const head = (view: PluginsPage): readonly unknown[] => [...view.element.querySelector(".pl-head-tools")!.querySelectorAll(".pl-state, [role=switch]")].map((one) => one.getAttribute("role") === "switch" ? `switch ${one.getAttribute("aria-checked")}` : [one.tagName, one.textContent, one.getAttribute("href")]);
+  for (const [language, connect, on, off] of [["en", "Connect Amazon SP-API", "On", "Off"], ["zh", "连接亚马逊卖家接口", "已开启", "未开启"]] as const) {
+    const { view } = world({ language });
+    for (const tab of ["overview", "settings"] as const) {
+      await opened(view, "amazon-sp-api", tab);
+      expect([head(view), words(view.element, ".pl-needs")]).toEqual([[["A", connect, "#/plugins/p/amazon-sp-api/settings"], "switch true"], []]);
+    }
+    const held = world({ language, saved: true, connections: STORE });
+    await opened(held.view, "amazon-sp-api", "overview");
+    expect([head(held.view), words(held.view.element, ".pl-needs")]).toEqual([[["SPAN", on, null], "switch true"], []]);
+    const turned = world({ language, turnedOff: true });
+    await opened(turned.view, "amazon-sp-api", "overview");
+    expect([head(turned.view), words(turned.view.element, ".pl-needs")]).toEqual([[["SPAN", off, null], "switch false"], []]);
+    document.body.replaceChildren();
+  }
+});
+
+it("draws no link that connects in the head of a source that is connected and lacks a plugin it requires", async () => {
+  const records = JSON.parse(JSON.stringify(CATALOGUE)) as { plugins: { id: string; builds: unknown[] }[] };
+  records.plugins.find((one) => one.id === "amazon-sp-api")!.builds.push({ on: "amazon-ads", need: "required", why: { en: "w", zh: "w" } });
+  const { view } = world({ saved: true, connections: STORE, adsInstalled: false, catalogue: records as never });
   await opened(view, "amazon-sp-api", "overview");
-  expect(words(view.element, ".pl-needs")).toEqual(["Not connected.Connect Amazon SP-API"]);
+  expect([words(view.element, ".pl-needs").length, words(view.element, ".pl-head-tools .pl-state"), view.element.querySelector(".pl-head-connect")]).toEqual([1, ["On"], null]);
 });
 
 it("says the store's region and its places in Chinese as round 27 joins them, with 、 and no 和", async () => {
@@ -456,7 +474,7 @@ it("draws Keepa's Settings before install, where its own key is served, with the
 it("draws a disabled field and drop-down on the Plugins page as a disabled button, at full strength, every placeholder in the quiet words, which the theme holds at 4.5:1 on both grounds, and a key field that gives up its floor on a window of 21rem or less", async () => {
   const css = readFileSync("src/web/site/app.css", "utf8");
   const rule = (selector: string): string | undefined => new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(css)?.[1]?.trim();
-  expect(rule("button:is(:disabled, [aria-describedby=\"pl-held-why\"]):not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:is(:disabled, [aria-describedby=\"pl-held-why\"]):not(:where(.f-btn))")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;");
+  expect(rule("button:disabled:not(:where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button)), button.primary:disabled:not(:where(.f-btn))")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;");
   expect(rule(".pl-page :is(input, select, textarea):disabled")).toBe("border-color: var(--line); background: var(--wash); color: var(--quiet); opacity: 1; cursor: default;");
   expect(rule(".pl-page :is(input, textarea)::placeholder")).toBe("color: var(--quiet); opacity: 1;");
   expect(css).toContain("@media (max-width: 21rem) { .pl-page .pl-key { min-width: 0; } }");

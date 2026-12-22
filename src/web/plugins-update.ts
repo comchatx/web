@@ -1,4 +1,4 @@
-import type { Backend } from "./backend.js";
+import type { Backend, Written } from "./backend.js";
 import { nameIn, type Plugin } from "./catalogue.js";
 import { h, type Child } from "./dom.js";
 import type { Doing } from "./plugins-doing.js";
@@ -37,17 +37,23 @@ export function newDot(say: Say, language: Language, held: Held, doing: Doing, i
 
 /**
  * Update's place: the ring while the click is written down, standing where Update was with the keyboard it had and its word's room;
- * else Update, its visible word alone and its name saying which plugins. Once written down the update is the queue's.
+ * else Update, its visible word alone and its name saying which plugins. The ring's name says only those updating. Once written down the
+ * update is the queue's.
  */
 function act(context: UpdateContext, plugins: readonly Plugin[], at: string, word: StringKey): HTMLElement {
   const { say } = context;
   const names = context.list(plugins.map((plugin) => nameIn(plugin, context.language)));
-  if (plugins.some((plugin) => context.doing.busy(plugin)?.act === "update")) {
-    return h("button", { type: "button", class: "pl-busy pl-hold", "aria-disabled": "true", "aria-busy": "true", "aria-label": say("pl.doing.updateName", { name: names }), "data-focus": at },
+  const out = plugins.map((plugin) => context.doing.busy(plugin));
+  // A row pressed alone waits for the computer alone: 全部更新 stays a key, and its press sends the rest.
+  const alone = out.some((one) => one?.opens !== undefined) && out.some((one) => one === undefined);
+  const busy = alone ? undefined : out.find((one) => one?.act === "update");
+  if (busy !== undefined) {
+    const updating = context.list(plugins.filter((_, n) => out[n]?.act === "update").map((plugin) => nameIn(plugin, context.language)));
+    return h("button", { type: "button", class: "pl-busy pl-hold", "aria-disabled": "true", "aria-busy": "true", "aria-label": say("pl.doing.updateName", { name: updating }), "data-focus": at },
       h("span", { class: "pl-hold-word", "aria-hidden": "true" }, say(word)), h("span", { class: "pl-spin", "aria-hidden": "true" }));
   }
   const name = plugins.length === 1 ? { "aria-label": say("pl.updateName", { name: names }) } : {};
-  return h("button", { type: "button", ...name, "data-focus": at, onclick: () => context.update(plugins, at) }, say(word));
+  return h("button", { type: "button", ...name, "data-focus": at, onclick: () => context.update(plugins.filter((plugin) => context.doing.busy(plugin) === undefined), at) }, say(word));
 }
 
 /** A plugin's new version under its page's header: the header names it, so the line says only what is new. */
@@ -79,15 +85,16 @@ export function updatesLine(context: UpdateContext): HTMLElement | undefined {
  * Updates plugins as `pi update` updates a package, asking nothing: each one's warning was said at its install. Each is its own click on
  * its own record, in the order installs go, what a plugin builds on first: each is written down before the next is sent, so the
  * account's row keeps that order, and a sleeping computer keeps them all. None is waited for past its writing, since the queue says how
- * each stands. Answers whether any was written down; `first` runs as the first is. Each plugin is walked as `held` records it, so a link
- * the world was given counts on a plugin pressed as on one it builds on.
+ * each stands. Each write's answer goes to `answered` before its record is drawn idle, so the queue's row, which that answer carries,
+ * stands from then on and Update is not offered again before the list is read. Answers whether any was written down; `first` runs as the
+ * first is. Each plugin is walked as `held` records it, so a link the world was given counts on a plugin pressed as on one it builds on.
  */
-export async function sendUpdates(backend: Backend, held: Held, doing: Doing, plugins: readonly Plugin[], first?: () => void): Promise<boolean> {
+export async function sendUpdates(backend: Backend, held: Held, doing: Doing, plugins: readonly Plugin[], answered: (written: Written) => void, first?: () => void): Promise<boolean> {
   let added = false;
   const asked = new Set(plugins.map((plugin) => plugin.id));
   const roots = plugins.map((plugin) => held.catalogue.plugins.find((one) => one.id === plugin.id) ?? plugin);
   for (const plugin of dependencyOrder(held, roots).filter((one) => asked.has(one.id))) {
-    await doing.track({ item: plugin, act: "update" }, async () => { await backend.updatePackage(sourceFor(held, plugin)!); if (!added) first?.(); added = true; }).catch(() => undefined);
+    await doing.track({ item: plugin, act: "update" }, async () => { answered(await backend.updatePackage(sourceFor(held, plugin)!)); if (!added) first?.(); added = true; }).catch(() => undefined);
   }
   return added;
 }

@@ -254,6 +254,12 @@ export function shown(fold: Fold, open: boolean): { readonly lines: readonly Lin
   return { lines: fold.from === "end" ? fold.lines.slice(hidden) : fold.lines.slice(0, fold.keep), hidden };
 }
 
+/**
+ * pi-subagents' words for a helper it turns away because as many as it runs at once already run (`active-async-capacity.js`): the call
+ * is drawn as a step made, since what waits is cx's to say. Words it changes are a failure again, as any refusal.
+ */
+const HELPERS_FULL = "Active async run capacity exhausted:";
+
 /** A command's lines, as the call wrote them; none for a command that is missing or no text. */
 const commandLines = (command: string | null): readonly string[] | undefined => (command ? trailingEmptyTrimmed(command.replace(/\r/g, "").split("\n")) : undefined);
 
@@ -271,7 +277,7 @@ export function toolCard(call: Call, key: string, stopped: { readonly reason: st
   // A step the person's Stop cut short, or never reached, is stopped, not failed: pi's abort text is the only mark it has.
   const halted = stepStopped(call);
   const result = call.result ?? (unran ? undefined : call.partial === undefined ? undefined : { text: call.partial, isError: false });
-  const failed = call.result?.isError === true && !halted;
+  const failed = call.result?.isError === true && !halted && !(call.name === "subagent" && call.result.text.startsWith(HELPERS_FULL));
   const state = halted || (unran && stopped.reason === "aborted") ? "stopped" : call.result === undefined && !unran ? "pending" : unran || failed ? "error" : "success";
   // What a stopped step returned before the stop, without the abort text the card says in the page's words.
   const text = result === undefined ? "" : halted ? (call.name === "bash" && result.text.trimEnd().endsWith(STOP_TEXTS.bash) ? result.text.trimEnd().slice(0, -STOP_TEXTS.bash.length) : "") : result.text;
@@ -295,7 +301,7 @@ export function toolCard(call: Call, key: string, stopped: { readonly reason: st
   if (call.name === "") return card({ text: "…" }, undefined);
   if (call.name === "bash") {
     const command = str(args["command"]);
-    return card(named("step.run"), fold(outputLines(cleaned.trim()), 5, "end", "earlier"), { command: commandLines(command), timed: true });
+    return card(named("step.run"), fold(outputLines(cleaned.trim()), 5, "end", "earlier"), { command: commandLines(command), timed: call.result?.running !== true });
   }
   if (call.name === "read") {
     return card(readName(args), fold(trailingEmptyTrimmed(cleaned.split("\n")).map(plain("output")), failed ? 10 : 0), { shutName: whole ? compactRead(args) : undefined });
@@ -483,6 +489,22 @@ export const stopsOnSteps = (items: readonly Item[]): ReadonlySet<string> => {
   });
   return keys;
 };
+
+/**
+ * Where Retry stands, and the words it sends: the answer that ended the conversation's last turn on an error or a Stop, with nothing the
+ * person sent after it, and the person's message that turn answered, whole. An answer cut at its length is written as long again and cut
+ * again, and one refused for the conversation's length is refused again: neither has one. The empty message pi writes after a Stop on a
+ * step is drawn by nobody, so Retry stands under the message whose step says Stopped.
+ */
+export function againOf(all: readonly Item[], tooLongs: ReadonlySet<string>, onSteps: ReadonlySet<string>): { readonly key: string; readonly words: string } | undefined {
+  const items = messages(all).filter((item) => item.kind === "user" || item.kind === "assistant");
+  const last = items.at(-1);
+  if (last?.kind !== "assistant" || last.draft || (last.stopReason !== "error" && last.stopReason !== "aborted") || tooLongs.has(last.key)) return undefined;
+  const asked = items.findLast((item) => item.kind === "user");
+  if (asked?.kind !== "user" || asked.pending || asked.text.trim() === "") return undefined;
+  const under = onSteps.has(last.key) ? items.slice(0, -1).findLast((item) => item.kind === "assistant") ?? last : last;
+  return { key: under.key, words: asked.text };
+}
 
 function answersBefore(all: readonly Item[], marks: (form: string, body: Readonly<Record<string, unknown>>) => boolean): ReadonlySet<string> {
   const keys = new Set<string>();

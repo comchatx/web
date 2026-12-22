@@ -30,8 +30,8 @@ describe("the message box's lines, in the settings window's words", () => {
   it("close a free account's box under the floor by why it stopped, the way on its link, and open one its balance passes the floor for", () => {
     const short = { available: 0, open_floor: 100_000, can_open: false };
     expect(closed(readsOf("free"))).toBe("试用已结束，{订阅}后可继续 → #/settings/billing/subscribe");
-    expect(closed(readsOf("free-lapsed", { balance: short }))).toBe("Pro 已到期，{恢复订阅}后可继续 → #/settings/billing/subscribe");
-    expect(closed(readsOf("free-lapsed", { balance: short }), "en")).toBe("Your Pro plan has expired. {Resume} to continue. → #/settings/billing/subscribe");
+    expect(closed(readsOf("free-lapsed", { balance: short }))).toBe("Pro 已到期，{订阅}后可继续 → #/settings/billing/subscribe");
+    expect(closed(readsOf("free-lapsed", { balance: short }), "en")).toBe("Your Pro plan has expired. {Subscribe} to continue. → #/settings/billing/subscribe");
     expect(closed(readsOf("free-failed", { balance: short }))).toBe("扣款失败，9 月 30 日将再次尝试扣款；可先{更新银行卡}。 → #/settings/billing");
     expect(closed(readsOf("free-lapsed", { balance: short, starting: true, waiting: true }))).toBe("Pro 生效后可继续");
     // Its lots pay the box as any account's do.
@@ -97,7 +97,7 @@ describe("an account without a computer", () => {
 
 describe("an organisation's message box", () => {
   const short = { available: 0, open_floor: 100_000, can_open: false };
-  const seated = (state: SeatsState, role: "admin" | "member"): Organization => ({ id: "org_1", role, name: "Example Trading", seats: { least: 2, most: 150, inUse: 2, state, thisPeriod: 2 } });
+  const seated = (state: SeatsState, role: "admin" | "member"): Organization => ({ id: "org_1", role, name: "Example Trading", seats: { least: 2, most: 20, inUse: 2, state, thisPeriod: 2 } });
   const shut = (world: MoneyWorld, state: SeatsState, role: "admin" | "member", language: Language = "zh"): string | undefined =>
     closed(readsOf(world, { balance: short, organization: seated(state, role) }), language);
   it("gives the admin the way on in 组织设置, and tells a member to ask the admin, by what the seats are doing", () => {
@@ -108,7 +108,7 @@ describe("an organisation's message box", () => {
   });
   it("says a retry `/me` names without waiting for the subscription's detail, its day the seats' or none", () => {
     const retrying = (role: "admin" | "member", on?: string): string | undefined => closed(readsOf("member", { balance: short,
-      organization: { id: "org_1", role, name: "Example Trading", seats: { least: 2, most: 150, inUse: 2, state: "retrying", thisPeriod: 2, ...(on === undefined ? {} : { on }) } } }));
+      organization: { id: "org_1", role, name: "Example Trading", seats: { least: 2, most: 20, inUse: 2, state: "retrying", thisPeriod: 2, ...(on === undefined ? {} : { on }) } } }));
     expect([retrying("admin", "2026-10-02"), retrying("admin"), retrying("member")]).toEqual([
       "扣款失败，10 月 2 日将再次尝试扣款；可先{更新银行卡}。 → #/organization/billing",
       "扣款失败，将再次尝试扣款；可先{更新银行卡}。 → #/organization/billing",

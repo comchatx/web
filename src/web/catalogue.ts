@@ -11,7 +11,7 @@ import { readDrawnMark, type DrawnMark } from "../shared/drawn-mark.js";
 import { buildsOf, fieldBuilds, idsOf, onNoRecord, ourId } from "../shared/plugin-builds.js";
 
 export { ourId } from "../shared/plugin-builds.js";
-import { cdnBase, type ShippedPart } from "../shared/shipped.js";
+import { cdnBase, filmPage, type ShippedPart } from "../shared/shipped.js";
 
 /**
  * The Plugins page's catalogue: one record per plugin offered, and the bundles that list them. A record says what nothing else says —
@@ -86,9 +86,10 @@ export type Plugin = {
    * it on a record made of a listed package, which is how that record finds its package: two listed packages can state one name. On a
    * record of a package the image does not carry it is what a click installs and the list then states: `npm:<name>`, with no version,
    * is the registry's current. `readme` is the package's own, its Overview; `unread` names a part of its files the platform could not
-   * read, which the page says rather than drawing it empty.
+   * read, which the page says rather than drawing it empty. `film` is the page its `comchatx` field declares as its film, a path inside
+   * the package at the version read, framed on the second site (`FilmFrame`).
    */
-  readonly box?: { readonly package: string; readonly skills: readonly Skill[]; readonly prompts?: readonly Prompt[]; readonly source?: string; readonly readme?: Readme; readonly unread?: readonly ShippedPart[] };
+  readonly box?: { readonly package: string; readonly skills: readonly Skill[]; readonly prompts?: readonly Prompt[]; readonly source?: string; readonly readme?: Readme; readonly unread?: readonly ShippedPart[]; readonly film?: string };
   /**
    * A data source: the name the gate lists it under, and each kind of purchase in a seller's words. `baseWhy` is the sentence why it
    * needs what it builds on, for a link that gives none of its own. `ownKey` is the sentence its description ends on where the
@@ -289,6 +290,7 @@ function readPlugin(value: Value, at: string): Plugin {
       package: str(b["package"], `${at}.box.package`), ...(b["source"] === undefined ? {} : { source: str(b["source"], `${at}.box.source`) }), skills: Object.freeze(skills),
       ...(prompts.length === 0 ? {} : { prompts: Object.freeze(prompts) }),
       ...(readme === undefined ? {} : { readme }), ...(unread === undefined || unread.length === 0 ? {} : { unread }),
+      ...(b["film"] === undefined ? {} : { film: str(b["film"], `${at}.box.film`) }),
     });
   });
   const source = optional(given["source"], (one) => {
@@ -533,7 +535,7 @@ function fieldRead(pkg: NpmPackage, on: (name: string) => string | undefined, dr
       ...(field["section"] === undefined ? {} : { section: field["section"] }),
       about: { en: english, zh: zh ?? english },
       builds: fieldBuilds(pkg, on) ?? (() => { throw new Unreadable(`${pkg.name}: its builds do not read`); })(),
-      box: { ...plain.box, ...readableLines(shippedBox(pkg, fieldWords(field)), pkg.name, (sentence) => { fieldLeft.push(sentence); }) },
+      box: { ...plain.box, ...readableLines(shippedBox(pkg, fieldWords(field)), pkg.name, (sentence) => { fieldLeft.push(sentence); }), ...filmOf(field) },
       ...(field["source"] === undefined ? {} : { source: readableSource(field["source"], pkg.name, (sentence) => { fieldLeft.push(sentence); }) }),
     }, pkg.name);
     fieldLeft.forEach(dropped);
@@ -542,6 +544,9 @@ function fieldRead(pkg: NpmPackage, on: (name: string) => string | undefined, dr
     return { record: plainRecord() };
   }
 }
+
+/** The film a package's field declares, as the box holds it. */
+const filmOf = (field: unknown): { readonly film?: string } => { const page = filmPage(field); return page === undefined ? {} : { film: page }; };
 
 /** Where a package of ours stands among ours: its `comchatx` field's `order`, a whole number, lowest first; one that gives none, last. */
 function placeOf(pkg: NpmPackage): number {

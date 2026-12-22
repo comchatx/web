@@ -48,8 +48,8 @@ it("draws every field a person types in by one set of rules, which the chat page
   expect(ownValues("forms.css", site("forms.css"))).toEqual([]);
   const names = themeNames(site("theme.css"));
   // Beside the theme's: the shade under a pointer, which app.css sets per ground and a page without app.css reads as the float's, and the
-  // choice's pill, placed by forms.ts.
-  const own = new Set(["--shade", "--f-x", "--f-w"]);
+  // choice's pill, placed by forms.ts, and a key's least height, which a narrow window's keys raise.
+  const own = new Set(["--shade", "--f-x", "--f-w", "--key-least"]);
   expect([...bare(site("forms.css")).matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!).filter((name) => !names.has(name) && !own.has(name))).toEqual([]);
   expect(bare(site("forms.css")).match(/var\(--shade\)/g)).toBeNull();
 });
@@ -65,9 +65,40 @@ it("draws each control of the set once, under its own name, as the signed set do
   // Hidden is the one way a tip goes: after every kind of tip, so none outweighs it.
   expect(body(".f-tip[hidden]")).toBe("display: none;");
   expect(at(".f-tip[hidden]")).toBeGreaterThan(Math.max(...form.map(([one], n) => (one.startsWith(".f-tip") && one !== ".f-tip[hidden]" ? n : -1))));
-  // A plain button is a hairline on the ground one step in, and one step further on a card.
+  // A plain button shows no edge at rest, under the pointer or off, and busy keeps its ring: written only where a primary key cannot
+  // match, so every rule a primary reads is the set's own, a hairline on the ground one step in for a plain one beneath it.
+  const app = site("app.css");
   expect(body(".f-btn")).toContain("border: 1px solid var(--line);");
   expect(body(".f-btn")).toContain("background: var(--hover);");
+  expect(body('.f-btn:is(:disabled, [aria-disabled="true"])')).toContain("border-color: var(--line);");
+  expect(body(":is(.f-btn, .road-go):is(.busy, .pl-busy)")).toContain("border-color: var(--live-edge);");
+  expect(body(".f-btn:not(.primary)")).toBe("border-color: transparent;");
+  expect(body('.f-btn:not(.primary):hover:not(:disabled, [aria-disabled="true"], .busy)')).toBe("border-color: transparent; background: var(--key-hover);");
+  // Its fill is the ink seen through, at rest and under the pointer, never while off or busy; the bare button and a.button take the same.
+  expect(body('.f-btn:not(.primary, :disabled, [aria-disabled="true"], .busy)')).toBe("background: var(--key);");
+  expect(app).toContain("\nbutton:where(:not(.primary)) { border-color: transparent; background: var(--key); }");
+  expect(app).toContain("\na.button:where(:not(.primary)) { border-color: transparent; background: var(--key); }");
+  expect(app).toContain("\na.button:where(:not(.primary)):is(:hover, :focus-visible) { background: var(--key-hover); }");
+  // Every rule that lays the plain key's fill names a key that is not primary in each of its selectors.
+  const keyed = [...`${app}\n${form.map(([one, rule]) => `${one} { ${rule} }`).join("\n")}`.matchAll(/^([^{@\n]+) \{[^}]*var\(--key(?:-hover)?\)[^}]*\}/gm)].map((one) => one[1]!);
+  expect(keyed.length).toBeGreaterThan(6);
+  for (const selector of keyed) for (const part of selector.split(/,\s*(?![^()]*\))/)) expect(part, selector).toMatch(/:not\(\.primary[,)]/);
+  expect(at(".f-btn:not(.primary)")).toBeGreaterThan(at('.f-btn:is(:disabled, [aria-disabled="true"])'));
+  expect(at(":is(.f-btn, .road-go):is(.busy, .pl-busy)")).toBeGreaterThan(at(".f-btn:not(.primary)"));
+  // A key the page's waits turn is off and busy at once: it is drawn busy, the rule after the off one at the same weight, not grey under it.
+  expect(at(":is(.f-btn, .road-go):is(.busy, .pl-busy)")).toBeGreaterThan(at('.f-btn:is(:disabled, [aria-disabled="true"])'));
+  expect(body(":is(.f-btn, .road-go):is(.busy, .pl-busy)")).toContain("background: var(--live-wash);");
+  // An option card's off key is drawn off, but not a busy one: that rule passes over a key turning, at its own weight.
+  expect(app).toContain('\n.oc button[aria-disabled="true"]:where(:not(.busy, .pl-busy)), .oc button[aria-disabled="true"]:where(:not(.busy, .pl-busy)):hover {');
+  // Every rule that takes an edge away outside the set names a key that is not primary in each of its selectors.
+  const away = [...app.matchAll(/^([^{@\n]+) \{[^}]*border-color: transparent;[^}]*\}/gm)].map((one) => one[1]!).filter((one) => !/pl-quietbtn|pl-act|pl-news-acts|pl-update-end|cw-num|\.input|input|textarea/.test(one));
+  expect(away.length).toBeGreaterThan(5);
+  for (const selector of away) for (const part of selector.split(/,\s*(?![^()]*\))/)) expect(part, selector).toMatch(/:not\(\.primary[,)]/);
+  // A question card's answers and the 试一试 rows are choices, not plain keys: they keep main's edges.
+  expect(app).toContain(":where(form[data-dialog]) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }");
+  expect(app).toMatch(/^\.pl-try \{[^}]*border-color: var\(--line\);/m);
+  expect(app).toContain(".pl-try:hover:not(:disabled) { border-color: var(--edge); }");
+  expect(app).toContain(":where(.pl-page) button:where(:not(.primary, .pl-try)) { background: var(--key); }");
   expect(body(".f-card .f-btn")).toBe("background: var(--float-hover);");
   expect(body(".f-card")).toContain("background: var(--hover);");
   // The choice: a track with no outline on the wash, the held value a pill on --held that slides over the quick motion, still under reduced motion.
@@ -108,7 +139,7 @@ it("underlines nothing, at rest or under the pointer, and lays words a person pr
   expect(app).toContainEqual([":root", "--shade: var(--float-hover);"]);
   expect(app).toContainEqual([".sidebar", "--shade: var(--frame-hover);"]);
   expect(app).toContainEqual([".tool, .shell", "--shade: var(--step-hover); font-size: var(--size-small); line-height: var(--leading-small);"]);
-  expect(app).toContainEqual(["button:hover:not(:disabled, [aria-describedby=\"pl-held-why\"], :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button))", "background: var(--shade);"]);
+  expect(app).toContainEqual(["button:hover:not(:disabled, :where(.f-btn, .f-quiet, .f-icon, .f-select, .f-switch, .f-menu-row, .f-seg > button, .f-toast > button))", "background: var(--shade);"]);
   const words = app.find(([selector]) => selector.includes(".note-head:hover:not(:disabled)") && selector.includes('a:not([class]):not(:where([role="menuitem"], .sw-nav a)):hover'));
   for (const place of [".tool .more:hover:not(:disabled)", "button.step-line:hover:not(:disabled)", ".fold:hover:not(:disabled)",
     "button.sw-link:hover:not(:disabled)", ".contents.history .empty .link:hover:not(:disabled)", ".pl-showall:hover", ".pl-out:hover"]) {
@@ -125,4 +156,12 @@ it("underlines nothing, at rest or under the pointer, and lays words a person pr
   // The road and the sign-in page read no app.css, so their bare links say no underline themselves, against the browser's own.
   expect(rules(site("road.css")).find(([one]) => one === ".road-tick a")?.[1]).toContain("text-decoration: none;");
   expect(rules(site("door.css")).find(([one]) => one === ".door-legal a")?.[1]).toContain("text-decoration: none;");
+});
+
+it("hides words meant for a screen reader alone on each page that prints them, `/start` among them, which loads no app.css", () => {
+  for (const page of ["index.html", "start.html"]) {
+    const sheets = [...site(page).matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map((m) => m[1]!);
+    const hidden = sheets.flatMap((sheet) => rules(site(sheet))).filter(([selector]) => each(selector).includes(".sw-hidden")).map(([, body]) => body);
+    expect(hidden, page).toEqual(["position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"]);
+  }
 });

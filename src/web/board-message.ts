@@ -1,4 +1,16 @@
-import { readEntryTime } from "../shared/board.js";
+import { HELPERS_PACKAGE, readEntryTime, SCHEDULE_PACKAGE, TASKS_PACKAGE } from "../shared/board.js";
+
+/** The three tabs our packages named in Chinese before they named them plainly, each by the package that declares it now. */
+const RENAMED: Readonly<Record<string, string>> = { 待办: TASKS_PACKAGE, 后台任务: SCHEDULE_PACKAGE, 帮手: HELPERS_PACKAGE };
+/**
+ * A tab a message in history names, as the board has it now: a renamed one stays itself while the board still has it with the file in
+ * it (`stays`), and is else the tab its package declares, where it declares one, so a message sent before the rename still opens its
+ * card; any other tab is as it is.
+ */
+export const tabNow = (tab: string, declared: (name: string) => string | undefined, stays: boolean): string => {
+  const by = RENAMED[tab];
+  return (by === undefined || stays ? undefined : declared(by)) ?? tab;
+};
 
 /**
  * An answers' message the board once sent (`parts/cx-board.md`), as history holds it: each entry answered as a marker naming it by its key —

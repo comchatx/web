@@ -14,7 +14,7 @@ const figure = document.querySelector<HTMLTemplateElement>("#road-cx")!;
 const address = new URL(location.href);
 const checkout = address.searchParams.get("checkout") ?? "";
 const link = invitationLinkOf(address.searchParams.get(INVITATION_PARAM));
-// 调整方案 in 账单 opens the plans page here; its way back and its 订阅 are 账单's, on the chat page.
+// 调整 in 账单 opens the plans page here; its way back and its 订阅 are 账单's, on the chat page.
 const fromBilling = address.search === `?${PLANS_FROM}`;
 // The door's work sign-in names its organisation here; an organisation just made greets its admin with the step that invites.
 const create = address.searchParams.get("create") === "work";

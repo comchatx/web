@@ -32,9 +32,9 @@ export function withRead(model: BoardModel, read: { readonly shown: boolean; rea
   return { shown: true, tabs, others, todo: (read.todo ?? model.todo).map(asBase) };
 }
 
-/** A file as the base draws it, whatever its front matter: its title, its words, its time, and how and when it was done. */
+/** A file as the base draws it, whatever its front matter: its title, its words, its time, and how and when it was done; its text kept for its page's rows. */
 export function asBase(entry: BoardEntry): BoardEntry {
   if (!entry.readable) return entry;
-  const { file, place, modified, title, body, done, doneAt, pending, from } = entry;
-  return { file, place, modified, readable: false, title, body, ...(done === undefined ? {} : { done }), ...(doneAt === undefined ? {} : { doneAt }), ...(pending === undefined ? {} : { pending }), ...(from === undefined ? {} : { from }) };
+  const { file, place, modified, title, body, done, doneAt, pending, from, text } = entry;
+  return { file, place, modified, readable: false, title, body, ...(done === undefined ? {} : { done }), ...(doneAt === undefined ? {} : { doneAt }), ...(pending === undefined ? {} : { pending }), ...(from === undefined ? {} : { from }), ...(text === undefined ? {} : { text }) };
 }

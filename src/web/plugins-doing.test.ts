@@ -3,7 +3,7 @@ import { CATALOGUE } from "./canned-catalogue.js";
 import { type Plugin } from "./catalogue.js";
 import { Doing, doingName, endSaid, factWords, failureWords, switching, type Failed } from "./plugins-doing.js";
 import { toastStay } from "./forms.js";
-import { Refused, UNENDED } from "./plugins-clicks.js";
+import { Refused } from "./plugins-clicks.js";
 import type { Held } from "./plugins-model.js";
 
 const plugin = (id: string): Plugin => CATALOGUE.plugins.find((one) => one.id === id)!;
@@ -74,6 +74,20 @@ it("holds an answer that is a fact about the plugin as a fact, not as a failure 
   doing.leave();
   expect(doing.facts(item).size).toBe(0);
   expect(doing.gone("#/plugins/p/cx-topics")).toBeUndefined();
+});
+
+it("takes back that a plugin is no longer on cx's computer once a list names its package, and keeps it while lists do not", async () => {
+  const doing = new Doing();
+  const keepa = plugin("keepa");
+  const gate = (packages: readonly string[]): Held => ({ ...held(packages), sources: [{ name: "keepa", enabled: true }] }) as unknown as Held;
+  await expect(doing.track({ item: keepa, act: "on" }, async () => { throw new Error("not_listed"); })).rejects.toThrow();
+  expect(factWords(say, "en", gate([]), keepa, doing.facts(keepa))).toBe("pl.why.gone");
+  // A list that still does not name it: the sentence stays.
+  doing.listed(gate(["cx-sources"]));
+  expect([[...doing.facts(keepa)], doing.gone("#/plugins/p/keepa")]).toEqual([["not_listed"], keepa]);
+  // A list that names it, as after an install that went through: the sentence goes, and the record is gone no longer.
+  doing.listed(gate(["cx-sources", "cx-keepa"]));
+  expect([[...doing.facts(keepa)], doing.gone("#/plugins/p/keepa")]).toEqual([[], undefined]);
 });
 
 it("opens the facts heard in answer to a turning off with the source's first fact, once, and those heard of any other click with nothing", async () => {
@@ -149,19 +163,6 @@ it("says of a failure what did not happen and why, and something new the second 
 
   // A turning off refused as one file says the way back where the gate took the switch, and the limit where it did not.
   expect([true, false].map((enabled) => failureWords(say, "en", list, gated(enabled, "off", false), keepa, failed({ act: "off", reason: "single_file", parts: [] })).why)).toEqual(["pl.why.fileOnly", 'pl.why.file{"name":"Keepa API"}']);
-});
-
-it("draws a click with no end at the bound by the list read after it, with no failure, and answers that it waits", async () => {
-  const doing = new Doing();
-  const item = plugin("cx-topics");
-  expect(await doing.track({ item, act: "install" }, async () => { throw new Error(UNENDED); })).toBe("waits");
-  expect([doing.busy(item), doing.failed(item)]).toEqual([undefined, undefined]);
-  const sources = plugin("cx-sources");
-  expect(await doing.track({ item: sources, act: "off" }, async () => { throw new Error(UNENDED); })).toBe("waits");
-  expect([doing.busy(sources), doing.failed(sources)]).toEqual([undefined, undefined]);
-  // Leaving the page leaves them: the next opening's list puts back what still waits.
-  doing.leave();
-  expect(doing.busy(sources)).toBeUndefined();
 });
 
 it("keeps pi's own words for a failure, from the click's answer and from an end the list says, and none where pi said nothing", async () => {
@@ -255,59 +256,71 @@ it("keeps a click that waits drawn on its record while anything it was for still
   const doing = new Doing();
   const bundle = CATALOGUE.bundles[0]!;
   const [tidy, sources] = [plugin("cx-topics"), plugin("cx-sources")];
-  expect(await doing.track({ item: bundle, act: "install", parts: [sources, tidy] }, async () => { throw new Error(UNENDED); })).toBe("waits");
+  // The click is read until the list says its end, which ends its work.
+  let ended!: () => void;
+  const install = doing.track({ item: bundle, act: "install", parts: [sources, tidy] }, () => new Promise<void>((done) => { ended = done; }));
+  doing.written(bundle);
   doing.heard([{ item: sources, act: "install" }, { item: tidy, act: "install" }], []);
   // A bundle's install that waits reads as installing, never as installed ahead of its plugins.
   expect([doing.busy(bundle), doing.busy(tidy)]).toEqual([{ act: "install" }, undefined]);
   doing.heard([{ item: tidy, act: "install" }], []);
   expect(doing.busy(bundle)).toEqual({ act: "install" });
   doing.heard([], []);
+  ended();
+  expect(await install).toBe("done");
   expect(doing.busy(bundle)).toBeUndefined();
-  // A click on it made anew is its own: what the last one was for holds no mark for it.
-  expect(await doing.track({ item: bundle, act: "remove" }, async () => { throw new Error(UNENDED); })).toBe("waits");
+  // A click on it made anew is its own: what the last one was for holds no mark for it, and it reads as its own act while it is out.
+  void doing.track({ item: bundle, act: "remove" }, () => new Promise<void>(() => undefined));
+  doing.written(bundle);
   doing.heard([{ item: tidy, act: "install" }], []);
-  expect(doing.busy(bundle)).toBeUndefined();
+  expect(doing.busy(bundle)).toEqual({ act: "remove" });
 });
 
-it("reads a bundle's state from its members': removing while any removal is out, else installing while an install is, and nothing once cx's computer has ended them", () => {
+it("reads a bundle as under way for its own press alone: installing while a member its press brought is, and not for a member's own install or removal", () => {
   const doing = new Doing();
   const bundle = CATALOGUE.bundles[0]!;
   const [tidy, sources] = [plugin("cx-topics"), plugin("cx-sources")];
-  doing.members = (one) => (one === bundle ? [sources, tidy] : []);
-  doing.heard([{ item: sources, act: "remove" }], []);
-  expect([doing.busy(bundle), doing.pending(sources), doing.pending(tidy), doing.busy(sources)]).toEqual([{ act: "remove" }, { act: "remove" }, undefined, undefined]);
+  doing.brought = (one) => (one === bundle ? [sources] : []);
   doing.heard([{ item: tidy, act: "install" }], []);
-  expect([doing.busy(bundle), doing.pending(tidy)]).toEqual([{ act: "install" }, { act: "install" }]);
-  doing.heard([{ item: tidy, act: "install" }, { item: sources, act: "remove" }], []);
-  expect(doing.busy(bundle)).toEqual({ act: "remove" });
+  expect([doing.busy(bundle), doing.pending(bundle), doing.pending(tidy)]).toEqual([undefined, undefined, { act: "install" }]);
+  doing.heard([{ item: sources, act: "install" }], []);
+  expect([doing.busy(bundle), doing.pending(sources)]).toEqual([{ act: "install" }, { act: "install" }]);
   doing.heard([], []);
-  expect([doing.busy(bundle), doing.pending(bundle)]).toEqual([undefined, undefined]);
-  // A switch is no install or removal: the bundle stands as it is.
+  doing.heard([{ item: sources, act: "remove" }], []);
+  expect([doing.busy(bundle), doing.pending(sources), doing.busy(sources)]).toEqual([undefined, { act: "remove" }, undefined]);
+  doing.heard([], []);
   doing.heard([{ item: sources, act: "off" }], []);
   expect([doing.busy(bundle), doing.pending(sources)]).toEqual([undefined, undefined]);
 });
 
-it("reads a bundle as removing while its own install is still being written down and a member's removal is out or written; the member keeps its own rule", async () => {
-  for (const written of [false, true]) {
-    const doing = new Doing();
-    const bundle = CATALOGUE.bundles[0]!;
-    const [tidy, sources] = [plugin("cx-topics"), plugin("cx-sources")];
-    doing.members = (one) => (one === bundle ? [sources, tidy] : []);
-    let installed!: () => void;
-    const install = doing.track({ item: bundle, act: "install", parts: [sources, tidy] }, () => new Promise<void>((done) => { installed = done; }));
-    expect(doing.busy(bundle)).toEqual({ act: "install" });
-    let removed!: () => void;
-    const remove = doing.track({ item: sources, act: "remove" }, () => new Promise<void>((done) => { removed = done; }));
-    if (written) doing.written(sources);
-    // The member's own: being written down while out, drawn as asked once written; its removal is under way either way.
-    expect([written, doing.busy(bundle), doing.pending(bundle), doing.busy(sources), doing.pending(sources)]).toEqual([written, { act: "remove" }, { act: "remove" }, written ? undefined : { act: "remove" }, { act: "remove" }]);
-    removed();
-    await remove;
-    expect(doing.busy(bundle)).toEqual({ act: "install" });
-    installed();
-    await install;
-    expect(doing.busy(bundle)).toBeUndefined();
-  }
+it("reads a bundle as removing while its Remove is out, written down or not, until none of what it takes waits", async () => {
+  const doing = new Doing();
+  const bundle = CATALOGUE.bundles[0]!;
+  const sources = plugin("cx-sources");
+  let ended!: () => void;
+  const remove = doing.track({ item: bundle, act: "remove", parts: [sources] }, () => new Promise<void>((done) => { ended = done; }));
+  expect(doing.busy(bundle)).toEqual({ act: "remove" });
+  doing.written(bundle);
+  expect(doing.busy(bundle)).toEqual({ act: "remove" });
+  doing.heard([{ item: sources, act: "remove" }], []);
+  expect([doing.busy(bundle), doing.pending(sources)]).toEqual([{ act: "remove" }, { act: "remove" }]);
+  doing.heard([], []);
+  ended();
+  expect(await remove).toBe("done");
+  expect(doing.busy(bundle)).toBeUndefined();
+});
+
+it("keeps a bundle's install its own while a member's removal is out", async () => {
+  const doing = new Doing();
+  const bundle = CATALOGUE.bundles[0]!;
+  const sources = plugin("cx-sources");
+  let installed!: () => void;
+  const install = doing.track({ item: bundle, act: "install", parts: [sources] }, () => new Promise<void>((done) => { installed = done; }));
+  doing.heard([{ item: sources, act: "remove" }], []);
+  expect([doing.busy(bundle), doing.pending(sources)]).toEqual([{ act: "install" }, { act: "remove" }]);
+  installed();
+  await install;
+  expect(doing.busy(bundle)).toBeUndefined();
 });
 
 it("names a click being written down for a screen reader by its act and its record, the control saying no words", () => {
@@ -316,7 +329,7 @@ it("names a click being written down for a screen reader by its act and its reco
 });
 
 it("draws a click busy until the platform has written it down and as the seller asked from then, ended or not, and runs what follows once", async () => {
-  for (const [end, how] of [[undefined, "done"], [UNENDED, "waits"]] as const) {
+  for (const [end, how] of [[undefined, "done"]] as const) {
     const doing = new Doing();
     const drawn = vi.fn();
     doing.changed = drawn;
@@ -354,8 +367,8 @@ it("leaves a newer click on the record drawn as it is when an older one written 
   void second;
 });
 
-it("says once a click ends the act's own words when it is done, and nothing when it waits or ended unsaid", () => {
-  expect((["done", "waits", "unsaid"] as const).map((how) => endSaid(how, "told"))).toEqual(["told", "", ""]);
+it("says once a click ends the act's own words when it is done, and nothing when it ended unsaid", () => {
+  expect((["done", "unsaid"] as const).map((how) => endSaid(how, "told"))).toEqual(["told", ""]);
 });
 
 it("keeps a fact heard of a part on that part: an install that heard nothing else is done, and one whose own click failed keeps that failure alone", async () => {

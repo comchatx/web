@@ -2,16 +2,18 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { eventually } from "../shared/eventually.js";
 import { FIRST_RELEASE, type Backend, type Me, type NpmPackage, type Package, type Source } from "./backend.js";
 import { CATALOGUE } from "./canned-catalogue.js";
 import { catalogueWith } from "./catalogue.js";
 import { again, type CardContext } from "./plugins-cards.js";
 import { REREAD_MS } from "./plugins-clicks.js";
 import { href } from "./plugins-model.js";
+import { ago } from "./plugins-item.js";
 import { PluginsPage } from "./plugins-page.js";
 import { DEFAULT_PACKAGES, defaultSource } from "../shared/package-names.js";
 import type { Power } from "./plugins-queue.js";
-import { clickStub, oursAt } from "./plugins-test-kit.js";
+import { clickStub, ESSENTIALS_BRINGS, oursAt } from "./plugins-test-kit.js";
 import { STRINGS, text, type StringKey } from "./strings.js";
 
 const settle = async (): Promise<void> => { for (let n = 0; n < 12; n++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); };
@@ -40,7 +42,7 @@ function world(language: "en" | "zh", start: readonly Package[] = BEHIND, keepaO
     readme: async () => undefined, now: () => Date.UTC(2026, 9, 22), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-22T00:00:00Z" }),
     npmPackage: async (name: string, version?: string) => (name === CHANNELS ? npm(name, "0.1.29") : theirs[name] ?? oursAt(name, version)),
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on),
-    updatePackage: (source: string) => box.updatePackage(source),
+    updatePackage: (source: string) => box.updatePackage(source), cancelClick: (id: string) => box.cancelClick(id),
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text(language, key, values);
   const changed = vi.fn(async () => undefined);
@@ -112,6 +114,20 @@ for (const language of ["en", "zh"] as const) {
     expect([sources[0]!.enabled, changed.mock.calls.length > 0, document.activeElement?.getAttribute("href")]).toEqual([true, true, "#/plugins/p/keepa"]);
   });
 
+  it(`names in Update all's ring only the plugin a row's press is updating, while that press is written down: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language);
+    await page.load();
+    await yours(page);
+    let written: (value: unknown) => void = () => undefined;
+    Object.assign(box, { updatePackage: () => new Promise((done) => { written = done; }) });
+    page.element.querySelector<HTMLButtonElement>('[data-focus="update keepa"]')!.click();
+    await settle();
+    const ring = page.element.querySelector('[data-focus="update-all"][aria-busy="true"]');
+    expect(ring === null ? "no ring" : ring.getAttribute("aria-label")).toBe(say("pl.doing.updateName", { name: NAME.keepa[language] }));
+    written(undefined);
+  });
+
   it(`says one plugin's new version on its row alone, and Update there updates that one: ${language}`, async () => {
     vi.useFakeTimers();
     const { box, page, say } = world(language, BEHIND.filter((one) => one.name !== CHANNELS));
@@ -121,6 +137,17 @@ for (const language of ["en", "zh"] as const) {
     await press(page, "update keepa");
     await ended();
     expect([box.world.sent.map((click) => click.source), ends(page), toast(page), document.activeElement?.getAttribute("href")]).toEqual([["npm:cx-keepa"], [], say("pl.q.added"), "#/plugins/p/keepa"]);
+  });
+
+  it(`says an Update the platform refused on Yours in the page's toast, as the record says it, with why: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language, BEHIND.filter((one) => one.name !== CHANNELS));
+    await page.load();
+    await yours(page);
+    box.world.refuse = "waiting_full";
+    await press(page, "update keepa");
+    await ended();
+    expect([box.world.sent, ends(page), toast(page)]).toEqual([[], [say("pl.update")], `${say("pl.fail.update", { name: NAME.keepa[language] })}${language === "zh" ? "" : " "}${say("pl.why.full")}`]);
   });
 
   it(`puts Update all's updates in the queue in the press's order, the first running, and offers no Update for them while they are there: ${language}`, async () => {
@@ -137,6 +164,21 @@ for (const language of ["en", "zh"] as const) {
     box.release();
     await ended();
     expect([page.element.querySelector(".pl-queue"), lines(page), dot(page)]).toEqual([null, [], ""]);
+  });
+
+  it(`draws an update the computer began before 取消更新 reached it as the list says it until a read says it runs, the keyboard on its row: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language);
+    box.world.hold = true;
+    await page.load();
+    await yours(page);
+    await press(page, "update-all");
+    box.world.started = box.world.sent[1]!.id;
+    page.element.querySelector<HTMLButtonElement>(`[data-focus="cancel update npm:${CHANNELS}"]`)!.click();
+    await settle();
+    // The page keeps no running of its own: the list read after the answer still says it waits, and so does the row, its × live.
+    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring", `${say("pl.q.cancelUpdate", { name: NAME.keepa[language] })} (off)`], [CHANNELS, say("pl.q.turnUpdate"), `${say("pl.q.cancelUpdate", { name: CHANNELS })}`]]);
+    expect(document.activeElement?.getAttribute("data-focus")).toBe(`queue update npm:${CHANNELS}`);
   });
 
   it(`offers no Update again, nor counts it, for a plugin whose update ended while the batch runs and the list still names its old version, until cx's computer lists the new one: ${language}`, async () => {
@@ -178,6 +220,16 @@ for (const language of ["en", "zh"] as const) {
     expect([page.element.querySelector(".pl-queue"), ends(page)]).toEqual([null, []]);
   });
 
+  for (const power of ["off", "starting"] as const) it(`counts the plugins with a new version atop Yours and by the dot from the list kept of cx's computer while it is ${power}, as when on: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world(language, BEHIND, true, CATALOGUE, () => power);
+    box.world.list = { ...box.world.list, asleep: true };
+    await page.load();
+    await yours(page);
+    const count = say("pl.updatesLine", { count: 2 });
+    expect([lines(page), ends(page), dot(page)]).toEqual([[`${count}${say("pl.updateAll")}`], [say("pl.update"), say("pl.update")], ` ${count}`]);
+  });
+
   it(`says atop Yours that plugins have a new version, and not how many, where the list is the one kept from the computer's last answer, and nothing where it shows none: ${language}`, async () => {
     vi.useFakeTimers();
     const { box, page, say } = world(language);
@@ -203,7 +255,9 @@ for (const language of ["en", "zh"] as const) {
     await box.installPackage(`npm:${CHANNELS}`, false);
     box.world.list = { ...box.world.list, asleep: true };
     await ended();
-    expect(shelf()).not.toContain(CHANNELS);
+    // cx's computer on, the removal is under way: Channels stands on its shelf, its switch turning, until the list says it ended.
+    const row = (): Element | undefined => [...page.element.querySelectorAll(".pl-shelf:not(.pl-queue) .pl-rows > li")].find((one) => one.querySelector(".pl-row-name strong")?.textContent === CHANNELS);
+    expect([shelf().includes(CHANNELS), row()?.querySelector(".f-switch[aria-busy=true]") != null]).toEqual([true, true]);
     // Keepa's update ends well and the removal fails: the kept list still holds Channels, and nothing waits.
     const [update, remove] = box.world.sent;
     box.end(update!);
@@ -491,6 +545,34 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+for (const language of ["en", "zh"] as const) {
+  it(`says a queue 重试 the platform refused in the page's toast, the row standing failed: ${language}`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = await sourcesFailed(language);
+    box.world.refuse = "box_unreachable";
+    await press(page, "retry update npm:cx-sources");
+    await ended();
+    expect([toast(page), page.element.querySelector('.pl-queue [data-focus="retry update npm:cx-sources"]') !== null]).toEqual([`${say("pl.fail.update", { name: NAME.sources[language] })}${language === "zh" ? "" : " "}${say("pl.why.unreached")}`, true]);
+  });
+}
+
+it("turns an update's 重试 in the queue where it stood from the press until the queue is read again, the computer on", async () => {
+  vi.useFakeTimers();
+  const { box, page } = await sourcesFailed("en");
+  await yours(page);
+  const update = page.ports.backend.updatePackage.bind(page.ports.backend);
+  let answer = (): void => undefined;
+  page.ports.backend.updatePackage = async (source) => { await new Promise<void>((done) => { answer = done; }); return update(source); };
+  page.element.querySelector<HTMLButtonElement>('.pl-queue [data-focus="retry update npm:cx-sources"]')!.click();
+  await settle();
+  const ring = page.element.querySelector<HTMLElement>('.pl-queue [data-focus="retry update npm:cx-sources"]');
+  expect([ring?.getAttribute("aria-busy"), ring?.querySelector(".pl-spin") !== null]).toEqual(["true", true]);
+  answer();
+  await settle();
+  await ended();
+  expect([box.world.sent.map((click) => click.op), page.element.querySelector('[data-focus^="retry "]')]).toEqual([["update", "update"], null]);
+});
+
 it("draws a bundle's page and Yours from what is held while npm is still asked for a package's newest version, offers its update once npm answers, and draws a list read again without waiting on npm", async () => {
   vi.useFakeTimers();
   const WEB = "pi-mcp-adapter";
@@ -544,7 +626,8 @@ it("asks again for a record's package its README unread, and takes the providers
   location.hash = "#/plugins/p/keepa/settings";
   page.show({ kind: "plugin", id: "keepa", tab: "settings" });
   await settle();
-  expect(ours).toEqual([`cx-keepa@${keepa.version}`]);
+  // The record's version, and the one held, read once for its date and its Try it.
+  await eventually(() => expect(ours).toEqual([`cx-keepa@${keepa.version}`, "cx-keepa@0.0.1"]));
   // Providers and accounts asked for again would not answer: a model plugin's page draws from those the world holds.
   backend.providers = backend.accounts = () => new Promise<never>(() => undefined);
   const anthropic = CATALOGUE.plugins.find((one) => one.id === "anthropic")!;
@@ -565,8 +648,8 @@ it("draws a record that draws no provider while the providers are still out, and
   const loading = page.load();
   await settle();
   const text = page.element.textContent ?? "";
-  // Its members are the defaults and Jev, which cx-topics builds on.
-  expect([page.element.querySelector("h1")?.textContent, page.element.querySelector(".sk"), text.includes(say("pl.members", { count: DEFAULT_PACKAGES.length + 1 })), page.element.querySelector(".pl-side")])
+  // It counts its members and what each requires: Jev, which cx-topics builds on, and what members need of other authors.
+  expect([page.element.querySelector("h1")?.textContent, page.element.querySelector(".sk"), text.includes(say("pl.members", { count: ESSENTIALS_BRINGS.length })), page.element.querySelector(".pl-side")])
     .toEqual([essentials.name, null, true, null]);
   // A model's record draws from the providers: it stands as its shape until they answer.
   const anthropic = CATALOGUE.plugins.find((one) => one.id === "anthropic")!;
@@ -593,7 +676,7 @@ it("lists on Yours the defaults waiting for a computer that never ran, each link
   expect([rows.map((row) => row.getAttribute("href")).sort(), page.element.querySelectorAll(".pl-act").length, page.element.querySelector(".pl-empty")]).toEqual([[...wanted].sort(), 0, null]);
 });
 
-it("draws the playbook held at 0.3.0, with 0.4.0 on npm, in 0.4.0's Chinese README, its head saying 0.3.0 with Update beside it, and asks npm nothing at 0.3.0", async () => {
+it("draws the playbook held at 0.3.0, with 0.4.0 on npm, in 0.4.0's Chinese README, its head saying 0.3.0 and 0.3.0's date with Update beside it, and its Try it 0.3.0's", async () => {
   vi.useFakeTimers();
   const PLAYBOOK = "cx-listing-playbook";
   const { box, page, say } = world("zh", [...BEHIND, pack(PLAYBOOK, "0.3.0")]);
@@ -612,32 +695,223 @@ it("draws the playbook held at 0.3.0, with 0.4.0 on npm, in 0.4.0's Chinese READ
   const update = page.element.querySelector<HTMLElement>(".pl-head-tools .pl-update-end")!;
   expect([head.includes("0.3.0"), head.includes("0.4.0"), update.textContent, update.nextElementSibling?.textContent, page.element.querySelector(".pl-news")]).toEqual([true, false, say("pl.update"), say("pl.switch.on"), null]);
   expect(String(page.element.querySelector(".pl-readme")?.innerHTML)).toContain(record.box!.readme!.zh!.split("\n")[0]!);
-  expect(asked).not.toContain("0.3.0");
+  // What runs is what is installed: the templates and the date are read at 0.3.0, the Overview's README stays npm's newest.
+  expect(asked).toContain("0.3.0");
+  const held = await npmPackage(PLAYBOOK, "0.3.0");
+  const when = ago(held.updated, page.ports.backend.now(), "zh", say);
+  expect([when === undefined || head.includes(say("pl.head.updated", { when })), [...page.element.querySelectorAll(".pl-try")].map((one) => one.getAttribute("data-focus"))])
+    .toEqual([true, held.shipped.prompts.filter((prompt) => prompt.description.trim() !== "").map((prompt) => `try ${prompt.name}`)]);
 });
 
-// A list on screen is no licence: once cx's computer goes off or starts, Yours is the off line and no update door sends.
+// While cx's computer is off or starting, Yours and its updates stand as when on, with the count; a press starts the computer and is sent
+// once it is on, and one it does not come on for is dropped, the key as it was and the start's own sentence in the toast.
 for (const power of ["off", "starting"] as const) {
-  it(`takes Yours and every Update with it once cx's computer is ${power}, with the list already on screen`, async () => {
+  it(`asks one start for two presses while cx's computer is ${power}, and sends both once it is on`, async () => {
     vi.useFakeTimers();
-    const { box, page, say } = world("en");
-    box.world.fail = "pi_failed";
+    const { box, page } = world("en");
     await page.load();
     await yours(page);
-    await press(page, "update keepa");
-    await ended();
-    box.world.fail = undefined;
-    const retry = page.element.querySelector<HTMLButtonElement>('.pl-queue [data-focus^="retry "]');
-    const update = page.element.querySelector<HTMLButtonElement>('[data-focus^="update"]');
-    const feature = page.feature();
-    expect([retry !== null, update !== null, (feature?.updates.length ?? 0) > 0, dot(page) !== ""]).toEqual([true, true, true, true]);
-    const [sent, told] = [box.world.sent.length, toast(page)];
+    let asked = 0;
+    let on: (came: boolean) => void = () => undefined;
+    Object.assign(page.ports, { wake: () => { asked += 1; return new Promise<boolean>((done) => { on = done; }); } });
     box.world.power = power;
     page.draw();
     await settle();
-    expect([page.element.querySelector(".pl-unread")?.textContent, lines(page), queue(page), dot(page)]).toEqual([say("pl.unreadAsleep"), [], [], ""]);
-    retry!.click(); update!.click();
-    expect(await feature!.update(feature!.updates)).toBe(false);
+    const sent = box.world.sent.length;
+    for (const key of [...page.element.querySelectorAll<HTMLButtonElement>('.pl-update-end button[data-focus^="update "]')]) { key.click(); await settle(); }
+    expect([asked, box.world.sent.length]).toEqual([1, sent]);
+    box.world.power = "on";
+    on(true);
     await ended();
-    expect([box.world.sent.length, toast(page)]).toEqual([sent, told]);
+    expect([asked, box.world.sent.length]).toEqual([1, sent + 2]);
+  });
+
+  it(`keeps Yours and every Update once cx's computer is ${power}, and sends a press only once the computer it starts is on`, async () => {
+    vi.useFakeTimers();
+    const { box, page } = world("en");
+    await page.load();
+    await yours(page);
+    const before = [lines(page), dot(page)];
+    expect(before[0]).not.toEqual([]);
+    let on: (came: boolean) => void = () => undefined;
+    Object.assign(page.ports, { wake: () => new Promise<boolean>((done) => { on = done; }) });
+    box.world.power = power;
+    page.draw();
+    await settle();
+    expect([page.element.querySelector(".pl-unread"), lines(page), dot(page), page.feature()]).toEqual([null, ...before, undefined]);
+    const sent = box.world.sent.length;
+    page.element.querySelector<HTMLButtonElement>('[data-focus="update keepa"]')!.click();
+    await settle();
+    expect([box.world.sent.length, page.element.querySelector('[data-focus="update keepa"]')?.getAttribute("aria-busy")]).toEqual([sent, "true"]);
+    box.world.power = "on";
+    on(true);
+    await ended();
+    expect(box.world.sent.length).toBe(sent + 1);
+  });
+
+  it(`drops a press while cx's computer is ${power} once the start it asked fails: the key as it was, the start's sentence once, nothing sent`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("en");
+    await page.load();
+    await yours(page);
+    Object.assign(page.ports, { wake: async () => false, offWhy: () => ({ key: "cx.computer.failed" }) });
+    box.world.power = power;
+    page.draw();
+    await settle();
+    const sent = box.world.sent.length;
+    page.element.querySelector<HTMLButtonElement>('[data-focus="update keepa"]')!.click();
+    await ended();
+    expect([box.world.sent.length, toast(page), page.element.querySelector('[data-focus="update keepa"]')?.getAttribute("aria-busy")]).toEqual([sent, say("cx.computer.failed"), null]);
+  });
+}
+
+// A row's 移除 that waits for cx's computer waits on ⋮ alone, as the record page's does: the ring in ⋮'s room, the switch as it was.
+const MORE = '[data-focus="more #/plugins/p/keepa"]';
+const FLIP = '[data-focus="switch #/plugins/p/keepa"]';
+const removeFromRow = async (page: PluginsPage): Promise<void> => {
+  page.element.querySelector<HTMLButtonElement>(MORE)!.click();
+  (page.element.querySelector(MORE)!.nextElementSibling as HTMLElement).querySelector<HTMLElement>("[role=menuitem]")!.click();
+  await settle();
+  document.querySelector<HTMLDialogElement>("dialog.pl-card-dialog")?.querySelector<HTMLButtonElement>("button.primary")?.click();
+  // The card goes back in history before its work; happy-dom carries out no Back, so the card closes at its own bound.
+  await vi.advanceTimersByTimeAsync(1_000);
+  await settle();
+};
+for (const power of ["off", "starting"] as const) {
+  it(`turns a row's ⋮ when its 移除 waits for cx's computer, here ${power}, keeping the keyboard, and leaves the row's switch as it was`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("en");
+    await page.load();
+    await yours(page);
+    let on: (came: boolean) => void = () => undefined;
+    Object.assign(page.ports, { wake: () => new Promise<boolean>((done) => { on = done; }) });
+    box.world.power = power;
+    page.draw();
+    await settle();
+    const sent = box.world.sent.length;
+    const side = page.element.querySelector(FLIP)!.getAttribute("aria-checked");
+    await removeFromRow(page);
+    const key = page.element.querySelector<HTMLElement>(MORE)!;
+    const flip = page.element.querySelector<HTMLElement>(FLIP)!;
+    expect([key.getAttribute("aria-busy"), key.getAttribute("aria-disabled"), key.querySelector(".pl-spin") !== null, key.getAttribute("aria-label"), document.activeElement === key])
+      .toEqual(["true", "true", true, say("pl.doing.removeName", { name: NAME.keepa.en }), true]);
+    expect([flip.getAttribute("aria-busy"), flip.getAttribute("aria-checked"), flip.getAttribute("aria-label"), box.world.sent.length]).toEqual([null, side, NAME.keepa.en, sent]);
+    // It takes no press while it waits.
+    key.click();
+    await settle();
+    expect(document.querySelector("dialog.pl-card-dialog[open]")).toBeNull();
+    box.world.power = "on";
+    on(true);
+    await ended();
+    // Sent once the computer is on, with what the removal takes along (cx-sources, which nothing else then needs).
+    expect(box.world.sent.slice(sent).map((click) => [click.op, click.source])[0]).toEqual(["remove", "npm:cx-keepa"]);
+  });
+}
+
+for (const power of ["off", "starting"] as const) {
+  it(`takes no press on a row's switch while its 移除 waits for cx's computer, here ${power}: one write, the ring stays, the switch's side and name as they were`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("en");
+    await page.load();
+    await yours(page);
+    let on: (came: boolean) => void = () => undefined;
+    Object.assign(page.ports, { wake: () => new Promise<boolean>((done) => { on = done; }) });
+    box.world.power = power;
+    page.draw();
+    await settle();
+    const sent = box.world.sent.length;
+    const side = page.element.querySelector(FLIP)!.getAttribute("aria-checked");
+    await removeFromRow(page);
+    page.element.querySelector<HTMLButtonElement>(FLIP)!.click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    const key = page.element.querySelector<HTMLElement>(MORE)!;
+    const flip = page.element.querySelector<HTMLElement>(FLIP)!;
+    expect([key.getAttribute("aria-busy"), key.getAttribute("aria-label"), flip.getAttribute("aria-busy"), flip.getAttribute("aria-checked"), flip.getAttribute("aria-label"), document.querySelector("dialog.pl-card-dialog[open]")])
+      .toEqual(["true", say("pl.doing.removeName", { name: NAME.keepa.en }), null, side, NAME.keepa.en, null]);
+    box.world.power = "on";
+    on(true);
+    await ended();
+    expect(box.world.sent.slice(sent).filter((click) => click.source === "npm:cx-keepa").map((click) => click.op)).toEqual(["remove"]);
+  });
+}
+
+it("draws a row's 移除 with cx's computer on as before: the switch turns while the write is out, ⋮ stays ⋮", async () => {
+  vi.useFakeTimers();
+  const { box, page } = world("en");
+  await page.load();
+  await yours(page);
+  const write = box.installPackage.bind(box);
+  let written: () => void = () => undefined;
+  Object.assign(box, { installPackage: (source: string, wanted: boolean) => new Promise<Awaited<ReturnType<typeof write>>>((done, refuse) => { written = () => { write(source, wanted).then(done, refuse); }; }) });
+  await removeFromRow(page);
+  const key = page.element.querySelector<HTMLElement>(MORE)!;
+  expect([key.getAttribute("aria-busy"), key.querySelector(".pl-spin"), page.element.querySelector(FLIP)!.getAttribute("aria-busy")]).toEqual([null, null, "true"]);
+  written();
+  await ended();
+});
+
+for (const power of ["on", "off"] as const) {
+  it(`offers no Update between an update's write and the list read after it, cx's computer ${power}: the queue's row stands from the write`, async () => {
+    vi.useFakeTimers();
+    const { box, page } = world("en");
+    await page.load();
+    await yours(page);
+    box.world.hold = true;
+    let on: (came: boolean) => void = () => undefined;
+    if (power === "off") {
+      Object.assign(page.ports, { wake: () => new Promise<boolean>((done) => { on = done; }) });
+      box.world.power = "off";
+      page.draw();
+      await settle();
+    }
+    // The list read after the write is held, so the moment between the write's answer and that read lasts.
+    const read = box.packages.bind(box);
+    let release: () => void = () => undefined;
+    Object.assign(box, { packages: () => new Promise<Awaited<ReturnType<typeof read>>>((done) => { release = () => { void read().then(done); }; }) });
+    const sent = box.world.sent.length;
+    page.element.querySelector<HTMLButtonElement>('[data-focus="update keepa"]')!.click();
+    await settle();
+    if (power === "off") { box.world.power = "on"; on(true); await settle(); }
+    expect(box.world.sent.slice(sent).map((click) => click.op)).toEqual(["update"]);
+    // Drawn at the write's answer alone: no Update that takes a press, and the queue's row.
+    const offered = (): boolean => [...page.element.querySelectorAll('[data-focus="update keepa"]')].some((one) => one.getAttribute("aria-busy") !== "true");
+    expect([offered(), queue(page).map(([name]) => name)]).toEqual([false, [NAME.keepa.en]]);
+    release();
+    await settle();
+    expect(offered()).toBe(false);
+  });
+}
+
+for (const power of ["off", "starting"] as const) {
+  it(`takes no press on a record's own switch while its 移除 waits for cx's computer, here ${power}: one write, the ring stays, the switch's side and name as they were`, async () => {
+    vi.useFakeTimers();
+    const { box, page, say } = world("en");
+    await page.load();
+    let on: (came: boolean) => void = () => undefined;
+    Object.assign(page.ports, { wake: () => new Promise<boolean>((done) => { on = done; }) });
+    box.world.power = power;
+    await keepaPage(page);
+    const sent = box.world.sent.length;
+    const flip = (): HTMLElement => page.element.querySelector<HTMLElement>(".pl-head .f-switch")!;
+    const side = flip().getAttribute("aria-checked");
+    page.element.querySelector<HTMLButtonElement>(".pl-head-tools .pl-more")!.click();
+    page.element.querySelector<HTMLElement>(".pl-head-tools .f-menu [role=menuitem]")!.click();
+    await settle();
+    document.querySelector<HTMLDialogElement>("dialog.pl-card-dialog")?.querySelector<HTMLButtonElement>("button.primary")?.click();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    flip().click();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    const key = page.element.querySelector<HTMLElement>(".pl-head-tools .pl-more")!;
+    expect([key.getAttribute("aria-busy"), key.getAttribute("aria-label"), flip().getAttribute("aria-busy"), flip().getAttribute("aria-checked"), flip().getAttribute("aria-label"), document.querySelector("dialog.pl-card-dialog[open]")])
+      .toEqual(["true", say("pl.doing.removeName", { name: NAME.keepa.en }), null, side, NAME.keepa.en, null]);
+    box.world.power = "on";
+    on(true);
+    await ended();
+    expect(box.world.sent.slice(sent).filter((click) => click.source === "npm:cx-keepa").map((click) => click.op)).toEqual(["remove"]);
   });
 }

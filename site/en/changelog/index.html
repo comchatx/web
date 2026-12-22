@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="../../assets/js/appearance.js"></script>
+<link rel="icon" href="../../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../../assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../../assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/css/theme.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/css/chrome.css">
+<link rel="stylesheet" href="../../assets/css/sign-in.css">
+<link rel="stylesheet" href="../../assets/css/pricing.css">
+<link rel="alternate" hreflang="zh-CN" href="../../changelog/">
+<link rel="alternate" hreflang="en" href="../../en/changelog/">
+<!-- Before the page draws: the script is on; ?still asks for a picture, with nothing moving; and the first page of a visit lets
+     the header come down into place (chrome.css). -->
+<script>(() => {
+  const root = document.documentElement;
+  root.classList.add("js");
+  if (new URLSearchParams(location.search).has("still")) root.classList.add("still");
+  try { if (!sessionStorage.getItem("cmx-site-entered")) { sessionStorage.setItem("cmx-site-entered", "1"); root.classList.add("enter"); } }
+  catch { root.classList.add("enter"); }
+})()</script>
+<script src="../../assets/js/chrome.js" defer></script>
+<script src="../../assets/js/sign-in.js" defer></script>
+<script src="../../assets/js/pricing.js" defer></script>
+<link rel="stylesheet" href="../../assets/css/changelog.css">
+<script src="../../assets/js/changelog.js" defer></script>
+<link rel="alternate" type="application/rss+xml" title="ComChatX changelog" href="rss.xml">
+<title>Changelog — ComChatX</title>
+<meta name="description" content="New features and improvements across ComChatX.">
+</head>
+<body data-page="changelog">
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="site-header">
+  <div class="container header-row">
+    <a class="brand" href="../../en/"><span class="wordmark">ComChatX</span></a>
+    <nav class="nav" aria-label="Main">
+      <ul class="nav-list" role="list">
+        <li><a class="nav-link" href="../../en/pricing/">Pricing</a></li>
+      </ul>
+      <a class="btn btn-outline" href="../../en/contact/">Contact sales</a>
+      <a class="btn btn-primary way-in" href="https://comchatx.com/login?lang=en">Try ComChatX</a>
+    </nav>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h16M4 16h16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  </div>
+  <div class="mobile-menu" id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+    <div class="mobile-menu-head">
+      <a class="brand" href="../../en/"><span class="wordmark">ComChatX</span></a>
+      <button class="menu-toggle menu-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </div>
+    <ul class="mobile-menu-list" role="list">
+      <li><a class="mm-link" href="../../en/pricing/">Pricing</a></li>
+    </ul>
+    <div class="mobile-menu-actions">
+      <a class="btn btn-outline" href="../../en/contact/">Contact sales</a>
+      <a class="btn btn-primary way-in" href="https://comchatx.com/login?lang=en">Try ComChatX</a>
+    </div>
+  </div>
+</header>
+<!-- Claude's bar under the header: where the page sits, and a menu of what can be done with it. -->
+<div class="cl-bar">
+  <div class="cl-bar-row">
+    <nav aria-label="Breadcrumb"><ol class="cl-crumbs" role="list"><li><span aria-current="page">Changelog</span></li></ol></nav>
+    <div class="cl-explore">
+      <button type="button" aria-expanded="false" aria-controls="cl-explore-menu" data-cl-explore>Explore here<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <ul class="cl-explore-menu" id="cl-explore-menu" role="list" hidden>
+        <li><button type="button" data-cl-markdown data-done="Copied" data-source="Source: ">Copy as markdown</button></li>
+      </ul>
+    </div>
+  </div>
+</div>
+<main id="main" class="page-enter">
+<!-- claude.com/changelog, part for part (read 2026-12-11): the title and its line, then the search, the filters, the feed's RSS
+     link and Copy link in a column that stays in view on a wide screen; beside it the feed, a day at a time on a rail, newest
+     first. An entry is written here once, both languages side by side, newest at the top: its id, its date, its tags with the
+     filter value each stands for, its headline, one or two sentences, and a picture where it has one. The build writes the
+     page in both languages and the feed's rss.xml beside each. -->
+<div class="cl-shell">
+  <div class="cl-lead">
+    <div class="cl-intro">
+      <h1 class="cl-title">Changelog</h1>
+      <p>New features and improvements across ComChatX.</p>
+    </div>
+    <div class="cl-controls">
+      <div class="cl-search"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input type="search" placeholder="Search updates" aria-label="Search updates" data-cl-search><button type="button" aria-label="Clear search" hidden data-cl-search-clear><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
+      <div class="cl-filter-head">
+        <span data-count="Filter ({n})" data-cl-count>Filter</span>
+        <button type="button" hidden data-cl-reset>Reset</button>
+      </div>
+      <div class="cl-filters">
+        <details>
+          <summary>Launch stage<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="stage" value="deprecated">Deprecated</label>
+          </div>
+        </details>
+        <details>
+          <summary>Feature<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="feature" value="billing">Billing</label>
+            <label><input type="checkbox" name="feature" value="board">Board</label>
+            <label><input type="checkbox" name="feature" value="chat">Chat</label>
+            <label><input type="checkbox" name="feature" value="computer">cx's computer</label>
+            <label><input type="checkbox" name="feature" value="plugins">Plugins</label>
+            <label><input type="checkbox" name="feature" value="settings">Settings</label>
+          </div>
+        </details>
+        <details>
+          <summary>Account type<svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="account" value="individual">Individual</label>
+            <label><input type="checkbox" name="account" value="organisation">Organisation</label>
+          </div>
+        </details>
+      </div>
+      <div class="cl-feed-link">
+        <a class="cl-rss" href="rss.xml"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 2.75A10.25 10.25 0 0 1 13.25 13M3 7a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="3.75" cy="12.25" r="1.25" fill="currentColor"/></svg>Get updates by RSS</a>
+        <button class="cl-copy" type="button" aria-live="polite" data-cl-copy data-done="Copied"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M8.5 11.5a3 3 0 0 0 4.24 0l2.83-2.83a3 3 0 0 0-4.24-4.24l-1.06 1.06M11.5 8.5a3 3 0 0 0-4.24 0l-2.83 2.83a3 3 0 0 0 4.24 4.24l1.06-1.06" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Copy link</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="cl-feed" data-cl-more="Show {n} more">
+    <div class="cl-empty" hidden data-cl-empty>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 12.5V5.75a1.5 1.5 0 0 1 3 0V11m0-.5V4a1.5 1.5 0 0 1 3 0v7m0-.25V5.75a1.5 1.5 0 0 1 3 0V11m0-1.25a1.5 1.5 0 0 1 3 0v4.75A6.5 6.5 0 0 1 13.5 21h-.75a6.5 6.5 0 0 1-5-2.35l-3.1-3.75a1.5 1.5 0 0 1 2.2-2.05L8 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>No updates for this search</h2>
+      <p>Try another search or clear some of your filters.</p>
+      <button type="button" data-cl-clear-all>Clear all filters</button>
+    </div>
+    <!-- The thirteenth deploy (brief 2331). Its day stands open: 21 December is when the deploy is being pasted; it is set to the day the deploy goes live before this is merged. -->
+    <section class="cl-day cl-latest" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-21">Dec 21, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-any-size" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#computer-any-size">Any size for cx's computer</a></h2>
+            <div class="cl-summary"><p>In Settings › cx's computer, choose any size, Shared or Dedicated, with its price beside it, then Review changes and Confirm changes. An organisation's admin can change it too.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="storage-your-limit" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#storage-your-limit">Grow storage yourself</a></h2>
+            <div class="cl-summary"><p>An account that has paid can make storage larger in Settings › cx's computer and set its Storage limit, up to 500 GB. Storage can't be reduced. An organisation's admin sets it for the organisation.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="answers-as-rows" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#answers-as-rows">An answer becomes one line</a></h2>
+            <div class="cl-summary"><p>With Board Inbox installed, cx's finished answer becomes one line in the chat; press it to read the whole answer in the Inbox. While cx's computer is off, the chat shows answers in full.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="long-paste-file" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#long-paste-file">A long paste becomes a file</a></h2>
+            <div class="cl-summary"><p>Pasted text too long for one message becomes a Pasted text file, sent with your message.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugin-long-install" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#plugin-long-install">Large plugins finish installing</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, a plugin installs however long its download takes, and the page says it's still going. It stops only after 10 minutes without progress.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="data-no-charge" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#data-no-charge">No charge for data not delivered</a></h2>
+            <div class="cl-summary"><p>A data source call that delivers nothing and states no figure is no longer charged, and money held for a request a platform restart cut off goes back to your balance.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-usage-by-member" data-feature="billing" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#org-usage-by-member">Usage by member</a></h2>
+            <div class="cl-summary"><p>An organisation's admin can view Usage By member, and exports say who spent each charge.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-removed-member" data-feature="settings" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#org-removed-member">A removed member stops at once</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, removing a member stops their cx on the organisation's computer at once, and their scheduled tasks no longer run.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="pricing-org-plan" data-feature="billing" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-21">Dec 21, 2026</time>
+            <h2><a href="#pricing-org-plan">The Organisation plan on Pricing</a></h2>
+            <div class="cl-summary"><p>The Pricing and sign-in pages list the Organisation plan: $20.00 per seat a month.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-18">Dec 18, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-helper-acts" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-18">Dec 18, 2026</time>
+            <h2><a href="#buy-box-helper-acts">The Buy Box helper acts on what it finds</a></h2>
+            <div class="cl-summary"><p>The Buy Box helper finds why an offer is at risk or lost, fixes what your instructions allow and leaves a plan for the rest in the Inbox. Where they're silent, it decides whether to change or ask you; no price goes below your floor. Update Amazon Buy Box Guard in Plugins › Yours.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-17">Dec 17, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-helper-card" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">Dec 17, 2026</time>
+            <h2><a href="#buy-box-helper-card">The Buy Box page shows its helper</a></h2>
+            <div class="cl-summary"><p>With cx Helpers installed, the Buy Box page shows the guard's helper: its instructions, scheduled tasks and finished checks. Update Amazon Buy Box Guard in Plugins › Yours.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-instructions" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">Dec 17, 2026</time>
+            <h2><a href="#buy-box-instructions">The guard follows your rules</a></h2>
+            <div class="cl-summary"><p>Rules you give the guard are written under Instructions on its helper's card and followed at every check. A rule for some marketplaces, stores or listings names them.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-today" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">Dec 17, 2026</time>
+            <h2><a href="#buy-box-today">Today's Buy Box from cx's checks</a></h2>
+            <div class="cl-summary"><p>Until Amazon has today's figure, today shows cx's own checks, such as "4 of 5 checks won", and every marketplace is named, Brazil included.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-check-cost" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-17">Dec 17, 2026</time>
+            <h2><a href="#buy-box-check-cost">A Buy Box check costs the same every day</a></h2>
+            <div class="cl-summary"><p>A check costs the same on a guard's first day and its ninetieth. Before, each check read the listing's whole history, which grew every day.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <!-- The twelfth deploy (brief 2157), live on 16 December at 06:03 UTC; the days here are UTC days. -->
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-16">Dec 16, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="board-split" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#board-split">Split view on the board</a></h2>
+            <div class="cl-summary"><p>Drag a tab into the board's left or right half, or choose Split view from its menu, to see two tabs side by side. Swap them or close split view any time.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="board-way-back" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#board-way-back">Go back to the tab you came from</a></h2>
+            <div class="cl-summary"><p>When a plugin's page takes you to a card on another tab, an arrow at the start of the address row takes you back to where you were.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-owner" data-feature="settings" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#org-owner">Organisations have an owner</a></h2>
+            <div class="cl-summary"><p>Each organisation has one owner, shown in the members list. Only the owner can delete the organisation or transfer ownership to another admin.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-computer" data-feature="computer" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#org-computer">Admins choose the organisation computer's size</a></h2>
+            <div class="cl-summary"><p>Admins can now choose the organisation computer's size. While any member's work runs, an admin can stop and switch it off, and only admins change Switch off when idle.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-member-models" data-feature="chat" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#org-member-models">Each member's model is their own</a></h2>
+            <div class="cl-summary"><p>In an organisation, each member's model and thinking level apply to their own chats only. After cx's computer next switches on, what their helpers spend on models is recorded under their name.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="member-tutorial" data-feature="chat" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#member-tutorial">Invited members get the tutorial</a></h2>
+            <div class="cl-summary"><p>Members who join an organisation by invitation are now led through the tutorial's steps a member can take.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="stop-floor" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#stop-floor">Stopping before a reply: one minimum for every model</a></h2>
+            <div class="cl-summary"><p>If you stop a reply before its first word, or it times out before the reply, and the provider reports no cost, each model call is charged the same minimum, whichever model you use.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="no-egress-stop" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#no-egress-stop">No more switch-offs for data sent</a></h2>
+            <div class="cl-summary"><p>cx's computer is no longer switched off, or kept from switching on, for how much it sends in a day. Data sent is charged as before, at $0.08 per GB.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="storage-grows" data-feature="computer" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#storage-grows">Storage grows sooner</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, a save that doesn't fit asks for more storage at once, without waiting for 90% full, and files, plugins and conversations can total 3 GB, up from 2 GB.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="more-helpers" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#more-helpers">Run more helpers at once</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, a conversation can have up to 20 helpers working in the background at once, up from 2.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="tasks-while-busy" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#tasks-while-busy">Manage scheduled tasks while cx works</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, you can switch off, delete or run a task set in Scheduled Tasks while cx works.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugin-remove-fast" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#plugin-remove-fast">Removing a plugin takes seconds</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, removing a plugin takes seconds, not minutes. While it switches on, the Plugins pages say so.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="model-list" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#model-list">Model list updated</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, some models join the list and some leave it. A chat on a removed model needs another model before cx can answer.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="queue-every-tab" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#queue-every-tab">Queued messages show in every tab</a></h2>
+            <div class="cl-summary"><p>After cx's computer next switches on, with one chat open in several tabs, messages waiting in line show in every tab, and stopping or taking one back no longer loses another tab's message.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="feature-card-film" data-feature="plugins" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-16">Dec 16, 2026</time>
+            <h2><a href="#feature-card-film">The feature card can play a film</a></h2>
+            <div class="cl-summary"><p>When a plugin comes with a film, the feature card's last page plays it.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-15">Dec 15, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="buy-box-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-15">Dec 15, 2026</time>
+            <h2><a href="#buy-box-page">Buy Box Guard's page adds figures and Done</a></h2>
+            <div class="cl-summary"><p>The page opens with three figures: Buy Box percentage, guarded listings and to-dos. Listings group by store, and Done lists what was settled. Update in Plugins › Yours.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-14">Dec 14, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="helpers-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">Dec 14, 2026</time>
+            <h2><a href="#helpers-page">The Helpers page has a card for each helper</a></h2>
+            <div class="cl-summary"><p>Each card shows a helper's face, name, instructions, scheduled tasks and the job at work, with finished jobs folded under N completed. Update cx Helpers in Plugins › Yours.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="helper-runs-task" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">Dec 14, 2026</time>
+            <h2><a href="#helper-runs-task">A helper can run a scheduled task</a></h2>
+            <div class="cl-summary"><p>A scheduled task can now run in a helper, outside your chat with cx. On Background tasks, each task shows the face of who runs it.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-commands" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-14">Dec 14, 2026</time>
+            <h2><a href="#background-commands">Background tasks lists background commands</a></h2>
+            <div class="cl-summary"><p>Under scheduled tasks, the page lists cx's background commands and how long each took: ■ stops one, × removes an ended one. Update Scheduled Tasks and Background Commands in Plugins › Yours.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-11">Dec 11, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="bundle-members" data-feature="plugins" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">Dec 11, 2026</time>
+            <h2><a href="#bundle-members">cx Core Bundle now installs four more plugins</a></h2>
+            <div class="cl-summary"><p>Installing cx Core Bundle now also installs Question Cards, cx Helpers, Scheduled Tasks and Background Commands. If you installed the bundle before, a New plugins card in the chat lists the four; switch off any you don't want, then press Install.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../../assets/changelog/bundle-members.en.png" width="1212" height="1453" loading="lazy" decoding="async" alt="The cx Core Bundle card in the chat, listing its new plugins"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="settings-layout" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">Dec 11, 2026</time>
+            <h2><a href="#settings-layout">Settings has a new layout</a></h2>
+            <div class="cl-summary"><p>Settings now has a title bar, a wider side list with an icon for each item, and larger text; each saved card in Payment method shows its card network's mark.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="admin-stop" data-feature="computer" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-11">Dec 11, 2026</time>
+            <h2><a href="#admin-stop">Admins can stop and switch off an organisation's computer</a></h2>
+            <div class="cl-summary"><p>While cx is using an organisation's computer, an admin's computer card now offers Stop and switch off, as a personal computer's does. It stops every member's running turn and every helper.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-10">Dec 10, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-traffic" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-10">Dec 10, 2026</time>
+            <h2><a href="#computer-traffic">Usage now lists cx's computer data transfer</a></h2>
+            <div class="cl-summary"><p>Data sent out from cx's computer now has its own line in Usage's chart, table and export. Prices and charges are unchanged.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="dedicated-1-core" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-10">Dec 10, 2026</time>
+            <h2><a href="#dedicated-1-core">The third size is now Dedicated 1 core, 2 GB</a></h2>
+            <div class="cl-summary"><p>In Settings › cx's computer, the third size changes from 2 cores, 4 GB to Dedicated 1 core, 2 GB, also the default for new personal accounts. A computer already on 2 cores, 4 GB keeps running at its price; once you move off it, you can't choose it again.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-09">Dec 9, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="plugin-card-continues" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">Dec 9, 2026</time>
+            <h2><a href="#plugin-card-continues">Installing from the chat tells cx</a></h2>
+            <div class="cl-summary"><p>Press Install on a plugin card in the chat: the first plugin to install tells cx, and cx answers again without a new message from you, charged as usual.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="org-board" data-feature="board" data-account="organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">Dec 9, 2026</time>
+            <h2><a href="#org-board">Organisation members get an Organisation board</a></h2>
+            <div class="cl-summary"><p>Members of an organisation now have an Organisation board beside their own, marked when it has something new or waiting.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../../assets/changelog/org-board.en.png" width="1200" height="636" loading="lazy" decoding="async" alt="The organisation button at the top of the board, its tooltip reading Organisation board"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="cancel-queued-install" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">Dec 9, 2026</time>
+            <h2><a href="#cancel-queued-install">Cancel a plugin waiting to install</a></h2>
+            <div class="cl-summary"><p>While a plugin is still waiting to install, press × on its row to take it off the queue; in an organisation, the admin does this.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="usage-redesign" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-09">Dec 9, 2026</time>
+            <h2><a href="#usage-redesign">Usage has a new design</a></h2>
+            <div class="cl-summary"><p>Settings › Usage now shows the last 7 or 30 days, this month, last month or dates you pick, grouped by type, plugin or model, as a chart or a table, with an export.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-08">Dec 8, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="computer-settings" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-08">Dec 8, 2026</time>
+            <h2><a href="#computer-settings">Settings › cx's computer has a new design</a></h2>
+            <div class="cl-summary"><p>Settings › cx's computer now shows the size, the price, storage use and three load charts; the size you choose is the size it starts and is billed at.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="buy-box-guard-page" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-08">Dec 8, 2026</time>
+            <h2><a href="#buy-box-guard-page">Buy Box Guard adds a board page</a></h2>
+            <div class="cl-summary"><p>Amazon Buy Box Guard adds a Buy Box page to the board: each listing's Buy Box share day by day, with the days that had a problem marked. Checks run only while cx's computer is on, and cost its running time and the data they read.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-07">Dec 7, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="shopify-plugin" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#shopify-plugin">New plugin: Shopify Admin API</a></h2>
+            <div class="cl-summary"><p>Shopify Admin API is on the shelf: once your store is connected, cx can look up its orders, payouts and inventory.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-plugin" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#background-plugin">New plugin: Background Commands</a></h2>
+            <div class="cl-summary"><p>Background Commands is on the shelf: cx carries on with other work while a long command runs.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="background-tasks-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#background-tasks-page">The board adds a Background tasks page</a></h2>
+            <div class="cl-summary"><p>With Scheduled Tasks installed, the board's Background tasks page lists the tasks scheduled in the open conversation.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="more-try-it" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#more-try-it">More plugins offer Try it</a></h2>
+            <div class="cl-summary"><p>Twelve more plugins, among them Background Commands, Shopify Admin API, Scheduled Tasks and cx Helpers, now have Try it on their Overview: press an example to put it in the message box, unsent; a plugin not yet installed is installed first.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="helpers-working" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#helpers-working">See which helpers are still working</a></h2>
+            <div class="cl-summary"><p>When cx is idle but helpers are still working, the line beside cx says how many; click it to open the board's Helpers tab.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../../assets/changelog/helpers-working.en.png" width="1232" height="200" loading="lazy" decoding="async" alt="cx at its computer, the line beside it reading 1 helper working"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="resize-while-on" data-feature="computer" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-07">Dec 7, 2026</time>
+            <h2><a href="#resize-while-on">Change cx's computer size while it's on</a></h2>
+            <div class="cl-summary"><p>Choose a size in Settings › cx's computer and confirm: the computer restarts at once on the new size, stopping any answer, helper, background command or scheduled task under way. Files and installed plugins stay as they are.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=computer">cx's computer</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-04">Dec 4, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="pro-by-card" data-stage="deprecated" data-feature="billing" data-account="individual">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">Dec 4, 2026</time>
+            <h2><a href="#pro-by-card">Pro is now a monthly card subscription</a></h2>
+            <div class="cl-summary"><p>Buying a single month and renewing Pro from your balance are retired. A period you already have runs to its end; subscribe with a card to keep Pro after it. Your balance still pays for usage, and top-ups are unchanged.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag cl-tag-type" href="?stage=deprecated">Deprecated</a>
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="usage-export-columns" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">Dec 4, 2026</time>
+            <h2><a href="#usage-export-columns">Usage exports show the provider and cached input</a></h2>
+            <div class="cl-summary"><p>In exported usage, each model call paid from your balance now names its provider and how much of its input was read from cache; a number the provider didn't report is left blank.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="retry" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">Dec 4, 2026</time>
+            <h2><a href="#retry">Try again under the latest answer</a></h2>
+            <div class="cl-summary"><p>When the latest answer errs, drops, is stopped or doesn't finish, Try again appears under it; it sends the same message as a new turn, charged as usual, and keeps the earlier answer above.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../../assets/changelog/retry.en.png" width="1212" height="333" loading="lazy" decoding="async" alt="The Try again button beside Copy, under a stopped answer"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="answers-to-inbox" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">Dec 4, 2026</time>
+            <h2><a href="#answers-to-inbox">cx's answers also go to the Inbox</a></h2>
+            <div class="cl-summary"><p>When cx finishes answering, the answer goes to the Inbox as a card, unless cx already wrote to the Inbox or asked you something during that turn.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="plugins-while-off" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-04">Dec 4, 2026</time>
+            <h2><a href="#plugins-while-off">Manage plugins while cx's computer is off</a></h2>
+            <div class="cl-summary"><p>With the computer off, Plugins still lists Yours and Discover; installing, updating, switching or removing starts cx's computer first, then does it, and the computer is billed as usual once on.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-03">Dec 3, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="board-opens-new-page" data-feature="board" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">Dec 3, 2026</time>
+            <h2><a href="#board-opens-new-page">cx can open a page it has just made on the board</a></h2>
+            <div class="cl-summary"><p>When cx makes a new page on the board, it can switch the board to it.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=board">Board</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="ads-search-query-performance" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">Dec 3, 2026</time>
+            <h2><a href="#ads-search-query-performance">The Amazon Ads Playbook uses Search Query Performance</a></h2>
+            <div class="cl-summary"><p>When your brand is in Brand Registry and your store's connection can read Brand Analytics, the Amazon Ads Playbook uses Search Query Performance to pick search terms: each main search term's traffic across the results page, and your product's share of it.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="about-menu" data-feature="settings" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-03">Dec 3, 2026</time>
+            <h2><a href="#about-menu">Learn more in the account menu</a></h2>
+            <div class="cl-summary"><p>Open pricing, the terms, the privacy policy and the usage policy from Learn more in the account menu.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=settings">Settings</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-12-01">Dec 1, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="install-while-answering" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-12-01">Dec 1, 2026</time>
+            <h2><a href="#install-while-answering">Install and update plugins while cx answers</a></h2>
+            <div class="cl-summary"><p>You can install or update plugins while cx is answering, and the answer carries on; a new plugin is ready from the next turn.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-11-30">Nov 30, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="own-key-no-balance" data-feature="billing" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-30">Nov 30, 2026</time>
+            <h2><a href="#own-key-no-balance">Models on your own API key or subscription don't draw on your balance</a></h2>
+            <div class="cl-summary"><p>Once you save an API key or sign in to a subscription on a provider's model card, all of that provider's models stop paying from your balance. cx's computer still draws on it.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=billing">Billing</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="model-menu-by-vendor" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-30">Nov 30, 2026</time>
+            <h2><a href="#model-menu-by-vendor">The model menu is grouped by provider</a></h2>
+            <div class="cl-summary"><p>Under each provider, each way to pay has its own line: balance, subscription or API key, with the rest under More models.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="cl-day" data-day>
+      <div class="cl-when"><i></i><time datetime="2026-11-29">Nov 29, 2026</time></div>
+      <div class="cl-posts">
+        <article class="cl-post" id="plugin-suggestions" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">Nov 29, 2026</time>
+            <h2><a href="#plugin-suggestions">cx can suggest plugins in the chat</a></h2>
+            <div class="cl-summary"><p>When cx thinks plugins would help, it puts a card in the chat suggesting one to three, which you can install from the card.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+            <div class="cl-media cl-mat"><img src="../../assets/changelog/plugin-suggestions.en.png" width="1212" height="363" loading="lazy" decoding="async" alt="A plugin card in the chat suggesting three plugins: two installed, one with an Install button"></div>
+          </div>
+        </article>
+        <article class="cl-post" id="provider-limit-stops" data-feature="chat" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">Nov 29, 2026</time>
+            <h2><a href="#provider-limit-stops">cx stops when your own API key or subscription runs out</a></h2>
+            <div class="cl-summary"><p>cx stops and shows the provider's own words; it doesn't move to your balance on its own.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=chat">Chat</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+        <article class="cl-post" id="fetched-data-files" data-feature="plugins" data-account="individual organisation">
+          <div class="cl-post-body">
+            <time class="cl-post-date" datetime="2026-11-29">Nov 29, 2026</time>
+            <h2><a href="#fetched-data-files">Fetched data is saved as dated files</a></h2>
+            <div class="cl-summary"><p>Data cx fetches from a source is saved as files by source and date on cx's computer.</p></div>
+            <div class="cl-tags">
+              <a class="cl-tag" href="?feature=plugins">Plugins</a>
+              <a class="cl-tag" href="?account=individual">Individual</a>
+              <a class="cl-tag" href="?account=organisation">Organisation</a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+</div>
+</main>
+<footer class="site-footer" data-theme="dark">
+<div class="container">
+  <div class="footer-grid">
+    <a class="footer-logo" href="../../en/"><span class="wordmark">ComChatX</span></a>
+    <nav class="footer-cols" aria-label="Footer">
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="../../en/pricing/">Pricing</a></li>
+      <li><a class="way-in" href="https://comchatx.com/login?lang=en">Log in</a></li>
+    </ul>
+  </div>
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="../../en/pricing/#faq">FAQ</a></li>
+      <li><a href="../../en/changelog/">Changelog</a></li>
+      <li><a href="../../en/contact/">Contact sales</a></li>
+    </ul>
+  </div>
+  <div class="footer-col">
+    <ul role="list">
+      <li><a href="/en/terms/">Terms of Service</a></li>
+      <li><a href="/en/privacy/">Privacy Policy</a></li>
+    </ul>
+  </div>
+</nav>
+    <p class="footer-copy">© 2026 ComChatX</p>
+  </div>
+  <div class="footer-bar">
+    <!-- ComChatX has no X or LinkedIn account yet: the two icons stand where the links will go, and link nowhere until then. -->
+<ul class="footer-social" role="list" aria-label="Social media">
+  <li><a class="footer-social-link" role="link" aria-disabled="true" aria-label="X"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 1.5h4l9 13h-4Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M14.5 1.5 9.18 6.82M6.82 9.18 1.5 14.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg></a></li>
+  <li><a class="footer-social-link" role="link" aria-disabled="true" aria-label="LinkedIn"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M2.25.75h11.5a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5H2.25a1.5 1.5 0 0 1-1.5-1.5V2.25a1.5 1.5 0 0 1 1.5-1.5Zm1.6 4.8a1.34 1.34 0 1 0 0-2.68 1.34 1.34 0 0 0 0 2.68ZM2.68 6.56h2.34v6.57H2.68Zm3.73 0h2.23v.95c.36-.61 1.14-1.12 2.17-1.12 1.81 0 2.51 1.17 2.51 2.96v3.78h-2.34v-3.29c0-.87-.27-1.45-1.09-1.45-.89 0-1.25.62-1.25 1.45v3.29H6.41Z"/></svg></a></li>
+</ul>
+    <div class="lang-switch">
+  <button type="button" aria-expanded="false" aria-controls="lang-menu" aria-label="Language: English"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.6 10h14.8M10 2.5c2 2.1 3 4.6 3 7.5s-1 5.4-3 7.5c-2-2.1-3-4.6-3-7.5s1-5.4 3-7.5Z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span>English</span><svg class="caret" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7 10 13.5 16.5 7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <ul class="lang-menu" id="lang-menu" role="list">
+    <li><a href="../../changelog/" hreflang="zh-CN" lang="zh-CN">中文</a></li>
+    <li><a href="../../en/changelog/" hreflang="en" lang="en" aria-current="true">English</a></li>
+  </ul>
+</div>
+  </div>
+</div>
+</footer>
+</body>
+</html>

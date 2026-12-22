@@ -20,11 +20,8 @@ import { amount, around, termsLink, type UsageReads } from "./usage-page.js";
  */
 export const inviting = (money: UsageReads["money"]): boolean => money !== undefined;
 
-/** Whether the membership renews when its period ends: by card, or from a balance that holds the price. */
-const renewing = (reads: UsageReads | undefined): boolean => {
-  const money = reads?.money;
-  return reads?.subscription?.status === "active" || (money?.member?.switch === true && money.renewal.short === 0);
-};
+/** Whether the membership renews when its period ends: by card alone. */
+const renewing = (reads: UsageReads | undefined): boolean => reads?.subscription?.status === "active";
 
 /** Browser notifications when an answer is ready: the person's choice, kept by this browser, and what the browser allows. */
 export type ReadyPort = {
@@ -38,8 +35,11 @@ export type AccountPorts = {
   readonly appearance: () => Appearance; readonly setAppearance: (appearance: Appearance) => void;
   readonly ready: ReadyPort;
   readonly email: () => string | undefined;
-  /** The asker is the organization's member: the account is held by the organization, so it is not deleted from here. */
-  readonly member?: () => boolean;
+  /**
+   * The account in use is an organization's: 删除账户 would delete the organization, not the person's own account, so 账户 offers none.
+   * A person deletes their own account from it; an organization is deleted in 组织设置, its name typed.
+   */
+  readonly organization?: () => boolean;
   readonly reads: () => UsageReads | undefined;
   /** The balance as this opening read it, read once whichever pane or question asks first. */
   readonly money: () => Promise<UsageReads["money"]>;
@@ -59,7 +59,7 @@ export type AccountPorts = {
   readonly home: () => HTMLElement;
   readonly history: () => History;
   readonly redraw: (key?: string) => void;
-  /** Whether 账单 offers this account 订阅 (恢复订阅) now, and the way there. */
+  /** Whether 账单 offers this account 订阅 now, and the way there. */
   readonly subscribable: () => boolean;
   readonly go: (hash: string) => void;
 };
@@ -172,7 +172,7 @@ export class AccountPages {
     this.#devices = await this.ports.backend.devices().then((list) => [...list].sort(newest), () => "unread" as const);
   }
 
-  /** 账户: the photo and the name cx calls the seller, the devices the account is signed in on, and its deletion, which a member is not offered. */
+  /** 账户: the photo and the name cx calls the seller, the devices the account is signed in on, and its deletion, offered in a person's own account alone. */
   account(w: Writer): readonly Child[] {
     const say = this.ports.say;
     return [
@@ -180,11 +180,11 @@ export class AccountPages {
       h("section", { class: "sw-group sw-devices-group", "aria-labelledby": "sw-g-g.signIn" },
         h("div", { class: "sw-head" }, h("h3", { id: "sw-g-g.signIn" }, say("sw.g.signIn")), this.#signOutAll()),
         this.#devices === "unread" ? h("p", { class: "sw-help quiet" }, say("sw.unread")) : this.#devicesTable(w)),
-      ...(this.ports.member?.() === true ? [] : [group(say, "sw.g.deleteAccount", [this.#deleteRow(w)])]),
+      ...(this.ports.organization?.() === true ? [] : [group(say, "sw.g.deleteAccount", [this.#deleteRow(w)])]),
     ];
   }
 
-  #photoSaid: "sw.avatarTooBig" | "sw.avatarKind" | "sw.avatarFailed" | undefined;
+  #photoSaid: "sw.avatarTooBig" | "sw.avatarKind" | "sw.avatarFailed" | "sw.moveFailed" | undefined;
   /**
    * The photo alone at its row's end, a button: with none set a press opens the system's picker for the four kinds, with one set a menu
    * of 上传 and 移除. A file the identity provider would refuse is refused here at once; one it refuses says so in the same place.
@@ -222,7 +222,7 @@ export class AccountPages {
     await this.#waits.run("photo", () => backend.setPhoto(file).then(() => {
       this.ports.hear(say(file === null ? "sw.avatarRemoved" : "sw.avatarKept"));
       this.ports.changed();
-    }, () => { if (file !== null) this.#photoSaid = "sw.avatarFailed"; }), control);
+    }, () => { this.#photoSaid = file === null ? "sw.moveFailed" : "sw.avatarFailed"; }), control);
     this.ports.redraw();
   }
 
@@ -461,7 +461,7 @@ export class AccountPages {
           h("p", { class: "sw-invite-how" }, first, space, how, space, termsLink(say, w, "sw.inviteRules", "invitations")),
           // The way to Pro stands only where 账单 offers it: never while a payment is out.
           this.ports.subscribable() && h("div", { class: "sw-offer-act" }, h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "subscribe",
-            onclick: () => this.ports.go("#/settings/billing/subscribe") }, say(lapsed ? "sw.resume" : "sw.subscribe"))),
+            onclick: () => this.ports.go("#/settings/billing/subscribe") }, say("sw.subscribe"))),
         ];
       }
       const rule = this.ports.paying.starting ? [say("sw.inviteLapsedStarting")] : retrying ? [say("sw.inviteLapsedRetry")]

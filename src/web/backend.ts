@@ -7,13 +7,21 @@ import type { Catalogue, WayOn } from "./catalogue.js";
 import type { DialogAnswer } from "../shared/dialog.js";
 import type { SignInStep } from "../shared/sign-in.js";
 import type { Shipped as Files } from "../shared/shipped.js";
-import type { BoardEntry, BoardFileRow, BoardLabel, OpenedFile, PageMaker } from "../shared/board.js";
+import type { BoardEntry, BoardFileRow, BoardLabel, BoardPagePart, OpenedFile, PageMaker } from "../shared/board.js";
+import type { Why } from "../shared/cancel-why.js";
+import type { BoxRates } from "../shared/box-price.js";
 
 /**
  * The computer's parts as the platform read them from Fly, each figure left out where it read none: the processor's and the memory's
  * use while the computer runs, in whole percent, and the storage's size in GB and use in whole percent.
  */
-export type Parts = { readonly cpu?: number; readonly memory?: number; readonly storageGb?: number; readonly storage?: number };
+export type Parts = { readonly cpu?: number; readonly memory?: number; readonly storageGb?: number; readonly storage?: number; readonly storageSet?: StorageSet };
+/**
+ * How the storage is set, as `/me` says it beside the volume's figures: the most it grows to by itself and the least that may be set, the
+ * share used past which it grows and by how much, Fly's most, a GB-month's price, and whether this reader may set it (the person or an
+ * organisation's admin, on an account that has paid).
+ */
+export type StorageSet = { readonly ceilingGb: number; readonly ceilingLeastGb: number; readonly growsAt: number; readonly stepGb: number; readonly mostGb: number; readonly gbMonthUnits?: number; readonly maySet: boolean };
 
 /** A size the computer runs at, as the platform names it: its processor kind, its cores and its memory. */
 export type Size = { readonly kind: "shared" | "performance"; readonly cpus: number; readonly memoryMb: number };
@@ -43,7 +51,8 @@ export const readMachine = (value: unknown): Machine | undefined => (typeof valu
  * The accounts one sign-in holds, as the identity provider keeps them: each organisation the person is in, by its id and name, and the one
  * in use, `null` for the person's own account. Which account a request acts on is the provider's session's alone; the page reads it here.
  */
-export type Spaces = { readonly active: string | null; readonly organizations: readonly { readonly id: string; readonly name: string }[] };
+/** `admin` where the person administers that organisation. */
+export type Spaces = { readonly active: string | null; readonly organizations: readonly { readonly id: string; readonly name: string; readonly admin?: true }[] };
 
 export type Me =
   | {
@@ -53,6 +62,8 @@ export type Me =
       /** Who is signed in, as the identity vendor holds them; absent when the platform could not say. */
       readonly email: string | undefined;
       readonly name: string | undefined;
+      /** When the account was made, as epoch milliseconds. */
+      readonly madeAt?: number;
       /** The address is a public mailbox, as the platform judges it: an organisation is made under a work address. */
       readonly publicMailbox?: true;
       /** Whether the person has agreed to the terms, read for an account without a computer alone; absent where the platform did not say. */
@@ -69,9 +80,11 @@ export type Me =
       readonly parts?: Parts;
       /** What an hour of the computer costs, in the platform's units (decision D230); absent where the platform names none. */
       readonly hourUnits?: number;
-      /** The size the computer runs at, and the sizes a person can choose; `sizes` is absent for an organisation's shared computer. */
+      /** The size the computer runs at, and the sizes offered: a person's, or an organisation's, to its admin, who may change it, and to a member, who may only try one. */
       readonly size?: Size;
       readonly sizes?: readonly Offered[];
+      /** Fly's rates any size not offered is priced by, as the platform holds them (`shared/box-price.ts`); sent with the sizes. */
+      readonly rates?: BoxRates;
       readonly box: "provisioned" | "pending"; readonly balance: Balance | undefined; readonly money: Money; readonly spending: Spending | undefined;
       /** The messages the platform keeps for the box, which was not there to take them, in the order written; absent when it could not say. */
       readonly held?: readonly HeldMessage[];
@@ -83,6 +96,16 @@ export type Me =
        */
       readonly invited?: readonly InvitedTo[];
       readonly invitationLink?: "elsewhere" | "gone";
+      /**
+       * The organization an admin removed the person from since their last read, by its name, said once on the page they
+       * land on. A fact the platform does not keep yet: a removal kept on the person's own account until `/me` has given it.
+       */
+      readonly removedFrom?: string;
+      /**
+       * Whether the board shows, as the platform knows it before any computer is asked: the package list the computer last answered,
+       * and what still waits. None where it could not be read; the board's own read, newer, says it then.
+       */
+      readonly boardShown?: boolean;
     }
   | { readonly kind: "signed_out" };
 
@@ -97,8 +120,23 @@ export type Seats = {
   readonly least: number; readonly most: number; readonly inUse?: number; readonly state?: SeatsState; readonly thisPeriod?: number;
   readonly nextPeriod?: { readonly seats: number; readonly from: Day }; readonly on?: Day;
 };
-/** The organization a session has active: its id, the asker's role, its name and its seats, each absent where the platform could not say. */
-export type Organization = { readonly id: string; readonly role?: "admin" | "member"; readonly name?: string; readonly seats?: Seats };
+/** What the organization's board is asked: the member's own board's reads, page, files and command, on the organization's directory. */
+export type OrganizationBoard = {
+  board(before?: string, tab?: string): Promise<BoardRead>;
+  boardPage(tab: string): Promise<BoardPageRead>;
+  boardFiles(tab: string): Promise<readonly BoardFileRow[]>;
+  boardFile(tab: string, file: string): Promise<string>;
+  boardWrite(tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }>;
+  boardCommand(tab: string, by: string, name: string, text: string, person?: string): Promise<void>;
+  boardCount(tab: string, n: number, words: string | undefined): Promise<void>;
+};
+/**
+ * The organization a session has active: its id, the asker's role, its name and its seats, each absent where the platform could not say, and
+ * `board`, the directory of its board, which every member reads and changes alike.
+ */
+export type Organization = { readonly id: string; readonly role?: "admin" | "member"; readonly name?: string; readonly seats?: Seats; readonly board?: string;
+  /** The person signed in is the organization's one owner, the user id its record at the identity provider names. */
+  readonly owner?: true };
 /** The asker is a member of the organization in use, not its admin: what only the admin changes is not offered, and they are told whom to ask. */
 export const isMember = (me: { readonly organization?: Organization } | undefined): boolean => me?.organization?.role === "member";
 
@@ -125,7 +163,7 @@ export type Opened =
  * page with nothing behind it is not shown there.
  */
 /** What a checkout is asked for: a membership that renews, one period of it, or whole dollars topped up. */
-export type CheckoutAsk = { readonly kind: "subscription" | "period" } | { readonly kind: "top_up"; readonly dollars: number } | { readonly kind: "seats"; readonly seats: number; readonly name?: string };
+export type CheckoutAsk = { readonly kind: "subscription" } | { readonly kind: "top_up"; readonly dollars: number } | { readonly kind: "seats"; readonly seats: number; readonly name?: string };
 /**
  * What a change of an organization's seats costs, as the vendor previews it, in units: today's charge, the next bill's total, and the
  * instant priced. The next total is left out while a cut already waits for the renewal.
@@ -146,8 +184,13 @@ export class SeatsRefused extends Error {
 export type InvitedTo = { readonly id: string; readonly organization: { readonly id: string; readonly name: string }; readonly role: MemberRole; readonly inviter?: string };
 /** An organization's two roles, as its admin sends an invitation with one. */
 export type MemberRole = "admin" | "member";
-/** A member of the organization, as the identity provider holds them: their id there, a name where they gave one, their address, their role; `you`, the asker's own row. */
-export type Member = { readonly id: string; readonly name?: string; readonly email?: string; readonly role: MemberRole; readonly you?: true };
+/**
+ * A member of the organization, as the identity provider holds them: their id there, a name where they gave one, their address, their role;
+ * `you`, the asker's own row; `person`, the id their own board and pi are keyed by, where the platform read it.
+ */
+export type Member = { readonly id: string; readonly name?: string; readonly email?: string; readonly role: MemberRole; readonly you?: true; readonly person?: string;
+  /** This admin is the organization's one owner. */
+  readonly owner?: true };
 /** An invitation not yet answered: its address, the role it was sent with, who sent it, when it lapses (ms), and its link, read by the admin alone. */
 export type WaitingInvitation = { readonly id: string; readonly email: string; readonly role: MemberRole; readonly inviter?: string; readonly expires: number; readonly url?: string };
 export type Members = { readonly members: readonly Member[]; readonly invitations: readonly WaitingInvitation[] };
@@ -163,29 +206,12 @@ export type PayWay = "card" | "alipay";
 export type Features = {
   /** Paying in; without it credit is granted by whoever invited the person. */
   readonly checkout: boolean;
-  /** A person's own model account or key. */
-  readonly bringYourOwn: boolean;
-  /** Ticking which vendors take the model card's five places; without it the card takes the first five as they are listed. */
-  readonly vendorTicks: boolean;
-  /** Bundles: the shelf that offers them, and holding one. */
-  readonly bundles: boolean;
-  /** A model vendor as a plugin of its own: its install, its switch, its ways and its sign-in. Without it the models keep the page they have. */
-  readonly modelPlugins: boolean;
-  /** A source's Settings: what `/sources` lists it takes as the person's own — the fields and the stores of Amazon SP-API. */
-  readonly sourceSettings: boolean;
-  /** A source's own key beside the balance, where the source declares one field of its own and a price on the balance. */
-  readonly sourceKeys: boolean;
   /** Handing cx's computer a package of the person's own, as a file or a link, to check and install. */
   readonly uploadPlugin: boolean;
 };
-export const EVERYTHING: Features = Object.freeze({ checkout: true, bringYourOwn: true, vendorTicks: true, bundles: true, modelPlugins: true, sourceSettings: true, sourceKeys: true, uploadPlugin: true });
-/**
- * The Plugins page's first live release: the page, and of its controls only those a route stands behind today — a package's install,
- * removal and switch, which is a source's switch too; the official bundles, a bundle's press and its Remove; Amazon SP-API's stores, connected and removed on its Settings, and a source's own fields saved and checked on its; a source's own key saved and removed on its, paying in place of the balance; a source's spending,
- * from the platform's ledger; a model vendor's install, switch, ways and series; on the models' own page, the vendor ticks and a person's
- * own key.
- */
-export const FIRST_RELEASE: Features = Object.freeze({ checkout: false, bringYourOwn: true, vendorTicks: true, bundles: true, modelPlugins: true, sourceSettings: true, sourceKeys: true, uploadPlugin: false });
+export const EVERYTHING: Features = Object.freeze({ checkout: true, uploadPlugin: true });
+/** What the platform serves where nothing is sold: neither paying in nor the upload of a package. */
+export const FIRST_RELEASE: Features = Object.freeze({ checkout: false, uploadPlugin: false });
 
 /** A day in the seller's calendar, `YYYY-MM-DD`, as the platform prints it. */
 export type Day = string;
@@ -197,21 +223,18 @@ export type FreeWhy = "trial_ended" | "membership_ended";
 /**
  * `GET /account/money` as the platform answers it, from the ledger alone: which of the three the account is, the figure and the figure a
  * model other than the default can draw on, the debt, the two blocks and their lots, a member's period, why a free account stopped, the
- * warning, what a period costs and carries and what a renewal from the balance would be short, and the days of the period it would land.
+ * warning, what the next period costs, and the days of that period.
  */
 export type AccountMoney = {
   readonly state: "member" | "trial" | "free";
   readonly figure: number; readonly model_figure: number; readonly debt: number;
   readonly blocks: { readonly given: number; readonly paid: number };
   readonly lots: readonly MoneyLot[];
-  readonly member?: { readonly last_day: Day; readonly renews_on: Day; readonly switch?: boolean };
+  readonly member?: { readonly last_day: Day; readonly renews_on: Day };
   readonly free?: { readonly why?: FreeWhy; readonly ended_on?: Day };
   readonly warning: { readonly below: number; readonly low: boolean; readonly model_low: boolean };
-  /**
-   * A renewal from the balance: the price, what it would take of the top-up and reward lots and what it would be short; asked with a
-   * top-up, the same with that top-up landed now, and what of it the renewal would take.
-   */
-  readonly renewal: { readonly price?: number; readonly takes: number; readonly short: number; readonly with_top_up?: { readonly takes: number; readonly short: number } };
+  /** What the next period costs: an organisation's is its seats' next invoice, left out where the vendor gave none. */
+  readonly renewal: { readonly price?: number };
   readonly next_period: { readonly last_day: Day; readonly renews_on: Day };
 };
 /** An account's money whose renewal is priced: a person's always is; an organisation's is where the vendor gave its seats' price. */
@@ -241,7 +264,8 @@ export type Payment = { readonly on: Day; readonly kind: "membership" | "top_up"
 export type Payments = { readonly payments: readonly Payment[]; readonly more: boolean; readonly total: number; readonly next?: string };
 /** The platform's word on a session come back to: paid or not, and, once the ledger holds this payment's own credit, what it brought. */
 /** A payment session's answer; one that makes an organisation names it once made, `pending` until then. */
-export type Returned = { readonly state: "paid" | "unpaid"; readonly organization?: string; readonly credited?: { readonly kind: "membership" | "top_up" | "seats"; readonly amount: number; readonly debt_repaid: number } };
+/** The platform's word on a payment's session; once the ledger holds its credit, what it brought, and the money as that same read of the ledger has it. */
+export type Returned = { readonly state: "paid" | "unpaid"; readonly organization?: string; readonly credited?: { readonly kind: "membership" | "top_up" | "seats"; readonly amount: number; readonly debt_repaid: number }; readonly money?: AccountMoney };
 /** The figures 条款 prints, served to anyone: what a membership costs, the least top-up, and what a sign-up and an invitation bring. */
 export type Terms = {
   readonly units_per_dollar: number; readonly price: number; readonly top_up_from: number; readonly paid_months: number;
@@ -249,7 +273,10 @@ export type Terms = {
   readonly friends: number; readonly reward: number; readonly reward_window_days: number; readonly promotion_last_day?: Day;
   /** A seat's monthly price, which is also what a seat brings a month; the lines that print it are left out where none is sent. */
   readonly seat_price?: number;
+  /** The seats an organization may hold, as the platform bounds them: what makes one reads them here, before any organization exists. */
+  readonly seats: SeatBounds;
 };
+export type SeatBounds = { readonly least: number; readonly most: number };
 /**
  * A friend an invitation brought, as `/invitations` serves it: the coupon it took, absent for a friend past the coupons, who had the
  * direct trial; the friend's address masked where the platform knows it; and whether the reward is still to be earned (by `reward_by`),
@@ -273,12 +300,21 @@ export type PayForm = {
   /** Confirms with a saved card's id, or with what the fields hold; a way that leaves the page leaves before any answer. */
   pay(card?: string): Promise<PayAnswer>;
 };
-/** The spans 用量's spending is read by, in the menu's order: those that end now, then the calendar's. */
-export const SPANS_NOW = ["m15", "m30", "h1", "h3", "h24", "h48", "d7", "mo1", "y1"] as const;
+/** The spans the platform reads spending by: those that end now, then the calendar's; `range` is days picked on the month. */
+export const SPANS_NOW = ["m15", "m30", "h1", "h3", "h24", "h48", "d7", "d30", "mo1", "y1"] as const;
 export const SPANS_CALENDAR = ["today", "yesterday", "week", "lastWeek", "month", "lastMonth", "year", "lastYear"] as const;
-export type SpanId = (typeof SPANS_NOW)[number] | (typeof SPANS_CALENDAR)[number];
+export type SpanId = (typeof SPANS_NOW)[number] | (typeof SPANS_CALENDAR)[number] | "range";
+/** The spans 用量 offers, in its menu's order, as Claude Console's Usage offers them. */
+export const USAGE_PAGE_SPANS = ["month", "d7", "d30", "lastMonth"] as const;
+export type UsagePageSpan = (typeof USAGE_PAGE_SPANS)[number];
+/** Days picked on the month, the first and the last, each in the seller's calendar. */
+export type DayRange = { readonly from: Day; readonly to: Day };
+/** What a read of spending names: a span, or days picked. */
+export type SpanAsk = Exclude<SpanId, "range"> | DayRange;
+/** How a span's model lines are filed: under each model's maker, or with `model` under each model. */
+export type SpendBy = "maker" | "model";
 export type Step = "minute" | "five_minutes" | "hour" | "day" | "month";
-export type SpendKind = "model" | "source" | "box_time" | "box_storage";
+export type SpendKind = "model" | "source" | "box_time" | "box_storage" | "box_egress";
 export type ByKind = Readonly<Record<SpendKind, number>>;
 /** A line of a span's spending: a model's provider, a data source by its name, or cx's computer; a model whose provider was not known has no name. */
 export type SpendLine = { readonly kind: SpendKind; readonly name?: string; readonly units: number };
@@ -293,8 +329,12 @@ export type SpanSpending = {
   readonly total: number; readonly kinds: ByKind;
   readonly lines: readonly SpendLine[];
   readonly other?: { readonly from: number; readonly units: number };
-  readonly bars: readonly { readonly at: string; readonly total: number; readonly kinds: ByKind; readonly lines: readonly { readonly line: number; readonly units: number }[] }[];
+  readonly bars: readonly { readonly at: string; readonly total: number; readonly kinds: ByKind; readonly lines: readonly { readonly line: number; readonly units: number }[]; readonly people?: People }[];
+  /** An organisation's span by member, the most first, as each bar's `people` is the bar's; the part no member spent, the computer's, has no `person`. */
+  readonly people?: People;
 };
+/** Amounts by member, each under the id the member's pi spends by (`Member.person`); none, the computer's. */
+export type People = readonly { readonly person?: string; readonly units: number }[];
 /** One entry of 余额记录 as the platform answers it, newest first: a lot that came with no payment, or a top-up once it is gone. */
 export type RecordEntry = {
   readonly kind: LotKind; readonly landed_on: Day; readonly units: number; readonly debt_repaid: number; readonly paid_from_balance: boolean;
@@ -419,6 +459,8 @@ export type Models = {
   readonly available: readonly Model[];
   /** The platform's default model — what a session starts on, and what the card's default row returns to; absent when the platform named none. */
   readonly default?: { readonly provider: string; readonly id: string };
+  /** The computer's settings hold no pick: the chat follows the platform's default. */
+  readonly follows?: true;
   /** pi's thinking level in the conversation, by pi's own name, as the same `get_state` says it; absent while no pi answered. */
   readonly thinkingLevel?: string;
   /** The levels pi offers for the model in use, in pi's order, as its `get_available_thinking_levels` answers beside that `get_state`. */
@@ -431,9 +473,10 @@ export type RowThinking = {
   readonly waiting?: { readonly id: string; readonly level: string };
   readonly end?: { readonly level: string; readonly ok: boolean; readonly reason?: string };
 };
-/** Whether a model is the platform's default, which the page never names: wherever the page would name that model, it says Default. */
+/** Whether a model is the platform's default. */
 export const isDefault = (model: { readonly provider: string; readonly id: string } | undefined, fallback: Models["default"]): boolean =>
   model !== undefined && fallback !== undefined && model.provider === fallback.provider && model.id === fallback.id;
+export const following = (models: Models): boolean => models.follows === true && isDefault(models.current, models.default);
 /**
  * A model provider a person may hold a key of their own for, and the platform may hold one for: a way of showing whose key pays, not a
  * package — nothing here is installed or removed. A held key pays for the provider's models except the configured platform default.
@@ -636,24 +679,33 @@ export type BoardRead = {
   readonly entries: readonly BoardEntry[];
   readonly next?: string;
   readonly keptAt?: number;
+  /** The board's root in the tree (`board/<owner>`), with a first part. */
+  readonly root?: string;
+  /** The numbers the pages gave, by tab, kept on the account: with a first part, for the tabs that hold a page. */
+  readonly counts?: Readonly<Record<string, { readonly n: number; readonly words?: string }>>;
 };
 
 /** A tab's page as the platform answers it: its HTML, who made it, and the ready-made elements where the installed base carries them. */
 /** A page's ask of its own tab the platform refused, by the platform's word for why: `box_not_running`, `too_large`, `no_file`, … */
 export class BoardRefused extends Error {
-  /** `now`: the cards a board holds now and the newest one's time, where a delete was refused because it changed since the seller was shown it. */
-  constructor(readonly reason: string, readonly now?: { readonly n: number; readonly newest: number }) { super(reason); this.name = "BoardRefused"; }
+  /**
+   * `now`: the cards a board holds now and the newest one's time, where a delete was refused because it changed since the seller was shown it.
+   * `present`: a file as it is now, its time and, within the board's entry bound, its words, where a write over another time was refused `moved`.
+   */
+  constructor(readonly reason: string, readonly now?: { readonly n: number; readonly newest: number }, readonly present?: { readonly modified: number; readonly text?: string }) { super(reason); this.name = "BoardRefused"; }
 }
-/** A board of the base's own made, renamed or deleted, as `POST /board/tab` takes it; a delete names what the seller was shown it holds. */
+/** A board of the base's own made, renamed, deleted or brought back, as `POST /board/tab` takes it; a delete names what the seller was shown it holds. */
 export type BoardTabAsk =
   | { readonly op: "make"; readonly tab: string }
+  | { readonly op: "restore"; readonly tab: string }
   | { readonly op: "rename"; readonly tab: string; readonly to: string }
   | { readonly op: "delete"; readonly tab: string; readonly n: number; readonly newest: number };
 /** A file of the tenant tree a viewer draws, as `/board/open` read it: its words, or its bytes in base64 for a viewer that takes them. */
 /** `tab` and `file` where the file is a card its tab's own page draws: the page asks for that tab, and names the card by its path in it. */
 export type OpenedFileBody = { readonly path: string; readonly name: string; readonly size: number; readonly modified: number; readonly text?: string; readonly bytes?: string; readonly tab?: string; readonly file?: string };
 /** A tab's page; `opened` where it draws one file of the tree, a viewer handed it or an HTML file that is the page itself. */
-export type BoardPageRead = { readonly html: string; readonly by: PageMaker; readonly kit?: { readonly css: string; readonly js: string }; readonly opened?: OpenedFileBody };
+/** A page as the app reads it; `reaches`, the tabs a package's page reaches, and `parts`, those it may place, absent where the platform names none. */
+export type BoardPageRead = { readonly html: string; readonly by: PageMaker; readonly kit?: { readonly css: string; readonly js: string }; readonly opened?: OpenedFileBody; readonly reaches?: readonly string[]; readonly parts?: readonly BoardPagePart[] };
 /** Where a file was pressed, as `/board/open` logs it. */
 export type OpenedFrom = "chat" | "card" | "page";
 /**
@@ -688,16 +740,17 @@ export interface Backend {
    */
   open(carrying?: () => string | undefined): Promise<Opened>;
   /**
-   * Puts the person's box to sleep by its own close; `busy` while pi is at work, which the box refuses; `unanswered` when the request ended
-   * with no word from the box (the platform's 502 `box_unreachable`, or the connection ending), so a close it began may still run; rejects
-   * when the platform answered that no close was made.
+   * Stops the person's computer, which nothing at work refuses: it saves and is off; `unanswered` when the request ended with no word
+   * (the platform's 502 `box_unreachable`, or the connection ending), so a stop it began may still run; rejects when the platform answered
+   * that none was made.
    */
-  close(): Promise<"closed" | "busy" | "unanswered">;
+  close(): Promise<"closed" | "unanswered">;
   /**
-   * Restarts the person's box on the platform's image: the box's own close, then the open, both on the platform, so a page that leaves
-   * meanwhile still finds it on. `busy` while pi is at work; rejects when the restart did not end with the box on.
+   * Restarts the person's box on the platform's image: the stop, then the open, both on the platform, so a page that leaves
+   * meanwhile still finds it on. Rejects when the restart did not end with the box on. A size, chosen while it is on, is written while it
+   * is off; the answer is the size the host had no room for, where it refused it and the box came back on the size it had.
    */
-  restart(): Promise<"restarted" | "busy">;
+  restart(size?: Size): Promise<Size | undefined>;
   /**
    * Opens the stream from a cursor; the return closes it. `broken` is called once when the connection fails without the platform's `end`
    * frame; after it, and after an `end`, this connection hears nothing more.
@@ -714,6 +767,8 @@ export interface Backend {
   /** A part of the board's place, the newest when none is named. Rejects when no part can be read: cx's computer asleep with none kept, or the platform's failure. */
   /** A part of a tab of the board: 待办 where none is named. */
   board(before?: string, tab?: string): Promise<BoardRead>;
+  /** The named files of a tab of the person's own board (the module's where none is named), by their path from the tab: those it lists. */
+  boardNamed?(tab: string | undefined, files: readonly string[]): Promise<BoardRead>;
   /**
    * Where a board's page is drawn, the second site the platform names: absent, no page is drawn, and a board that holds one is drawn as
    * its cards (`parts/board-page.md` §1).
@@ -721,6 +776,10 @@ export interface Backend {
   readonly pagesOrigin?: string | undefined;
   /** A tab's page, who made it and the ready-made elements, as `GET /board/page` answers it; rejects where there is none or it cannot be read. */
   boardPage?(tab: string): Promise<BoardPageRead>;
+  /** Where a plugin's film is framed: the second site the board's pages are drawn on; the preview names its own. Absent, no film is drawn. */
+  readonly filmOrigin?: string | undefined;
+  /** The film a version of a package declares, its page as `GET /plugins/film` answers it; rejects where there is none or it cannot be read. */
+  film?(name: string, version: string): Promise<string>;
   /** A file of the tenant tree, read where it is for its own tab (`GET /board/open`); `bytes` for a viewer that takes them. */
   boardOpen?(path: string, from: OpenedFrom, bytes: boolean): Promise<OpenRead>;
   /** The viewer an installed package declares for a kind of file, or none, which the board draws as its own row; rejects where unread. */
@@ -731,10 +790,26 @@ export interface Backend {
   boardFiles?(tab: string): Promise<readonly BoardFileRow[]>;
   /** One file of a page's own tab, its words, as `GET /board/file` answers it; rejects with `BoardRefused` naming why. */
   boardFile?(tab: string, file: string): Promise<string>;
-  /** One file written in a page's own tab, as `POST /board/write` does it; rejects with `BoardRefused` naming why, the box asleep among them. */
-  boardWrite?(tab: string, file: string, text: string): Promise<{ readonly modified: number; readonly size: number }>;
+  /**
+   * One file written in a page's own tab, as `POST /board/write` does it; rejects with `BoardRefused` naming why, the box asleep among them.
+   * With `at`, the file's time as the page read it (0: none there), a file found at another time is not written: `moved`, with it as it is now.
+   */
+  boardWrite?(tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }>;
   /** A board of the base's own made, renamed or deleted on a running box (`POST /board/tab`); rejects with `BoardRefused` naming why. */
   boardTab?(ask: BoardTabAsk): Promise<void>;
+  /**
+   * A command of pi's a board page calls (`POST /board/command`), `by` the package whose page the frame drew: resolves once pi ran it,
+   * rejects `BoardRefused` with why not, pi's words with a command's error. `person`, a member of the organization, runs it on that
+   * member's pi, which is opened where it is closed.
+   */
+  boardCommand?(tab: string, by: string, name: string, text: string, person?: string): Promise<void>;
+  /** A page's number for the board's icon, kept on the account for the next open (`POST /board/count`); a zero takes it out. */
+  boardCount?(tab: string, n: number, words: string | undefined): Promise<void>;
+  /**
+   * The organization's board, asked as the member's own is and answered the same; a command its page calls runs on the member's own pi.
+   * Absent where the platform keeps none; a person's own session is refused it (`no_board`).
+   */
+  readonly organizationBoard?: OrganizationBoard | undefined;
   /** Whether the page came with the platform's word that the request carried a session: the frame is drawn before the account answers. */
   signedInHint(): boolean;
   /**
@@ -865,6 +940,8 @@ export interface Backend {
   leave(everywhere?: boolean, landing?: DoorReason | DoorWork): Promise<Left>;
   /** Leaves the pages for their own address, to start again as whoever is signed in now. */
   again(): void;
+  /** The account the page drew, an organization's id or `null` for the person's own: what each later request is asked for, where the provider names accounts. */
+  draw?(organization: string | null): void;
   /** The accounts this sign-in holds; none where the provider cannot say. */
   spaces(): Promise<Spaces | undefined>;
   /** Makes an organisation, or the person's own account (`null`), the one in use, then starts the pages again in it, as `again` does. */
@@ -880,19 +957,22 @@ export interface Backend {
   carried(): Carried | undefined;
   readonly links: { readonly signIn: string; readonly help: string };
   /** The account's money as the ledger has it, every day in the seller's zone; asked with a top-up's dollars, its renewal with that top-up landed. Rejects where it could not be read. */
-  accountMoney(topUp?: number): Promise<AccountMoney>;
+  accountMoney(): Promise<AccountMoney>;
   /** The membership as the payment provider holds it; rejects where it could not be read. */
   subscription(): Promise<Subscription>;
   /** What a span spent, summed by the seller's calendar; rejects where it could not be read. */
-  spending(span: SpanId): Promise<SpanSpending>;
+  /** `person`: an organisation admin's read of one member's spending alone, as a member's own read is narrowed to them. */
+  spending(span: SpanAsk, by?: SpendBy, person?: string): Promise<SpanSpending>;
   /** The computer's processor, memory and storage over a span; rejects where they could not be read. */
   computerUsage(span: UsageSpan): Promise<Usage>;
   /** Sets the size the computer starts at next, answering the size it now has and its hourly cost; rejects where it was not changed. */
   resize(size: Size): Promise<{ readonly size: Size; readonly hourUnits: number }>;
+  /** Grows the volume now to a larger size, or sets the most it grows to by itself; rejects where it was not changed. */
+  storage?(change: { readonly sizeGb: number } | { readonly ceilingGb: number }): Promise<void>;
   /** 余额记录; rejects where it could not be read. */
   record(): Promise<readonly RecordEntry[]>;
   /** Where a span's charges, and the record, are downloaded from, as files a spreadsheet opens. */
-  spendingFile(span: SpanId): string;
+  spendingFile(span: SpanAsk, by?: SpendBy, person?: string): string;
   recordFile(): string;
   /** The figures of 条款; rejects where they could not be read. */
   terms(): Promise<Terms>;
@@ -925,6 +1005,8 @@ export interface Backend {
   revokeInvitation(id: string): Promise<void>;
   /** Takes a member out of the organization, as the admin, which frees their seat; rejects where it was not. */
   removeMember(id: string): Promise<void>;
+  /** The owner hands the organization to another admin, who becomes its owner; the former owner stays an admin. Rejects where it was not. */
+  transferOwner(id: string): Promise<void>;
   /** The invited person's 接受邀请, by the identity provider's own call: joined, the organization full, or the invitation gone. */
   acceptInvitation(id: string): Promise<"accepted" | "full" | "gone">;
   /** The invited person's 拒绝邀请: the invitation is taken off, and its seat is free; rejects where it was not. */
@@ -966,10 +1048,8 @@ export interface Backend {
   cancelRenewal(): Promise<void>;
   /** Undoes a cancellation at the period's end. */
   resumeRenewal(): Promise<void>;
-  /** Pays a period now from the account's own money. */
-  renewNow(): Promise<void>;
-  /** The account's switch for renewing from its balance. */
-  setRenewal(on: boolean): Promise<void>;
+  /** Why the seller cancelled, and their words, kept by the provider alone. */
+  cancelReason(why: Why, more: string | undefined): Promise<void>;
 }
 
 /** Where a person asks for help: the support address. No vendor widget is loaded for it. */
@@ -1014,6 +1094,7 @@ export function readModels(answers: { readonly get_state?: unknown; readonly get
   return {
     ...(typeof thinkingLevel === "string" ? { thinkingLevel } : {}),
     ...(typeof thinkingLevel === "string" && thinkingLevels.length > 0 ? { thinkingLevels } : {}),
+    ...(data(answers.get_state)["followsDefault"] === true ? { follows: true as const } : {}),
     current: typeof current?.provider === "string" && typeof current.id === "string" ? { provider: current.provider, id: current.id, ...(typeof current.name === "string" ? { name: current.name } : {}) } : undefined,
     available: (Array.isArray(listed) ? listed : []).flatMap((model: Readonly<Record<string, unknown>> | null) =>
       typeof model?.["provider"] === "string" && typeof model["id"] === "string" ? [{ provider: model["provider"], id: model["id"], name: typeof model["name"] === "string" ? model["name"] : model["id"], ...readCatalogued(model) }] : []),

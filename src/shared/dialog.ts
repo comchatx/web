@@ -27,13 +27,7 @@ export type Notice = { readonly id: string; readonly method: "notify"; readonly 
 /** What pi takes for a dialog: a choice or text, yes or no, or that the person would not say. */
 export type DialogAnswer = { readonly value: string } | { readonly confirmed: boolean } | { readonly cancelled: true };
 
-/**
- * How long a dialog the package gave no time waits for the seller: the platform answers it `{ cancelled: true }` then, as Skip would, and
- * a page folds its card as unanswered once the platform says the box took that. A package's own time stands.
- */
-export const DIALOG_WAIT_MS = 5 * 60_000;
-
-/** The platform's word on the stream that a dialog it held has ended, by the answer the box took: the seller's, or its own at the wait's end. */
+/** The platform's word on the stream that a dialog it held has ended, by the answer the box took. */
 export const DIALOG_ENDED = "dialog_ended";
 
 /** An answer as a page sends it and as the platform names it: exactly one of a choice or text, yes or no, or none. */

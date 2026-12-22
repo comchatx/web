@@ -1,11 +1,12 @@
 import { IDLE_MINUTES, type Awake, type Parts, type Size } from "./backend.js";
 import type { CxDot, CxReason, CxState } from "./cx.js";
-import { MINUTE_MS, type Kind } from "./cx-scene.js";
+import { cutsWork, MINUTE_MS, stopsWork, type Kind } from "./cx-scene.js";
 import { fill, h, type Child } from "./dom.js";
 import { bar, block, skeleton } from "./waiting.js";
 import { CROSS, icon } from "./spend-chart.js";
 import { choice, tip } from "./forms.js";
-import { levelOf } from "./computer-section.js";
+import { coresName, growsByHand, levelOf } from "./computer-section.js";
+import { twice } from "./press.js";
 import type { StringKey } from "./strings.js";
 
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
@@ -35,10 +36,19 @@ export type WindowView = {
   readonly parts: Parts | undefined;
   /** The size the computer starts at, as the account holds it; none where the account was not read. */
   readonly size?: Size | undefined;
-  /** A larger size than `size` is offered; false on the largest and where none is offered, an organisation's computer. */
-  readonly larger?: boolean | undefined;
+  /** Which part of `size` the next size up gives more of (`nextUp`): none on the largest size, and no answer for a member, who sets no size. */
+  readonly larger?: { readonly cpu: boolean; readonly memory: boolean } | undefined;
   /** The parts are being read: a figure not held is drawn as the shape of its bar and its percentage until the read answers. */
   readonly reading?: boolean;
+  /** The seller is an organization's member (`stopsWork`). */
+  readonly member?: boolean;
+  /** Anyone's work runs on the computer, as the box last said (`cutsWork`). */
+  readonly boxWorks?: boolean;
+  /**
+   * A switch-off asked and not yet answered by 正在关机: the key that asks it turns meanwhile and takes no second press, 关机 or 停止并关机,
+   * whichever stands, so one cx's turn ended under the press is born turning in its place.
+   */
+  readonly shutting?: boolean;
   /** The scene's drawing, for the picture of the computer. */
   readonly state: CxState;
   readonly dot: CxDot;
@@ -52,6 +62,8 @@ export type WindowPorts = {
   /** Writes 永不 or a time for the account; rejects where it was not written down. */
   readonly setAwake: (on: boolean, minutes: number) => Promise<void>;
   readonly close: (back: boolean) => void;
+  /** A part's way into 「cx 的电脑」 in Settings: the window shuts, and stands again once Settings closes. */
+  readonly toSettings: () => void;
   /** `size` and `storage` are 「cx 的电脑」 in Settings at the row a part's name leads to. */
   readonly links: { readonly usage: string; readonly plugins: string; readonly help: string; readonly size: string; readonly storage: string };
 };
@@ -59,7 +71,7 @@ export type WindowPorts = {
 /** The kinds in which the computer runs, so its count, its restart and its switched-on time mean something. */
 const RUNS: ReadonlySet<WindowKind> = new Set(["on", "working"]);
 /** The kinds in which the computer is off and costs nothing, so its rate reads $0 (ruled 2026-11-13). */
-const COSTS_NOTHING: ReadonlySet<WindowKind> = new Set(["off", "balance", "failed", "refused"]);
+const COSTS_NOTHING: ReadonlySet<WindowKind> = new Set(["off", "balance", "failed"]);
 /** The kinds the window says nothing more of than its state: the page does not know the computer. */
 const BARE: ReadonlySet<WindowKind> = new Set(["unknown", "unreachable", "unreachableAsleep"]);
 
@@ -72,7 +84,6 @@ function stateWord(kind: WindowKind): StringKey {
     case "restarting": return "sw.restarting";
     case "closing": return "cw.closing";
     case "failed": return "cx.say.failed";
-    case "refused": return "cx.say.refused";
     case "unknown": case "unreachable": case "unreachableAsleep": return "status.reconnecting";
     case "off": case "balance": return "cw.off";
   }
@@ -82,19 +93,21 @@ function stateWord(kind: WindowKind): StringKey {
  * What can be pressed now. Under the floor the computer cannot be switched on, so the window says its state and nothing more. While it
  * switches off, 开机 stands where 关机 stood and takes no press until the computer is off (`heldActs`).
  */
-export function windowActs(kind: WindowKind, asking: boolean): readonly WindowAct[] {
+export function windowActs(kind: WindowKind, asking: boolean, member?: boolean, boxWorks?: boolean): readonly WindowAct[] {
   if (kind === "closing") return ["on"];
   if (asking) return [];
   switch (kind) {
-    case "on": return ["off", "restart"];
-    case "working": return ["stopOff", "stopRestart"];
+    case "on": return cutsWork(member, boxWorks) ? ["stopOff", "stopRestart"] : ["off", "restart"];
+    case "working": return stopsWork(member) ? ["stopOff", "stopRestart"] : [];
     case "off": return ["on"];
-    case "failed": case "refused": return ["retry", "help"];
+    case "failed": return ["retry", "help"];
     default: return [];
   }
 }
 
 /** The presses drawn and not taken: 开机 while the computer switches off (ruled 2026-11-13, sheet 1's B). */
+/** The two keys that ask the computer to switch off: while one's close is out, whichever stands turns. */
+const SHUTS: ReadonlySet<WindowAct> = new Set(["off", "stopOff"]);
 const heldActs = (kind: WindowKind): ReadonlySet<WindowAct> => new Set(kind === "closing" ? ["on"] : []);
 
 /** A length of idle time in the language's own units: minutes under an hour, hours, or hours and minutes. */
@@ -242,9 +255,9 @@ export class ComputerWindow {
 
   /** The presses are made again only when they change, so a change of words leaves the focus where it was. */
   #drawActs(view: WindowView): void {
-    const acts = windowActs(view.kind, view.asking);
+    const acts = windowActs(view.kind, view.asking, view.member, view.boxWorks);
     const held = heldActs(view.kind);
-    const offered = acts.map((act) => (held.has(act) ? `${act}:held` : act)).join();
+    const offered = acts.map((act) => (held.has(act) ? `${act}:held` : view.shutting === true && SHUTS.has(act) ? `${act}:busy` : act)).join();
     if (offered !== this.#offered) {
       const focused = document.activeElement instanceof HTMLElement && this.#acts.contains(document.activeElement) ? document.activeElement.getAttribute("data-act") : null;
       this.#offered = offered;
@@ -252,13 +265,16 @@ export class ComputerWindow {
         ? h("a", { class: "f-btn", href: this.ports.links.help, "data-act": act, onclick: () => this.ports.close(true) })
         // A held press keeps its place and the focus, says it is not available now, and does nothing.
         : held.has(act) ? h("button", { type: "button", class: "f-btn primary", "data-act": act, "aria-disabled": "true" })
-        : h("button", { type: "button", class: act === "on" ? "f-btn primary" : "f-btn", "data-act": act, onclick: () => this.ports.does(act) })));
+        : view.shutting === true && SHUTS.has(act) ? h("button", { type: "button", class: "f-btn busy", "data-act": act, "aria-disabled": "true", "aria-busy": "true", "aria-label": this.ports.say(ACT_WORDS[act]) },
+          h("span", { class: "f-word" }, this.ports.say(ACT_WORDS[act])), h("span", { class: "f-spin", "aria-hidden": "true" }))
+        // 开机 and 关机 stand in one place: the second press of a double press on one would do the other.
+        : h("button", { type: "button", class: act === "on" ? "f-btn primary" : "f-btn", "data-act": act, onclick: (event: Event) => { if (!twice(event)) this.ports.does(act); } })));
       // The focus stays on a press drawn again in its place — 开机 taking its press once the computer is off — and else goes to the window.
       const again = focused === null ? null : this.#acts.querySelector<HTMLElement>(`[data-act="${focused}"]`);
       if (again !== null) again.focus({ preventScroll: true });
       else if (focused !== null) this.element.focus({ preventScroll: true });
     }
-    for (const one of this.#acts.querySelectorAll<HTMLElement>("[data-act]")) {
+    for (const one of this.#acts.querySelectorAll<HTMLElement>("[data-act]:not(.busy)")) {
       const words = this.ports.say(ACT_WORDS[one.getAttribute("data-act") as WindowAct]);
       if (one.textContent !== words) one.textContent = words;
     }
@@ -290,9 +306,11 @@ export class ComputerWindow {
   #rowsOf(view: WindowView): readonly Child[] {
     const say = this.ports.say;
     const runs = RUNS.has(view.kind), parts = view.parts;
-    // A part read at 90% and over carries 「升级配置」 beside its figure where a larger size is offered: one at most, memory before the processor.
+    // A part read at 90% and over carries 「升级配置」 beside its figure where a size on offer gives it more: one at most, memory before the processor.
     const tight = (share: number | undefined): boolean => share !== undefined && levelOf(share) === "failed";
-    const up = !runs || view.larger !== true ? undefined : tight(parts?.memory) ? "memory" : tight(parts?.cpu) ? "cpu" : undefined;
+    const up = !runs ? undefined : tight(parts?.memory) && view.larger?.memory === true ? "memory" : tight(parts?.cpu) && view.larger?.cpu === true ? "cpu" : undefined;
+    // The storage at 90% and over carries its own key, on or off, where the seller can make it larger: not a member, who sets nothing.
+    const grow = tight(parts?.storage) && view.member !== true && growsByHand(parts);
     const held = this.#held();
     const chosen = this.#chosen();
     const refused = this.#typed !== undefined;
@@ -324,10 +342,11 @@ export class ComputerWindow {
     const link = (key: string, href: string, ...words: readonly Child[]): HTMLElement => h("a", { class: "cw-value f-link", href, "data-key": key, onclick: () => this.ports.close(false) }, h("span", {}, ...words, " ›"));
     return [
       // Each part's name and size, then how full it is as a bar and a figure: the processor and the memory only while the computer runs.
-      h("li", { class: "cw-row cw-parts" }, this.#part("cw.cpu", view.size === undefined ? undefined : view.size.cpus === 1 ? say("cw.core1") : say("cw.cores", { n: String(view.size.cpus) }), runs ? parts?.cpu : undefined, runs && view.reading === true, "cpu", up === "cpu" ? view.lang : undefined),
+      h("li", { class: "cw-row cw-parts" }, this.#part("cw.cpu", view.size === undefined ? undefined : coresName(view.size, say), runs ? parts?.cpu : undefined, runs && view.reading === true, "cpu", up === "cpu" ? view.lang : undefined),
         this.#part("cw.memory", view.size === undefined ? undefined : `${view.size.memoryMb / 1024} GB`, runs ? parts?.memory : undefined, runs && view.reading === true, "memory", up === "memory" ? view.lang : undefined),
-        this.#part("cw.storage", parts?.storageGb === undefined ? undefined : `${parts.storageGb.toLocaleString("en-US")} GB`, parts?.storage, view.reading === true, "storage")),
-      runs && view.since !== undefined && h("li", { class: "cw-row" }, h("span", { class: "cw-text" }, say("cw.since")), h("span", { class: "cw-value" }, view.since)),
+        this.#part("cw.storage", parts?.storageGb === undefined ? undefined : `${parts.storageGb.toLocaleString("en-US")} GB`, parts?.storage, view.reading === true, "storage", grow ? view.lang : undefined)),
+      // Not on, its place is kept empty, so nothing moves under the finger as the state changes.
+      runs && view.since !== undefined ? h("li", { class: "cw-row" }, h("span", { class: "cw-text" }, say("cw.since")), h("span", { class: "cw-value" }, view.since)) : h("li", { class: "cw-row cw-keep", "aria-hidden": "true" }),
       // The computer's money: its price an hour, and what it has cost this month as 用量 reads it. Unread, the way to 用量 stands alone.
       // Off, it costs nothing now, and says so; while it switches off or on, the price stands.
       h("li", { class: "cw-row" }, h("span", { class: "cw-text" }, ...(COSTS_NOTHING.has(view.kind) ? this.#around("cw.rate", "price", "$0") : view.hour === undefined ? [] : this.#around("cw.rate", "price", view.hour))),
@@ -336,10 +355,14 @@ export class ComputerWindow {
       h("li", { class: "cw-row" }, h("a", { class: "cw-row-link", href: this.ports.links.plugins, "data-key": "plugins", onclick: () => this.ports.close(false) },
         h("span", { class: "cw-text" }, say("nav.plugins")),
         h("span", { class: "cw-value" }, view.plugins === undefined ? "" : say("cw.installed", { n: view.plugins.toLocaleString("en-US") }), " ›"))),
-      // What is set by hand stands last, directly above the band's presses.
-      h("li", { class: "cw-row cw-auto" }, h("p", { class: "cw-text", id: "cw-auto" }, say("cw.auto")),
-        auto.element,
-        help.length > 0 && h("p", { class: refused || this.#failed ? "cw-help bad" : "cw-help", id: "cw-auto-help" }, ...help)),
+      // What is set by hand stands last, directly above the band's presses. An organization's member sees it and does not set it: the
+      // time in force as a row's value, as 开机时间 is drawn, with nothing to press.
+      view.member === true
+        ? h("li", { class: "cw-row cw-auto" }, h("span", { class: "cw-text", id: "cw-auto" }, say("cw.auto")),
+          h("span", { class: "cw-value", "data-key": "auto-held" }, held.on ? say("cw.never") : span(held.minutes, say)))
+        : h("li", { class: "cw-row cw-auto" }, h("p", { class: "cw-text", id: "cw-auto" }, say("cw.auto")),
+          auto.element,
+          help.length > 0 && h("p", { class: refused || this.#failed ? "cw-help bad" : "cw-help", id: "cw-auto-help" }, ...help)),
     ];
   }
 
@@ -347,14 +370,15 @@ export class ComputerWindow {
   #part(key: StringKey, size: string | undefined, used: number | undefined, reading: boolean, go: "cpu" | "memory" | "storage", bigger?: "en" | "zh"): HTMLElement {
     const say = this.ports.say;
     const name = say(key);
+    const act = say(go === "storage" ? "cw.grow" : "cw.bigger");
     const reads = used === undefined ? (size === undefined ? name : `${name} ${size}`) : `${say("cw.used", { name, n: String(used) })}${size === undefined ? "" : ` (${size})`}`;
     // A figure not held while the read is out: its bar and its percentage are the shape, each in its own size, so nothing moves when it lands.
     const shape = used === undefined && reading ? skeleton(undefined, block(h("span", { class: "bar" })), h("span", { class: "cw-value" }, bar(12, "small"))) : undefined;
     const level = h("span");
     level.style.width = `${used ?? 0}%`;
     return h("a", { class: ["cw-part cz-go", levelOf(used)].filter(Boolean).join(" "), href: go === "storage" ? this.ports.links.storage : this.ports.links.size, "data-key": `part-${go}`,
-      "aria-label": say("cz.partGo", { reading: bigger === undefined ? reads : `${reads}${bigger === "zh" ? "，" : ", "}${say("cw.bigger")}` }), onclick: () => this.ports.close(false) },
-      h("span", { class: "cw-part-name" }, name, " ", h("span", { class: "cw-spec" }, ...(size === undefined ? [] : [size, " "]), "›"), bigger !== undefined && h("span", { class: "cz-up", "data-key": "bigger" }, say("cw.bigger"))),
+      "aria-label": say("cz.partGo", { reading: bigger === undefined ? reads : `${reads}${bigger === "zh" ? "，" : ", "}${act}` }), onclick: () => this.ports.toSettings() },
+      h("span", { class: "cw-part-name" }, name, " ", h("span", { class: "cw-spec" }, ...(size === undefined ? [] : [size, " "]), "›"), bigger !== undefined && h("span", { class: "cz-up", "data-key": go === "storage" ? "grow" : "bigger" }, act)),
       used !== undefined && h("span", { class: "bar", "aria-hidden": "true" }, level), used !== undefined && h("span", { class: "cw-value" }, `${used}%`), shape);
   }
 

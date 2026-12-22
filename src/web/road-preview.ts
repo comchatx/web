@@ -9,15 +9,19 @@ import { INVITATION_PARAM, invitationLinkOf } from "../shared/door.js";
 // opens it where the state names, and presses through the road's own controls to the state's press. A press that fails answers after
 // half a second, so its wait is seen. A read that does not come back: `open-unread` and `return-unread` never answer, `return-wait` is
 // still out, and `open-back` and `return-back` fail once and answer at the read after (the chat page's ten seconds). The payment provider's fields are the preview's placeholder; no provider is reached.
-// `from-billing`, `from-billing-trial` and `from-billing-lapsed` are the plans page as 调整方案 in a person's 账单 opens it, for one
-// who holds Pro, one on a trial and one whose Pro ended: its way back and its 订阅 go to the canned chat page's 账单.
-const STATES = ["terms", "terms-fail", "plans", "plans-ended", "from-billing", "from-billing-trial", "from-billing-lapsed", "plans-invited", "plans-invited-used", "card", "card-once-alipay", "card-wait", "card-declined",
+// `from-billing`, `from-billing-trial` and `from-billing-lapsed` are the plans page as 调整 in a person's 账单 opens it, for one
+// who holds Pro, one on a trial and one whose Pro ended: its way back goes to the canned chat page's 账单, and its 订阅 to Claude's
+// payment page, paid into 账单, which offers the card on file as its row. `card-loading` is the road's payment page (`card`) with the provider's fields never ready.
+const STATES = ["terms", "terms-fail", "plans", "plans-ended", "from-billing", "from-billing-trial", "from-billing-lapsed", "plans-invited", "plans-invited-used", "card", "card-loading", "card-wait", "card-declined",
   "card-unread", "unpaid", "name", "name-fail", "name-paid", "ask", "ask-some", "ask-back", "ask-next", "ask-next-some", "ask-wait", "ask-failed",
   "open-unread", "open-back", "return-wait", "return-unread", "return-back", "invite", "invite-own", "invite-full", "invite-other", "invite-gone", "handed",
-  "create-name", "create-new", "create-noname", "create-seats", "create-adjust", "create-most", "create-wait", "create-declined", "create-failed", "created", "founded", "work", "work-public"] as const;
+  "create-name", "create-new", "create-noname", "create-seats", "create-most", "create-wait", "create-declined", "create-failed", "created", "founded", "work", "work-public"] as const;
 type State = (typeof STATES)[number];
 
 const query = new URLSearchParams(location.search);
+// The chat page's ?theme=light|dark here too, so the road's every state has a dark address, as the chat page's do.
+const themed = query.get("theme");
+if (themed === "light" || themed === "dark") document.documentElement.dataset["theme"] = themed;
 const state: State = STATES.find((one) => one === query.get("state")) ?? "terms";
 const language = query.get("lang") === "en" ? "en" : "zh";
 document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -28,8 +32,8 @@ const INVITER = "wa***@example.com";
 // (the second answered 已满 on 接受邀请), `invite-other` and `invite-gone` a link for another address or gone.
 const INVITED = { id: "orginv_preview", organization: { id: "org_preview_1", name: language === "zh" ? "示例贸易" : "Example Trading" }, role: "member", inviter: language === "zh" ? "王伟" : "Wang Wei" };
 const invite = state === "invite-other" ? { invited: [], invitationLink: "elsewhere" } : state === "invite-gone" ? { invited: [], invitationLink: "gone" } : state.startsWith("invite") ? { invited: [INVITED] } : {};
-// The pages that make an organisation, from the plans page 调整方案 opens, by its 组织 card: `create-name` (`&mail=work` as the door's work
-// sign-in lands on it), `create-noname`, `create-seats` (`&n=` the count the order holds), `create-adjust` (`&n=`), `create-most`, and the
+// The pages that make an organisation, from the plans page 调整 opens, by its 组织 card: `create-name` (`&mail=work` as the door's work
+// sign-in lands on it), `create-noname`, `create-seats` (`&n=` the count typed in its stepper), `create-most`, and the
 // press answered `create-wait` (never), `create-declined` or `create-failed` (no session); `created` (`&n=`, `&mail=work`) the step that
 // invites, in the organisation's session; `work` and `work-public` the work address for an account on a public mailbox; `create-new` the
 // door's work sign-in for an address new to the platform, which agrees to the terms before it names the organisation; `founded` a person
@@ -40,7 +44,11 @@ const madeSeats = query.get("n") === "" ? undefined : Number(query.get("n") ?? "
 const fromBilling = state.startsWith("from-billing") || creating;
 const me = { kind: "signed_in", account: "a1", email: "chen@example.com", box: state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed" || (fromBilling && state !== "create-new") ? "provisioned" : "pending", money: dollars(UNITS),
   terms: !state.startsWith("terms") && state !== "invite" && state !== "create-new", ...invite, ...(state.startsWith("work") ? { email: "chen@qq.com", publicMailbox: true } : workMail ? { email: "chen@trading.example" } : {}),
-  ...(state === "created" ? { organization: { id: "org_preview_new", role: "admin", name: language === "zh" ? "示例贸易" : "Example Trading", seats: { least: 2, most: 20, thisPeriod: 2, inUse: 1 } } } : {}) } as unknown as Me;
+  ...(state === "created" ? { organization: { id: "org_preview_new", role: "admin", name: language === "zh" ? "示例贸易" : "Example Trading", seats: { least: 2, most: 20, thisPeriod: 2, inUse: 1 } } } : {}),
+  // The founder gave a name on their own account's road; a work sign-in that founded an organisation gave none.
+  ...(state === "created" && !workMail ? { name: language === "zh" ? "陈静" : "Chen Jing" } : {}),
+  // ?told=removed, a person an admin removed from an organisation, landing here.
+  ...(query.get("told") === "removed" ? { removedFrom: language === "zh" ? "示例贸易" : "Example Trading" } : {}) } as unknown as Me;
 const lot = { kind: "sign_up", landed_on: "2026-11-13", units: UNITS, remainder: UNITS, used: 0, ends_on: "2026-11-20", days_left: 7,
   ...(state === "plans-invited" ? { units: 5 * UNITS, remainder: 5 * UNITS, invited: { by: INVITER } } : state === "plans-invited-used" ? { invited: { by: INVITER } } : {}) };
 const trial = { state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { given: 0, paid: 0 }, warning: { below: 0, low: false, model_low: false },
@@ -53,7 +61,8 @@ const later = <T>(answer: () => T): Promise<T> => new Promise((settle, refuse) =
 const refused = (why: string) => (): never => { throw new Error(why); };
 const form = (secret: string): PayForm => ({
   total: { text: "$10.00", minor: 1000 },
-  mount: async (box) => { box.replaceChildren(Object.assign(document.createElement("p"), { className: "tool-note", textContent: `Preview. The payment provider draws ${secret.includes("alipay") ? "Alipay's row" : "the card fields"} here; nothing is wired.` })); },
+  // `card-loading`: the provider's fields never say they are ready, so the fields' shape stays in the box.
+  mount: async (box) => { if (state === "card-loading") await never; box.replaceChildren(Object.assign(document.createElement("p"), { className: "tool-note", textContent: `Preview. The payment provider draws ${secret.includes("alipay") ? "Alipay's row" : "the card fields"} here; nothing is wired.` })); },
   pay: () => (state === "card-declined" ? later((): PayAnswer => ({ state: "refused", code: "card_declined" })) : state === "name-paid" ? later((): PayAnswer => ({ state: "paid" })) : never),
 });
 let reads = 0;
@@ -72,16 +81,19 @@ const backend = {
   me: async () => { if (state === "open-unread" || (state === "open-back" && reads++ === 0)) throw new Error("/me unreachable"); return me; },
   accountMoney: async () => money,
   acceptTerms: () => later(state === "terms-fail" ? refused("refused") : () => undefined),
-  setName: () => later(state === "name-fail" ? refused("refused") : () => undefined),
+  // ?name=hold: the name's write unanswered, so the ↑ stands turning.
+  setName: () => (query.get("name") === "hold" ? new Promise<never>(() => undefined) : later(state === "name-fail" ? refused("refused") : () => undefined)),
   startBox: () => (state === "ask-wait" ? never : later(state === "ask-failed" ? refused("refused") : () => true)),
   // The door's work sign-in, its code taken as right: an address new to the platform, whose terms come before the name page.
   leave: async (_everywhere?: boolean, landing?: unknown) => { if (typeof landing === "object" && landing !== null) location.assign(`./road.html?state=create-new&mail=work&lang=${language}`); return "ended" as const; },
-  terms: async () => ({ units_per_dollar: UNITS, price: 10 * UNITS, top_up_from: 10, paid_months: 1, trial: { direct: UNITS, invited: 5 * UNITS, days: 7 }, friends: 3, reward: 5 * UNITS, reward_window_days: 30, seat_price: 20 * UNITS }),
+  terms: async () => ({ units_per_dollar: UNITS, price: 10 * UNITS, top_up_from: 10, paid_months: 1, trial: { direct: UNITS, invited: 5 * UNITS, days: 7 }, friends: 3, reward: 5 * UNITS, reward_window_days: 30, seat_price: 20 * UNITS, seats: { least: 2, most: 20 } }),
   invite: (emails: readonly string[]) => later(() => ({ sent: emails, refused: [], full: [], known: [] })),
   seatsPrice: (seats: number) => later(() => ({ due: seats * 20 * UNITS, at: 1 })),
   acceptInvitation: () => later(() => (state === "invite-full" ? "full" : "accepted")),
   declineInvitation: () => later(() => undefined),
   features: { checkout: true },
+  // The plans from 账单 are an account's that has paid before: its card on file stands as the payment page's row.
+  cards: async () => (fromBilling ? [{ id: "pm_preview", brand: "visa", last4: "4242", exp_month: 4, exp_year: 2029, default: true }] : []),
   returned: async (): Promise<Returned> => {
     if (state === "return-wait") return never;
     if (state === "return-unread" || (state === "return-back" && reads++ === 0)) throw new Error("/billing/return unreachable");
@@ -103,7 +115,7 @@ const backend = {
 } as unknown as RoadBackend;
 
 const storage = sessionStorage;
-if (state === "unpaid" || state.startsWith("return")) storage.setItem("cmx-paying", JSON.stringify({ what: "plan", units: 10 * UNITS, page: "subscribe", session: "cs_preview", account: "a1", chose: { buy: "once", pay: "alipay" } }));
+if (state === "unpaid" || state.startsWith("return")) storage.setItem("cmx-paying", JSON.stringify({ what: "plan", units: 10 * UNITS, page: "subscribe", session: "cs_preview", account: "a1" }));
 else storage.removeItem("cmx-paying");
 // 跳过 and 开始使用 go to the chat page: the canned preview's, for an account whose computer is not yet set up.
 const own = state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed";
@@ -126,8 +138,7 @@ const control = <T extends HTMLElement>(selector: string): T | null => document.
 await tick();
 if (state === "terms-fail") { control<HTMLInputElement>("#agree")?.click(); await tick(); control<HTMLButtonElement>(".cl-formButtonPrimary")?.click(); }
 if (state.startsWith("card") || state === "name-paid") { control<HTMLButtonElement>(".plan .btn-primary")?.click(); await tick(); }
-if (state === "card-once-alipay") { control<HTMLInputElement>("[data-key='buy:once']")?.click(); await tick(); control<HTMLInputElement>("[data-key='pay:alipay']")?.click(); await tick(); }
-if (state === "card-wait" || state === "card-declined" || state === "name-paid") { await tick(); control<HTMLButtonElement>("[data-key='card-yes']")?.click(); }
+if (state === "card-wait" || state === "card-declined" || state === "name-paid") { await tick(); control<HTMLInputElement>("[data-key='agree']")?.click(); control<HTMLButtonElement>("[data-key='card-yes']")?.click(); }
 if (state === "name-fail" || state.startsWith("ask")) {
   if (state.startsWith("ask")) { control<HTMLButtonElement>(".trial button")?.click(); await tick(); }
   const field = control<HTMLInputElement>("#call")!;
@@ -158,28 +169,18 @@ if (creating && !((state === "create-name" || state === "create-new") && workMai
 }
 const typeIn = (field: HTMLInputElement | null, value: string): void => { if (field === null) return; field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
 if (state === "work-public") { typeIn(control<HTMLInputElement>("#work-email"), "chen@gmail.com"); control<HTMLButtonElement>("[data-key='work-go']")?.click(); }
-if (state.startsWith("create-") && state !== "create-noname" && state !== "create-new") typeIn(control<HTMLInputElement>("#org-name"), language === "zh" ? "示例贸易" : "Example Trading");
+// ?name=<words> types those instead, so a name near its bound shows its count: ?state=create-name&name=….
+if (state.startsWith("create-") && state !== "create-noname" && state !== "create-new") typeIn(control<HTMLInputElement>("#org-name"), query.get("name") ?? (language === "zh" ? "示例贸易" : "Example Trading"));
 if (state === "create-noname") control<HTMLButtonElement>("[data-key='name-go']")?.click();
 if (state.startsWith("create-") && state !== "create-name" && state !== "create-noname" && state !== "create-new") {
   control<HTMLButtonElement>("[data-key='name-go']")?.click();
   await tick();
   const n = query.get("n");
-  if (state === "create-seats" && n !== null) {
-    // The count kept across ← and 继续 stands in the order's line.
-    control<HTMLButtonElement>("[data-key='adjust']")?.click();
-    typeIn(control<HTMLInputElement>("[data-key='seats-count']"), n);
-    control<HTMLButtonElement>("[data-key='back']")?.click();
-    await tick();
-    control<HTMLButtonElement>("[data-key='name-go']")?.click();
-    await tick();
-  }
-  if (state === "create-adjust" || state === "create-most") {
-    control<HTMLButtonElement>("[data-key='adjust']")?.click();
-    if (state === "create-most") { typeIn(control<HTMLInputElement>("[data-key='seats-count']"), "20"); control<HTMLButtonElement>("[data-step='more']")?.click(); }
-    else if (n !== null) typeIn(control<HTMLInputElement>("[data-key='seats-count']"), n);
-  }
+  if (state === "create-seats" && n !== null) typeIn(control<HTMLInputElement>("[data-key='seats-count']"), n);
+  if (state === "create-most") { typeIn(control<HTMLInputElement>("[data-key='seats-count']"), "20"); control<HTMLButtonElement>("[data-step='more']")?.click(); }
   if (state === "create-wait" || state === "create-declined") {
     for (let waited = 0; waited < 3000 && control("[data-key='card-yes']:not(:disabled)") === null; waited += 50) await tick(50);
+    control<HTMLInputElement>("[data-key='agree']")?.click();
     control<HTMLButtonElement>("[data-key='card-yes']")?.click();
   }
 }

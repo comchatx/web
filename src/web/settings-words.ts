@@ -31,6 +31,11 @@ export function writer(words: Words) {
     const [y, m, d] = parts(day);
     return zh ? tie(language, `${y === year ? "" : `${y} 年 `}${m} 月 ${d} 日`) : `${MONTHS_EN[m - 1]!.slice(0, 3)} ${d}${y === year ? "" : `, ${y}`}`;
   };
+  /** A day without its year, whatever the year, as a chart's axis writes it. */
+  const dayShort = (day: Day): string => {
+    const [, m, d] = parts(day);
+    return zh ? tie(language, `${m} 月 ${d} 日`) : `${MONTHS_EN[m - 1]!.slice(0, 3)} ${d}`;
+  };
   /** A day with its year, whatever the year. */
   const dayFull = (day: Day): string => {
     const [y, m, d] = parts(day);
@@ -45,7 +50,7 @@ export function writer(words: Words) {
   const daysBetween = (from: Day, to: Day): string => (from.slice(0, 4) === to.slice(0, 4) ? between(dayName(from), dayName(to)) : between(dayFull(from), dayFull(to)));
   const at = (day: Day, hour: number, minute = 0): string => (zh ? tie(language, `${dayName(day)} ${clock(hour, minute)}`) : `${dayName(day)}, ${clock(hour, minute)}`);
   const comma = zh ? "，" : ", ";
-  return { language, unitsPerMinor: worth.unitsPerMinor, money, dayName, dayFull, monthName, monthShort, yearName, clock, between, daysBetween, at, comma };
+  return { language, unitsPerMinor: worth.unitsPerMinor, money, dayName, dayShort, dayFull, monthName, monthShort, yearName, clock, between, daysBetween, at, comma };
 }
 export type Writer = ReturnType<typeof writer>;
 

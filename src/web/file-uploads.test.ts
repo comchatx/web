@@ -79,7 +79,7 @@ describe("the files in the message box", () => {
     const said: string[][] = [];
     for (const language of ["en", "zh"] as const) {
       const words: string[] = [];
-      for (const why of ["cx.say.balance", "status.unreachable", "cx.say.refused", "cx.say.failed", undefined] as const) {
+      for (const why of ["cx.say.balance", "status.unreachable", "cx.say.failed", undefined] as const) {
         const { uploads, state, settled } = box();
         state.awake = false;
         state.starts = false;
@@ -98,8 +98,8 @@ describe("the files in the message box", () => {
       said.push(words);
     }
     expect(said).toEqual([
-      ["Balance too low", "Can't connect", "Can't switch on right now", "Didn't switch on", "Upload failed", "Upload failed"],
-      ["余额不足", "无法连接", "暂时无法开机", "开机失败", "上传失败", "上传失败"],
+      ["Balance too low", "Can't connect", "Didn't switch on", "Upload failed", "Upload failed"],
+      ["余额不足", "无法连接", "开机失败", "上传失败", "上传失败"],
     ]);
   });
 

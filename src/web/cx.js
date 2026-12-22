@@ -99,23 +99,28 @@
   const GO_FAR = 800;
   const GO_MORE = 0.25;
   const GO_MAX = 0.9;
+  // The most of a hop (goTo) that one painted frame may carry it on, in ms: two frames' time; and the most a hop is held so, in all. A
+  // page painted once or twice a second (a window the browser throttles) would otherwise carry a hop of under a second 34 ms a frame,
+  // and the bubble that waits for cx's landing would stand 10 to 20 s after its press.
+  const HELD_MS = 34;
+  const HELD_MOST_MS = 250;
   // The body goes where it is sent without overshooting (a critically damped spring, in rad/s). A move farther than HOP_FAR body
   // widths, and any move to another kind of block farther than HOP_FROM (scene units), is a hop.
   const BODY_OMEGA = 5;
   const HOP_FROM = 40;
   const HOP_FAR = 2.5;
   /** Why an open was refused: each is one of the page's own reason lines (`blockedWords`), never a code. */
-  const REASONS = Object.freeze(["balance", "seats", "unreachable", "failed"]);
+  const REASONS = Object.freeze(["balance", "unreachable", "failed"]);
   /** The sidebar's box readings, now the computer's power light. */
   const DOTS = Object.freeze(["ready", "working", "starting", "asleep", "heard", "none"]);
   /** What cx says in its bubble for a refusal it speaks to: the spike's short words; the wiring says them with the page's own strings.
-   *  A refusal for the balance or the platform's seats is not said: the glyph on the screen and the page's
+   *  A refusal for the balance is not said: the glyph on the screen and the page's
    *  status line carry it, and cx keeps its words for what a person meets in use. */
   const WORDS = Object.freeze({
     zh: Object.freeze({ unreachable: "无法连接", failed: "未能启动" }),
     en: Object.freeze({ unreachable: "Can't connect", failed: "Did not start" }),
   });
-  const SCENE_MODEL = Object.freeze({ reason: undefined, dot: "none", lang: "zh", typing: false, reading: false, receipt: false, catching: false, thinking: false, sleepy: false, low: false, heard: false, draft: 0, text: 0, key: 1 });
+  const SCENE_MODEL = Object.freeze({ reason: undefined, dot: "none", lang: "zh", typing: false, reading: false, receipt: false, catching: false, thinking: false, sleepy: false, low: false, heard: false, awake: false, draft: 0, text: 0, key: 1 });
 
   const SVG = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, children) => {
@@ -513,6 +518,11 @@
       squash: fr.squash * squash,
     };
   };
+  // In the tutorial (`awake`) cx neither sleeps nor wakes, whatever its computer is at: off
+  // and coming on, the figure is ready's, cx standing as it always stands, and what the machine, its light and its glyph show is the
+  // real state's. Coming on keeps its own clock, which fills the boot bar.
+  const figureOf = (state, m) => (m.awake && (state === "sleeping" || state === "waking") ? STATE.ready : STATE[state]);
+  const motionOf = (state, m) => (m.awake && state === "sleeping" ? STATE.ready : STATE[state]);
   const brightness = (machine, t, m) => (machine === "off" ? 0 : machine === "starting" ? prog(t, 0.55, 2.0) : machine === "refused" ? 0.55 : machine === "unwatched" ? 0 : m.sleepy ? 0.6 : 1);
   // What the scene adds to a state's frame: the screen's brightness, and the poses the extra signals put cx in. `t` counts from the
   // state, `tc` from the last change of the signals, `tapAge` from the person's last keystroke; `trip` says whether cx is away from
@@ -528,6 +538,11 @@
     const fr = { ...base, screen: brightness(machine, t, m), boot: state === "ready" ? 1 : 0 };
     const oneOnKeys = () => reachArm(overKey(1, 3), 82, 1, undefined, 7);
     const atScreen = (o) => eyes(Object.assign({ sx: 1.03, sy: 0.92, dx: 2.4, dy: -0.6 }, o));
+    if (state === "waking" && m.awake) {
+      // In the tutorial no waking is played, at the desk or out on the page: cx presses no button, and the boot bar fills on the desk.
+      fr.boot = t < 0.8 ? 0 : 0.92 * (1 - Math.exp(-(t - 0.8) / 1.6));
+      return fr;
+    }
     if (state === "waking") {
       // cx turns the computer on: the eyes open (the base frame's pop), the hand reaches the button and presses it, the screen comes on, the hand comes back.
       const reach = prog(t, 0.05, 0.5, easeOut);
@@ -617,7 +632,7 @@
       fr.rotate = -3 + 0.6 * s;
     } else if (state === "analysing" && m.catching === "watch") {
       watching(oneOnKeys());
-    } else if (state === "ready" && m.sleepy) {
+    } else if (state === "ready" && m.sleepy && !m.awake) {
       // Sleep is due: a yawn — the lids closing, both arms up and held, the head back — then drowsy lids and slow blinks until the next.
       const u = tc % YAWN;
       const up = u < 0.7 ? prog(u, 0, 0.7, easeOutBack) : u < 1.9 ? 1 : 1 - prog(u, 1.9, 2.7);
@@ -769,8 +784,6 @@
     const on = (shapes) => mapped(toFace, shapes);
     const symbols = {
       balance: coin(0, 0, 19),
-      // Every seat taken: a grid of filled squares.
-      seats: el("g", { fill: "currentColor", opacity: 0.75 }, [-15, 0, 15].flatMap((x) => [-7.5, 7.5].map((y) => el("path", { d: on([roundRect(x - 5.5, y - 5.5, 11, 11, 2)]) })))),
       // The signal that is not there: the arcs, crossed out.
       unreachable: el("g", { fill: "none", stroke: "currentColor", "data-sw": 1.6, "stroke-linecap": "round" }, [
         ...[7, 15, 23].map((r) => el("path", { d: on([polyline(arcPts(0, 14, r, -140, -40, 12))]) })),
@@ -828,6 +841,23 @@
     ]);
     svg.style.overflow = "visible";
     svg.style.display = "block";
+    // The figure on another layer of the page (`layer`): in a modal dialog over the dimming, over the computer's window, over the drawer.
+    // The same drawing at the same place and size, so a hop begun under a layer goes on over it.
+    const over = scene ? el("svg", { class: "cx-over", viewBox: `${box.x} ${box.y} ${box.w} ${box.h}`, "aria-hidden": "true", color: "var(--cx-line)" }) : null;
+    let onLayer = null;
+    const layBack = () => { onLayer = null; pane.insertBefore(rider, targets.cx); over.remove(); };
+    const layOver = () => {
+      if (onLayer === null) return;
+      // Its host left the page or shut (a dialog closed): the figure is back on the page's own layer before the next paint.
+      if (!over.isConnected || (onLayer.tagName === "DIALOG" && !onLayer.open)) { layBack(); return; }
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      over.style.width = `${r.width}px`;
+      over.style.height = `${r.height}px`;
+      const o = over.getBoundingClientRect();
+      if (Math.abs(o.left - r.left) > 0.05) over.style.left = `${(parseFloat(over.style.left) || 0) + r.left - o.left}px`;
+      if (Math.abs(o.top - r.top) > 0.05) over.style.top = `${(parseFloat(over.style.top) || 0) + r.top - o.top}px`;
+    };
 
     const drawItem = (node, a, px) => {
       const kind = node.item.getAttribute("data-item") || "";
@@ -968,6 +998,10 @@
     };
     const advance = (now) => {
       const dt = Math.min(0.05, Math.max(0, (now - walk.at) / 1000));
+      // A page too busy to paint (another page drawn, a card shut) holds the hop where it was last seen, up to HELD_MOST_MS in all; it
+      // goes on from there, and no part of it is passed over unseen.
+      const unseen = Math.min(now - walk.at - HELD_MS, HELD_MOST_MS - (walk.hop?.held ?? 0));
+      if (walk.hop && walk.hop.go && unseen > 0) walk.hop = Object.freeze({ ...walk.hop, start: walk.hop.start + unseen, held: (walk.hop.held ?? 0) + unseen });
       walk.at = now;
       const h = walk.hop;
       if (h) {
@@ -1012,7 +1046,7 @@
       });
     };
     const still = (st) => {
-      const base = STATE[st].at(opts.stillAt);
+      const base = figureOf(st, model).at(opts.stillAt);
       if (!scene) return base;
       const at = snap(performance.now(), true);
       return { ...sceneAt(st, opts.stillAt, opts.stillAt, Infinity, base, model, at), trip: at };
@@ -1149,10 +1183,20 @@
         thoughts.setAttribute("opacity", f(0.55 * think));
         const beat = reduced || t === undefined ? 0.9 : ((t * 0.8) % 1);
         [...thoughts.children].forEach((dot, i) => dot.setAttribute("opacity", beat > 0.12 + i * 0.22 ? "1" : "0.15"));
+        layOver();
         drawScene(fr, t === undefined ? opts.stillAt : t);
         drawPointer();
       }
       last = fr;
+    };
+    // The figure is laid over `host` (the dialog, the window's place or the page's root that holds what cx points at), or back on the
+    // page's own layer with `null`. cx's target stays where it is drawn, so the order of the keyboard and what takes a press do not change.
+    const layer = (host) => {
+      if (!scene) throw new Error("cx: no scene to lay over");
+      if (host === onLayer && (host === null || over.isConnected)) return;
+      if (host === null) layBack();
+      else { onLayer = host; over.append(rider); host.append(over); layOver(); }
+      redraw();
     };
 
     let state = opts.state;
@@ -1183,6 +1227,8 @@
     const tick = (now) => {
       raf = 0;
       if (closed || (placed && !svg.isConnected)) { stop(); return; }
+      // The frame's time can be from before cx was last sent (a page busy in between): its hop does not go back.
+      if (scene) now = Math.max(now, walk.at);
       // A pose played once gives way to the state it ends in, from the frame they share, so nothing jumps.
       if (STATE[state].once !== undefined && (now - entered) / 1000 >= STATE[state].once) {
         state = STATE[state].then;
@@ -1191,15 +1237,16 @@
       }
       // A frame's time can fall a little before the moment its state was entered: the state starts at zero, never before.
       const t = Math.max(0, (now - entered) / 1000);
-      const spec = STATE[state];
+      const spec = motionOf(state, model);
       const tapAge = Math.max(0, (now - lastTap) / 1000);
-      if (scene) advance(now);
+      if (scene) { ride(); advance(now); }
       const at = scene ? snap(now, false) : null;
-      let fr = scene ? sceneAt(state, t, Math.max(0, (now - changed) / 1000), tapAge, spec.at(t), model, at) : spec.at(t);
+      let fr = scene ? sceneAt(state, t, Math.max(0, (now - changed) / 1000), tapAge, figureOf(state, model).at(t), model, at) : figureOf(state, model).at(t);
       let blending = false;
       if (blendFrom) {
         const u = (now - blendStart) / 1000 / BLEND;
-        if (u < 1) { fr = lerpFrame(blendFrom, fr, easeInOut(u)); blending = true; } else blendFrom = null;
+        // A frame a busy page held back carries a time from before the blend began: it is drawn at its start.
+        if (u < 1) { fr = lerpFrame(blendFrom, fr, easeInOut(clamp01(u))); blending = true; } else blendFrom = null;
       }
       if (spec.motion === "slow" && !blending && now - lastDrawn < SLOW_MS) { frame(); return; }
       if (scene) fr = { ...fr, trip: at };
@@ -1208,7 +1255,7 @@
       // The scene's own motion: a move between two places, the pencil's strokes while text arrives, the yawn cycle while sleep is due,
       // the dots while the model thinks, and a keystroke for its length.
       const settling = scene && walk.on && !held && (Math.hypot(walk.goal[0] - walk.p[0], walk.goal[1] - walk.p[1]) > 0.2 || Math.hypot(walk.v[0], walk.v[1]) > 0.2 || (state === "writing" && at.writing > 0));
-      const moving = scene && (at.flight >= 0 || walk.hop !== null || settling || pointing !== null || (state === "ready" && (model.sleepy || model.thinking || (model.typing && tapAge < TAP + 0.05))));
+      const moving = scene && (at.flight >= 0 || walk.hop !== null || settling || pointing !== null || onLayer !== null || anchored !== null || (state === "ready" && ((model.sleepy && !model.awake) || model.thinking || (model.typing && tapAge < TAP + 0.05))));
       if (blending || moving || spec.motion === "continuous" || spec.motion === "slow") { frame(); return; }
       if (spec.motion === "blink") {
         // Sleep until the next blink, then run frames for its length.
@@ -1258,12 +1305,16 @@
       if (![false, "watch", "reach"].includes(next.catching)) throw new Error(`cx: unknown catching ${next.catching}`);
       if (Object.keys(next).every((key) => next[key] === model[key])) return;
       const posed = Object.keys(next).some((key) => next[key] !== model[key] && !SCREEN_ONLY.includes(key));
+      const roused = next.awake === true && model.awake !== true;
       // Text arriving is what moves the pencil's point in its small strokes; they stop a little over half a second after the text does.
       if (next.text > model.text) walk.wrote = performance.now();
       model = Object.freeze(next);
       svg.setAttribute("data-machine", machineOf(state, model));
       if (!posed) { redraw(); return; }
       changed = performance.now();
+      // The tutorial's cx is never seen waking: `awake` turned on draws the standing figure at once, with no blend out of sleep, and a
+      // change of signals after it blends from that figure.
+      if (roused) { blendFrom = null; draw(still(state), 0); redraw(); return; }
       kick();
     };
     // Sends cx into the stream's margin, or back to its seat with `null`. The point says, in client pixels, beside what cx stands: `y` the
@@ -1337,16 +1388,60 @@
       return walk.on;
     };
 
+    // Beside what it points at (`goTo`'s `anchor`, its box each frame), cx stays beside it as the page under its desk or under that thing
+    // scrolls, grows or is drawn elsewhere: the move between the two since the last frame is laid on where it stands and on its way.
+    let anchored = null;
+    const aside = (anchor) => {
+      const q = anchor();
+      const r = svg.getBoundingClientRect();
+      return q && r.width && (q.width || q.height) ? [q.left - r.left, q.top - r.top] : null;
+    };
+    // Sent home, cx sets out from where the seller last saw it: where its desk is drawn elsewhere while it is on its way (another page, a
+    // message box that shrinks), the desk's move is laid over the rest of the hop.
+    let leaving = null;
+    const home = () => {
+      const h = walk.hop;
+      if (walk.on || !h || !h.go) { leaving = null; return; }
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      const k = r.width / box.w;
+      const d = [(leaving[0] - r.left) / k, (leaving[1] - r.top) / k];
+      if (Math.hypot(d[0], d[1]) * k < 0.5) return;
+      leaving = [r.left, r.top];
+      const u = clamp01((walk.at - h.start) / 1000 / h.dur);
+      const on = laidOn(h, u);
+      walk.hop = Object.freeze({ ...h, moved: { u, from: [on[0] + d[0], on[1] + d[1], on[2]], to: [0, 0, 0] } });
+    };
+    const ride = () => {
+      if (leaving !== null) home();
+      if (anchored === null || !walk.on) return;
+      const at = aside(anchored.box);
+      if (at === null) return;
+      if (anchored.at === null) { anchored.at = at; return; }
+      const r = svg.getBoundingClientRect();
+      const k = r.width / box.w;
+      const d = [(at[0] - anchored.at[0]) / k, (at[1] - anchored.at[1]) / k];
+      if (Math.hypot(d[0], d[1]) * k < 0.5) return;
+      anchored.at = at;
+      const by = (p) => [p[0] + d[0], p[1] + d[1]];
+      walk.p = by(walk.p);
+      walk.goal = by(walk.goal);
+      if (walk.hop) walk.hop = Object.freeze({ ...walk.hop, from: by(walk.hop.from), to: by(walk.hop.to) });
+    };
+    const follow = () => { if (!scene || anchored === null) return; ride(); redraw(); };
+
     // Sends cx to a place on the page, or home to its desk with `null`: `place` is the box its body fills there, in client px, which
     // also gives the size it is drawn at. It hops there in an arc from wherever it stands (MOTION.hop's, for at most GO_MAX s), and
     // `then` runs once it has landed. A place given again while cx is in the air towards the last moves the landing: the difference is
     // laid over the rest of the hop. While cx stands at a place, the stream's margin does not move it (away); sent home, it is the
     // stream's again. Under reduced motion it is drawn where it lands. Any move ends a pointing (point). Returns whether cx is out.
-    const goTo = (place, then) => {
+    const goTo = (place, then, anchor) => {
       if (!scene) throw new Error("cx: no scene to leave");
       const now = performance.now();
+      ride();
       advance(now);
       pointing = null;
+      anchored = place && anchor ? { box: anchor, at: aside(anchor) } : null;
       landed = then || null;
       if (!place) {
         held = false;
@@ -1356,8 +1451,11 @@
           walk.goal = [0, 0];
           hopTo(walk.goal, now, "home");
           walk.hop = Object.freeze({ ...walk.hop, go: true });
+          const r = svg.getBoundingClientRect();
+          leaving = [r.left, r.top];
         }
       } else {
+        leaving = null;
         const r = svg.getBoundingClientRect();
         if (!r.width || ![place.left, place.top, place.width].every(Number.isFinite)) return walk.on;
         const k = r.width / box.w;
@@ -1470,6 +1568,8 @@
           tap,
           away,
           goTo,
+          layer,
+          follow,
           point,
           reach,
           slipPoint,

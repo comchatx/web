@@ -24,7 +24,8 @@ export type MessageRowsPorts = {
   readonly quote: (quote: Held) => void;
   /** The person pressed a quote in a sent message: the page goes to where it was said. */
   readonly jump: (quote: Quote) => void;
-  readonly copy: (words: string) => void;
+  /** Whether the clipboard took the words: a browser that refuses leaves the key as it was. */
+  readonly copy: (words: string) => Promise<boolean>;
   /** The person takes back a message cx has not read, to write it again. */
   readonly cancel: (key: string) => void;
   /** The person has cx read what waits now, in place of what it is doing. */
@@ -38,7 +39,13 @@ export type MessageRowsPorts = {
 export type Said = { readonly when: string | undefined };
 
 /** A message as its row needs it: whose it is, its place and pi's id once it has landed, when it was said, and its words as the reader sees them. */
-export type RowOf = { readonly who: "you" | "cx"; readonly key: string; readonly entryId: string | undefined; readonly time: number | undefined; readonly words: () => string; readonly first: boolean };
+export type RowOf = {
+  readonly who: "you" | "cx"; readonly key: string; readonly entryId: string | undefined; readonly time: number | undefined; readonly words: () => string; readonly first: boolean;
+  /** An answer that wrote no words of its own: nothing to copy. */
+  readonly bare?: true;
+  /** Under the answer that ended the last turn badly: Retry sends the person's message of that turn again, as a new turn. */
+  readonly again?: () => void;
+};
 /** A message cx has not read, as the controls under it need it: its place, whether a turn runs that Send now would stop, and its words as the reader sees them. */
 export type WaitingOf = { readonly key: string; readonly now: boolean; readonly cancel: boolean; readonly words: () => string };
 
@@ -140,8 +147,13 @@ export class MessageRows {
     // The time takes no press: its word is the moment in full. Under the seller's own message each word ends at the row's right edge.
     const end = message.who !== "cx";
     const when = message.time === undefined ? undefined : tip(h("time", { class: "when", datetime: new Date(message.time).toISOString() }, this.ports.clock(message.time)), this.ports.fullDate(message.time), { end });
-    const copy = this.#copy(message.words, message.first && message.who === "cx", end);
-    if (message.who === "cx") return h("div", { class: "actions answer-actions", onkeydown: (event) => roved(event as KeyboardEvent) }, copy, when);
+    if (message.who === "cx") {
+      const copy = message.bare === true ? undefined : this.#copy(message.words, message.first, end);
+      const again = message.again === undefined ? undefined : this.#again(message.again, message.first && copy === undefined);
+      // Retry is the way on from where the answer stopped: its row stands shown, so it is found with no pointer over the answer.
+      return h("div", { class: again === undefined ? "actions answer-actions" : "actions answer-actions again", onkeydown: (event) => roved(event as KeyboardEvent) }, copy, again, when);
+    }
+    const copy = this.#copy(message.words, false, end);
     const quotable = message.entryId !== undefined;
     const quote = quotable && tip(h("button", {
       type: "button", class: "quote", "data-rove": "", tabindex: message.first ? "0" : "-1", "aria-label": say("quote.yours", { words: opening(message.words()) }),
@@ -183,7 +195,18 @@ export class MessageRows {
     this.ports.cancel(key);
   }
 
-  /** Copy puts the message's words on the clipboard and says Copied for a moment, to the eye and to a screen reader. */
+  /**
+   * Retry, main's one retry mark with Claude's word over it. It has no look of its own when pressed, as Copy has none: what answers the
+   * press is the message sent again at the end of the conversation, and the focus in the message box while the key is still down.
+   */
+  #again(send: () => void, first: boolean): HTMLButtonElement {
+    const button = tip(h("button", { type: "button", class: "again", "data-rove": "", tabindex: first ? "0" : "-1", "aria-label": this.ports.say("stream.retry"),
+      onclick: (event: Event) => { if (!twice(event as MouseEvent)) send(); } }, retryIcon()), this.ports.say("stream.retry"));
+    ignoreHeld(button);
+    return button;
+  }
+
+  /** Copy puts the message's words on the clipboard and, once the clipboard took them, says Copied for a moment, to the eye and to a screen reader. */
   #copy(words: () => string, first: boolean, end: boolean): HTMLButtonElement {
     const { say } = this.ports;
     const button: HTMLButtonElement = tip(h("button", { type: "button", class: "copy", "data-rove": "", tabindex: first ? "0" : "-1" }), () => [button.getAttribute("aria-label") ?? ""], { end });
@@ -191,10 +214,12 @@ export class MessageRows {
     const draw = (mark: SVGElement, word: "quote.copy" | "quote.copied"): void => { button.replaceChildren(mark); button.setAttribute("aria-label", say(word)); redrawTip(); };
     draw(copyIcon(), "quote.copy");
     button.addEventListener("click", () => {
-      this.ports.copy(words());
-      draw(doneIcon(), "quote.copied");
-      this.ports.announce(say("quote.copied"));
-      this.ports.later(COPIED_MS, () => { draw(copyIcon(), "quote.copy"); this.ports.announce(""); });
+      void this.ports.copy(words()).then((took) => {
+        if (!took) return;
+        draw(doneIcon(), "quote.copied");
+        this.ports.announce(say("quote.copied"));
+        this.ports.later(COPIED_MS, () => { draw(copyIcon(), "quote.copy"); this.ports.announce(""); });
+      });
     });
     return button;
   }

@@ -37,6 +37,34 @@ input.tab-rename:disabled,
   border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default;
 }
 
+/* Any key with a word, a page's own included: 14 px words on a 20 px line; for a fine pointer 28 px high with 8 px at each side, as Claude's.
+   Under a finger each keeps the box main gave it, so a key drawn at 29.5 px is 30, and one main sets in 15 px words keeps them and its
+   34.75 px. Not a key: an icon key (`.control`, `.f-icon`), a choice's cell, and a page's one wide action on the road and the order sheet,
+   which keeps its own measure. The sign-in page keeps its own box. */
+@media not (pointer: coarse) {
+  :is(button, a.button, .f-btn):is(.f-btn, .primary, a.button, :not([class])):not(.f-seg > button, .control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary, .actions button, .again button, .road-stepper > button):not([data-page="login"]:not(:has(#road)) *),
+  :is(.pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create, .pl-needs button, .pl-needs > a.button, .pl-pair > button, .pl-update-end button, .pl-fieldrow > button, .sw-btn, .pl-card-acts button):not(.control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary):not([data-page="login"]:not(:has(#road)) *) { font-size: var(--size-small); line-height: var(--leading-small); }
+  :is(button, a.button, .f-btn):is(.f-btn, .primary, a.button, :not([class])):not(.f-seg > button, .control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary, .actions button, .again button, .road-stepper > button):not([data-page="login"]:not(:has(#road)) *),
+  :is(.pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create, .pl-needs button, .pl-needs > a.button, .pl-pair > button, .pl-update-end button, .pl-fieldrow > button, .sw-btn, .pl-card-acts button):not(.control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary):not([data-page="login"]:not(:has(#road)) *) { min-height: var(--key-least, var(--key-height)); padding-block: 0; padding-inline: var(--space-4); }
+  /* A key that is a link does not centre its words by itself (查看 on 发现's banner). */
+  a.button:not([hidden], .control):not([data-page="login"]:not(:has(#road)) *) { display: inline-flex; align-items: center; }
+}
+@media (pointer: coarse) {
+  :is(button, a.button, .f-btn):is(.f-btn, .primary, a.button, :not([class])):not(.f-seg > button, .control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary, .actions button, .again button, .road-stepper > button):not(.pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create, .pl-needs:not(.pl-needs-row) button, .pl-needs:not(.pl-needs-row) > a.button, .pl-pair > button, .pl-update-end:not(.pl-row-end *) button):not([data-page="login"]:not(:has(#road)) *),
+  :is(.pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create, .pl-needs button, .pl-needs > a.button, .pl-pair > button, .pl-update-end button, .pl-fieldrow > button, .sw-btn, .pl-card-acts button):not(.control, .road-pay .pl-card-acts button.primary, .road-pay .sw-btn.primary, .cfg-order .pl-card-acts button.primary):not(.pl-head-tools button.primary, .pl-news button, .pl-way-act button, .pl-up, .pl-tabbody > p > button, .pl-banner-text button, .pl-create, .pl-needs:not(.pl-needs-row) button, .pl-needs:not(.pl-needs-row) > a.button, .pl-pair > button, .pl-update-end:not(.pl-row-end *) button):not([data-page="login"]:not(:has(#road)) *) { font-size: var(--size-small); line-height: var(--leading-small); }
+}
+/* On a narrow window a page's least height for a finger stands over the key's 28, whatever the pointer: the key's rule reads it. */
+@media not (min-width: 30rem) { :is(.oc button, .cc-head button, .cw-acts .f-btn):not(.fd .fd-dot, .fd .fd-close, .fd .f-icon, .fd .pl-mark) { --key-least: 2.75rem; } }
+@media not (min-width: 48rem) { :is(.pl-again, .pl-failed-help, .pl-head-tools button.primary, .pl-card-acts button):not(.road *) { --key-least: 2.75rem; } }
+/* A one-line field: 14 px words; for a fine pointer 28 px high, as a key. Under a finger it keeps main's box, and a field main sets in
+   15 px words keeps them. Not the road's name fields: each stands with the page's one wide action and keeps its height. */
+@media not (pointer: coarse) {
+  :is(.dialog input, .f-dialog input, .pl-field input, .pl-fieldrow > input, .pl-way-act > input, .pl-store-form .pl-store-field, .sw-link-field):not([type="radio"], [type="checkbox"]) { box-sizing: border-box; min-height: 0; height: var(--key-height); padding-block: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+}
+@media (pointer: coarse) {
+  :is(.dialog input, .f-dialog input, .pl-field input, .pl-fieldrow > input, .pl-way-act > input, .pl-store-form .pl-store-field, .sw-link-field):not([type="radio"], [type="checkbox"]):not(.dialog input, .pl-field input[type="text"], .pl-fieldrow > input, .pl-way-act > input, .pl-store-form .pl-store-field) { font-size: var(--size-small); line-height: var(--leading-small); }
+}
+
 /*
  * One form for each control a page repeats, under the `f-` names, which no older rule of a page reaches. Each is drawn as the signed set
  * of controls draws it (ruled 2026-11-19), and src/web/forms.ts gives each its behaviour; .claude/skills/ui-forms/SKILL.md says which to
@@ -54,9 +82,17 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-btn.primary { border-color: var(--act); background: var(--act); color: var(--act-ink); }
 .f-btn.primary:hover:not(:disabled, [aria-disabled="true"], .busy) { border-color: var(--act-hover); background: var(--act-hover); }
 .f-btn:is(:disabled, [aria-disabled="true"]) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
-/* Busy: the word keeps its room, unseen under the ring; the road's 开始使用 (road.css `.road-go`) takes the same, its own size kept. */
-:is(.f-btn, .road-go).busy { position: relative; border-color: var(--live-edge); background: var(--live-wash); color: var(--ink); cursor: default; }
-:is(.f-btn, .road-go).busy > .f-word { visibility: hidden; }
+/* A plain button shows no edge, at rest, under the pointer and off, as a choice's track has none; busy keeps its ring.
+   Written only where a primary key cannot match, so a primary reads the rules above unchanged. */
+.f-btn:not(.primary) { border-color: transparent; }
+/* Its fill the ink seen through (`--key`), so it stands the same step off a page, a window or a card (`theme.mjs`). */
+.f-btn:not(.primary, :disabled, [aria-disabled="true"], .busy) { background: var(--key); }
+.f-btn:not(.primary):hover:not(:disabled, [aria-disabled="true"], .busy) { border-color: transparent; background: var(--key-hover); }
+
+/* Busy: the word keeps its room, unseen under the ring; the road's 开始使用 and ↑ (road.css `.road-go`) take the same, their own size kept.
+   A button the page's waits turn (`.pl-busy`, waiting.ts) is drawn by this rule too where it is an `.f-btn`: off and busy at once, it is busy. */
+:is(.f-btn, .road-go):is(.busy, .pl-busy) { position: relative; border-color: var(--live-edge); background: var(--live-wash); color: var(--ink); cursor: default; }
+:is(.f-btn, .road-go).busy > :is(.f-word, svg) { visibility: hidden; }
 :is(.f-btn, .road-go).busy > .f-spin { position: absolute; inset: 0; margin: auto; }
 /* Words alone that a person presses: a link's colour and a link's shade. */
 .f-quiet { padding: 0; border: none; background: none; color: var(--act); font-size: var(--size-small); line-height: var(--leading-small); cursor: pointer; }
@@ -64,6 +100,8 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 
 /* Icon button: the mark alone, quiet, no edge; 32 px standing alone, 24 px in a row of marks, 32 px for a coarse pointer. */
 .f-icon { position: relative; display: inline-grid; place-items: center; width: var(--space-8); height: var(--space-8); padding: 0; border: none; border-radius: var(--radius); background: none; color: var(--quiet); cursor: pointer; }
+/* Its own display would draw it though hidden. */
+.f-icon[hidden] { display: none; }
 .f-marks { display: inline-flex; gap: var(--space-1); }
 .f-marks .f-icon { width: var(--space-7); height: var(--space-7); }
 @media (pointer: coarse) { .f-marks .f-icon { width: var(--space-8); height: var(--space-8); } }
@@ -77,6 +115,7 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 /* The card's reach over the gap, so a pointer crossing to it does not leave. */
 .f-tip.f-tip-card::before { content: ""; position: absolute; inset: calc(-1 * var(--space-3)); z-index: -1; }
 /* Hidden is the one way a tip goes: it comes after every kind, so none outweighs it. */
+.f-tip.f-tip-measured { visibility: hidden; }
 .f-tip[hidden] { display: none; }
 
 /* Menu, and the list a select opens. */
@@ -93,6 +132,12 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-helps .f-menu-row { height: auto; min-height: var(--row); padding-block: var(--space-2); }
 .f-helps .f-menu-row > .f-words { overflow: visible; white-space: normal; line-height: var(--leading-tight); }
 .f-helps .f-help { display: block; margin-top: var(--space-1); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-tight); }
+.f-menu-row[hidden] { display: none; }
+.f-more { flex: none; color: var(--quiet); }
+.f-menu-row[aria-expanded="true"] { background: var(--float-hover); }
+/* A row's pages in the menu's place: the menu's own rows go, and the list is the menu's. */
+.f-menu:has(> .f-in-place) > :not(.f-sub), .f-menu.f-sub[hidden] { display: none; }
+.f-menu > .f-sub.f-in-place { position: static; max-width: none; padding: 0; border: none; box-shadow: none; }
 .f-menu-rule { height: 1px; margin: var(--space-2) 0; background: var(--line); }
 /* The accounts a sign-in holds, in a menu (`account-switch.ts`): past eight and a half rows they scroll inside it, as the set's long list does, so the menu keeps to the window. */
 .f-accounts { display: flex; flex-direction: column; max-height: calc(8.5 * var(--row)); overflow-y: auto; overscroll-behavior: contain; }
@@ -112,20 +157,31 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 
 /* Search: the field on the ground one step in, no outline, its mark at the start; the clear button is the browser's own. */
 .f-search { display: flex; align-items: center; gap: var(--space-3); min-width: 0; height: var(--space-8); padding: 0 var(--space-4); border: none; border-radius: var(--radius); background: var(--wash); color: var(--quiet); cursor: text; }
+@media not (pointer: coarse) { .f-search { height: var(--key-height); } }
 .f-search > input { flex: 1; min-width: 0; padding: 0; border: none; background: none; outline: none; color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); }
 .f-search > input::placeholder { color: var(--quiet); opacity: 1; }
 .f-search:focus-within { outline: 2px solid var(--act); outline-offset: -2px; }
 
 /* Dialog: the browser's own modal, over the scrim. */
-.f-dialog { width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--space-6))); padding: var(--space-6) var(--space-7); border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); }
+.f-dialog { width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--space-6))); padding: var(--space-6); border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); }
 .f-dialog::backdrop { background: var(--scrim); }
-.f-dialog h2 { margin: 0 0 var(--space-4); font-size: var(--size-lead); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
+.f-dialog h2 { margin: 0 0 var(--space-4); font-size: var(--size-body); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
 .f-dialog p { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+/* A step's typed confirmation: its label as 添加成员's addresses' (.iv-name), and the field under it as wide as the step, at every width. */
+.f-field-label { display: block; margin: var(--space-6) 0 var(--space-3); font-size: var(--size-body); line-height: var(--leading-body); }
+.f-field-label + .sw-name-field { display: block; box-sizing: border-box; width: 100%; min-width: 0; }
+/* A step's sentence and a toast name a person or an organisation, and a name or an address with no space in it breaks where it must, as .dialog-message does. */
+.f-dialog p, .f-toast { overflow-wrap: anywhere; }
 .f-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4); margin-top: var(--space-6); }
 
 /* Toast: one line at the window's foot, on the ink ground. */
 .f-toast { position: fixed; z-index: 40; left: var(--space-6); right: var(--space-6); bottom: var(--space-7); width: fit-content; max-width: min(34rem, calc(100vw - 2 * var(--space-6))); margin: 0 auto; padding: var(--space-3) var(--space-5); border-radius: var(--radius); background: var(--ink); color: var(--ground); font-size: var(--size-small); line-height: var(--leading-small); text-wrap: balance; }
 .f-toast[hidden] { display: none; }
+/* One with an act: its words cut to one line, the act after them, whole. */
+.f-toast:has(> button) { display: flex; gap: var(--space-5); }
+.f-toast[hidden]:has(> button) { display: none; }
+.f-toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-toast > button { flex: none; padding: 0; border: none; background: none; color: inherit; font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
 
 /* Notices: a failure in a block, a fact in a block, a line of status, a line of failure. */
 .f-failed { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--bad-line); border-radius: var(--radius); color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -142,14 +198,15 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-switch[aria-checked="true"] > i::after { left: calc(100% - 1.15rem + 3px); background: var(--act-ink); }
 .f-switch:is(:disabled, [aria-disabled="true"]) { cursor: default; }
 .f-switch:is(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) > i { opacity: 0.45; }
-.f-switch[aria-busy="true"] > i { border-color: var(--live-edge); background: var(--live-wash); }
+/* Busy, a switch keeps the running step's ground, save its own press being written with the computer on, drawn as it asked (`f-asked`). */
+.f-switch[aria-busy="true"]:not(.f-asked) > i { border-color: var(--live-edge); background: var(--live-wash); }
 @keyframes f-refused { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
 .f-switch.f-refused > i { animation: f-refused 0.3s; }
 @media (prefers-reduced-motion: reduce) { .f-switch.f-refused > i { animation: none; } }
 
 /* Choice: a few values, all in sight, on a track with no outline; the held value is one pill on --held that slides to the next. */
 .f-seg { position: relative; display: inline-flex; max-width: 100%; height: var(--space-8); padding: var(--space-1); border: none; border-radius: var(--radius); background: var(--wash); }
-.f-seg > button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-5); border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; cursor: pointer; }
+.f-seg > button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-5); border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); font-size: var(--size-note); line-height: var(--leading-note); white-space: nowrap; cursor: pointer; }
 .f-seg.icons > button { width: calc(var(--space-8) + var(--space-2)); padding: 0; }
 .f-seg > button:hover, .f-seg > button:is([aria-checked="true"], [aria-selected="true"]) { background: none; color: var(--ink); }
 .f-seg > button:focus-visible { outline: 2px solid var(--act); outline-offset: -2px; }
@@ -163,21 +220,21 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 @media not (min-width: 22.5rem) { .f-seg > button { padding: 0 var(--space-3); } }
 
 /* Tag: a hairline, quiet, 12 px; the failure colour for a failure. */
-.f-tag { flex: none; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-regular); line-height: var(--leading-small); white-space: nowrap; }
+.f-tag { flex: none; display: inline-flex; align-items: center; height: 1rem; padding: 0 var(--space-3); border: none; border-radius: var(--radius); background: var(--wash); color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-regular); line-height: var(--leading-glyph); white-space: nowrap; }
 .f-tag.failed { border-color: var(--bad-line); color: var(--bad); }
 
 /* Way mark: the way a model is paid (forms.ts `wayMark`), a line mark in the words' colour; alone for its word, it takes its tip (`wayTag`). */
 .f-way { flex: none; width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .f-way-tag { display: inline-grid; flex: none; place-items: center; color: var(--quiet); }
 
-/* Tick and radio: ink when chosen; a radio is round. A size card of 「cx 的电脑」 (app.css `.cz-pick`) holds the same radio. */
+/* Tick and radio: ink when chosen; a radio is round. */
 .f-pick { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--space-7); font-size: var(--size-small); line-height: var(--leading-small); cursor: pointer; }
-:is(.f-pick, .cz-pick) > input { appearance: none; position: relative; flex: none; width: var(--space-6); height: var(--space-6); margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--radius-small); background: none; cursor: pointer; }
-:is(.f-pick, .cz-pick) > input[type="radio"] { border-radius: var(--radius-round); }
-:is(.f-pick, .cz-pick) > input:checked { border-color: var(--ink); background: var(--ink); }
-:is(.f-pick, .cz-pick) > input[type="radio"]:checked { box-shadow: inset 0 0 0 calc(var(--space-2) - 1px) var(--ink), inset 0 0 0 var(--space-6) var(--raised); }
+.f-pick > input { appearance: none; position: relative; flex: none; width: var(--space-6); height: var(--space-6); margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: var(--radius-small); background: none; cursor: pointer; }
+.f-pick > input[type="radio"] { border-radius: var(--radius-round); }
+.f-pick > input:checked { border-color: var(--ink); background: var(--ink); }
+.f-pick > input[type="radio"]:checked { box-shadow: inset 0 0 0 calc(var(--space-2) - 1px) var(--ink), inset 0 0 0 var(--space-6) var(--raised); }
 .f-pick > input[type="checkbox"]:checked::after { content: ""; position: absolute; left: 30%; top: 8%; width: 30%; height: 58%; border: solid var(--raised); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-:is(.f-pick, .cz-pick) > input:disabled { border-color: var(--line); cursor: default; }
+.f-pick > input:disabled { border-color: var(--line); cursor: default; }
 
 /* Block: an option the whole of which is pressed, its words alone inside and its tick box kept unseen within it. Under the pointer the
    floating shade; chosen, the action's edge at twice the width, the second line drawn inside so the block keeps its size, on the ground
@@ -221,7 +278,7 @@ dialog > .f-cover { background: var(--raised); }
 dialog > .f-cover .f-cover-mid { background: var(--raised); }
 .f-cover-mid > p { margin: 0; }
 /* The words a screen reader hears, kept unseen where the page has no rule of its own for them: the road loads no app.css. */
-.f-cover .unseen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.f-cover .unseen, .f-sk > .unseen { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .f-cover-mid > .f-spin { width: 3rem; height: 3rem; border-width: 3px; }
 @media (prefers-reduced-motion: reduce) { .f-cover-bar, .f-cover-box { animation: none; } }
 /* Words of work under way: a light crosses them once each 2 s, from the line's quiet colour up to the ink and back, so nowhere are they

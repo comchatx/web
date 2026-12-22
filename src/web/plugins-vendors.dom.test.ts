@@ -10,8 +10,6 @@ import { PluginsPage } from "./plugins-page.js";
 import { appRegion, listOf, sellsOf } from "./plugins-test-kit.js";
 import { text, type StringKey } from "./strings.js";
 
-/** The page where a model maker is not a plugin: the vendors the platform serves, drawn held, with no switch, ways stored or series. */
-const SERVED_ONLY: Features = Object.freeze({ ...FIRST_RELEASE, modelPlugins: false });
 const signedIn = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 10_000 } } as unknown as Extract<Me, { kind: "signed_in" }>;
 // The platform's models as `/me` serves them: the platform pays.
 const sol = { provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", own: "platform" } as const;
@@ -78,49 +76,21 @@ const tabs = (view: PluginsPage): readonly string[] => words(view.element, ".pl-
 
 afterEach(() => { document.body.replaceChildren(); location.hash = ""; });
 
-it("draws, where model makers are not plugins, a Models shelf with a card for each vendor the platform serves and each model plugin installed, held, and no row to the models' own page", async () => {
-  const { view } = world({ features: SERVED_ONLY });
-  await view.load();
-  view.show({ kind: "home", view: "discover", filter: "all" });
-  const shelf = view.element.querySelector("section.pl-shelf#models") ?? all(view.element, "section.pl-shelf").find((one) => one.querySelector("h3")?.textContent?.startsWith("Models"))!;
-  // Jev serves no chat model and is listed all the same: a package that needs a model gets it through Jev's card.
-  expect(all(shelf, "a.pl-card-name").map((one) => one.getAttribute("href"))).toEqual(["#/plugins/p/jev", "#/plugins/p/openai", "#/plugins/p/minimax"]);
-  // A served vendor is held: its card offers no install.
-  expect(all(shelf, "button")).toHaveLength(0);
-  expect(all(shelf, ".pl-done-mark")).toHaveLength(3);
-  expect(all(view.element, "a").map((one) => one.getAttribute("href"))).not.toContain("#/plugins/models");
-  // A vendor the platform serves no model of has no card.
-  expect(all(view.element, "a").map((one) => one.getAttribute("href"))).not.toContain("#/plugins/p/z-ai");
-});
-
-it("draws, where model makers are not plugins, a vendor whose subscription the platform signs in to though it serves none of its models: its card and its page, where the sign-in is", async () => {
-  const { view } = world({ features: SERVED_ONLY, available: [m3], signedIn: false });
-  await view.load();
-  view.show({ kind: "home", view: "discover", filter: "all" });
-  const shelf = all(view.element, "section.pl-shelf").find((one) => one.querySelector("h3")?.textContent?.startsWith("Models"))!;
-  expect(all(shelf, "a.pl-card-name").map((one) => one.getAttribute("href"))).toEqual(["#/plugins/p/jev", "#/plugins/p/openai", "#/plugins/p/minimax"]);
-  await opened(view, "settings");
-  // No model of its to list, and no balance to pay with: the subscription and the key are its ways.
-  expect(tabs(view)).toEqual(["Overview", "Settings"]);
-  expect(words(view.element, ".pl-way-list strong")).toEqual(["Subscription", "API key"]);
-  expect(view.element.querySelector("#way-account .pl-way-act button")!.textContent).toBe("Sign in");
-  document.body.replaceChildren();
-  // Signed in, its models come through the subscription: still none the balance pays for.
-  const signed = world({ features: SERVED_ONLY, available: [m3, { provider: "openai", id: "gpt-6-sol", name: "GPT-6 Sol", via: "ChatGPT" }] });
-  await opened(signed.view, "settings");
-  expect(words(signed.view.element, ".pl-way-list strong")).toEqual(["Subscription", "API key"]);
-});
-
-it("draws no control in a vendor's header where model makers are not plugins, and Installed with ⋮ where they are", async () => {
-  const first = world({ features: SERVED_ONLY });
-  await opened(first.view);
-  expect(first.view.element.querySelector("h1")!.textContent).toBe("GPT");
-  expect(all(first.view.element, ".pl-head-tools > *")).toHaveLength(0);
-  document.body.replaceChildren();
+it("draws Installed with ⋮ in a vendor's header", async () => {
   const every = world({ features: EVERYTHING });
   await opened(every.view);
-  // Where they are, the head says Installed and holds ⋮, and no switch: a vendor is on while it is installed (sheet 3c).
+  // The head says Installed and holds ⋮, and no switch: a vendor is on while it is installed (sheet 3c).
   expect([every.view.element.querySelector(".pl-head-tools [role=switch]"), every.view.element.querySelector(".pl-head-tools .pl-state")?.textContent, every.view.element.querySelector(".pl-head-tools .pl-more") !== null]).toEqual([null, "Installed", true]);
+});
+
+it("says a vendor's ways could not be read just now, with Try again, on the Overview and in Settings, where the sign-ins' read failed, and no line asks to sign in", async () => {
+  const { view, backend } = world({ features: EVERYTHING });
+  (backend as { accounts: () => Promise<unknown> }).accounts = async () => { throw new Error("providers unavailable"); };
+  const said = `${text("en", "pl.us.unread")} ${text("en", "status.retry")}`;
+  for (const tab of [undefined, "settings"]) {
+    await opened(view, tab);
+    expect([words(view.element, ".pl-tabbody section p.quiet").filter((one) => one === said).length, view.element.textContent?.includes(text("en", "pl.mo.signInFirst"))]).toEqual([1, false]);
+  }
 });
 
 it("draws no Usage tab on a vendor's page, at the first release or with every feature on", async () => {
@@ -144,25 +114,6 @@ it("draws the Subscription way at the first release where the platform signs in 
   const every = world({ features: EVERYTHING });
   await opened(every.view);
   expect(words(every.view.element, ".pl-way-list strong")).toContain("Subscription");
-});
-
-it("saves and forgets a person's own key from the vendor's Settings, on the key's route alone where model makers are not plugins", async () => {
-  const { view, calls } = world({ features: SERVED_ONLY });
-  await opened(view, "settings");
-  const field = view.element.querySelector<HTMLInputElement>("#way-key input")!;
-  field.value = "sk-test";
-  field.dispatchEvent(new Event("input"));
-  view.element.querySelector<HTMLButtonElement>("#way-key button")!.focus();
-  view.element.querySelector<HTMLButtonElement>("#way-key button")!.click();
-  await settle(); await settle();
-  expect(calls).toEqual(['saveOwnKey("openai","sk-test")']);
-  // Saved, the box is gone and no sentence says it; the keyboard is on what replaced Save.
-  expect([view.element.querySelector(".pl-said"), view.element.querySelector("#way-key input")]).toEqual([null, null]);
-  expect(view.element.querySelector("#way-key")!.contains(document.activeElement)).toBe(true);
-  view.element.querySelector<HTMLButtonElement>("#way-key [data-focus=way-key-forget]")!.click();
-  await settle(); await settle();
-  expect(calls).toEqual(['saveOwnKey("openai","sk-test")', 'removeOwnKey("openai")']);
-  expect(document.activeElement).toBe(view.element.querySelector("#way-key input"));
 });
 
 it("works a key row from the keyboard: Enter saves, no sentence is said and the keyboard is on what replaced the box, and × goes back to the box", async () => {
@@ -348,13 +299,6 @@ it("keeps the line that a model with no way is not connected on its own Settings
   }
 });
 
-it("says nothing of a plan where model makers are not plugins", async () => {
-  const { view } = world({ features: SERVED_ONLY });
-  await opened(view, "settings");
-  // The balance's name says it: no line under it, and none names a plan.
-  expect([view.element.querySelector("#way-platform .pl-row-text")!.textContent, view.element.querySelector("#way-platform .pl-row-text > .quiet")]).toEqual(["Balance", null]);
-});
-
 it("says nothing of a plan to a member, or where the account's read did not answer, and keeps every price", async () => {
   for (const account of ["member", undefined] as const) {
     const { view } = world({ ...(account === undefined ? {} : { account }), ways: ["account", "platform"] });
@@ -383,13 +327,13 @@ it("draws a trial's model plugin by what the platform serves it, not by what its
     expect([...holding.view.element.querySelector(".pl-tabbody > section.pl-setting")!.children].map((part) => part.tagName)).toEqual(["H2", "UL"]);
     document.body.replaceChildren();
   }
-  // The platform serves the trial one of GPT's models though its balance holds nothing for a model other than Default: the balance opens
-  // GPT, and only that model carries a price.
+  // The platform serves the trial one of GPT's models though its balance holds nothing for a model other than Default: only that model
+  // carries a price, and the one it does not serve says it has none beside it.
   const served = world({ account: "trial", ways: ["platform"], signedIn: false, platformServed: [{ provider: "openai", id: "gpt-6-sol" }], available: [sol, { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna" }, m3] });
   await opened(served.view);
   const priceOf = (name: string): string => [...served.view.element.querySelectorAll("table.pl-models tbody tr")].find((row) => row.firstElementChild?.textContent === name)!.lastElementChild!.textContent!;
   expect(words(served.view.element, "table.pl-models th")).toContain("In / out, per M tokens");
-  expect([priceOf("GPT-6 Sol") !== "", priceOf("GPT-6 Luna")]).toEqual([true, ""]);
+  expect([priceOf("GPT-6 Sol") !== "", priceOf("GPT-6 Luna")]).toEqual([true, "No price yet"]);
   document.body.replaceChildren();
   // Signed in, the subscription opens its models, and no price is drawn; no order is said.
   const signed = world({ account: "trial", features: EVERYTHING, ways: ["account", "platform"] });
@@ -524,7 +468,7 @@ it("says above a vendor's list, or in place of an empty one, what the seller doe
 it("draws a served model with its name and price alone, and nothing of a rating an older platform's record still carries", async () => {
   const rated = { ...sol, rating: { intelligenceIndex: 43, costPerTask: 0.37, speed: 95.4 }, ratedOn: "2026-10-26" };
   const luna = { provider: "openai", id: "gpt-6-luna", name: "GPT-6 Luna" };
-  const { view } = world({ features: SERVED_ONLY, available: [rated, luna, m3] });
+  const { view } = world({ available: [rated, luna, m3] });
   await opened(view, "models");
   const headers = all(view.element, ".pl-models thead th").map((one) => one.textContent);
   const rows = all(view.element, ".pl-models tbody tr");

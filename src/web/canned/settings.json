@@ -280,7 +280,7 @@
     },
     {
       "name": "@comchatx/cx-board",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "source": "npm:@comchatx/cx-board",
       "about": {
         "en": "Tells cx where the board is and what an entry holds.",
@@ -293,7 +293,7 @@
     },
     {
       "name": "@comchatx/cx-board-tasks",
-      "version": "0.5.0",
+      "version": "0.5.4",
       "source": "npm:@comchatx/cx-board-tasks",
       "about": {
         "en": "Tells cx what goes in your Inbox and how your answers come back.",
@@ -302,6 +302,58 @@
       "description": {
         "en": "Puts what cx found and what needs your answer in your Inbox.",
         "zh": "cx 的发现和要你决定的事放进收件箱，在那里直接回答。"
+      }
+    },
+    {
+      "name": "@comchatx/cx-ask-user-question",
+      "version": "0.2.4",
+      "source": "npm:@comchatx/cx-ask-user-question",
+      "about": {
+        "en": "Tells cx how to ask you and how your answers come back.",
+        "zh": "告诉 cx 怎样提问、回答如何传回。"
+      },
+      "description": {
+        "en": "cx asks in the chat with options you can pick.",
+        "zh": "cx 在对话里提问时会列出选项，点选即可回答。"
+      }
+    },
+    {
+      "name": "@comchatx/cx-subagents",
+      "version": "0.16.3",
+      "source": "npm:@comchatx/cx-subagents",
+      "about": {
+        "en": "Lets cx hand off long jobs; follow them on the board.",
+        "zh": "让 cx 把费时的事交给帮手去做，在看板上看进度。"
+      },
+      "description": {
+        "en": "Lets cx hand off long jobs; follow them on the board.",
+        "zh": "让 cx 把费时的事交给帮手去做，在看板上看进度。"
+      }
+    },
+    {
+      "name": "@comchatx/cx-schedule",
+      "version": "0.10.3",
+      "source": "npm:@comchatx/cx-schedule",
+      "about": {
+        "en": "Tells cx when a scheduled task runs and in which conversation.",
+        "zh": "告诉 cx 定时任务何时运行、在哪个对话里做。"
+      },
+      "description": {
+        "en": "Lets cx do things for you at the times you set.",
+        "zh": "让 cx 在你设定的时间替你做事。"
+      }
+    },
+    {
+      "name": "@comchatx/cx-background",
+      "version": "0.2.0",
+      "source": "npm:@comchatx/cx-background",
+      "about": {
+        "en": "Tells cx how long a background command may run, and what stops it.",
+        "zh": "告诉 cx 后台命令能运行多久、什么会让它停止。"
+      },
+      "description": {
+        "en": "Lets cx keep working while long commands run.",
+        "zh": "让 cx 在耗时长的命令运行时接着做事。"
       }
     },
     {
@@ -331,6 +383,58 @@
       }
     },
     {
+      "name": "@juicesharp/rpiv-todo",
+      "version": "2.13.9",
+      "source": "npm:@juicesharp/rpiv-todo",
+      "about": {
+        "en": "Pi extension. A todo list for the model, rendered as a live overlay that survives /reload and conversation compaction.",
+        "zh": "Pi extension. A todo list for the model, rendered as a live overlay that survives /reload and conversation compaction."
+      },
+      "description": {
+        "en": "Pi extension. A todo list for the model, rendered as a live overlay that survives /reload and conversation compaction.",
+        "zh": "Pi extension. A todo list for the model, rendered as a live overlay that survives /reload and conversation compaction."
+      }
+    },
+    {
+      "name": "pi-subagents",
+      "version": "0.79.0",
+      "source": "npm:pi-subagents",
+      "about": {
+        "en": "Pi extension for single-agent delegation and scripted multi-agent workflows",
+        "zh": "Pi extension for single-agent delegation and scripted multi-agent workflows"
+      },
+      "description": {
+        "en": "Pi extension for single-agent delegation and scripted multi-agent workflows",
+        "zh": "Pi extension for single-agent delegation and scripted multi-agent workflows"
+      }
+    },
+    {
+      "name": "@amaster.ai/pi-task-scheduler",
+      "version": "0.1.28",
+      "source": "npm:@amaster.ai/pi-task-scheduler",
+      "about": {
+        "en": "Pi extension for cron-based scheduled task management with LLM-callable tools",
+        "zh": "Pi extension for cron-based scheduled task management with LLM-callable tools"
+      },
+      "description": {
+        "en": "Pi extension for cron-based scheduled task management with LLM-callable tools",
+        "zh": "Pi extension for cron-based scheduled task management with LLM-callable tools"
+      }
+    },
+    {
+      "name": "pi-background",
+      "version": "0.4.11",
+      "source": "npm:pi-background",
+      "about": {
+        "en": "Lets Pi run long commands in the background and wakes it when they finish, so it never blocks or hangs",
+        "zh": "Lets Pi run long commands in the background and wakes it when they finish, so it never blocks or hangs"
+      },
+      "description": {
+        "en": "Lets Pi run long commands in the background and wakes it when they finish, so it never blocks or hangs",
+        "zh": "Lets Pi run long commands in the background and wakes it when they finish, so it never blocks or hangs"
+      }
+    },
+    {
       "name": "cx-sources",
       "version": "0.2.1",
       "source": "npm:cx-sources",
@@ -345,7 +449,7 @@
     },
     {
       "name": "cx-keepa",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "source": "npm:cx-keepa",
       "about": {
         "en": "Tracks and reviews price, BSR and Buy Box, yours and rivals'.",
@@ -371,7 +475,7 @@
     },
     {
       "name": "cx-amazon-sp-api",
-      "version": "0.1.17",
+      "version": "0.1.21",
       "source": "npm:cx-amazon-sp-api",
       "about": {
         "en": "Lets cx work in your Amazon seller account through Amazon's Selling Partner API, on the keys you save.",
@@ -384,7 +488,7 @@
     },
     {
       "name": "@comchatx/cx-amazon-ads",
-      "version": "0.1.10",
+      "version": "0.1.12",
       "source": "npm:@comchatx/cx-amazon-ads",
       "about": {
         "en": "Pauses keywords that don't sell, and tunes budgets and bids.",
@@ -397,7 +501,7 @@
     },
     {
       "name": "@comchatx/cx-s3-storage",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "source": "npm:@comchatx/cx-s3-storage",
       "about": {
         "en": "Stores your images in your own bucket, with links for listings.",
@@ -406,6 +510,19 @@
       "description": {
         "en": "Stores your images in your own bucket, with links for listings.",
         "zh": "把商品图片存进你自己的存储桶，生成 listing 用的链接。"
+      }
+    },
+    {
+      "name": "@comchatx/cx-shopify",
+      "version": "0.1.3",
+      "source": "npm:@comchatx/cx-shopify",
+      "about": {
+        "en": "Checks your Shopify orders, payouts and stock.",
+        "zh": "查你 Shopify 店铺的订单、打款和库存。"
+      },
+      "description": {
+        "en": "Checks your Shopify orders, payouts and stock.",
+        "zh": "查你 Shopify 店铺的订单、打款和库存。"
       }
     }
   ],
@@ -424,12 +541,32 @@
     {
       "name": "@comchatx/cx-board",
       "source": "npm:@comchatx/cx-board",
-      "version": "0.5.0"
+      "version": "0.6.0"
     },
     {
       "name": "@comchatx/cx-board-tasks",
       "source": "npm:@comchatx/cx-board-tasks",
-      "version": "0.5.0"
+      "version": "0.5.4"
+    },
+    {
+      "name": "@comchatx/cx-ask-user-question",
+      "source": "npm:@comchatx/cx-ask-user-question",
+      "version": "0.2.4"
+    },
+    {
+      "name": "@comchatx/cx-subagents",
+      "source": "npm:@comchatx/cx-subagents",
+      "version": "0.16.3"
+    },
+    {
+      "name": "@comchatx/cx-schedule",
+      "source": "npm:@comchatx/cx-schedule",
+      "version": "0.10.3"
+    },
+    {
+      "name": "@comchatx/cx-background",
+      "source": "npm:@comchatx/cx-background",
+      "version": "0.2.0"
     },
     {
       "name": "cx-sources",
@@ -439,22 +576,27 @@
     {
       "name": "cx-keepa",
       "source": "npm:cx-keepa",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "name": "cx-amazon-sp-api",
       "source": "npm:cx-amazon-sp-api",
-      "version": "0.1.17"
+      "version": "0.1.21"
     },
     {
       "name": "@comchatx/cx-amazon-ads",
       "source": "npm:@comchatx/cx-amazon-ads",
-      "version": "0.1.10"
+      "version": "0.1.12"
     },
     {
       "name": "@comchatx/cx-s3-storage",
       "source": "npm:@comchatx/cx-s3-storage",
-      "version": "0.1.4"
+      "version": "0.1.5"
+    },
+    {
+      "name": "@comchatx/cx-shopify",
+      "source": "npm:@comchatx/cx-shopify",
+      "version": "0.1.3"
     },
     {
       "name": "cx-amazon-seller",

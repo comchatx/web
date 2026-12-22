@@ -13,6 +13,16 @@ export const fileName = (path: string): string => path.split("/").at(-1) ?? path
 /** A file's tab as the frame keeps its page: a key no folder of the board can be, since a folder's name holds no slash. */
 export const fileKey = (path: string): string => `/${path}`;
 export const isFileKey = (tab: string): boolean => tab.startsWith("/");
+/** What a board's window address holds for a file's tab: `file/` and a mark of its tree path, which names a folder, an account's id among them. */
+export const FILE_ADDRESS = "file/";
+/** A short mark of a tree path, the same for the same path in every window: FNV-1a over its UTF-16 code units, in base 36. */
+export const fileMark = (path: string): string => {
+  let hash = 0x811c9dc5;
+  for (let at = 0; at < path.length; at += 1) hash = Math.imul(hash ^ path.charCodeAt(at), 0x01000193) >>> 0;
+  return hash.toString(36);
+};
+/** A tab as a window's address names it: a board by its name, a file by its mark, never by its path; no folder's name holds the slash. */
+export const tabAddress = (key: string): string => (isFileKey(key) ? `${FILE_ADDRESS}${fileMark(key.slice(1))}` : key);
 
 const SHEET = ["M7 3.5h7l4 4v13H7z", "M14 3.5v4h4"] as const;
 /** Each kind's mark is the file's sheet with its kind drawn inside; a kind no viewer of the platform's own knows is the sheet alone. */
@@ -89,6 +99,15 @@ export class OpenFiles {
     if (paths.includes(path)) return;
     paths.push(path);
     if (paths.length > OPENED_MAX) paths.shift();
+    this.#keep();
+  }
+
+  /** A file that went elsewhere keeps its tab's place under its new path. */
+  rename(from: string, to: string): void {
+    const paths = this.#paths();
+    const at = paths.indexOf(from);
+    if (at === -1 || paths.includes(to)) return;
+    paths[at] = to;
     this.#keep();
   }
 

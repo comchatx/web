@@ -9,12 +9,12 @@ const signedIn = { kind: "signed_in", money: { currency: "USD", unitsPerMinor: 1
 const ME = { account: { id: "a", email: "ada@example.com" }, tenant: { id: "t" }, box: { id: "b", state: "provisioned" }, balance: { available: 2_500_000, open_floor: 100_000, can_open: true, warning_percent: 20 }, units_per_dollar: 1_000_000, month: { since: 0, until: 1, credited: 5_000_000, spent: { model: 2_000_000, sources: 14, box_time: 499_986, box_storage: 0 } } };
 
 /** The live backend over a platform that holds the seller's own Anthropic key and, where `served`, serves Claude Opus on the balance. */
-function live(ways: readonly string[], served = true) {
+function live(ways: readonly string[], served: boolean | readonly object[] = true) {
   const choices = { vendors: ["anthropic"], models: { anthropic: ["~anthropic/claude-opus-latest"] }, plugins: { anthropic: { on: true, ways } } };
-  const presence = { providers: [{ id: "anthropic", name: "Anthropic", own_key: true, models: [{ id: "claude-opus-5.5", name: "Claude Opus 5.5" }] }], accounts: [] };
+  const presence = { providers: [{ id: "anthropic", name: "Anthropic", own_key: true, models: [{ id: "claude-opus-5.5", name: "Claude Opus 5.5" }, ...(typeof served === "object" ? [{ id: "claude-haiku-5.5", name: "Claude Haiku 5.5" }] : [])] }], accounts: [] };
   const fetch = vi.fn(async (path: string | URL | Request) => {
     const route = String(path).split("?")[0];
-    if (route === "/me") return Response.json({ ...ME, margin_percent: 30, served_models: served ? [{ provider: "balance", id: "anthropic/claude-opus-5.5", name: "Anthropic: Claude Opus 5.5", price: { input: 5, output: 25 } }] : [] });
+    if (route === "/me") return Response.json({ ...ME, margin_percent: 30, served_models: typeof served === "object" ? served : served ? [{ provider: "balance", id: "anthropic/claude-opus-5.5", name: "Anthropic: Claude Opus 5.5", price: { input: 5, output: 25 } }] : [] });
     if (route === "/model-providers") return Response.json(presence);
     if (route === "/card-choices") return Response.json({ choices, pending: null });
     return Response.json({ error: "box_unavailable" }, { status: 409 });
@@ -28,8 +28,8 @@ const settle = async (): Promise<void> => { for (let n = 0; n < 8; n += 1) await
 
 afterEach(() => { document.body.replaceChildren(); location.hash = ""; });
 
-it("draws on the live backend 概览's prices only where the balance is one of the card's ways and serves the model: none, not $0.00, by the key alone", async () => {
-  const drawn = async (ways: readonly string[], served = true): Promise<readonly string[]> => {
+it("draws on the live backend 概览's member price beside each model the balance serves, whatever way reaches it, and names alone, no column, where the balance serves none", async () => {
+  const drawn = async (ways: readonly string[], served: boolean | readonly object[] = true): Promise<readonly string[]> => {
     const { view, backend } = live(ways, served);
     // The app reads /me before the page, and the balance's prices come with it.
     await backend.me();
@@ -41,7 +41,11 @@ it("draws on the live backend 概览's prices only where the balance is one of t
     document.body.replaceChildren();
     return [[...table.querySelectorAll("thead th")].map((one) => one.textContent).join("|"), ...row];
   };
-  expect(await drawn(["key:anthropic"])).toEqual(["Model", "Claude Opus 5.5"]);
+  // Reached by the key alone, the model still shows the price a member pays on the balance.
+  expect(await drawn(["key:anthropic"])).toEqual(["Model|In / out, per M tokens", "Claude Opus 5.5|$6.50 / $32.50"]);
   expect(await drawn(["key:anthropic", "platform"])).toEqual(["Model|In / out, per M tokens", "Claude Opus 5.5|$6.50 / $32.50"]);
   expect(await drawn(["platform", "key:anthropic"], false)).toEqual(["Model", "Claude Opus 5.5"]);
+  // A served model the platform catalogued no price for says so beside a priced one.
+  const two = [{ provider: "balance", id: "anthropic/claude-opus-5.5", name: "Anthropic: Claude Opus 5.5", price: { input: 5, output: 25 } }, { provider: "balance", id: "anthropic/claude-haiku-5.5", name: "Anthropic: Claude Haiku 5.5" }];
+  expect((await drawn(["key:anthropic"], two)).slice(1).sort()).toEqual(["Claude Haiku 5.5|No price yet", "Claude Opus 5.5|$6.50 / $32.50"].sort());
 });

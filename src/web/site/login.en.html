@@ -254,13 +254,14 @@
 </div>
 <div class="tabpanel" role="tabpanel" id="panel-plans" aria-labelledby="tab-plans" tabindex="0">
   <div class="trial">
-    <p class="trial-words">$1.00 of trial balance when you sign up<span data-invited> directly</span>, <span data-invited><span class="nowrap">or $5.00</span> through an invitation link, </span><span class="nowrap">good for 7 days,</span> <span class="nowrap">once per account</span></p>
+    <p class="trial-words">$1.00 of trial balance when you sign up<span data-invited> directly</span>, <span data-invited><span class="nowrap">or <span data-up-to>up to </span>$5.00</span> through an invitation link, </span><span class="nowrap">good for 7 days,</span> <span class="nowrap">once per account</span></p>
     <a class="btn btn-primary way-in" href="/login?lang=en">Try ComChatX</a>
   </div>
   <div class="plans">
     <article class="plan" aria-labelledby="plan-pro">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M6 25.5 16 21l10 4.5v10L16 40 6 35.5v-10Z"/><path d="M6 25.5 16 30l10-4.5M16 30v10"/><path d="M18 14.5 28 10l10 4.5v10L28 29l-10-4.5v-10Z"/><path d="M18 14.5 28 19l10-4.5M28 19v10"/><path d="M28 6V3"/><path d="M23.5 4.5 25 6M32.5 4.5 31 6"/></g></svg>
       <h3 class="plan-name" id="plan-pro">Pro</h3>
+      <p class="plan-note">For sellers working alone</p>
       <p class="plan-price">$10.00</p>
       <p class="plan-note">Per month, all $10.00 added to your balance, <span class="nowrap">valid for the period</span></p>
       <a class="btn btn-primary btn-block way-in" href="/login?lang=en">Subscribe</a>
@@ -268,10 +269,16 @@
       <hr class="plan-rule">
       <div>
         <ul class="plan-list" role="list">
-          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Every data source</span></li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>The leading models on the market</span></li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>An isolated, secure environment</span></li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Every plugin you can install</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>cx analyses and changes store and ads</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Amazon, Shopify and Keepa data</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>More data sources on the way</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>A cloud computer of your own</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Scheduled tasks while it's on</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Encrypted API keys and authorisations</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>No new chats to start</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Search and quote past messages</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>One-click open-source pi plugins</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Leading models</span></li>
           <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Top up as you need</span></li>
           <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Invite friends; your first 3 each get <span class="nowrap">$5.00 of trial balance</span></span></li>
         </ul>
@@ -282,16 +289,39 @@
         </ul>
       </div>
     </article>
-    <article class="plan" aria-labelledby="plan-enterprise">
-      <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M22 6 34 11.5v22L22 39l-12-5.5v-22L22 6Z"/><path d="M10 11.5 22 17l12-5.5M22 17v22"/><path d="M10 18.8 22 24.3l12-5.5M10 26.2 22 31.7l12-5.5"/></g></svg>
-      <h3 class="plan-name" id="plan-enterprise">Enterprise</h3>
-      <p class="plan-price in-words">Custom pricing</p>
-      <p class="plan-note">Built and delivered to order for your company</p>
-      <a class="btn btn-primary btn-block" href="https://www.comchatx.com/en/contact/">Contact sales</a>
+    <article class="plan" aria-labelledby="plan-org">
+      <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M3 27.5 12 23.5l9 4v9l-9 4-9-4v-9Z"/><path d="M3 27.5 12 31.5l9-4M12 31.5v9"/><path d="M23 27.5 32 23.5l9 4v9l-9 4-9-4v-9Z"/><path d="M23 27.5 32 31.5l9-4M32 31.5v9"/><path d="M13 12.5 22 8.5l9 4v9l-9 4-9-4v-9Z"/><path d="M13 12.5 22 16.5l9-4M22 16.5v9"/></g></svg>
+      <h3 class="plan-name" id="plan-org">Organisation</h3>
+      <p class="plan-note">For teams of 2 to 20</p>
+      <p class="plan-price">$20.00</p>
+      <p class="plan-note">Per seat per month, all $20.00 added to the organisation's balance, <span class="nowrap">valid for the period</span></p>
+      <a class="btn btn-primary btn-block way-in" href="/login?lang=en">Create organisation</a>
       <p class="plan-fine"></p>
       <hr class="plan-rule">
       <div>
         <p class="plan-lead">Everything in Pro, plus:</p>
+        <ul class="plan-list" role="list">
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Stores connected once for everyone</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Fetched data shared by every member</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Shared files and board</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Dedicated 2-core, 8 GB computer by default</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Work belongs to the organisation</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>API keys and authorisations members can't see</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>Central billing and administration</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="plan" aria-labelledby="plan-enterprise">
+      <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M22 6 34 11.5v22L22 39l-12-5.5v-22L22 6Z"/><path d="M10 11.5 22 17l12-5.5M22 17v22"/><path d="M10 18.8 22 24.3l12-5.5M10 26.2 22 31.7l12-5.5"/></g></svg>
+      <h3 class="plan-name" id="plan-enterprise">Enterprise</h3>
+      <p class="plan-note"></p>
+      <p class="plan-price in-words">Custom pricing</p>
+      <p class="plan-note">Built to order for your company</p>
+      <a class="btn btn-primary btn-block" href="https://www.comchatx.com/en/contact/">Contact sales</a>
+      <p class="plan-fine"></p>
+      <hr class="plan-rule">
+      <div>
+        <p class="plan-lead">Everything in Organisation, plus:</p>
         <ul class="plan-list" role="list">
           <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>cx configured around your workflows and rules</span></li>
           <li><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span>AI across your operations, sooner</span></li>
@@ -344,7 +374,7 @@
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-2-q" aria-expanded="false" aria-controls="faq-2"><span>How much does it cost?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
           <div class="faq-a" id="faq-2" role="region" aria-labelledby="faq-2-q" hidden><div class="faq-a-inner">
-            <p>The trial is free, and you are not charged automatically when it ends. Signing up<span data-invited> directly</span> gives you $1.00 of trial balance, <span data-invited>and signing up with an invitation gives you $5.00, </span>good for 7&nbsp;days. Pro is $10.00 a month, all of it added to your balance for the period. You can cancel at any time, and top up when your balance runs low. See the <a href="https://www.comchatx.com/en/pricing/">pricing page</a>.</p>
+            <p>The trial is free, and you are not charged automatically when it ends. Signing up<span data-invited> directly</span> gives you $1.00 of trial balance, <span data-invited>and signing up with an invitation gives you <span data-up-to>up to </span>$5.00, </span>good for 7&nbsp;days. Pro is $10.00 a month, all of it added to your balance for the period. You can cancel at any time, and top up when your balance runs low. See the <a href="https://www.comchatx.com/en/pricing/">pricing page</a>.</p>
           </div></div>
         </li>
         <li class="faq-item">
@@ -383,6 +413,7 @@
   <div class="footer-col">
     <ul role="list">
       <li><a href="https://www.comchatx.com/en/pricing/#faq">FAQ</a></li>
+      <li><a href="https://www.comchatx.com/en/changelog/">Changelog</a></li>
       <li><a href="https://www.comchatx.com/en/contact/">Contact sales</a></li>
     </ul>
   </div>

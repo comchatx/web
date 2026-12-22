@@ -5,14 +5,14 @@ import { Window, type Element as PageElement } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The login page's own script, run over the page as the build writes it (`site/login.html` and `login.en.html`, with the copies of
-// the site's scripts under `site/www/`): the page's five ways in go to the card and its three ComChatX marks to the top, and every
+// the site's scripts under `site/www/`): the page's six ways in go to the card and its three ComChatX marks to the top, and every
 // other link is the browser's, the skip link to the content first of all (brief 2026-10-22-57, corrections 24 and 25). The card is
 // Clerk's, mounted by the door; here the column is empty, as before it mounts, or holds one field, as after.
 const SITE = join(import.meta.dirname, "site");
 const SCRIPTS = ["chrome.js", "sign-in.js"].map((name) => readFileSync(join(SITE, "www", "assets", "js", name), "utf8"));
 const PAGES = {
-  zh: { file: "login.html", waysIn: ["试用 ComChatX", "试用 ComChatX", "试用 ComChatX", "订阅", "登录"], skip: "跳到正文" },
-  en: { file: "login.en.html", waysIn: ["Try ComChatX", "Try ComChatX", "Try ComChatX", "Subscribe", "Log in"], skip: "Skip to main content" },
+  zh: { file: "login.html", waysIn: ["试用 ComChatX", "试用 ComChatX", "试用 ComChatX", "订阅", "创建组织", "登录"], skip: "跳到正文" },
+  en: { file: "login.en.html", waysIn: ["Try ComChatX", "Try ComChatX", "Try ComChatX", "Subscribe", "Create organisation", "Log in"], skip: "Skip to main content" },
 } as const;
 type Language = keyof typeof PAGES;
 type Keys = { readonly ctrlKey?: boolean; readonly metaKey?: boolean; readonly shiftKey?: boolean; readonly altKey?: boolean };
@@ -65,9 +65,9 @@ describe.each(["zh", "en"] as const)("the login page's links, in %s", (language)
     expect(doc.querySelector(win.location.hash)?.tagName).toBe("MAIN");
   });
 
-  it("sends each of its five ways in to the card's field once the card has one, loading nothing", () => {
+  it("sends each of its six ways in to the card's field once the card has one, loading nothing", () => {
     const { win, doc, address, field, waysIn } = open(language, "field");
-    expect(waysIn).toHaveLength(5);
+    expect(waysIn).toHaveLength(6);
     for (const link of waysIn) {
       link.focus();
       expect(press(win, link)).toBe(false);
