@@ -175,7 +175,7 @@ export class StreamView {
   readonly #ran = new Map<string, number>();
   #ticker: ReturnType<typeof setInterval> | undefined;
   readonly #tail = h("div", { class: "stream-tail" });
-  /** The height an answer gave up as it became its card's row, kept empty below the last item until the person's next message. */
+  /** The height an answer gave up as it became its card's row, kept empty below the last item for a reader away from the bottom, until they follow it again or their next message. */
   readonly #room = h("div", { class: "stream-room", "aria-hidden": "true" });
   /** After the last item: what a package said in passing. */
   readonly #dialogs = h("div", { class: "stream-dialogs" });
@@ -505,7 +505,7 @@ export class StreamView {
     const waits = heldForNext(state.items);
     // The person's next message, sent here or arriving, takes the room an answer left.
     const under = state.items.findLast((item) => item.kind === "user")?.key;
-    if (latest || under !== this.#roomUnder) { this.#roomPx = 0; this.#roomUnder = under; }
+    if (under !== this.#roomUnder) { this.#roomPx = 0; this.#roomUnder = under; }
     this.#answerCards = new Map(state.cards.flatMap((one) => (one.card === undefined ? [] : [[one.target, one.card] as const])));
     const tooLongs = tooLongAnswers(state.items);
     const onSteps = stopsOnSteps(state.items);
@@ -540,7 +540,7 @@ export class StreamView {
       const element = live ?? (held?.item === item && held.waits === marked && held.now === now && held.cancel === cancel && held.tooLong === tooLong && held.onStep === onStep && held.again === again && held.cards === cards && held.names === names ? held.element
         : item.kind === "day" ? h("p", { class: "day-line" }, item.words) : onStep ? h("div", { class: "item", hidden: true }) : this.#draw(item, marked, now, cancel, tooLong, again));
       // An answer the page watched being written that becomes its card's row keeps its height as room below the last item, so nothing
-      // above it moves, and the row is lit. One the page caught up on, at a load or a late read of the board, only takes its row.
+      // a reader away from the bottom reads moves, and the row is lit. One the page caught up on, at a load or a late read of the board, only takes its row.
       if (item.kind === "assistant" && item.draft) drafting = true;
       else if (item.kind === "assistant" && held === undefined && this.#drafting) this.#watched.add(key);
       const became = this.#watched.has(key) && held !== undefined && held.element !== element && held.element.isConnected && element.querySelector(".answer-card") !== null && held.element.querySelector(".answer-card") === null;
@@ -579,6 +579,8 @@ export class StreamView {
     // pi writing the summary is said on the line beside cx's desk alone: the conversation draws no line of its own for it.
     fill(this.#tail, later ? h("p", { class: "quiet stream-later", role: "status" }, this.ports.say("stream.loadingLater")) : undefined);
     this.element.append(this.#tail);
+    // A view that follows the newest line has no room under it: the room would stand where the row should.
+    if (pinned || latest) this.#roomPx = 0;
     this.#room.style.height = `${this.#roomPx}px`;
     this.#room.hidden = this.#roomPx === 0;
     this.element.append(this.#room);

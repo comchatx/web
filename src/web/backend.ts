@@ -293,7 +293,7 @@ export type Invitations = { readonly link?: string; readonly coupons: readonly C
 export type PayAnswer = { readonly state: "paid" | "saved" | "checking" | "open" } | { readonly state: "refused"; readonly code: string; readonly message?: string };
 /** The element a form's fields are drawn into, named by what is asked of it: this module is also read where there is no page. */
 export type FormBox = { replaceChildren(...nodes: unknown[]): void };
-/** The provider's form for one session: the total it will take, as it prints it, its fields drawn into a box, and the confirm. */
+/** The provider's form for one session: the total it will take, in cents and as the provider writes it, its fields drawn into a box, and the confirm. */
 export type PayForm = {
   readonly total: { readonly text: string; readonly minor: number };
   mount(box: FormBox): Promise<void>;
@@ -979,8 +979,8 @@ export interface Backend {
   /** The account's invitation link and the sign-ups its coupons brought; rejects where they could not be read. */
   invitations(): Promise<Invitations>;
   /**
-   * 保持开机 set, with the idle minutes beside it where a time is chosen: kept by the platform, which holds the switch and the deadline
-   * (`parts/settings-files.md` §5), the box writing nothing for it; rejects where it was not written down.
+   * 保持开机 set, with the idle minutes beside it where a time is chosen: kept by the platform, which holds the switch and the deadline,
+   * the box writing nothing for it; rejects where it was not written down.
    */
   setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined>;
   /**

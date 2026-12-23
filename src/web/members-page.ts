@@ -277,6 +277,7 @@ export class MembersPage {
    * The question names the person, where revoke's names the address; 移除成员 turns in the step, which stays until the
    * platform answers, as 管理席位's 确认 does, and a failure is said in it.
    */
+  // Two removals whose reads answer in reverse order can show the second member again until the next read, where the older one still holds them.
   #askRemove(one: Member): void {
     const say = this.ports.say, key = `member:${one.id}`;
     // The removed row's place on its page, which the keyboard goes back to on the page drawn after the removal.

@@ -309,6 +309,7 @@ export class UsagePage {
   }
 
   /** 花费: the span's total, its days under it, and the five kinds, each with its mark and amount, the most first. */
+  // Displayed bin totals can differ from the platform total after rounding.
   #spendTile(reads: UsageReads, w: Writer, never: boolean, range: string | undefined): HTMLElement {
     const say = this.ports.say;
     const answer = reads.spending;

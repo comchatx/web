@@ -15,6 +15,7 @@
     "check": "tsc --noEmit && node src/web/theme.mjs --check && vitest run"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@types/node": "26.2.0",
     "esbuild": "0.27.2",
     "free-email-domains": "1.16.14",

@@ -84,7 +84,8 @@ const SIDEBAR_KEY = "cmx-sidebar";
 /** The life the page last showed, kept per origin so a reload or a reopened tab asks the store for it at once (`placeWord`). */
 const PLACE_KEY = "cmx-place";
 const READY_KEY = "cmx-answer-ready";
-/** When cx last said that a new version waits, per account: one value in this browser, so two accounts here never share it. */
+/** When cx last said that a new version waits, per account: one value in this browser, so two accounts here never share it, and a second browser
+ * says it once more. */
 const NEWER_KEY = "cmx-newer-said";
 /** cx says it once, and not again for this long (sheet 1). */
 const NEWER_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -448,7 +449,7 @@ export class App {
   #said: { readonly key: StringKey; readonly stays: Stay; readonly until: number } | undefined;
   #teaching: { readonly step: GuideStep; readonly end: () => void } | undefined;
   /** The tutorial's first part on this page (guide-road.ts): its step, and the account's packages at the start. */
-  #road: At;
+  #roadAt: At;
   #roadSome: boolean | undefined;
   #roadAsked = false;
   /** A member's road waits for the organisation's plugins and store as the Plugins page reads them: its last scene is theirs only where a question is true of them. */
@@ -462,8 +463,8 @@ export class App {
   #greeted = false;
   #played = false;
   #roadHeld = false;
-  /** The first question as the page put it in the box at 1.11 on this visit, in the language it was put in. */
-  #roadOffer: string | undefined;
+  /** 1.11 stands with the tutorial's first question offered in the box (`#firstQuestion`). */
+  #firstOffered = false;
   /** The tutorial line cx stands beside while it writes it (`BESIDE`). */
   #writing: string | undefined;
   /** The road's read after each press, while it leads; taken off the page when the road ends or is closed. */
@@ -2426,7 +2427,6 @@ export class App {
   #lead(step: Step): void {
     // A member stands at their own next station where the admin's road has one of the admin's (guide-road.ts `forMember`).
     if (this.#member) {
-      if (step === "1.11′" && this.#roadOffer !== undefined && this.#draft.value.trim() === this.#roadOffer) { this.#draft.value = ""; this.#drawControl(); }
       const to = forMember(step, this.#seen());
       if (to === "closed") { this.#closeRoad(); return; }
       step = to;
@@ -2434,8 +2434,8 @@ export class App {
     // Back in the chat with nothing of part two held, part one's end stands as it was left: its line is not said again.
     if (step === "1.13" && this.#roadSaid.has("1.11′")) step = "1.11′";
     // A step that stands elsewhere is led to first, with no jump and no words: its own lines, its question
-    // and its bubble come once the seller is there. Part one's end is the chat's: with the sidebar folded it is said, and the
-    // tutorial's example taken back, as the seller arrives, and only its ring waits on ☰.
+    // and its bubble come once the seller is there. Part one's end is the chat's: with the sidebar folded it is said as the seller
+    // arrives, and only its ring waits on ☰.
     const chatEnd = (step === "1.13" || step === "1.11′") && this.route === "stream";
     const leads = this.#standOf(step);
     if ((leads === "way" || leads === "back") && !chatEnd) {
@@ -2467,7 +2467,6 @@ export class App {
     this.#fill.mark.hidden = true;
     // The last scene is the chat's: a store connected, or 跳过 pressed, on the Plugins page goes there.
     if (step === "2.8" && this.route === "plugins") location.hash = "#/";
-    if (step === "1.11′" && this.#draft.value.trim() === this.#roadOffer) { this.#drafted = undefined; this.#draft.value = ""; this.#drawControl(); }
     // T6 says the computer is on: while it starts, 1.11 stands without it, and it is said when the computer comes on.
     const said = step === "1.11" && this.#seen().power !== "on" ? undefined : ROAD_SAYS[step];
     const says = this.#member ? this.#memberSays(step, said) : said;
@@ -2503,9 +2502,28 @@ export class App {
   /** The person is a member of the organisation in use, not its admin. */
   get #member(): boolean { return isMember(this.#me?.kind === "signed_in" ? this.#me : undefined); }
 
-  /** The first question is offered only into an empty box at the chat: words, a file or a quote the seller has there are theirs, and stay. */
+  get #road(): At { return this.#roadAt; }
+
+  /** The first question leaves the box with its step, whichever way the road goes on. */
+  set #road(to: At) {
+    const left = this.#roadAt === "1.11" && to !== "1.11";
+    this.#roadAt = to;
+    if (left) { this.#firstOffered = false; this.#drawControl(); }
+  }
+
+  /** The first question is offered at the chat; an empty box takes the keyboard, and one that holds anything of the seller's is left as it is. */
   #offerFirst(): void {
-    if (this.route === "stream" && !this.#boxHolds()) { this.#roadOffer = this.#say("guide.s1"); this.#intoBox(this.#roadOffer); }
+    if (this.route !== "stream") return;
+    this.#firstOffered = true;
+    if (!this.#boxHolds()) this.#intoBox("");
+  }
+
+  /**
+   * The tutorial's first question while the box offers it: drawn as its placeholder, never its words, so what the seller types is theirs
+   * alone and no draft keeps it. A quote or a file is a message of the seller's own, and nothing is offered beside one.
+   */
+  get #firstQuestion(): string | undefined {
+    return this.#road === "1.11" && this.#firstOffered && this.#quoteBox.quotes.length === 0 && this.#uploads.cards.length === 0 ? this.#say("guide.s1") : undefined;
   }
 
   /**
@@ -2620,7 +2638,7 @@ export class App {
     this.#stood = stand;
     if (stand === "unseen") {
       if (this.#teaching !== undefined) this.guide(null);
-      if (step === "1.11" && this.#roadOffer !== undefined && this.#draft.value.trim() === this.#roadOffer) { this.#drafted = undefined; this.#draft.value = ""; this.#drawControl(); }
+      if (step === "1.11") { this.#firstOffered = false; this.#drawControl(); }
       return;
     }
     // cx waits at its computer, as the page draws it in every state, never out by
@@ -2827,14 +2845,13 @@ export class App {
   }
 
   /**
-   * 发送 at 1.11 with the first question unchanged: the question drawn as the seller's message and the written answer played, all on this
+   * 发送 at 1.11 with the box empty: the first question drawn as the seller's message and the written answer played, all on this
    * page — nothing goes to pi, no model writes and nothing is charged. The status line and cx say what they say for an answer being
    * written; once it has played, 1.13.
    */
   #playAnswer(): void {
     this.#drafted = undefined;
     this.#draft.value = "";
-    this.#drawControl();
     this.#road = "1.12";
     this.guide(null);
     this.receive({ event: CX_SAYS, data: { key: "road:S1", line: "S1" } });
@@ -3504,9 +3521,9 @@ export class App {
 
   /** Sends what the box holds, or a sample given whole, which leaves the box, its quotes and its files as they are. */
   #send(sample?: string): void {
-    // The tutorial's first question, unchanged, is played; changed, it is the seller's own, sent as any message, and the road goes past it.
+    // The tutorial's first question, offered in an empty box, is played; anything the box holds is the seller's own, sent as any message, and the road goes past it.
+    if (sample === undefined && this.#firstQuestion !== undefined && !this.#boxHolds()) { this.#playAnswer(); return; }
     if (sample === undefined && this.#road === "1.11" && this.#boxHolds()) {
-      if (this.#draft.value.trim() === this.#roadOffer && this.#quoteBox.quotes.length === 0 && this.#uploads.cards.length === 0) { this.#playAnswer(); return; }
       this.#road = "1.11′";
       this.#roadHeld = true;
       this.guide(null);
@@ -4469,7 +4486,6 @@ export class App {
     const after = said === "status.conflict";
     if (after !== (this.#statusText.nextElementSibling === this.#closed)) { if (after) this.#statusText.after(this.#closed); else this.#statusText.before(this.#closed); }
     // The floor and a box not set up keep the person from sending, never from writing: the box takes words and files, and Send stays off.
-    this.#draft.placeholder = this.suggestion() ?? say("composer.placeholder");
     this.#draft.setAttribute("aria-label", say("composer.placeholder"));
     this.#closed.hidden = closed === undefined;
     fill(this.#closed, ...(line === undefined ? [] : this.#linked(line)));
@@ -4565,7 +4581,9 @@ export class App {
     const me = this.#me;
     const open = this.#visit.canOpen;
     const files = this.#uploads;
-    const holds = this.#draft.value.trim() !== "" || this.#quoteBox.quotes.length > 0 || files.cards.length > 0 || this.suggestion() !== undefined;
+    const offered = this.#firstQuestion ?? this.suggestion();
+    this.#draft.placeholder = offered ?? this.#say("composer.placeholder");
+    const holds = this.#draft.value.trim() !== "" || this.#quoteBox.quotes.length > 0 || files.cards.length > 0 || offered !== undefined;
     // Send waits for every file to be whole in the seller's files.
     const sends = open && holds && files.ready;
     // A box holding something it cannot send yet keeps Send, off: Stop is the control only where there is nothing to send.
@@ -4664,7 +4682,6 @@ export class App {
     fill(this.#statusText);
     this.#status.className = "status";
     this.#drawCx();
-    this.#draft.placeholder = this.suggestion() ?? say("composer.placeholder");
     this.#draft.setAttribute("aria-label", say("composer.placeholder"));
     this.#drawModel();
     this.#drawControl();

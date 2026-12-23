@@ -47,12 +47,14 @@ export const marker = (quote: Quote, zone: string = pageZone()): string => {
   return `<quote entry="${named(quote.entry)}" at="${named(quote.at)}"${zone === "" ? "" : ` zone="${named(zone)}"`}>${closed(quote.words)}</quote>`;
 };
 
-/** pi's own editor writes a path this way, quoted where a space or Chinese punctuation would end it (`@"成本 核算.xlsx"`). */
-const CJK = "[\\p{Script_Extensions=Han}\\p{Script_Extensions=Hiragana}\\p{Script_Extensions=Katakana}\\p{Script_Extensions=Hangul}\\p{Script_Extensions=Bopomofo}]";
-const SEPARATES = new RegExp(`(?:\\s|(?=\\p{Punctuation})${CJK}|[，．：；！？（）［］｛｝“”‘’…—])`, "u");
-const FILE_LINE = /^@(?:"(.+)"|(\S+))$/su;
-/** One line naming a file, as pi's own editor writes it. */
-export const fileLine = (name: string): string => (SEPARATES.test(name) || name.startsWith("\"") ? `@"${name}"` : `@${name}`);
+/**
+ * One line naming a file. The name stands as it is, nothing in it escaped, so it is the path cx's tools open; the line's end closes it.
+ * A computer still on pi 1.9.1 drops a leading `@` from it and turns a full-width space (U+3000) into a plain one, so a name with either
+ * needs a later image: there `@book.csv` can read `book.csv` instead when both are there.
+ */
+export const fileLine = (name: string): string => `<file name="${name}"/>`;
+/** The line, and the `@name` or `@"name"` that messages sent before it hold. */
+const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
 
 /**
  * A message as it is sent: one marker per quote, with the zone its card's time was shown in, then the person's words, then a line for
@@ -67,7 +69,7 @@ export function sentWith(quotes: readonly Quote[], words: string, files: readonl
 
 /**
  * A message as it is read back: the quotes its markers carry, in their order; the files it names, read from its last lines, after a
- * blank line, each a single `@name` or `@"name"`; and the person's own words with every marker and those lines taken out. A seller's own
+ * blank line, each a file line (`fileLine`), as it is written now or was before; and the person's own words with every marker and those lines taken out. A seller's own
  * last line of that shape is read as a file.
  */
 export function unquoted(message: string): { readonly quotes: readonly Quote[]; readonly files: readonly string[]; readonly text: string } {
@@ -81,7 +83,7 @@ export function unquoted(message: string): { readonly quotes: readonly Quote[]; 
   });
   const blocks = rest.trimEnd().split(/\n\s*\n/);
   const lines = blocks.at(-1)!.trim().split("\n");
-  const files = lines.every((line) => FILE_LINE.test(line)) ? lines.map((line) => { const [, quoted, bare] = FILE_LINE.exec(line)!; return quoted ?? bare!; }) : [];
+  const files = lines.every((line) => FILE_LINE.test(line)) ? lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged ?? quoted ?? bare!; }) : [];
   if (quotes.length === 0 && files.length === 0) return { quotes, files, text: message };
   return { quotes, files, text: (files.length === 0 ? rest : blocks.slice(0, -1).join("\n\n")).trim() };
 }

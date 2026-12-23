@@ -3,7 +3,7 @@ import { svg } from "./dom.js";
 import type { CxFigure, DrawnMark, DrawnPath, Ink, Shape } from "../shared/drawn-mark.js";
 
 /**
- * A drawn mark as the page draws it (`parts/plugins-page.md`, "The mark"): the 24-unit grid is the tile's middle 60%, as wide as a logo
+ * A drawn mark as the page draws it: the 24-unit grid is the tile's middle 60%, as wide as a logo
  * stands, so the drawing's box is the whole tile, under all of it the ground a package names; then the shape the mark stands on, then the package's paths in its order, each `cut`
  * taking itself out of all drawn before it. The shapes are the platform's, each named by what it is, and name no plugin.
  */

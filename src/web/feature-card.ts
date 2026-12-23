@@ -68,7 +68,8 @@ export function keepersOf(held: Held, plugin: Plugin, leaving: ReadonlySet<strin
 /**
  * The plugins a held bundle dropped that are still installed: what its presses brought that it no longer lists, since a press takes only
  * members. One the seller had before the press, or installed by its own click, is not in what the presses brought. One something
- * staying requires, or another bundle in Yours holds, is left out, as a removal would leave it.
+ * staying requires, or another bundle in Yours holds, is left out, as a removal would leave it. A second tab that read the world before the
+ * first left the page lists them until its next read.
  */
 export function droppedOf(held: Held, bundle: Bundle): readonly Plugin[] {
   const brought = pressOf(held, bundle)?.brought ?? [];

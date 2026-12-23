@@ -8,7 +8,7 @@ import { heldParts, ORG_LIST, type RoadSay } from "./road-words.js";
 import { seatCount, type SeatsPast } from "./seats-step.js";
 import type { Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
-import { WAIT_MS } from "./visit.js";
+import { SOON_MS } from "./visit.js";
 import { createdPath } from "../shared/door.js";
 import { isPublicMailbox } from "../shared/public-mailbox.js";
 import { planMark } from "./plan-marks.js";
@@ -40,7 +40,7 @@ export type CreatePorts = {
 const tick = (): SVGSVGElement => svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, svg("path", { d: "M3.5 8.5l3 3 6-7" }));
 /** A plan's line with the phrase it keeps to one line held so (`heldParts`), as the site's cards draw it. */
 export const held = (said: string): readonly Child[] => { const cut = heldParts(said); return cut === undefined ? [said] : [cut[0], h("span", { class: "nowrap" }, cut[1]), ...(cut[2] === "" ? [] : [cut[2]])]; };
-const later = (): Promise<void> => new Promise((done) => { setTimeout(done, WAIT_MS); });
+const later = (): Promise<void> => new Promise((done) => { setTimeout(done, SOON_MS); });
 
 /**
  * The 组织 card beside Pro on the plans page (`spike/hive-create`): its price a seat's and the seats' bounds, from `/terms`, what an

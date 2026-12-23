@@ -59,7 +59,7 @@ export type WaitingEntry =
    * `person` names whose pi takes it, as a pick's does; one written before a box held a session per person names none.
    */
   | { readonly id: string; readonly op: "thinking"; readonly level: ThinkingLevel; readonly person?: string }
-  /** An old page's press of 保持开机: the box ends it unchanged and writes nothing, since the switch is the platform's (`parts/settings-files.md` §5). */
+  /** An old page's press of 保持开机: the box ends it unchanged and writes nothing, since the switch is the platform's. */
   | { readonly id: string; readonly op: "awake"; readonly on: boolean }
   /**
    * The account's keys or sign-ins changed: the box reads what it reaches again, as its open does, once no run is going, and writes the

@@ -9,7 +9,8 @@ import { amount, around } from "./usage-page.js";
 export type Paid = { readonly what: "plan" | "topUp"; readonly units: number; readonly page: "subscribe" | "top-up" };
 /**
  * A payment the seller made and the ledger is yet to credit, as the browser keeps it for the tab: a way that leaves the page comes back
- * to a page that remembers nothing else. What it brought is the platform's word on its own session, never the newest payment listed.
+ * to a page that remembers nothing else. What it brought is the platform's word on its own session, never the newest payment listed. A
+ * person who edits what the browser keeps misleads their own screen alone.
  */
 type Held = Paid & {
   readonly session: string; readonly how: "asked" | "paid" | "credited"; readonly amount?: number; readonly owed?: number;
@@ -105,7 +106,8 @@ export class Paying {
   /**
    * Reads the payment's answer at an opening: the platform's word on the session — paid or not, and once the ledger holds this payment's
    * own credit, what it brought, with the account's money as that same read of the ledger has it, handed to `money`. Once credited, the
-   * answer stands however often it is read, until the next opening (`opened`).
+   * answer stands however often it is read, until the next opening (`opened`). Kept as it is: a checkout that turns paid between two
+   * returns, with reads out, can say not completed until the window opens again; nothing is lost or charged twice.
    */
   async settle(backend: Pick<Backend, "returned">, money?: (money: AccountMoney, n: number) => void): Promise<Paid["page"] | undefined> {
     this.#restore();

@@ -45,6 +45,8 @@ export type VisitPorts = {
 
 /** How often a page asks again while it waits on the platform: unreachable, or the person's computer still being set up. */
 export const WAIT_MS = 10_000;
+/** How often a page asks again right after a payment or a sign-in, for what the platform has within seconds. */
+export const SOON_MS = 1_000;
 /** How often a page reads the account while it says closing: 已关机 follows Fly's read of the Machine stopped within this. */
 export const CLOSING_WAIT_MS = 3_000;
 /** How often a page under the balance floor reads the account again, to see credit arrive. */
@@ -115,10 +117,15 @@ const unknownStop = (error: unknown): boolean => error instanceof Refused && err
 const BETWEEN_STATES: readonly string[] = ["lease_held", "machine_busy", "box_closing"];
 const failedOpen: Opened = { kind: "failed", step: "box", status: undefined, reason: undefined };
 type Timer = "look" | "connect" | "turn" | "start";
-/** One start, from the press or the message that began it to life, a refusal, sleep or its deadline: whatever waits on it is let go at its end. */
-type Start = { readonly ended: Promise<"ended">; readonly end: () => void };
+/**
+ * One start, from the press or the message that began it to life, a refusal, sleep or its deadline: whatever waits on it is let go at
+ * its end, told whether the box came up. `seen` once the account has said it under way; `on` is called when it says on.
+ */
+type Start = { readonly ended: Promise<boolean>; readonly end: (up: boolean) => void; seen: boolean; on: () => void };
 /** An open that ran out of `OPEN_BOUND_MS`: the box was not heard alive in it. */
 const unheard: Extract<Opened, { kind: "failed" }> = { kind: "failed", step: "box", status: 504, reason: "no_life" };
+/** A start the account said was under way and then said was off, with no switch-off between. */
+const notStarted: Extract<Opened, { kind: "failed" }> = { ...unheard, reason: "off" };
 
 /**
  * One visit's life with the person's computer, free of the page it is drawn on. The page opens on what the store holds and nothing else:
@@ -292,8 +299,12 @@ export class Visit {
     return me?.kind === "signed_in" && takesMessages(me.box, me.balance);
   }
 
-  /** What the page draws of the computer: the seller's press until the account's next answer names it, else that answer. */
+  /**
+   * What the page draws of the computer: the seller's press until the account's next answer names it, else that answer. A start goes on
+   * undrawn while the account cannot be read, which is said in its place, and one past its bound is drawn failed until the account says on.
+   */
   get computer(): Computer {
+    if ((this.#start !== undefined && this.unreachable) || (this.machine === "starting" && this.blocked === unheard)) return "off";
     if (this.#press !== undefined) return "starting";
     return this.machine ?? "unknown";
   }
@@ -322,9 +333,9 @@ export class Visit {
     if (!joins) this.#pressedAt ??= this.ports.now();
   }
 
-  /** A start that is no longer drawn lets its time go with it. */
+  /** A start that is over and no longer drawn lets its time go with it. */
   #startOver(): void {
-    if (this.computer !== "starting") this.#pressedAt = undefined;
+    if (this.#start === undefined && this.computer !== "starting") this.#pressedAt = undefined;
   }
 
   /** An account read about to be asked: its number orders its answer against the others. */
@@ -336,6 +347,7 @@ export class Visit {
    */
   heardAccount(me: Me | undefined, at: number, draw = true): void {
     const machine = me?.kind === "signed_in" ? me.machine : undefined;
+    if (me !== undefined) this.unreachable = false;
     if (machine !== undefined) this.#named(machine, at, draw);
   }
 
@@ -346,9 +358,19 @@ export class Visit {
     const was = this.machine;
     this.machine = machine;
     const press = this.#press;
-    // An answer asked before the press is older than it: it is what the computer was, and moves nothing the press began.
-    const after = press === undefined || at > press.at;
+    // The page's own open, until it is answered open: what the account says of the computer settles it, whatever became of the request.
+    const own = this.#opening !== undefined && this.link !== "opened" ? this.#start : undefined;
+    // An answer asked before the press is older than it, and so is an off from before the platform saw the open: it is what the
+    // computer was, and moves nothing the press began.
+    const after = press === undefined || (at > press.at && !(machine === "off" && own?.seen === false));
     if (after) this.#press = undefined;
+    if (own !== undefined && after) {
+      if (machine === "starting") own.seen = true;
+      else if (machine === "on") own.on();
+      // Switched off from elsewhere is no failure: it is drawn, and nothing is said.
+      else if (own.seen && machine === "closing") this.#endStart();
+      else if (own.seen && machine === "off") { this.#notOpened(notStarted, "asleep"); return; }
+    }
     this.#startOver();
     // What a press came to is moot once the computer is named so: a refused open once it is on or closing, a failed close once it is
     // closing or off. A start read meanwhile may be the refused open's own, asked before its answer.
@@ -431,6 +453,8 @@ export class Visit {
     // while the page draws one, whatever this answer, read before a later one was kept, listed. While cx works the account is read too:
     // each call of a turn is charged as it ends, and the balance beside the chat follows.
     if ((this.#heldIds.size > 0 || working(this.stream)) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());
+    // A start is followed by the account's word, and one past its bound until that word is on or off.
+    if ((this.#start !== undefined || (this.blocked === unheard && signedIn?.machine !== "off")) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain(false));
     const resend = this.#resend;
     this.#resend = undefined;
     if (resend !== undefined) { if (ready) void this.send(resend); else this.ports.giveBack([resend]); }
@@ -1131,7 +1155,8 @@ export class Visit {
 
   /**
    * The store's record read to its end after an off: a message pi held then with no record of pi's was never read, and goes back once,
-   * unless the queue of a pi attached since holds it.
+   * unless the queue of a pi attached since holds it. Until that end the page's copy is the only one: a page reloaded before it loses the
+   * message.
    */
   #offGone(listed: ReadonlySet<string> = new Set()): void {
     const keys = this.#offRead;
@@ -1157,8 +1182,8 @@ export class Visit {
 
   /**
    * One open at a time, whoever asked for it. A box between states is a start that goes on: it is asked again for as long as the
-   * platform answers so. A session another ask is still opening is an open: the box answered, and pi's life says it is up. Every other answer ends the start. No answer at all is the platform out of reach: the box stays
-   * as it was last heard, and the account is read until the platform answers again. An open refused for the balance has the account
+   * platform answers so. A session another ask is still opening is an open: the box answered, and pi's life says it is up. Every other answer ends the start. A request that was lost
+   * says nothing of the computer: the start goes on, and the account says what it came to (`#named`). An open refused for the balance has the account
    * read too, which then says the balance is under the floor. Only a box known asleep is drawn a start at once: one not read yet, or
    * last heard on and not heard since the page was shown, is drawn a start only once something says it was not on — an open for a box
    * already on answers at once, and nothing says it is switching on.
@@ -1172,9 +1197,12 @@ export class Visit {
     this.ports.changed("all");
     const start = this.#beginStart();
     for (let attempt = 0; ; attempt++) {
-      const opened = await Promise.race([this.ports.backend.open(() => this.#queue[0]?.message).catch(() => failedOpen), start.ended]);
+      const on = new Promise<"on">((done) => { start.on = () => done("on"); });
+      const opened = await Promise.race([this.ports.backend.open(() => this.#queue[0]?.message).catch(() => failedOpen), start.ended, on]);
       // Past the start's end, what this attempt answers is no longer the page's.
-      if (opened === "ended" || this.#start !== start) return false;
+      if (typeof opened === "boolean" || this.#start !== start) return start.ended;
+      // On with the request still unanswered: asked again, which a computer on answers at once.
+      if (opened === "on") continue;
       // A session still opening is a box that answered: pi is up when its life is heard, as after any open.
       if (opened.kind === "open" || opened.kind === "opening") {
         this.#found++;
@@ -1184,18 +1212,26 @@ export class Visit {
           this.link = "opened";
           this.connect();
           await this.#lifeHeard();
-        } else this.#endStart();
+        } else this.#endStart(true);
         // A box last heard on, opened again and heard, is heard as one that came up: it may be another start of it.
         if (was === "awake" && this.#usable) this.ports.heard();
         return true;
       }
-      // A status with no word was not the platform's answer: something between the page and it cut the request, and the open may still
-      // be on its way, so it is asked again as one under way is, and the ask joins it. A status that never clears asks on, as no answer does.
-      const cut = opened.kind === "failed" && opened.status !== undefined && opened.reason === undefined;
+      // No answer, a status with no word, or the platform's word that it lost the box's reply: the open may still be on its way. It is
+      // asked again, and the ask joins it, but not while the account says it is under way or cannot be read. A 401 is lost too: the
+      // platform checks a request as it arrives, so one held for minutes and answered so is a second arrival of it, its token out of
+      // date by then. Whether the person is signed out is the account's to say, read at once with a new token.
+      const lost = opened.kind === "failed" && (opened.status === 401 || opened.reason === "box_unreachable" || (opened.reason === undefined && (opened.status !== undefined || !this.#heardRunning)));
       // A running turn's stream says the box is up: while one is heard, what the open answers is the card's alone.
-      if (cut || ((opened.kind === "refused" || opened.kind === "failed") && BETWEEN_STATES.includes(opened.reason ?? ""))) {
+      if (lost || BETWEEN_STATES.includes(opened.reason ?? "")) {
+        if (lost) this.#lookAgain(false); else start.seen = false;
         if (!this.#heardRunning) this.#starting();
-        if (await Promise.race([this.#pause(OPEN_RETRIES[Math.min(attempt, OPEN_RETRIES.length - 1)]!), start.ended]) === "ended" || this.#start !== start) return false;
+        do {
+          const woke = await Promise.race([this.#pause(OPEN_RETRIES[Math.min(attempt, OPEN_RETRIES.length - 1)]!), start.ended, on]);
+          if (this.#start !== start) return start.ended;
+          if (woke === "on") break;
+          if (lost && this.me?.kind === "signed_out") { this.#notOpened(opened, was); return false; }
+        } while (lost && (this.unreachable || this.machine === "starting"));
         continue;
       }
       if (this.#heardRunning) { this.#endStart(); return false; }
@@ -1210,10 +1246,12 @@ export class Visit {
    */
   #beginStart(): Start {
     if (this.#start !== undefined) return this.#start;
-    let end!: () => void;
-    const ended = new Promise<"ended">((done) => { end = () => done("ended"); });
-    const start: Start = { ended, end };
+    let end!: (up: boolean) => void;
+    const ended = new Promise<boolean>((done) => { end = done; });
+    const start: Start = { ended, end, seen: false, on: () => undefined };
     this.#start = start;
+    this.unreachable = false;
+    if (!this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain(false));
     // A start the page asks of a computer the account says is on draws nothing: it is drawn on until the account says otherwise. One
     // asked under a switch-off waits behind it, drawn closing, and is drawn starting from the account's answer once the close is done.
     if (this.machine !== "on" && this.computer !== "closing") { this.#pressed(); this.ports.changed("all"); }
@@ -1222,11 +1260,12 @@ export class Visit {
   }
 
   /** The start under way is over, by life, a refusal, sleep or its deadline: its deadline cannot end a later one, and its waits are let go. */
-  #endStart(): void {
+  #endStart(up = false): void {
     this.#cancel("start");
     const start = this.#start;
     this.#start = undefined;
-    start?.end();
+    this.#startOver();
+    start?.end(up);
   }
 
   /**
@@ -1285,7 +1324,7 @@ export class Visit {
     const lived = this.stream.epoch;
     if (event.event === "life") {
       this.#found++;
-      this.#endStart();
+      this.#endStart(true);
       this.link = "awake";
       // The box's life says nothing of what the computer is: the account is read, and its answer draws it.
       this.#lookAgain(false);

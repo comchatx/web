@@ -5,17 +5,20 @@ import { afterEach, expect, it } from "vitest";
 import type { PayAnswer, PayForm } from "./backend.js";
 import { h } from "./dom.js";
 import { cardForm, type FormAsk, type FormPlace } from "./pay-step.js";
+import { writer } from "./settings-words.js";
 import { text, type Language } from "./strings.js";
+import { dollars } from "../shared/money.js";
+import { UNITS_PER_DOLLAR } from "../shared/unit.js";
 
 const flush = async (): Promise<void> => { for (let n = 0; n < 40; n += 1) await Promise.resolve(); await new Promise((done) => { setImmediate(done); }); };
 afterEach(() => { document.body.replaceChildren(); });
 
-/** The provider's form, its fields one node it mounts, and a confirm the test answers. */
+/** The provider's form, its total in the provider's own writing, its fields one node it mounts, and a confirm the test answers. */
 function provider(): { readonly form: PayForm; readonly fields: HTMLElement; readonly answer: (got: PayAnswer) => void } {
   const fields = h("p", { class: "provider-fields" }, "fields");
   let answer: (got: PayAnswer) => void = () => undefined;
   const form: PayForm = {
-    total: { text: "$20.00", minor: 2000 },
+    total: { text: "US$20.00", minor: 2000 },
     mount: async (box) => { box.replaceChildren(fields); },
     pay: () => new Promise<PayAnswer>((done) => { answer = done; }),
   };
@@ -26,7 +29,7 @@ async function open(place: (say: (key: Parameters<typeof text>[1]) => string) =>
   const at = provider();
   const done: string[] = [];
   const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(language, key, values);
-  const holder = cardForm(place(say), say, async () => at.form, { secret: Promise.resolve("s"), pays: true, amount: "$20.00", done: (got) => { done.push(got); }, ...ask });
+  const holder = cardForm(place(say), say, async () => at.form, { secret: Promise.resolve("s"), pays: true, amount: { units: 20_000_000, money: writer({ language, say, money: dollars(UNITS_PER_DOLLAR), year: 2026 }).money }, done: (got) => { done.push(got); }, ...ask });
   await flush();
   const yes = holder.querySelector<HTMLButtonElement>("[data-key='card-yes']") ?? document.querySelector<HTMLButtonElement>("[data-key='card-yes']")!;
   return { ...at, holder, yes, done };
@@ -54,6 +57,20 @@ it("covers a step while its payment is processed with the ring and 正在处理�
     at.answer({ state: "paid" });
     await flush();
     expect([step.isConnected, at.done]).toEqual([false, ["paid"]]);
+    document.body.replaceChildren();
+  }
+});
+
+it("writes the paying button's amount one way before the provider's form is read and after, in both languages, never in the provider's writing", async () => {
+  for (const [language, words] of [["zh", "支付 $20.00"], ["en", "Pay $20.00"]] as const) {
+    const home = h("div", {});
+    document.body.append(home);
+    let give: (secret: string) => void = () => undefined;
+    const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { secret: new Promise((done) => { give = done; }) }, language);
+    const before = at.yes.textContent;
+    give("s");
+    await flush();
+    expect([before, at.yes.disabled, at.yes.textContent]).toEqual([words, false, words]);
     document.body.replaceChildren();
   }
 });
@@ -157,7 +174,7 @@ it("keeps the fields' shape in the box until the provider says its fields are re
   document.body.append(home);
   let ready: () => void = () => undefined;
   const fields = h("p", { class: "provider-fields" }, "fields");
-  const form: PayForm = { total: { text: "$20.00", minor: 2000 }, mount: (box) => new Promise<void>((done) => { box.replaceChildren(fields); ready = done; }), pay: async () => ({ state: "paid" }) };
+  const form: PayForm = { total: { text: "US$20.00", minor: 2000 }, mount: (box) => new Promise<void>((done) => { box.replaceChildren(fields); ready = done; }), pay: async () => ({ state: "paid" }) };
   const say = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text("zh", key, values);
   const holder = cardForm({ kind: "card", host: home, pressing: () => undefined }, say, async () => form, { secret: Promise.resolve("s"), pays: true, done: () => undefined });
   await flush();

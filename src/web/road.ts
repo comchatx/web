@@ -13,7 +13,7 @@ import { ANY_LIST, PRO_LIST, roadSay, type RoadSay } from "./road-words.js";
 import { writer } from "./settings-words.js";
 import { SITE_PAGES } from "./site-pages.js";
 import { text } from "./strings.js";
-import { WAIT_MS } from "./visit.js";
+import { SOON_MS, WAIT_MS } from "./visit.js";
 import type { PlatformBackend } from "./platform-backend.js";
 import { LINE_MAX, SHOPS, WANTS, type SurveyAnswers } from "../shared/survey.js";
 import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
@@ -102,11 +102,11 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0):
   // Come back to an organisation made before, as anyone but its admin, or with its seats unread: its chat page.
   if (ports.created !== undefined && ports.created.seats === undefined) { ports.go("/"); return; }
   // Paid, and the switch into the organisation not yet read: the page waits and reads again, and never offers the plans to pay a second time.
-  // Past three reads, the card says the payment is not confirmed yet, as a payment come back unread does, and keeps reading.
+  // Past half a minute, the card says the payment is not confirmed yet, as a payment come back unread does, and keeps reading.
   if (ports.created !== undefined) {
     if (waited < UNREAD_AFTER) waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
     else payUnread(root, ports.language, say);
-    await later();
+    await later(SOON_MS);
     return openRoad(root, ports, waited + 1);
   }
   drawn();
@@ -122,7 +122,7 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0):
   let back = me.terms === true ? await paying.settle(ports.backend) : undefined;
   while (paying.unread && money?.state !== "member" && !paying.paid) {
     payUnread(root, ports.language, say);
-    await later();
+    await later(SOON_MS);
     back = await paying.settle(ports.backend);
   }
   const step = me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid ? "name" : back === "subscribe" ? "pay" : "fork";
@@ -143,8 +143,8 @@ const seatsOf = (made: NonNullable<RoadPorts["created"]>, me: SignedIn): { reado
   return thisPeriod === undefined || inUse === undefined ? undefined : { held: thisPeriod, left: thisPeriod - inUse };
 };
 
-/** The reads of a paid organisation's account before its card says the payment is not confirmed yet. */
-const UNREAD_AFTER = 3;
+/** The reads of a paid organisation's account, `SOON_MS` apart, before its card says the payment is not confirmed yet: half a minute. */
+const UNREAD_AFTER = 30;
 /** A payment paid and not confirmed: the card says so, and not to pay again, while the page reads again. */
 function payUnread(root: HTMLElement, language: DoorLanguage, say: RoadSay): void {
   const once = say("road.payOnce");
@@ -153,6 +153,8 @@ function payUnread(root: HTMLElement, language: DoorLanguage, say: RoadSay): voi
     doing(say("status.reconnecting"))]);
 }
 
+/** A title that ends in an organisation's name may turn before it: tied to the word before, the two are too wide for a phone's line, and the name would break inside a word. */
+const titleOf = (said: string): string => said.replace(/\u00a0/g, " ");
 const spinner = (): HTMLElement => h("span", { class: "cl-spinner", "aria-hidden": "true" });
 const doing = (said: string): HTMLElement => h("p", { class: "road-doing" }, spinner(), h("span", {}, said));
 
@@ -165,9 +167,9 @@ function waitCard(root: HTMLElement, inside: readonly Child[]): void {
       h("div", { class: "road-column door-column" }, h("div", { class: "cl-cardBox road-card road-waits" }, h("div", { class: "cl-card" }, ...inside))))));
 }
 
-/** The chat page's way of asking again: after its wait, whether or not anyone looks at the page. */
-function later(): Promise<void> {
-  return new Promise((done) => { setTimeout(done, WAIT_MS); });
+/** The chat page's way of asking again: after its wait, whether or not anyone looks at the page; right after a payment or a sign-in, sooner. */
+function later(wait = WAIT_MS): Promise<void> {
+  return new Promise((done) => { setTimeout(done, wait); });
 }
 
 type Step = "terms" | "invited" | "fork" | "pay" | "name" | "plans" | "created";
@@ -388,7 +390,7 @@ class Road {
     }
     const org = invitation.organization.name;
     const top = h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...org][0] ?? ""),
-      h("div", {}, h("h1", { class: "cl-headerTitle" }, say("invite.title", { org })), invitation.inviter !== undefined && h("p", { class: "road-by" }, say("invite.by", { who: invitation.inviter }))));
+      h("div", {}, h("h1", { class: "cl-headerTitle" }, titleOf(say("invite.title", { org }))), invitation.inviter !== undefined && h("p", { class: "road-by" }, say("invite.by", { who: invitation.inviter }))));
     if (state === "full") {
       this.#page([this.#cardBox(top, h("p", { class: "road-words" }, say("invite.full", { org, inviter: invitation.inviter ?? "" })),
         h("button", { type: "button", class: "road-second", onclick: own }, say("invite.own")))], { card: true, foot: true });
@@ -441,7 +443,7 @@ class Road {
     if (held !== undefined && first === undefined && terms !== undefined) { this.#create.start(terms.seats); return; }
     if (first !== undefined && await this.ports.backend.use(first.id, createdPath(undefined, false, first.id)).then(() => true, () => false)) return;
     waitCard(this.root, [h("p", { class: "road-say", role: "status" }, this.#say("status.unreachable")), doing(this.#say("status.reconnecting"))]);
-    await later();
+    await later(SOON_MS);
     return openRoad(this.root, this.ports);
   }
 
@@ -471,7 +473,7 @@ class Road {
     const skip: HTMLButtonElement = h("button", { type: "button", class: "road-link", "data-key": "skip", onclick: toChat }, say("fork.notNow"));
     this.#page([this.#cardBox(
       price !== undefined && made.seats !== undefined && h("p", { class: "road-paid", role: "status" }, say("pay.org.paid", { amount: this.#write.money(made.seats * price) })),
-      h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...name][0] ?? ""), h("h1", { class: "cl-headerTitle" }, say("created.title", { org: name }))),
+      h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...name][0] ?? ""), h("h1", { class: "cl-headerTitle" }, titleOf(say("created.title", { org: name })))),
       h("p", { class: "road-words" }, say("created.later")),
       host, failed,
       h("p", { class: "road-fine" }, made.work ? say("created.ownElsewhere") : say("created.ownStays", { org: name })))], { card: true });

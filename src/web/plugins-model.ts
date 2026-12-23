@@ -795,7 +795,8 @@ export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = 
   const order: Plugin[] = [];
   const needsOf = (from: Plugin): readonly Plugin[] => from.builds.flatMap((link) => { const one = link.need === "required" ? pluginById(held, link.on) : undefined; return one === undefined || !has(one) ? [] : [one]; });
   // The account as the removal leaves it: what goes no longer installed and, on a bundle's own Remove, that bundle's presses gone with it.
-  // What still holds a row is asked of it by the page's own rules.
+  // What still holds a row is asked of it by the page's own rules. Its kept failed installs stay as they stood, so a bundle whose first press
+  // failed on a plugin since installed by itself holds no row here.
   const after = (): Held => {
     const packs = new Set([...gone.values()].map((plugin) => packageOf(held, plugin)));
     const pressed = isBundle(item) ? held.pressed?.filter((one) => one.bundle !== item.id) : held.pressed;

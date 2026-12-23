@@ -3,6 +3,7 @@ import { cardMark, cardNumber } from "./card-marks.js";
 import { h, svg, type Child } from "./dom.js";
 import { dialog, tip } from "./forms.js";
 import type { Say } from "./stream-view.js";
+import { UNITS_PER_DOLLAR } from "../shared/unit.js";
 import { ringed, skeleton } from "./waiting.js";
 
 /** The ×, in a 16-unit box. */
@@ -133,15 +134,21 @@ export function processing(page: HTMLElement, say: Say): () => void {
 const fieldsShape = (word: string): HTMLElement => h("div", { class: "f-sk sw-card-shape", "aria-busy": "true" }, h("span", { class: "unseen", role: "status" }, word),
   ...["is-label", "is-field", "is-label", "is-field"].map((cls) => h("i", { class: cls, "aria-hidden": "true" })));
 
+/** A session's total in the platform's units: the provider counts it in cents. */
+export const unitsOf = (total: PayForm["total"]): number => total.minor * (UNITS_PER_DOLLAR / 100);
+
 export type FormAsk = {
   /** The session's secret, asked of the platform as the form opens. */
   readonly secret: Promise<string>;
   /** A card the account keeps, offered first where a payment can be made with it. */
   readonly saved?: SavedCard; readonly savedName?: string;
-  /** Whether the form pays: its button prints the session's total; otherwise it saves a card. */
+  /** Whether the form pays: its button writes the session's total; otherwise it saves a card. */
   readonly pays: boolean;
-  /** What the page asked to pay, which the button prints until the provider's own total is read. */
-  readonly amount?: string;
+  /**
+   * What the page asked to pay, in units, which the button writes until the provider's own total is read; `money` writes both, so the
+   * amount reads the same before and after: the provider's writing of its total (`US$10.00`) is drawn nowhere.
+   */
+  readonly amount?: { readonly units: number; readonly money: (units: number) => string };
   /** Called before the provider is asked to confirm, with the session's secret: a way that leaves the page answers on coming back. */
   readonly asking?: (secret: string) => void;
   /** The provider's answer: paid; a card saved; a payment it has not confirmed yet, `checking`; or the form left open. */
@@ -210,7 +217,8 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     if (tick !== undefined) tick.disabled = pressed;
     // The button is at rest while the form opens. A press that saves a card says it is being processed; one that pays stands under the
     // cover that says it.
-    yes.textContent = pressed && !ask.pays ? say("sw.cardWait") : !ask.pays ? say("sw.cardSave") : ask.payWord ?? say("sw.cardPay", { amount: form?.total.text ?? ask.amount ?? "" });
+    const amount = ask.amount === undefined ? "" : ask.amount.money(form === undefined ? ask.amount.units : unitsOf(form.total));
+    yes.textContent = pressed && !ask.pays ? say("sw.cardWait") : !ask.pays ? say("sw.cardSave") : ask.payWord ?? say("sw.cardPay", { amount });
     if (focus !== undefined) body.querySelector<HTMLElement>(`[data-key='${focus}']`)?.focus();
   };
   const submit = async (): Promise<void> => {

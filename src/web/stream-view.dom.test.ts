@@ -500,43 +500,88 @@ describe("an answer a package said became a card", () => {
     view.element.remove();
   });
 
-  it("keeps the height the words gave up as room below, so nothing above moves, lights the row for a moment, and gives the room to the next message", () => {
-    vi.useFakeTimers();
+  /**
+   * The page in a view 600 high, measured as a browser lays it: 1,000 of conversation, then the answer, `words` high until it is its card's
+   * row of 40, then the room; a measure taken while the page is too short for the view's place moves the view up, as a browser's layout does. The answer is watched being written, the reader at the foot; `fold` makes it its card's row.
+   */
+  const watched = (words: number) => {
     let title = "Price held";
     const { view } = page(() => ({ title, state: "toRead" }));
-    // The page watches the answer written: its draft, then its record in the draft's place.
+    const scroller = h("div", {});
+    document.body.append(scroller);
+    scroller.append(view.element);
+    const room = (): HTMLElement => view.element.querySelector<HTMLElement>(".stream-room")!;
+    const height = (): number => (view.element.querySelector(".answer-card") !== null ? 40 : words);
+    let top = 0;
+    const full = (): number => 1000 + height() + (parseFloat(room()?.style.height ?? "") || 0);
+    Object.defineProperties(scroller, { clientHeight: { get: () => 600 }, scrollHeight: { get: full }, scrollTop: { get: () => top, set: (to: number) => { top = Math.max(0, Math.min(to, full() - 600)); } } });
+    const measured = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect { scroller.scrollTop = top; return this.querySelector(".answer-card") !== null ? new DOMRect(0, 0, 800, 40) : measured.call(this); };
+    const folded = (...more: StreamEvent[]): StreamState => state(...run, label(5, "a4", "card:inbox/price.md"), ...more);
+    view.toLatest();
     view.update(reduce(state(...run.slice(0, 3)), { event: "delta", data: { body: { form: "message_delta", event: "text_delta", delta: "The price" } } }));
     view.update(state(...run));
-    const answered = last(view);
-    answered.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 800, 300);
-    const measured = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect { return this.querySelector(".answer-card") !== null ? new DOMRect(0, 0, 800, 40) : measured.call(this); };
-    try {
-      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
-      const room = view.element.querySelector<HTMLElement>(".stream-room")!;
-      const lit = (): readonly boolean[] => [last(view).classList.contains("revealed"), last(view).querySelector(".answer-card")!.classList.contains("revealed")];
-      expect([room.style.height, room.hidden, lit(), room === view.element.lastElementChild]).toEqual(["260px", false, [false, true], true]);
-      // Drawn again within the moment, as the board answers, the row keeps its light; after it, none.
-      vi.advanceTimersByTime(800);
-      const before = last(view).querySelector(".answer-card");
-      title = "Price held, seen";
-      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
-      expect([last(view).querySelector(".answer-card") === before, lit()]).toEqual([false, [false, true]]);
-      vi.advanceTimersByTime(800);
-      expect(lit()).toEqual([false, false]);
-      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
-      expect(room.style.height).toBe("260px");
-      // A message arriving from elsewhere takes the room back as much as one sent here.
-      view.update(state(...run, label(5, "a4", "card:inbox/price.md"), entry(7, { form: "message", role: "user", content: "From the other window", timestamp: 7 })));
-      expect(room.style.height).toBe("0px");
-      view.update(state(...run, label(5, "a4", "card:inbox/price.md")));
-      view.update(sent(state(...run, label(5, "a4", "card:inbox/price.md")), "Next question"));
-      expect([room.style.height, room.hidden]).toEqual(["0px", true]);
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = measured;
-      vi.useRealTimers();
-      view.element.remove();
+    last(view).getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 800, words);
+    return {
+      view, scroller, room, folded, retitle: (to: string) => { title = to; },
+      /** Where the answer's top and foot stand in the view. */
+      row: (): readonly [number, number] => [1000 - top, 1000 - top + height()],
+      done: () => { HTMLElement.prototype.getBoundingClientRect = measured; scroller.remove(); },
+    };
+  };
+
+  it("brings the row to the foot of a view that follows the newest line, with no room under it, however long the words were, and lights it for a moment", () => {
+    vi.useFakeTimers();
+    for (const words of [100, 900]) {
+      const at = watched(words);
+      try {
+        expect([words, at.row()[1]]).toEqual([words, 600]);
+        at.view.update(at.folded());
+        const lit = (): readonly boolean[] => [last(at.view).classList.contains("revealed"), last(at.view).querySelector(".answer-card")!.classList.contains("revealed")];
+        expect([words, at.row(), at.room().hidden, lit()]).toEqual([words, [560, 600], true, [false, true]]);
+        // Drawn again within the moment, as the board answers, the row keeps its light; after it, none.
+        vi.advanceTimersByTime(800);
+        const before = last(at.view).querySelector(".answer-card");
+        at.retitle("Price held, seen");
+        at.view.update(at.folded());
+        expect([last(at.view).querySelector(".answer-card") === before, lit()]).toEqual([false, [false, true]]);
+        vi.advanceTimersByTime(800);
+        expect(lit()).toEqual([false, false]);
+      } finally { at.done(); }
     }
+    vi.useRealTimers();
+  });
+
+  it("keeps the height the words gave up as room below for a reader who scrolled up above them, so nothing they read moves, until they follow again or the next message", () => {
+    const away = () => {
+      const at = watched(900);
+      at.scroller.scrollTop = 300;
+      at.view.scrolled();
+      at.view.update(at.folded());
+      expect([at.scroller.scrollTop, at.room().style.height, at.room() === at.view.element.lastElementChild]).toEqual([300, "860px", true]);
+      at.view.update(at.folded());
+      expect([at.scroller.scrollTop, at.room().style.height]).toEqual([300, "860px"]);
+      return at;
+    };
+    const ways: Readonly<Record<string, (at: ReturnType<typeof watched>) => void>> = {
+      "back at the foot": (at) => { at.scroller.scrollTop = at.scroller.scrollHeight; at.view.scrolled(); at.view.update(at.folded()); },
+      "a message from elsewhere": (at) => { at.view.update(at.folded(entry(7, { form: "message", role: "user", content: "From the other window", timestamp: 7 }))); },
+      "a message sent here": (at) => { at.view.update(sent(at.folded(), "Next question")); },
+    };
+    for (const [way, take] of Object.entries(ways)) {
+      const at = away();
+      try { take(at); expect([way, at.room().hidden]).toEqual([way, true]); } finally { at.done(); }
+    }
+  });
+
+  it("leaves a reader who scrolled up within the words that go with the row in view, not the room", () => {
+    const at = watched(900);
+    try {
+      at.scroller.scrollTop = 1100;
+      at.view.scrolled();
+      at.view.update(at.folded());
+      expect(at.row()).toEqual([560, 600]);
+    } finally { at.done(); }
   });
 
   it("is reached where its words were: a landing on it, from History's search or a quote of its words, lights the row; the line beside cx's desk leads to the row and gives it the keyboard", () => {

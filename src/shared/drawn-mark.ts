@@ -1,5 +1,5 @@
 /**
- * A plugin's mark as drawing (`parts/plugins-page.md`, "The mark"): paths on a 24-unit grid, the middle 60% of the tile, each in an ink
+ * A plugin's mark as drawing: paths on a 24-unit grid, the middle 60% of the tile, each in an ink
  * from a closed list, on the tile's own ground or one colour the package names, alone or on one of the platform's four shapes. The page
  * builds the SVG from these values element by element, so nothing a package writes reaches it as markup, a style or an address.
  */

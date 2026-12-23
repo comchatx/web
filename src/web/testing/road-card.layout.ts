@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type AccountMoney, type Me, type PayAnswer } from "../backend.js";
 import { dollars } from "../../shared/money.js";
-import { openRoad, type RoadBackend } from "../road.js";
+import { openRoad, type RoadBackend, type RoadPorts } from "../road.js";
 import { browser } from "./browser.js";
 import { TERMS } from "../canned-money.js";
 
@@ -32,10 +32,13 @@ async function drawn(terms: boolean, walk: (root: HTMLElement) => Promise<void>,
     payForm: async () => ({ total: { text: "$10.00", minor: 1_000 }, mount: async () => undefined, pay }),
     spaces: async () => spaces, terms: async () => TERMS, cards: async () => [],
   } as unknown as RoadBackend;
+  return drawnBy(backend, walk);
+}
+async function drawnBy(backend: RoadBackend, walk: (root: HTMLElement) => Promise<void>, more: Partial<RoadPorts> = {}): Promise<string> {
   const root = document.createElement("div");
   root.id = "road";
   document.body.append(root);
-  await openRoad(root, { backend, language: "zh", year: 2026, go: vi.fn(), skip: vi.fn(), cx: () => document.createElementNS("http://www.w3.org/2000/svg", "svg"), storage: sessionStorage });
+  await openRoad(root, { backend, language: "zh", year: 2026, go: vi.fn(), skip: vi.fn(), cx: () => document.createElementNS("http://www.w3.org/2000/svg", "svg"), storage: sessionStorage, ...more });
   await walk(root);
   const html = root.outerHTML;
   root.remove();
@@ -237,4 +240,33 @@ it("lays the plans page's two cards in two columns, centred in the page, at 740 
     expect([read.cards, read.columns], String(width)).toEqual([2, width >= 1024 ? 2 : 1]);
     expect(Math.abs(read.left - read.right), `${width}: left ${read.left}, right ${read.right}`).toBeLessThanOrEqual(1);
   }
+});
+
+it("breaks no title of the road's cards inside a word at 320, Chinese or Latin: the organisation just made, an invitation to one, and a link gone", async () => {
+  const org = { id: "org_1", name: "Harbor Trading", role: "admin" as const };
+  const read = async (one: Record<string, unknown>, more: Partial<RoadPorts> = {}): Promise<string> => drawnBy({
+    me: async () => ({ ...me(true), ...one }), accountMoney: async () => money, spaces: async () => undefined, terms: async () => TERMS, features: { checkout: true },
+  } as unknown as RoadBackend, settled, more);
+  const cards = {
+    created: [await read({ organization: { ...org, seats: { most: 20 } } }, { created: { seats: 2, work: false } }), "邀请成员加入 Harbor Trading"],
+    invited: [await read({ invited: [{ id: "i1", organization: { id: "org_1", name: org.name }, inviter: "Ada" }] }), "邀请你加入 Harbor Trading"],
+    gone: [await read({ invitationLink: "gone" }), undefined],
+  } as const;
+  const seen: unknown[] = [];
+  for (const [name, [markup, title]] of Object.entries(cards)) {
+    const got = await laid<{ readonly title: string; readonly broken: readonly string[]; readonly wide: boolean }>(markup, `title-${name}`, `(() => {
+      const h1 = document.querySelector("h1.cl-headerTitle"), words = h1.firstChild, broken = [];
+      const top = (at) => { const range = document.createRange(); range.setStart(words, at); range.setEnd(words, at + 1); return Math.round(range.getBoundingClientRect().top); };
+      const seen = [...words.data].map((one, at) => [one, at]).filter(([one]) => one !== "\\u2060");
+      for (let n = 1; n < seen.length; n += 1) {
+        const pair = seen[n - 1][0] + seen[n][0];
+        if (/[\\u4e00-\\u9fff]{2}|[A-Za-z]{2}/.test(pair) && top(seen[n][1]) !== top(seen[n - 1][1])) broken.push(pair);
+      }
+      return { title: h1.textContent, broken, wide: document.documentElement.scrollWidth > innerWidth };
+    })()`);
+    if (title !== undefined) expect(got.title.replace(/\u00a0/g, " ").replace(/\u2060/g, "")).toBe(title);
+    if (process.env["CMX_SHOTS"] !== undefined) await chrome.shot(join(process.env["CMX_SHOTS"], `${name}.png`));
+    seen.push([name, got.broken, got.wide]);
+  }
+  expect(seen).toEqual(Object.keys(cards).map((name) => [name, [], false]));
 });

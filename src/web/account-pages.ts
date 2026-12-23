@@ -259,7 +259,8 @@ export class AccountPages {
         this.#nameSaid = "saved";
         this.ports.changed(typed);
       }, () => { this.#nameSaid = "failed"; })).then(() => {
-        // Typed again meanwhile, the word waits for that, kept in its turn once the seller has left the field.
+        // Typed again meanwhile, the word waits for that, kept in its turn once the seller has left the field; with the section left
+        // first, the second word is not kept.
         const again = field.isConnected && field.value.trim() !== typed;
         if (!again && this.#nameSaid === "saved") this.#typed = undefined;
         if (again && this.#nameSaid === "saved") this.#nameSaid = undefined;

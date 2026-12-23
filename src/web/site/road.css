@@ -155,6 +155,7 @@
 :where(.door-column, .road-column) .road-link, :where(.door-column, .road-column) .road-link:hover:not(:disabled) { padding: 0; border: none; background: none; text-decoration: none; }
 :where(.door-column, .road-column) .road-link:hover:not(:disabled) { border-radius: var(--radius-small); background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover); color: var(--act-hover); }
 .road-card .cl-headerTitle { overflow-wrap: anywhere; text-wrap: balance; }
+:lang(zh) .road-card .cl-headerTitle { word-break: keep-all; overflow-wrap: anywhere; }
 .road-words.is-quiet { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .road-fields { min-width: 0; }
 .road-seats { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }

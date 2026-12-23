@@ -21,7 +21,8 @@ export type FilmPorts = {
  * A plugin's film, framed as the board frames a package's page: the proxy on the second site draws it in a frame of no origin, its theme,
  * language and the platform's words handed to it, and told whether the card has it in sight, so it stops while it is not. The frame takes
  * no press and no keyboard (`inert`): a press on the film leaves the keyboard where it was, and Tab passes it by. A film that does not come
- * leaves the box as it stands.
+ * leaves the box as it stands. The frame's page policy lets a page reach any `https` address, so only a plugin the seller has installed
+ * has its film drawn.
  */
 export class FilmFrame {
   readonly element: HTMLIFrameElement;

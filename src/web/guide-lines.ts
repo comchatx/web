@@ -3,7 +3,7 @@ import type { StringKey } from "./strings.js";
 
 /**
  * The lines said in the conversation during the tutorial, by the signed prototype's names for them: cx's, the last of them (T10) at the
- * last scene, and the seller's first question (S1), which the page puts in the message box and draws as the seller's own once it is sent
+ * last scene, and the seller's first question (S1), which the page offers in the empty message box and draws as the seller's own once it is sent
  * unchanged.
  */
 export const GUIDE_LINES = Object.freeze({

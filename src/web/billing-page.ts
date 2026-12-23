@@ -1,9 +1,9 @@
-import { priced, type AccountMoney, type Backend, type CheckoutAsk, type Features, type Payments, type PayWay, type Priced, type SavedCard, type Seats, type Terms } from "./backend.js";
+import { priced, type AccountMoney, type Backend, type CheckoutAsk, type Features, type PayForm, type Payments, type PayWay, type Priced, type SavedCard, type Seats, type Terms } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
 import { choice, dialog } from "./forms.js";
 import { keepRows, ringed, Waits } from "./waiting.js";
-import { cardForm, closeMark, confirmStep, formStep, type FormPlace } from "./pay-step.js";
+import { cardForm, closeMark, confirmStep, formStep, unitsOf, type FormPlace } from "./pay-step.js";
 import { cardMark, cardNumber } from "./card-marks.js";
 import { planMark, tickMark } from "./plan-marks.js";
 import { ANY_LIST, PRO_LIST, roadSay } from "./road-words.js";
@@ -11,7 +11,6 @@ import { MORE_MOST, WHYS, type Why } from "../shared/cancel-why.js";
 import type { Paid, Paying } from "./paying.js";
 import { parts, type Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
-import { UNITS_PER_DOLLAR } from "../shared/unit.js";
 import { amount, around, leadsOf, ownModel, termsLink, type UsageReads } from "./usage-page.js";
 
 export const BILLING_PAGES = ["top-up", "subscribe"] as const;
@@ -380,6 +379,8 @@ export class BillingView {
     const what = (one: Payments["payments"][number]): readonly Child[] => [say(one.kind === "top_up" ? "sw.entry.top_up" : one.kind === "seats" ? "bill.fee" : "sw.plan.on"),
       ...(one.debt_repaid > 0 ? [" · ", say("sw.entryOwed", { owed: w.money(one.debt_repaid) })] : [])];
     // A period's invoice is a file to keep, the vendor's own address with `download`; any other payment's receipt is the vendor's page.
+    // Not tried against the vendor: a browser may open a file from another site whatever `download` says, and an address past its days
+    // opens the vendor's own page.
     const link = (one: Payments["payments"][number], at: number): Child => one.pdf !== undefined
       ? h("a", { class: "sw-link meta", href: one.pdf, download: "", "data-key": `receipt:${at}`, "aria-label": say("sw.invoicePdfName", { day: w.dayName(one.on) }) }, say("sw.invoicePdf"))
       : one.receipt !== undefined && h("a", { class: "sw-link meta", href: one.receipt, target: "_blank", rel: "noopener noreferrer", "data-key": `receipt:${at}`, "aria-label": `${say("sw.receiptName", { day: w.dayName(one.on) })}${say("sw.newTab")}` },
@@ -493,10 +494,11 @@ export class BillingView {
     const { say, backend } = this.ports;
     const saved = this.#cards?.find((card) => card.default) ?? this.#cards?.[0];
     let units: number | undefined;
-    const sums = (total: { readonly text: string; readonly minor: number } | undefined): readonly Child[] => {
+    const sums = (total: PayForm["total"] | undefined): readonly Child[] => {
       if (total === undefined) return [];
-      units = total.minor * (UNITS_PER_DOLLAR / 100);
-      return [h("dl", { class: "st-sums" }, ...[[say("seats.dueToday"), total.text], [say("seats.next"), say("seats.nextSum", { amount: total.text })]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
+      units = unitsOf(total);
+      const sum = w.money(units);
+      return [h("dl", { class: "st-sums" }, ...[[say("seats.dueToday"), sum], [say("seats.next"), say("seats.nextSum", { amount: sum })]].map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value)))),
         ask.price !== undefined && h("p", { class: "quiet st-help" }, say("hive.seats.brings", { amount: w.money(ask.price) }))];
     };
     const form = cardForm({ kind: "step", home: this.ports.home(), title: say("seats.buy"), back: ask.back, backWord: say("seats.back") }, say, (secret) => backend.payForm(secret), {
@@ -523,11 +525,11 @@ export class BillingView {
   }
 
   /** A payment in the provider's form: kept before it is confirmed, then answered on 账单, or, left open, on the page it was asked from. */
-  #payIn(ask: CheckoutAsk, way: PayWay, paid: Paid, title: "sw.topUp" | "sw.subscribe", amount: string, place?: FormPlace, agree?: readonly Child[]): void {
+  #payIn(ask: CheckoutAsk, way: PayWay, paid: Paid, title: "sw.topUp" | "sw.subscribe", w: Writer, place?: FormPlace, agree?: readonly Child[]): void {
     const { say, backend, paying } = this.ports;
     const saved = way === "card" ? this.#cards?.find((card) => card.default) ?? this.#cards?.[0] : undefined;
     cardForm(place ?? { kind: "step", home: this.ports.home(), title: say(title), back: () => this.ports.redraw("pay") }, say, (secret) => backend.payForm(secret), {
-      secret: backend.payIn(ask, way), pays: true, amount, ...(saved === undefined ? {} : { saved, savedName: this.#cardName(saved) }), ...(agree === undefined ? {} : { agree, payWord: say(title) }),
+      secret: backend.payIn(ask, way), pays: true, amount: { units: paid.units, money: w.money }, ...(saved === undefined ? {} : { saved, savedName: this.#cardName(saved) }), ...(agree === undefined ? {} : { agree, payWord: say(title) }),
       asking: (secret) => paying.asked(paid, secret),
       done: (answer) => {
         paying.answered(answer === "open" ? "unpaid" : "paid");
@@ -560,7 +562,7 @@ export class BillingView {
     const pay = this.#button("pay", payWords(), () => {
       const units = current();
       if (units === undefined) { this.#otherBad = true; this.ports.redraw("other"); return; }
-      this.#payIn({ kind: "top_up", dollars: units / perDollar }, way, { what: "topUp", units, page: "top-up" }, "sw.topUp", w.money(units));
+      this.#payIn({ kind: "top_up", dollars: units / perDollar }, way, { what: "topUp", units, page: "top-up" }, "sw.topUp", w);
     }, { class: "f-btn primary sw-btn" });
     const field = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", "aria-labelledby": "sw-other", "data-key": "other", value: this.#other });
     const word = h("span", { class: "sw-said", role: "status", id: "sw-other-said" });
@@ -621,7 +623,7 @@ export class BillingView {
     ]);
     const paid: Paid = { what: "plan", units: priceUnits, page: "subscribe" };
     const agree = this.#agree(w, "pro");
-    const payIn = (place?: FormPlace): void => this.#payIn({ kind: "subscription" }, "card", paid, "sw.subscribe", price, place, agree);
+    const payIn = (place?: FormPlace): void => this.#payIn({ kind: "subscription" }, "card", paid, "sw.subscribe", w, place, agree);
     return { price, rows, payIn } as const;
   }
 

@@ -7,6 +7,9 @@ let next = 0;
  * later has been written. An answer, a failure among them, that set out before the one standing is dropped as it lands, so nothing
  * older is written over something newer, whenever it comes back. The record outlives an opening, so a read from a closed one lands
  * nowhere once the next opening's own of its kind is in.
+ *
+ * Kept as it is: two payments credited out of order can leave the older figure beside the newer note until the next opening. The note is
+ * right, and no second payment is asked for.
  */
 export class Latest<K extends string> {
   readonly #written = new Map<K, number>();

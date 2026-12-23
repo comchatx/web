@@ -65,7 +65,7 @@ export const updateQueued = (rows: readonly QueueRow[], plugin: Plugin): boolean
 /**
  * Whether Update is held back for a plugin: its update is in the queue, waiting or failed, or ended well beside a list the platform
  * answered from the account's row while changes wait, whose packages still name the version before it. The next list cx's computer
- * answers itself names the new one.
+ * answers itself decides: after an update that ended well, a version npm publishes meanwhile is offered only from that list on.
  */
 export const updateHeld = (list: PackageList | undefined, rows: readonly QueueRow[], plugin: Plugin, source: string | undefined): boolean =>
   updateQueued(rows, plugin) || (list?.asleep === true && (list.ends ?? []).some((end) => end.op === "update" && end.ok && end.source === source));

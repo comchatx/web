@@ -13,7 +13,8 @@ export function readFeishuHook(value: unknown): string | undefined {
 
 /**
  * pi-channels' section of pi's settings for one bot: a webhook adapter and the route cx-feishu's skill names. pi-channels reads it from
- * the agent directory's `settings.json`.
+ * the agent directory's `settings.json`. The shape is read from the READMEs of pi-channels and cx-feishu. A `pi-channels` section in the
+ * seller's own `/tenant/.pi/settings.json` overrides it key by key.
  */
 export function channelsSection(hook: string): Readonly<Record<string, unknown>> {
   return { adapters: { feishu: { type: "webhook" } }, routes: { team: { adapter: "feishu", recipient: hook } } };

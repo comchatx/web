@@ -626,7 +626,6 @@
         "cloudflare-ai-gateway",
         "cloudflare-workers-ai",
         "huggingface",
-        "nvidia",
         "opencode",
         "openrouter",
         "radius",
@@ -644,6 +643,7 @@
         "amazon-bedrock",
         "baseten",
         "fireworks",
+        "github-copilot",
         "huggingface",
         "nvidia",
         "opencode",
@@ -656,6 +656,13 @@
     },
     "motif-technologies": {
       "name": "Motif Technologies",
+      "providers": [],
+      "hosts": [
+        "openrouter"
+      ]
+    },
+    "nex-agi": {
+      "name": "Nex AGI",
       "providers": [],
       "hosts": [
         "openrouter"
@@ -740,6 +747,13 @@
         "openrouter"
       ]
     },
+    "prime-intellect": {
+      "name": "Prime Intellect",
+      "providers": [],
+      "hosts": [
+        "openrouter"
+      ]
+    },
     "prism-ml": {
       "name": "PrismML",
       "providers": [],
@@ -763,6 +777,7 @@
         "fireworks",
         "groq",
         "huggingface",
+        "nvidia",
         "opencode",
         "opencode-go",
         "openrouter",
@@ -854,12 +869,21 @@
         "vercel-ai-gateway"
       ]
     },
+    "subquadratic": {
+      "name": "Subquadratic",
+      "providers": [],
+      "hosts": [
+        "openrouter",
+        "vercel-ai-gateway"
+      ]
+    },
     "tencent": {
       "name": "Tencent",
       "providers": [],
       "hosts": [
         "fireworks",
         "huggingface",
+        "opencode",
         "opencode-go",
         "openrouter",
         "together",
@@ -870,6 +894,7 @@
       "name": "Thinking Machines Lab",
       "providers": [],
       "hosts": [
+        "cerebras",
         "cloudflare-ai-gateway",
         "cloudflare-workers-ai",
         "fireworks",
@@ -1029,8 +1054,8 @@
         "name": "Gemini Flash"
       },
       {
-        "id": "~google/gemini-hydrogen-latest",
-        "name": "Gemini Hydrogen"
+        "id": "~google/gemini-helium-latest",
+        "name": "Gemini Helium"
       },
       {
         "id": "~google/gemini-neon-latest",
@@ -1047,8 +1072,16 @@
         "name": "Kimi"
       },
       {
+        "id": "~moonshotai/kimi-latest:tee",
+        "name": "Kimi Latest (TEE)"
+      },
+      {
         "id": "~moonshotai/kimi-pro-latest",
         "name": "Kimi Pro"
+      },
+      {
+        "id": "~moonshotai/kimi-pro-latest:tee",
+        "name": "Kimi Pro Latest (TEE)"
       }
     ],
     "openai": [
@@ -1097,6 +1130,14 @@
       {
         "id": "~z-ai/glm-latest",
         "name": "GLM"
+      },
+      {
+        "id": "~z-ai/glm-latest:free",
+        "name": "GLM Latest (free)"
+      },
+      {
+        "id": "~z-ai/glm-latest:tee",
+        "name": "GLM Latest (TEE)"
       }
     ]
   }
