@@ -55,7 +55,7 @@ export type ToolCard = {
   readonly note: Words | undefined;
   /** How long it ran is shown: a command's alone. */
   readonly timed: boolean;
-  /** The board card a write made: the chat draws it as the card's row once the card is read (`parts/board-page.md` §1). */
+  /** The board card a write made: the chat draws it as the card's row once the card is read. */
   readonly card?: BoardCard;
   /** The board cards the calls this one made wrote, as pi records them: each drawn as its row under the step once read. */
   readonly cards?: readonly BoardCard[];

@@ -112,6 +112,7 @@ export class FileUploads {
   /**
    * A card taken out: a file still going up stops there, and one already written leaves the seller's files again, since the page
    * wrote it and nothing has read it (the final form ruled 2026-10-19). The box deletes only what it wrote, and nothing standing there since.
+   * An abort that did not reach the box is not said, and leaves the piece it had. The cards go with the page: a file already up stays.
    */
   remove(id: string): void {
     const card = this.#cards.find((one) => one.id === id);

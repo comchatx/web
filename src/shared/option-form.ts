@@ -20,6 +20,12 @@ export const CONFIRM_FORM = "comchatx.confirm/1";
  */
 export const PLUGINS_FORM = "comchatx.plugins/1";
 
+/**
+ * The card of the board an asking stands on, by its path in the tenant tree (`/tenant/board/<person>/<tab>/<file>.md`), where a package put
+ * it on one: with a card the board can draw, the chat shows that card's row alone. The answer goes to the same input from either place.
+ * A record that names it again leaves the row in the chat too.
+ */
+export type OnCard = { readonly card?: string };
 export type OptionChoice = { readonly name: string; readonly line?: string };
 export type OptionQuestion = {
   readonly words: string;
@@ -29,13 +35,13 @@ export type OptionQuestion = {
   /** No last row for the seller's own words. Without it every question ends in one, as signed. */
   readonly own?: false;
 };
-export type OptionForm = {
+export type OptionForm = OnCard & {
   readonly form: typeof OPTION_FORM;
   /** The package's name for this asking: the same when it asks it again in another start of the computer. */
   readonly ask: string;
   readonly questions: readonly OptionQuestion[];
 };
-export type ConfirmForm = {
+export type ConfirmForm = OnCard & {
   readonly form: typeof CONFIRM_FORM;
   readonly ask: string;
   /** What is proposed, as the band at the card's head says it. */
@@ -43,7 +49,7 @@ export type ConfirmForm = {
   /** What will happen, under the band; absent, the card has the band and its two buttons alone. */
   readonly message?: string;
 };
-export type PluginsForm = {
+export type PluginsForm = OnCard & {
   readonly form: typeof PLUGINS_FORM;
   readonly ask: string;
   /** npm names, one to three, in the order the package gave them. */
@@ -56,11 +62,11 @@ export type OptionAnswer = { readonly chosen: readonly string[]; readonly own?: 
 /** What 提交 sends as the input's value: an answer a question, in order. A card with nothing answered is declined instead. */
 export type OptionAnswers = { readonly form: typeof OPTION_FORM; readonly answers: readonly OptionAnswer[] };
 /** The conversation's record of an answered asking, as a package writes it into the custom message's `details`. */
-export type OptionRecord = { readonly form: typeof OPTION_FORM; readonly ask: string; readonly questions: readonly { readonly words: string }[]; readonly answers: readonly OptionAnswer[] };
+export type OptionRecord = OnCard & { readonly form: typeof OPTION_FORM; readonly ask: string; readonly questions: readonly { readonly words: string }[]; readonly answers: readonly OptionAnswer[] };
 /** The conversation's record of a proposal answered, as a package writes it. */
-export type ConfirmRecord = { readonly form: typeof CONFIRM_FORM; readonly ask: string; readonly title: string; readonly confirmed: boolean };
+export type ConfirmRecord = OnCard & { readonly form: typeof CONFIRM_FORM; readonly ask: string; readonly title: string; readonly confirmed: boolean };
 /** The conversation's record of a plugin card answered, as a package writes it: the input's title, the plugin pressed, or null where it was put away. */
-export type PluginsRecord = { readonly form: typeof PLUGINS_FORM; readonly ask: string; readonly title: string; readonly packages: readonly string[]; readonly added: string | null };
+export type PluginsRecord = OnCard & { readonly form: typeof PLUGINS_FORM; readonly ask: string; readonly title: string; readonly packages: readonly string[]; readonly added: string | null };
 export type AskRecord = OptionRecord | ConfirmRecord | PluginsRecord;
 
 const record = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -69,6 +75,8 @@ const parsed = (value: unknown): unknown => {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value) as unknown; } catch { return undefined; }
 };
+
+const onCard = (value: Readonly<Record<string, unknown>>): OnCard => (text(value["card"]) ? { card: value["card"] } : {});
 
 function choice(value: unknown): OptionChoice | undefined {
   if (!record(value) || !text(value["name"])) return undefined;
@@ -104,16 +112,16 @@ export function noticeWords(message: string, language: "zh" | "en"): string {
 export function readOptionForm(value: unknown): AskForm | undefined {
   const form = parsed(value);
   if (record(form) && form["form"] === CONFIRM_FORM && text(form["ask"]) && text(form["title"])) {
-    return { form: CONFIRM_FORM, ask: form["ask"], title: form["title"], ...(text(form["message"]) ? { message: form["message"] } : {}) };
+    return { form: CONFIRM_FORM, ask: form["ask"], title: form["title"], ...(text(form["message"]) ? { message: form["message"] } : {}), ...onCard(form) };
   }
   if (record(form) && form["form"] === PLUGINS_FORM && text(form["ask"])) {
     const packages = names(form["packages"]);
-    return packages === undefined ? undefined : { form: PLUGINS_FORM, ask: form["ask"], packages };
+    return packages === undefined ? undefined : { form: PLUGINS_FORM, ask: form["ask"], packages, ...onCard(form) };
   }
   if (!record(form) || form["form"] !== OPTION_FORM || !text(form["ask"]) || !Array.isArray(form["questions"])) return undefined;
   const questions = form["questions"].map(question);
   if (questions.length === 0 || questions.some((one) => one === undefined)) return undefined;
-  return { form: OPTION_FORM, ask: form["ask"], questions: questions as OptionQuestion[] };
+  return { form: OPTION_FORM, ask: form["ask"], questions: questions as OptionQuestion[], ...onCard(form) };
 }
 
 function answer(value: unknown): OptionAnswer | undefined {
@@ -128,16 +136,16 @@ export function readOptionRecord(value: unknown): AskRecord | undefined {
     const packages = names(value["packages"]);
     const added = value["added"];
     if (packages === undefined || !(added === null || (typeof added === "string" && packages.includes(added)))) return undefined;
-    return { form: PLUGINS_FORM, ask: value["ask"], title: value["title"], packages, added };
+    return { form: PLUGINS_FORM, ask: value["ask"], title: value["title"], packages, added, ...onCard(value) };
   }
   if (record(value) && value["form"] === CONFIRM_FORM && text(value["ask"]) && typeof value["title"] === "string" && typeof value["confirmed"] === "boolean") {
-    return { form: CONFIRM_FORM, ask: value["ask"], title: value["title"], confirmed: value["confirmed"] };
+    return { form: CONFIRM_FORM, ask: value["ask"], title: value["title"], confirmed: value["confirmed"], ...onCard(value) };
   }
   if (!record(value) || value["form"] !== OPTION_FORM || !text(value["ask"]) || !Array.isArray(value["questions"]) || !Array.isArray(value["answers"])) return undefined;
   const questions = value["questions"].map((one) => (record(one) && typeof one["words"] === "string" ? { words: one["words"] } : undefined));
   const answers = value["answers"].map(answer);
   if (questions.some((one) => one === undefined) || answers.some((one) => one === undefined) || answers.length !== questions.length) return undefined;
-  return { form: OPTION_FORM, ask: value["ask"], questions: questions as { words: string }[], answers: answers as OptionAnswer[] };
+  return { form: OPTION_FORM, ask: value["ask"], questions: questions as { words: string }[], answers: answers as OptionAnswer[], ...onCard(value) };
 }
 
 /** The input's value 提交 sends. */

@@ -18,7 +18,7 @@ export type DoorState = {
 export type DoorAnswer = "open" | "go" | "wait" | "refused" | "none";
 
 /**
- * The door a page asks through for its board to be shown (`parts/board-page.md` §1; round 9, "The door, and what bounds it"), the same for a
+ * The door a page asks through for its board to be shown (round 9, "The door, and what bounds it"), the same for a
  * page of ours and anyone's. The base gives the door; the page decides when, and the seller's own presses bound it:
  * - one name, once: a name a board was shown for opens nothing again, and an ask for the board shown does nothing;
  * - beside the chat it opens at once; where the column would lie over the chat it waits until the message box holds no words;

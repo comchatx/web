@@ -2,7 +2,7 @@
 export type PageCount = { readonly n: number; readonly words?: string };
 
 /**
- * The numbers pages gave the board's icon (`parts/board-page.md` §1), by tab, kept on the account by the platform, so the icon carries a
+ * The numbers pages gave the board's icon, by tab, kept on the account by the platform, so the icon carries a
  * page's number before that page runs again, in every browser alike. A first part of the board brings them, and a page's change is
  * written back. A zero is no number. A write the platform refuses keeps the number drawn, and the next open does not have it.
  */
@@ -39,7 +39,7 @@ export class PageCounts {
 }
 
 /**
- * The board's icon's name for its number (`parts/board-page.md` §1). The number is the base's own count, as built, and the sum of the
+ * The board's icon's name for its number. The number is the base's own count, as built, and the sum of the
  * numbers pages gave. With no page's number, the icon is named as built. With one, the name is 看板 or the base's count, then each page's
  * words for its number, in the tabs' order; where no page gave words, 「看板，有新内容」: the base has no word for what a page counts.
  */

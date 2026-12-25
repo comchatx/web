@@ -4,7 +4,7 @@ import type { DraftStorage } from "./board-drafts.js";
 export const SEEN_PREFIX = "cmx-board-seen:";
 
 /**
- * What the base knows by itself (`parts/board-page.md` §1; round 9, "The base alone"): a file landed on a board of its own the seller has
+ * What the base knows by itself (round 9, "The base alone"): a file landed on a board of its own the seller has
  * not opened since. For each board it keeps the time of the newest card the seller saw, the board shown in the open column; a board
  * whose newest card is newer carries the dot. A board met the first time is taken as seen, so what stood there before is not new. The
  * marks are kept for the account in the browser; a write the browser refuses keeps them for the visit. A mark comes only from a board's

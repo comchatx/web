@@ -272,6 +272,44 @@ it("draws what waits while cx's computer is off or starting as waiting, nothing 
   expect([rows(page), cancels(), page.installing()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [true, false], { name: "Listing writer", act: "install" }]);
 });
 
+it("draws an install pressed while cx's computer is off or starting as waiting from the press, with what it needs, offers neither again, over an older failure too, and writes each down once when the computer is on; one that does not come on leaves what stood before", async () => {
+  for (const [comes, failed] of [[true, false], [false, false], [true, true], [false, true]] as const) {
+    vi.useFakeTimers();
+    let starting = false;
+    const { box, page, backend } = world([], () => starting);
+    const set = { ...made("set", "Listing set"), builds: [{ on: "kp", need: "required" as const, why: { en: "w", zh: "w" } }] };
+    (backend as unknown as { catalogue: () => Promise<unknown> }).catalogue = async () => withRecords(CATALOGUE, { plugins: [...RECORDS, set] });
+    if (failed) { box.world.fail = "pi_failed"; await box.installPackage("npm:kp", true); box.release(); box.world.fail = undefined; }
+    const before = box.world.sent.length;
+    box.world.power = "off";
+    box.world.list = { ...box.world.list, asleep: true };
+    let came: (on: boolean) => void = () => undefined;
+    Object.assign((page as unknown as { ports: object }).ports, { wake: () => { starting = true; return new Promise<boolean>((done) => { came = done; }); } });
+    await page.load();
+    const discover = async (): Promise<void> => { location.hash = "#/plugins/discover/plugins/extensions"; page.show({ kind: "home", view: "discover", filter: "plugins", shelf: "extensions" }); await settle(); };
+    const control = (id: string): Element => page.element.querySelector(`[data-focus="act #/plugins/p/${id}"]`)!;
+    await discover();
+    (control("set") as HTMLElement).click();
+    await settle();
+    document.querySelector<HTMLButtonElement>("dialog .pl-card-acts button.primary")!.click();
+    await settle();
+    // Neither the plugin pressed nor what it needs offers + while it waits: each goes to the queue, so a second press sends nothing.
+    expect(["set", "kp", "lw"].map((id) => control(id).classList.contains("pl-queued"))).toEqual([true, true, false]);
+    for (const id of ["set", "kp"]) { (control(id) as HTMLElement).click(); await settle(); }
+    await yours(page);
+    for (const id of ["set", "kp"]) { page.element.querySelector<HTMLButtonElement>(`[data-focus="retry install npm:${id}"]`)?.click(); await settle(); }
+    // Nothing is written down yet, so there is nothing for × to take back.
+    expect([rows(page), [...page.element.querySelectorAll<HTMLButtonElement>(".pl-queue li .pl-row-end button")].map((one) => one.disabled), box.world.sent.length - before]).toEqual([["Keyword planner 等待安装", "Listing set 等待安装"], [true, true], 0]);
+    starting = false;
+    if (comes) { box.world.power = "on"; box.world.list = { ...box.world.list, asleep: false }; }
+    came(comes);
+    await settle();
+    await vi.advanceTimersByTimeAsync(REREAD_MS);
+    expect([rows(page), box.world.sent.slice(before).map((one) => one.source)]).toEqual(comes ? [["Keyword planner 正在安装", "Listing set 等待安装"], ["npm:kp", "npm:set"]] : [failed ? ["Keyword planner 安装失败。"] : [], []]);
+    page.leave(); vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren();
+  }
+});
+
 describe("around a start, the list is read again as on a computer that was on, whether or not anyone looks at the page", () => {
   const installed = [{ name: "lw", version: "1.0.0", source: "npm:lw", enabled: true }, { name: "kp", version: "1.0.0", source: "npm:kp", enabled: true }] as Package[];
   /** Two updates waiting, the computer then starting, and every read of the list counted. */

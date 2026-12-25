@@ -213,17 +213,25 @@ export type PluginsAsked = {
 const CLOSE = "M4 4l8 8M12 4l-8 8";
 const PLUG = "M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0V5zM8 11v3";
 
+/** An asking's × goes, or comes back, on every drawing of its card at once, in the chat and on the board: pressed on one while the other installs, it would decline what is being installed. */
+export function holdAsking(ask: string, held: boolean, also?: HTMLElement): void {
+  for (const one of new Set([...(also === undefined ? [] : [also]), ...[...document.querySelectorAll<HTMLElement>("form.pc")].filter((card) => card.dataset["ask"] === ask)])) {
+    one.toggleAttribute("data-held", held);
+    one.querySelector(".pc-close")?.toggleAttribute("hidden", held);
+  }
+}
+
 /**
  * The plugin card, drawn after Claude's own: one compact card, its title band the plug mark, the input's title and, asked, × at its end;
  * under it the Plugins page's row for each plugin it names (`rows`). × puts it away at the press, and gives it back in its place, saying
  * so, where the answer did not go; the first Install to land answers it with that
  * plugin, at the moment its install has landed; either answers once, and a card with no plugin the page can draw answers that none could
  * be shown. While a press waits on its install the card stands with no ×, and its other presses are the page's own and answer nothing;
- * one that fails or is taken back brings × back.
+ * one that fails or is taken back brings × back. `bare` is the rows alone, for a page that draws the title and the × itself.
  */
-export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, asked?: PluginsAsked): HTMLElement {
+export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, asked?: PluginsAsked, bare = false): HTMLElement {
   const id = `ask-${asked?.id ?? "left"}`;
-  const card = h("form", { class: "pc", ...(asked === undefined ? {} : { "data-dialog": asked.id, "data-ask": asked.ask }), "aria-labelledby": `${id}-title` });
+  const card = h("form", { class: "pc", ...(asked === undefined ? {} : { "data-dialog": asked.id, "data-ask": asked.ask }), ...(bare ? { "aria-label": title } : { "aria-labelledby": `${id}-title` }) });
   card.addEventListener("submit", (event) => event.preventDefault());
   const unsent = h("p", { class: "quiet dialog-unsent pc-unsent", role: "status", hidden: true });
   let close: HTMLElement | undefined;
@@ -231,9 +239,8 @@ export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, 
   // pi asks the card again when it reloads for the install: what a press began ends on the card drawn for the asking now.
   const shown = (): HTMLElement => (card.isConnected ? card : [...document.querySelectorAll<HTMLElement>("form.pc")].find((one) => one.dataset["ask"] === asked?.ask) ?? card);
   const back = (unsaid: boolean): void => {
-    const now = shown();
-    now.querySelector(".pc-close")?.removeAttribute("hidden");
-    const line = now.querySelector<HTMLElement>(".pc-unsent");
+    if (asked !== undefined) holdAsking(asked.ask, false, card);
+    const line = shown().querySelector<HTMLElement>(".pc-unsent");
     if (unsaid && line !== null && asked !== undefined) { line.textContent = asked.ports.say("dialog.unsent"); line.hidden = false; }
   };
   const send = (answer: DialogAnswer, landed = false, away = false): void => {
@@ -242,7 +249,7 @@ export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, 
     asked.ports.going.add(asked.ask);
     // × puts the card away at the press, however long the answer takes; the stream lets it go once taken.
     const held = away && card.contains(document.activeElement);
-    close?.setAttribute("hidden", "");
+    holdAsking(asked.ask, true, card);
     unsent.hidden = true;
     if (away) card.hidden = true;
     void (landed ? asked.ports.again(asked.ask, asked.id, answer) : asked.ports.answer(asked.id, answer)).then((taken) => {
@@ -262,19 +269,19 @@ export function pluginsCard(title: string, rows: (heard: Heard) => HTMLElement, 
     // A press that is the second or third of a double or triple click, as the browser counts it, puts nothing away: the card under it
     // is the one that moved up into the place of the card the first press put away.
     close = tip(h("button", { type: "button", class: "f-icon pc-close", "aria-label": word, onclick: (event: Event) => { if ((event as MouseEvent).detail <= 1) send({ cancelled: true }, false, true); } }, icon(CLOSE)), word);
-    if (asked.ports.watching.has(asked.ask)) close.setAttribute("hidden", "");
   }
   const pressed = (name: string): ((landed: boolean) => void) | undefined => {
     if (asked === undefined || sent || asked.ports.going.has(asked.ask) || asked.ports.watching.has(asked.ask)) return undefined;
     asked.ports.watching.add(asked.ask);
-    close?.setAttribute("hidden", "");
+    holdAsking(asked.ask, true, card);
     return (landed) => {
       asked.ports.watching.delete(asked.ask);
       if (landed) send({ value: addedValue(name) }, true); else back(false);
     };
   };
   const heard: Heard = asked === undefined ? {} : { pressed, none: () => send({ value: addedValue(null) }) };
-  fill(card, h("div", { class: "pc-head" }, h("span", { class: "pc-plug", "aria-hidden": "true" }, icon(PLUG)), h("p", { class: "pc-title", id: `${id}-title`, dir: "auto" }, title), close), rows(heard), unsent);
+  fill(card, !bare && h("div", { class: "pc-head" }, h("span", { class: "pc-plug", "aria-hidden": "true" }, icon(PLUG)), h("p", { class: "pc-title", id: `${id}-title`, dir: "auto" }, title), close), rows(heard), unsent);
+  if (asked !== undefined && asked.ports.watching.has(asked.ask)) holdAsking(asked.ask, true, card);
   return card;
 }
 

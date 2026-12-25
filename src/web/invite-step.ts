@@ -2,6 +2,7 @@ import { InvitationsLimited, SeatsRefused, type Backend, type MemberRole, type S
 import { h, type Child } from "./dom.js";
 import { invitationAddress } from "../shared/invitation-address.js";
 import { dialog, select } from "./forms.js";
+import { processing } from "./pay-step.js";
 import type { Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
 
@@ -140,7 +141,8 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
     paint("yes");
     try {
       // The quote the admin confirmed is what is bought: its count and its moment, the press off until it is read.
-      const answer = await ask.backend.invite(fresh, role, need > 0 && price !== undefined && price !== "failed" ? { seats: held + need, at: price.at } : undefined);
+      // A bank's step stands over the step covered, as a payment pressed is.
+      const answer = await ask.backend.invite(fresh, role, need > 0 && price !== undefined && price !== "failed" ? { seats: held + need, at: price.at } : undefined, () => processing(box, say));
       // The seats are the count the platform answers it holds; its answer says nothing of a charge, so nothing here says paid.
       if (answer.seats !== undefined) { left += answer.seats.seats - held; held = answer.seats.seats; }
       for (const one of [...answer.sent, ...answer.known]) known.add(one.toLowerCase());

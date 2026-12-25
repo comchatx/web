@@ -1,6 +1,7 @@
 import { SeatsRefused, type Backend, type Day, type Seats, type SeatsPrice } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { dialog } from "./forms.js";
+import { processing } from "./pay-step.js";
 import type { Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
 
@@ -24,6 +25,8 @@ export type SeatsAsk = {
   readonly buy: (seats: number) => void;
   /** The count changed: the seats the platform answers it holds after. The answer carries no charge, so nothing is said as paid. */
   readonly done: (answer: { readonly seats: number }) => void;
+  /** An ask did not go through: the account is read again and, where it holds another count than the step was drawn on, the step is drawn anew on that one, `close` ending this one; false where the count stands or is not read. */
+  readonly anew: (close: () => void) => Promise<boolean>;
   /** 更新银行卡, beside a declined card: 账单, where the card is. */
   readonly toCard: () => void;
 };
@@ -131,10 +134,12 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
   const set = async (): Promise<void> => {
     waiting = true; bad = undefined; paint("yes");
     try {
-      const answer = await ask.backend.setSeats(stepped.now(), price?.at);
+      // A bank's step stands over the step covered, as a payment pressed is.
+      const answer = await ask.backend.setSeats(stepped.now(), held, price?.at, () => processing(box, say));
       box.close();
       ask.done({ seats: answer.seats });
     } catch (error) {
+      if (await ask.anew(() => box.close())) return;
       waiting = false;
       bad = error instanceof SeatsRefused && error.reason === "declined" ? "declined" : "failed";
       // The provider's own message for a declined charge where it gave one; ours where it gave none.
@@ -149,7 +154,7 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
     count.hidden = confirm; notes.hidden = confirm;
     notes.replaceChildren(...(bound === "taken" ? [h("p", {}, say("seats.taken"))] : bound === "most" ? [h("p", {}, say("seats.most", { n: String(most) }))] : []));
     const raise = to > held;
-    const help = !confirm ? undefined : raise ? (price === undefined || ask.lastDay === undefined ? undefined : say("seats.addHelp", { amount: w.money(price.due), day: w.dayName(ask.lastDay) })) : say("seats.dropHelp");
+    const help = !confirm ? undefined : raise ? (price === undefined || ask.lastDay === undefined ? undefined : say("seats.addHelp", { amount: w.money(price.due), day: w.dayName(ask.lastDay) })) : to === held ? undefined : say("seats.dropHelp");
     const declined: Child = bad === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, declinedWith ?? say("sw.cardDeclined"), " ",
       h("a", { href: "#", class: "f-link", "data-key": "to-card", onclick: (event: Event) => { event.preventDefault(); box.close(); ask.toCard(); } }, say("sw.updateCard")));
     const failed: Child = bad === "failed" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.moveFailed"));

@@ -80,7 +80,7 @@ for (const language of ["en", "zh"] as const) {
     const fresh = world(language, PUBLISHED);
     await fresh.page.load();
     await show(fresh.page, "cx-schedule", "deps");
-    expect([...fresh.page.element.querySelectorAll<HTMLElement>(".pl-need li strong")].map((one) => one.textContent)).toEqual([SCHEDULER_NAME]);
+    expect([...fresh.page.element.querySelectorAll<HTMLElement>(".pl-need li.pl-under strong")].map((one) => one.textContent)).toEqual([SCHEDULER_NAME]);
     await install(fresh.page);
     expect(fresh.box.world.sent.map((click) => click.source)).toEqual([`npm:${SCHEDULER_NAME}`, "npm:@comchatx/cx-schedule"]);
 
@@ -124,7 +124,7 @@ for (const language of ["en", "zh"] as const) {
     await show(page, "cx-schedule", "deps");
     const tab = page.element.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)?.textContent ?? "";
     expect(tab).toBe(`${say("pl.tab.deps")} · 1`);
-    const rows = [...page.element.querySelectorAll<HTMLElement>(".pl-need li")];
+    const rows = [...page.element.querySelectorAll<HTMLElement>(".pl-need li.pl-under")];
     expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["@amaster.ai/pi-task-scheduler"]);
     expect(rows[0]!.textContent).toContain(say("pl.third.mark"));
     expect(rows[0]!.textContent).toContain(LINE);
@@ -135,7 +135,7 @@ for (const language of ["en", "zh"] as const) {
     expect(card?.textContent).toContain(say("pl.c.thirdIn1"));
     expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([["install", "npm:@amaster.ai/pi-task-scheduler"], ["install", "npm:@comchatx/cx-schedule"]]);
     await show(page, "cx-schedule", "deps");
-    const row = page.element.querySelector<HTMLElement>(".pl-need li")!;
+    const row = page.element.querySelector<HTMLElement>(".pl-need li.pl-under")!;
     expect(row.querySelector(".pl-row-end [role=switch]")?.getAttribute("aria-label")).toBe("@amaster.ai/pi-task-scheduler");
     await show(page, "cx-schedule");
     expect(page.element.querySelector(".pl-needs")).toBeNull();
@@ -148,7 +148,7 @@ for (const language of ["en", "zh"] as const) {
       (page.ports.backend as { npmPackage: unknown }).npmPackage = npmPackage;
       await page.load();
       await show(page, "cx-schedule", "deps");
-      const text = page.element.querySelector<HTMLElement>(".pl-need li")!.textContent!;
+      const text = page.element.querySelector<HTMLElement>(".pl-need li.pl-under")!.textContent!;
       page.leave(); page.element.remove();
       return text;
     };
@@ -168,10 +168,10 @@ for (const language of ["en", "zh"] as const) {
     (page.ports.backend as { npmPackage: unknown }).npmPackage = asked;
     await page.load();
     await show(page, "cx-schedule", "deps");
-    expect(page.element.querySelector(".pl-need li")!.textContent).not.toContain(LINE);
+    expect(page.element.querySelector(".pl-need li.pl-under")!.textContent).not.toContain(LINE);
     await page.load();
     await settle();
-    expect([of(asked), page.element.querySelector(".pl-need li")!.textContent!.includes(LINE)]).toEqual([2, true]);
+    expect([of(asked), page.element.querySelector(".pl-need li.pl-under")!.textContent!.includes(LINE)]).toEqual([2, true]);
   });
 
   it(`asks npm once a page where its read answered, however often the page reads its world again: ${language}`, async () => {
@@ -184,7 +184,7 @@ for (const language of ["en", "zh"] as const) {
     await page.load();
     await page.load();
     await settle();
-    expect([of(asked), page.element.querySelector(".pl-need li")!.textContent!.includes(LINE)]).toEqual([1, true]);
+    expect([of(asked), page.element.querySelector(".pl-need li.pl-under")!.textContent!.includes(LINE)]).toEqual([1, true]);
   });
 
   // The seller's own copy is the one cx-schedule uses, whatever version it was pinned at: installing cx-schedule adds no second one.
@@ -200,7 +200,7 @@ for (const language of ["en", "zh"] as const) {
       expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([["install", "npm:@comchatx/cx-schedule"]]);
       expect((await box.packages()).packages.map((one) => one.source)).toEqual([source, "npm:@comchatx/cx-schedule"]);
       await show(page, "cx-schedule", "deps");
-      expect(page.element.querySelector(".pl-need li .pl-row-end [role=switch]")?.getAttribute("aria-label")).toBe(own.name);
+      expect(page.element.querySelector(".pl-need li.pl-under .pl-row-end [role=switch]")?.getAttribute("aria-label")).toBe(own.name);
       await show(page, "cx-schedule");
       expect(page.element.querySelector(".pl-needs")).toBeNull();
     });

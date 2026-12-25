@@ -232,6 +232,19 @@ it("sends the chat card's install while cx's computer is off once the start it a
   expect([box.world.sent.map((click) => click.op), starts.asked, pressed.mock.calls.length, ended.mock.calls]).toEqual([["install"], 1, 1, []]);
 });
 
+it("numbers each card's opened parts apart, so a chevron names its own card's part where one asking is drawn in two places", async () => {
+  vi.useFakeTimers();
+  const { page } = world("en", [], "on");
+  await page.load();
+  const cards = [page.chatRows(["rec-click"], {}), page.chatRows(["rec-click"], {})];
+  document.body.append(...cards);
+  await settle();
+  for (const card of cards) {
+    const part = document.getElementById(card.querySelector(".pc-open")!.getAttribute("aria-controls")!);
+    expect(part !== null && card.contains(part)).toBe(true);
+  }
+});
+
 it("starts cx's computer for a press while it is not on, a bundle's too, and never for a model plugin's keys, which are the account's", () => {
   const model = { ...plugin, id: "model-one", model: {} } as unknown as Parameters<typeof wakes>[1];
   const bundle = CATALOGUE.bundles[0]!;

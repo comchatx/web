@@ -452,7 +452,7 @@ it("names the list on a record's back link when the record is opened again from 
   expect([back.textContent, nodes(back).find((node) => node.tag === "a")?.props["href"]]).toEqual(['pl.pg.back{"name":"pl.yours"}', "#/plugins/yours/all"]);
 });
 
-it("lists the required and the optional plugins as two lists, each under its own label and nothing said under either", async () => {
+it("lists the plugin with what it needs, then the optional ones under their label, and nothing said under either", async () => {
   const P = (id: string, builds: readonly { on: string; need: "required" | "optional" }[]) => ({ id, name: id.toUpperCase(), author: "someone", section: "extensions" as const, about: { en: id, zh: id }, builds: builds.map((one) => ({ ...one, why: { en: "w", zh: "w" } })), box: { package: id, skills: [] } });
   const both = withRecords(CATALOGUE, { plugins: [P("leaf", []), P("twig", []), P("both", [{ on: "leaf", need: "required" }, { on: "twig", need: "optional" }])] });
   const { view, root } = page({ catalogue: both, packages: [pack("leaf"), pack("twig"), pack("both")], features: EVERYTHING });
@@ -460,7 +460,7 @@ it("lists the required and the optional plugins as two lists, each under its own
   view.show({ kind: "plugin", id: "both", tab: "deps" });
   await settle();
   expect(byClass(root, "pl-need").map((group) => [group.tag, nodes(group).find((node) => node.tag === "h2")?.textContent, byClass(group, "pl-row-link").map((row) => row.props["href"]),
-    nodes(group).filter((node) => node.tag === "p").length, byClass(group, "pl-reason").length])).toEqual([["section", "pl.dp.required", ["#/plugins/p/leaf"], 0, 0], ["section", "pl.dp.optional", ["#/plugins/p/twig"], 0, 0]]);
+    nodes(group).filter((node) => node.tag === "p").length, byClass(group, "pl-reason").length])).toEqual([["section", undefined, ["#/plugins/p/both", "#/plugins/p/leaf"], 0, 0], ["section", "pl.dp.optional", ["#/plugins/p/twig"], 0, 0]]);
 });
 
 it("gives an unknown id its own line, and a deep link the loading line before the world is read", async () => {
@@ -473,14 +473,14 @@ it("gives an unknown id its own line, and a deep link the loading line before th
   expect(text(root)).toContain("pl.unknown");
 });
 
-it("lists and counts on Plugins it uses only the plugins it names itself, not those they build on in turn", async () => {
+it("lists on Plugins it uses the plugin, all it needs down the chain and what it can use, and counts all but its own row", async () => {
   const P = (id: string, builds: readonly { on: string; need: "required" | "optional" }[]) => ({ id, name: id.toUpperCase(), author: "someone", section: "extensions" as const, about: { en: id, zh: id }, builds: builds.map((one) => ({ ...one, why: { en: "w", zh: "w" } })), box: { package: id, skills: [] } });
   const catalogue = withRecords(CATALOGUE, { plugins: [P("leaf", []), P("other", [{ on: "leaf", need: "required" }]), P("mid", [{ on: "leaf", need: "required" }]), P("top", [{ on: "mid", need: "required" }, { on: "other", need: "optional" }])] });
   const { view, root } = page({ catalogue, packages: ["cx-sources", "leaf", "mid", "other", "top"].map(pack) });
   await view.load();
   view.show({ kind: "plugin", id: "top", tab: "deps" });
   await settle();
-  expect([byClass(root, "pl-tab").map((tab) => tab.textContent), byClass(root, "pl-row-link").map((row) => row.props["href"])]).toEqual([["pl.tab.overview", "pl.tab.deps · 2"], ["#/plugins/p/mid", "#/plugins/p/other"]]);
+  expect([byClass(root, "pl-tab").map((tab) => tab.textContent), byClass(root, "pl-row-link").map((row) => row.props["href"])]).toEqual([["pl.tab.overview", "pl.tab.deps · 3"], ["#/plugins/p/top", "#/plugins/p/mid", "#/plugins/p/leaf", "#/plugins/p/other"]]);
 });
 
 it("says a way pays on the Overview only where Settings says so: a sign-in not made has no ✓ and no switch, and no order is said", async () => {
@@ -666,8 +666,8 @@ it("removes a plugin only through its card, then returns to the list", async () 
   expect(byClass(host, "pl-card-dialog")[0]!.textContent).toContain('pl.c.removeTitle{"name":"Chat Chapters"}');
   await confirm(host);
   await settle();
-  // Its removal breaks the bundle no press made, which then holds nothing: Jev, which it requires, goes with it.
-  expect(calls).toEqual(['installPackage("npm:@comchatx/cx-topics",false)', 'installModel("jev",false)']);
+  // Jev, which only it requires, stays.
+  expect(calls).toEqual(['installPackage("npm:@comchatx/cx-topics",false)']);
   expect((globalThis.location as { hash: string }).hash).toBe("#/plugins/yours/all");
   vi.unstubAllGlobals();
 });
@@ -774,8 +774,8 @@ it("draws a gallery package from what npm's newest ships, installed or not: its 
   fresh.view.show({ ...WEB_AT, tab: "deps" } as never);
   await settle();
   // One the catalogue holds no record of is the gallery's, in npm's words where npm answered its name, and by its name where it did not.
-  expect(byClass(fresh.root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/p/cx-sources", "#/plugins/n/pi-mcp-adapter", "#/plugins/n/pi-unanswered"]);
-  expect(text(byClass(fresh.root, "pl-row")[1]!)).toContain("Adapts MCP servers.");
+  expect(byClass(fresh.root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/n/pi-web-access", "#/plugins/p/cx-sources", "#/plugins/n/pi-mcp-adapter", "#/plugins/n/pi-unanswered"]);
+  expect(text(byClass(fresh.root, "pl-row")[2]!)).toContain("Adapts MCP servers.");
   for (const name of ["pi-mcp-adapter", "pi-unanswered"]) expect(fresh.backend.npmPackage).toHaveBeenCalledWith(name);
   // Held at an older version, its Overview is npm's newest all the same; what runs is what is held: its Try it and date are read at 0.40.0.
   const held = page({ packages: [fetched], npm: shipping });
@@ -878,7 +878,7 @@ it("names in a package's 数据源 the data sources it requires and none it can 
   expect([byClass(side, "pl-side-row").map((row) => row.props["href"]), side.textContent.includes("pl.side.none")]).toEqual([["#/plugins/p/amazon-sp-api"], false]);
   view.show({ kind: "plugin", id: "cx-featured-offer", tab: "deps" });
   await settle();
-  expect(byClass(root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/p/amazon-sp-api", "#/plugins/p/keepa"]);
+  expect(byClass(root, "pl-row-link").map((row) => row.props["href"])).toEqual(["#/plugins/p/cx-featured-offer", "#/plugins/p/amazon-sp-api", "#/plugins/p/cx-sources", "#/plugins/p/keepa"]);
 });
 
 it("draws no 数据源 box on a data source's own page, where the box would name only the page's own package", async () => {

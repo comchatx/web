@@ -3,11 +3,11 @@ import { nameIn, vendorIn, type Bundle, type Plugin } from "./catalogue.js";
 import type { Language } from "./strings.js";
 import { h, placed, type Child } from "./dom.js";
 import { dialog as modal, switchButton, tip } from "./forms.js";
-import { cardRow, rowIcon, rowMark, type TipAt } from "./plugins-row.js";
+import { cardRow, rowIcon, rowMark, tiedRows, type TipAt } from "./plugins-row.js";
 import type { RowHead } from "./plugins-queue.js";
 import { thirdMark } from "./plugins-npm.js";
 import { busyMark } from "./waiting.js";
-import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, holdsOwn, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, quietInstall, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
+import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, holdsOwn, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, quietInstall, readOrder, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, withUnder, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
 import type { StringKey } from "./strings.js";
 import { factWords, failureWords, sentences, type About, type Doing, type Fact, type Failed } from "./plugins-doing.js";
 
@@ -225,8 +225,7 @@ function installBody(context: CardContext, flips: Set<string>, chosen: (plan: In
     box.closest?.("dialog")?.querySelector(".pl-card-acts button.primary")?.toggleAttribute("disabled", plan.todo.length === 0);
     const row = (one: InstallRow): HTMLElement => {
       const name = nameIn(one.plugin, context.language);
-      // Each drawing of a plugin two rows bring has its own place, named by the row it stands under.
-      const slot = one.head === undefined ? `card switch ${one.plugin.id}` : `card switch ${one.plugin.id} under ${one.head.id}`;
+      const slot = slotOf(one.plugin, one.head);
       const users = one.users.map((user) => nameIn(user, context.language));
       const why = say("pl.c.comesWith", { names: context.list(users) });
       const end = one.role === "pressed" ? undefined
@@ -235,13 +234,15 @@ function installBody(context: CardContext, flips: Set<string>, chosen: (plan: In
           turn: () => { if (flips.has(one.plugin.id)) flips.delete(one.plugin.id); else flips.add(one.plugin.id); draw(slot); },
           ...(one.role === "locked" ? { refuse: () => refused(drawn, why, said) } : {}) }).element;
       end?.setAttribute("data-focus", slot);
-      const drawn = cardRowOf(context, one.plugin, one.role === "locked" && users.length > 0 ? [mark(context, users)] : [], end, [!one.on && "pl-left", one.under && "pl-under"]);
+      const drawn = cardRowOf(context, one.plugin, one.role === "locked" && users.length > 0 ? [mark(context, users)] : [], end, [!one.on && "pl-left"]);
       return drawn;
     };
     box.replaceChildren(...[
       plan.third.length > 0 && h("p", { class: "pl-card-warn" }, rowIcon("alert"), h("span", {}, say("pl.c.thirdIn1"))),
-      part(plan.rows.filter((one) => !one.optional).map(row), undefined, true),
-      part(plan.rows.filter((one) => one.optional).map(row), say("pl.dp.optional"), true),
+      ...[false, true].map((optional) => {
+        const rows = plan.rows.filter((one) => one.optional === optional);
+        return rows.length > 0 && cardPart(tiedRows(rows.map((one) => [row(one), one.head])), optional ? say("pl.dp.optional") : undefined);
+      }),
       said,
     ].filter((one): one is HTMLElement => one !== false && one !== undefined));
     if (focus !== undefined) placed(box, focus)?.focus({ preventScroll: true });
@@ -250,9 +251,10 @@ function installBody(context: CardContext, flips: Set<string>, chosen: (plan: In
   return box;
 }
 
-/** A group of a card's rows, under its name where it has one; a group with no row is not drawn. `tied`: a row drawn beneath another is tied to it. */
-const part = (rows: readonly HTMLElement[], label?: string, tied = false): HTMLElement | undefined =>
-  rows.length === 0 ? undefined : h("div", { class: "pl-card-part" }, label !== undefined && h("p", { class: "pl-card-label" }, label), h("ul", { class: tied ? "pl-list pl-rows pl-tied" : "pl-list pl-rows" }, ...rows));
+/** A group of a card's rows, under its name where it has one; a group with no row is not drawn. */
+const cardPart = (list: HTMLElement, label?: string): HTMLElement => h("div", { class: "pl-card-part" }, label !== undefined && h("p", { class: "pl-card-label" }, label), list);
+/** The place of a row's switch, each drawing of a plugin two rows bring its own, named by the row it stands under. */
+const slotOf = (plugin: Plugin, head?: Plugin): string => (head === undefined ? `card switch ${plugin.id}` : `card switch ${plugin.id} under ${head.id}`);
 
 /** Sheet 1's mark of the plugins that cannot work without a row's, on a card; its card stands where the card's room asks. */
 export function usedByMark(context: Pick<CardContext, "say" | "language">, names: readonly string[], at: TipAt = "below"): HTMLButtonElement {
@@ -287,14 +289,14 @@ function ruleLine(context: CardContext, words: string): HTMLElement {
 }
 
 /**
- * Removes an item behind the remove card (sheet 2c): with it go the plugins it requires that nothing else installed requires, unless the
- * seller switches one on; what requires it stays, switched off. A bundle takes its plugins by the same rule. A removal tried again asks its
- * card again. `confirmed` is the box rig's and the feature card's, which have no card to press: the card is not drawn, and `kept` are the
- * plugins switched on where they pressed.
+ * Removes an item behind the remove card (sheet 2c), by `removePlan`: a plugin alone, with what it requires where the seller switches that
+ * off; a bundle with its plugins, but those the seller switches on; what requires what goes stays, switched off. A removal tried again asks its
+ * card again. `confirmed` is the box rig's and the feature card's, which have no card to press: the card is not drawn, what the
+ * plugin requires goes with it as that card has it, and `kept` are the plugins switched on where they pressed.
  */
 export function remove(context: CardContext, item: Item, confirmed = false, kept: ReadonlySet<string> = new Set()): Promise<boolean> {
   const flips = new Set<string>(kept);
-  const now = (): RemovePlan => removePlan(context.held, item, flips);
+  const now = (): RemovePlan => removePlan(context.held, item, flips, confirmed || isBundle(item));
   let plan = now();
   // A source's saved key goes only once its removal is done, so a later install starts with none: a removal that failed, waits or ended
   // unsaid deletes no key. A model maker's own keys and sign-ins go in the removal's own write.
@@ -343,7 +345,10 @@ function removeSays(context: CardContext, item: Item): readonly HTMLElement[] {
   ].filter((one): one is string => typeof one === "string").map((line) => h("p", {}, line));
 }
 
-/** The remove card's rows in their two groups: what the removal takes or leaves of what it requires, then what stays switched off. */
+/**
+ * The remove card's rows in their two groups, listed as on its tab and its install card: the plugin's own row with what it requires, or a
+ * bundle's plugins each with theirs, as the removal takes or leaves them; then what stays switched off. A plugin with nothing under it draws no row of its own.
+ */
 function removeBody(context: CardContext, item: Item, flips: Set<string>, chosen: (plan: RemovePlan) => void, now: () => RemovePlan): HTMLElement {
   const { say } = context;
   const box = h("div", { class: "pl-card-rows" });
@@ -352,9 +357,9 @@ function removeBody(context: CardContext, item: Item, flips: Set<string>, chosen
   const draw = (focus?: string): void => {
     const plan = now();
     chosen(plan);
-    const row = (one: RemoveRow): HTMLElement => {
+    const row = (one: RemoveRow, head?: Plugin): HTMLElement => {
       const name = nameIn(one.plugin, context.language);
-      const slot = `card switch ${one.plugin.id}`;
+      const slot = slotOf(one.plugin, head);
       const why = one.role === "off" ? say("pl.c.needsOne", { names: name, name: nameIn(one.lost!, context.language) }) : say("pl.c.stillUsed", { names: names(one.users) });
       const free = one.role === "go" || one.role === "kept";
       const toggle = switchButton({ label: one.role === "off" ? name : say("pl.c.keep", { name }), on: one.role === "kept" || one.role === "stay",
@@ -364,11 +369,17 @@ function removeBody(context: CardContext, item: Item, flips: Set<string>, chosen
       const drawn = cardRowOf(context, one.plugin, one.users.length > 0 ? [mark(context, one.users.map((user) => nameIn(user, context.language)))] : [], toggle, [one.role === "go" && "pl-left"]);
       return drawn;
     };
+    const uses = new Map(plan.rows.filter((one) => one.role !== "off").map((one) => [one.plugin.id, one]));
+    const heads = !isBundle(item) ? [item] : readOrder(context.held, item, membersOf(context.held, item)).filter((one) => uses.has(one.id));
+    const stops = plan.rows.filter((one) => one.role === "off");
     box.replaceChildren(...[
-      part(plan.rows.filter((one) => one.role !== "off").map(row), say(isBundle(item) ? "pl.tab.plugins" : "pl.c.rmUses")),
-      part(plan.rows.filter((one) => one.role === "off").map(row), say("pl.c.usedBy")),
+      uses.size > 0 && cardPart(tiedRows(withUnder(context.held, heads, new Set(), () => true, (one) => uses.has(one.id)).map(({ plugin, head }) => {
+        const one = uses.get(plugin.id);
+        return [one === undefined ? cardRowOf(context, plugin, [], undefined, ["pl-left"]) : row(one, head), head];
+      })), isBundle(item) ? say("pl.tab.plugins") : undefined),
+      stops.length > 0 && cardPart(tiedRows(stops.map((one) => [row(one)])), say("pl.c.usedBy")),
       said,
-    ].filter((one): one is HTMLElement => one !== undefined));
+    ].filter((one): one is HTMLElement => one !== false));
     // A bundle with every plugin kept has nothing to remove, as an install with every plugin off has nothing to install.
     if (isBundle(item)) box.closest?.("dialog")?.querySelector(".pl-card-acts button.primary")?.toggleAttribute("disabled", plan.gone.length === 0);
     if (focus !== undefined) placed(box, focus)?.focus({ preventScroll: true });

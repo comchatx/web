@@ -4,7 +4,7 @@ import { fill, h, keep, keepAttribute } from "./dom.js";
 import { bar } from "./waiting.js";
 
 /**
- * Where cx's computer stands while the board cannot be read from it (`parts/board-page.md` §1): off; switching on; a start that failed or
+ * Where cx's computer stands while the board cannot be read from it: off; switching on; a start that failed or
  * was refused; off under the balance's floor; or off and out of reach. A computer on, or not read yet, is none of them.
  */
 export type Off = "off" | "starting" | "failed" | "balance" | "unreachable";

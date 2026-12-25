@@ -95,6 +95,16 @@ export class OrgPage {
         this.#answered = answer.seats;
         void this.ports.reread().then(() => { this.#answered = undefined; this.ports.redraw(at); });
       },
+      anew: async (close) => {
+        // Refused as someone else had just bought, the step is only drawn anew on the count held: the refusal's own reason is not said.
+        await this.ports.reread().catch(() => undefined);
+        const now = this.ports.organization()?.seats?.thisPeriod;
+        if (now === undefined || now === seats.thisPeriod) return false;
+        close();
+        this.ports.redraw(at);
+        this.askSeats(w, at);
+        return true;
+      },
       toCard: () => this.ports.go(`${this.ports.base}/billing`) });
   }
 

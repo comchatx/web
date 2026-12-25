@@ -18,12 +18,18 @@ export function fill(element: Element, ...children: readonly Child[]): void {
   element.replaceChildren(...children.filter((child): child is Node | string => child !== undefined && child !== false));
 }
 
+/** Of one thing's drawings, a plugin's row drawn under two others among them: the one under what the root's `data-at-under` names, where the seller last was, or else the first. */
+export function drawingOf<T extends Element>(root: ParentNode | undefined, all: readonly T[]): T | undefined {
+  const at = root instanceof HTMLElement ? root.getAttribute("data-at-under") : null;
+  return (all.length > 1 ? all.find((one) => (one.closest("[data-under]")?.getAttribute("data-under") ?? "") === (at ?? "")) : undefined) ?? all[0];
+}
+
 /**
  * The control drawn at a place, its `data-focus`, found by comparing the attribute: a place can hold a record's own words, a series'
  * name or a model's id, and no selector is built from those.
  */
 export function placed(root: ParentNode | undefined, place: string): HTMLElement | undefined {
-  return [...(root?.querySelectorAll?.<HTMLElement>("[data-focus]") ?? [])].find((one) => one.getAttribute("data-focus") === place);
+  return drawingOf(root, [...(root?.querySelectorAll?.<HTMLElement>("[data-focus]") ?? [])].filter((one) => one.getAttribute("data-focus") === place));
 }
 
 /** A property set only when it differs, so a redraw that changes nothing writes nothing a live region or an observer would hear. */

@@ -94,8 +94,8 @@ for (const language of ["en", "zh"] as const) {
     await show(page, "p", "cx-listing-watch", "deps");
     const optional = [...page.element.querySelectorAll<HTMLElement>("section.pl-need")].find((one) => one.querySelector("h2")?.textContent === say("pl.dp.optional"))!;
     const rows = [...optional.querySelectorAll<HTMLElement>("li")];
-    // The channels package cx-feishu needs is cx-feishu's to list, not this tab's.
-    expect(rows.map((row) => row.querySelector("strong")?.textContent).sort()).toEqual(["cx-feishu", "cx-keepa"]);
+    // As on the card: the channels package cx-feishu needs is said once cx-feishu is switched on there.
+    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["cx-feishu", "cx-keepa"]);
     for (const row of rows) expect(row.querySelector(".pl-row-end button.f-icon")?.getAttribute("aria-label"), row.textContent ?? "").toBe(say("pl.installName", { name: row.querySelector("strong")!.textContent! }));
     // Each group is its label and its rows: nothing is said under either.
     expect([...page.element.querySelectorAll<HTMLElement>("section.pl-need > p")]).toEqual([]);
@@ -134,7 +134,7 @@ for (const language of ["en", "zh"] as const) {
     history.replaceState({}, "", location.href);
   });
 
-  it(`takes cx-listing-watch alone on its Remove, with what it requires that nothing else requires, and keeps locked on what another uses: ${language}`, async () => {
+  it(`takes cx-listing-watch alone on its Remove, and with it what it requires only where that is switched off, and keeps locked on what another uses: ${language}`, async () => {
     vi.useFakeTimers();
     const { page, say } = world(language, ["@comchatx/cx-listing-watch", ...FIVE, "cx-keepa"].map(held));
     await page.load();
@@ -144,11 +144,13 @@ for (const language of ["en", "zh"] as const) {
     await settle();
     const card = dialog()!;
     expect(card.querySelector("h2")?.textContent).toBe(say("pl.c.removeTitle", { name: "cx-listing-watch" }));
-    // Nothing else requires cx-schedule or the scheduler it requires: they go with it. The bundle in Yours keeps what it installs, locked on;
+    // Nothing else requires cx-schedule: it stays, its switch live, and switched off it goes and shows the scheduler only it requires. The bundle in Yours keeps what it installs, locked on;
     // Keepa, which cx-listing-watch can only use, is no part of the removal.
-    const uses = say("pl.c.rmUses");
-    expect(cardRows(card)).toEqual([`${uses} cx-schedule false`, `${uses} cx-listing-playbook true`, `${uses} cx-amazon-sp-api true`, `${uses} ${SCHEDULER} false`]);
-    const playbook = [...card.querySelectorAll<HTMLElement>("li.pl-row-item")][1]!;
+    const own = " cx-listing-watch -";
+    expect(cardRows(card)).toEqual([own, ` cx-schedule true`, ` cx-listing-playbook true`, ` cx-amazon-sp-api true`]);
+    card.querySelector<HTMLButtonElement>("li.pl-row-item [role=switch]")!.click();
+    expect(cardRows(card)).toEqual([own, ` cx-schedule false`, ` ${SCHEDULER} true`, ` cx-listing-playbook true`, ` cx-amazon-sp-api true`]);
+    const playbook = [...card.querySelectorAll<HTMLElement>("li.pl-row-item")][3]!;
     playbook.querySelector<HTMLButtonElement>("[role=switch]")!.click();
     expect(playbook.querySelector(".pl-row-line")!.textContent).toBe(say("pl.c.stillUsed", { names: BUNDLE.name }));
     history.replaceState({}, "", location.href);

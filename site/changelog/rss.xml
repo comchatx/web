@@ -6,6 +6,41 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>模型列表更新</title>
+    <link>https://www.comchatx.com/changelog/#model-list-1223</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#model-list-1223</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>从余额付费的模型里，现在有 Claude Opus 5.6、Claude Sonnet 5.6 和 GPT-6.3 Astra，另有 10 个已移除。cx 的电脑下次开机后，正在使用已移除模型的对话会换成同系列的模型；没有同系列的，需要先选择其他模型。</description>
+  </item>
+  <item>
+    <title>新增插件「数据图解」</title>
+    <link>https://www.comchatx.com/changelog/#data-visuals-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#data-visuals-plugin</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在「插件 › 发现」安装「数据图解」后，cx 会从数据中找出重点，在看板上做成一页，并用图表说明判断依据。</description>
+  </item>
+  <item>
+    <title>Buy Box 页与收件箱同步</title>
+    <link>https://www.comchatx.com/changelog/#buy-box-follows-inbox</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#buy-box-follows-inbox</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在收件箱里把问题标为完成或更改紧急程度，Buy Box 页会立即更新。在「插件 › 我的」更新「亚马逊 Buy Box 守护」「cx 帮手」和「定时任务」即可。</description>
+  </item>
+  <item>
+    <title>「后台任务」页列出帮手的后台命令</title>
+    <link>https://www.comchatx.com/changelog/#helper-commands-listed</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helper-commands-listed</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>帮手在后台运行的命令也会列出，前面显示帮手的头像，可以停止。在「插件 › 我的」更新「cx 帮手」「定时任务」和「后台命令」即可。</description>
+  </item>
+  <item>
+    <title>每次提问都在收件箱留下卡片</title>
+    <link>https://www.comchatx.com/changelog/#inbox-every-question</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#inbox-every-question</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>卡片上写着你问的话。cx 没有答完的也会留下，停止或出错的可以在卡片上点击「重试」。在「插件 › 我的」更新「看板收件箱」即可。</description>
+  </item>
+  <item>
     <title>cx 的电脑可选任意配置</title>
     <link>https://www.comchatx.com/changelog/#computer-any-size</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#computer-any-size</guid>
@@ -452,6 +487,265 @@
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#fetched-data-files</guid>
     <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
     <description>cx 从数据源取回的数据，按来源和日期存为文件，保存在 cx 的电脑里。</description>
+  </item>
+  <item>
+    <title>新增新手教程</title>
+    <link>https://www.comchatx.com/changelog/#tutorial</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#tutorial</guid>
+    <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
+    <description>新账号第一次使用时，cx 会依次介绍 cx 的电脑、插件怎么安装、店铺怎么连接，每一步都可以跳过。</description>
+  </item>
+  <item>
+    <title>可以创建组织</title>
+    <link>https://www.comchatx.com/changelog/#organisations</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#organisations</guid>
+    <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
+    <description>一个组织有 2 至 20 个席位，成员共用 cx 的一台电脑和组织的余额。</description>
+  </item>
+  <item>
+    <title>看板上的文件可以从回答里打开</title>
+    <link>https://www.comchatx.com/changelog/#files-on-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#files-on-board</guid>
+    <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
+    <description>回答提到看板上的文件时，点击文件名，Word、Excel 和 PDF 会在看板的标签页里打开。</description>
+  </item>
+  <item>
+    <title>对话末尾会提示新插件和新版本</title>
+    <link>https://www.comchatx.com/changelog/#feature-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#feature-card</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>有新插件或新版本时，每天最多出现一张卡片，可以直接安装、更新或跳过。</description>
+  </item>
+  <item>
+    <title>设置新增「cx 的电脑」页，可以选择配置</title>
+    <link>https://www.comchatx.com/changelog/#computer-size</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#computer-size</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>页面显示各档配置的每小时价格，以及处理器、内存和存储的用量图。</description>
+  </item>
+  <item>
+    <title>cx 的电脑存储开始计费</title>
+    <link>https://www.comchatx.com/changelog/#storage-charge</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#storage-charge</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>每 GB 每月 $0.30，关机期间也计费，「用量」里单独成一行。</description>
+  </item>
+  <item>
+    <title>设置新增「账户」页</title>
+    <link>https://www.comchatx.com/changelog/#account-settings</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#account-settings</guid>
+    <pubDate>Tue, 24 Nov 2026 00:00:00 GMT</pubDate>
+    <description>可以更换头像、填写 cx 对你的称呼、查看登录着的设备，也可以在所有设备上退出登录。</description>
+  </item>
+  <item>
+    <title>可以使用自己的 Keepa API Key</title>
+    <link>https://www.comchatx.com/changelog/#own-keepa-key</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#own-keepa-key</guid>
+    <pubDate>Tue, 24 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在「Keepa 数据接口」的设置里填入后，费用由 Keepa 向你自己的账号收取，不从余额扣除。</description>
+  </item>
+  <item>
+    <title>可以用 Bedrock 和 Vertex AI 的模型</title>
+    <link>https://www.comchatx.com/changelog/#bedrock-and-vertex</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#bedrock-and-vertex</guid>
+    <pubDate>Wed, 18 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在「插件」页安装 Amazon Bedrock 或 Google Vertex AI，填入自己的 API Key 后，就能选用其中的模型。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊索赔分析手册」</title>
+    <link>https://www.comchatx.com/changelog/#claims-playbook-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#claims-playbook-plugin</guid>
+    <pubDate>Wed, 18 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊索赔分析手册」已上架，cx 会核对亚马逊可能该赔的货和钱，说明每类去哪索赔。</description>
+  </item>
+  <item>
+    <title>新增插件「提问卡」</title>
+    <link>https://www.comchatx.com/changelog/#question-cards-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#question-cards-plugin</guid>
+    <pubDate>Tue, 17 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「提问卡」已上架，cx 在对话里提问时会列出选项，点选即可回答。</description>
+  </item>
+  <item>
+    <title>点击 cx 的电脑，查看状态和费用</title>
+    <link>https://www.comchatx.com/changelog/#computer-window</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#computer-window</guid>
+    <pubDate>Thu, 12 Nov 2026 00:00:00 GMT</pubDate>
+    <description>窗口里有开机状态、每小时价格和本月费用，也可以关机、重启，或设置空闲多久后关机。</description>
+  </item>
+  <item>
+    <title>可以新建看板</title>
+    <link>https://www.comchatx.com/changelog/#new-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#new-board</guid>
+    <pubDate>Thu, 12 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在看板的标签栏新建、重命名或删除看板，也可以全屏查看。</description>
+  </item>
+  <item>
+    <title>新增三本亚马逊分析手册</title>
+    <link>https://www.comchatx.com/changelog/#three-playbooks</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#three-playbooks</guid>
+    <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
+    <description>广告手册查出花费和销量变化的原因，财务手册核对每期结算和回款，库存手册算出何时补货、补多少。</description>
+  </item>
+  <item>
+    <title>新增插件「S3 文件存储」</title>
+    <link>https://www.comchatx.com/changelog/#s3-storage-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#s3-storage-plugin</guid>
+    <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「S3 文件存储」已上架，cx 可以把商品图片存进你自己的存储桶，生成 listing 用的链接。</description>
+  </item>
+  <item>
+    <title>新增「亚马逊卖家整合包」</title>
+    <link>https://www.comchatx.com/changelog/#amazon-seller-bundle</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#amazon-seller-bundle</guid>
+    <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
+    <description>一次装好卖家接口、Keepa 数据接口、广告接口、listing 分析手册等五个插件。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊广告接口」</title>
+    <link>https://www.comchatx.com/changelog/#amazon-ads-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#amazon-ads-plugin</guid>
+    <pubDate>Wed, 04 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊广告接口」已上架，连接广告账户后，cx 可以暂停只花钱不出单的关键词，替你调整预算和竞价。</description>
+  </item>
+  <item>
+    <title>新增「插件」页</title>
+    <link>https://www.comchatx.com/changelog/#plugins-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugins-page</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在「发现」里挑选和安装插件，在「我的」里管理已安装的。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊卖家接口」</title>
+    <link>https://www.comchatx.com/changelog/#amazon-sp-api-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#amazon-sp-api-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊卖家接口」已上架，连接店铺后，cx 可以查订单、库存和费用，替你改 listing 和价格。</description>
+  </item>
+  <item>
+    <title>新增插件「Keepa 数据接口」</title>
+    <link>https://www.comchatx.com/changelog/#keepa-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#keepa-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「Keepa 数据接口」已上架，cx 可以跟踪竞品和你的商品的价格、BSR 和 Buy Box，数据费用从余额扣除。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊 listing 分析手册」</title>
+    <link>https://www.comchatx.com/changelog/#listing-playbook-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#listing-playbook-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊 listing 分析手册」已上架，cx 会找出 listing 卖不动的原因，改后判断是否见效。</description>
+  </item>
+  <item>
+    <title>可以用自己的 API Key 或订阅</title>
+    <link>https://www.comchatx.com/changelog/#own-key-or-subscription</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#own-key-or-subscription</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在供应方的模型卡上填入 API Key，或登录 ChatGPT 等订阅后，模型用量算在你自己的账号上，不从余额扣除。</description>
+  </item>
+  <item>
+    <title>可以订阅 Pro 和充值</title>
+    <link>https://www.comchatx.com/changelog/#subscribe-and-top-up</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#subscribe-and-top-up</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>在「设置 › 账单」里，可以用银行卡订阅，用银行卡或支付宝充值。</description>
+  </item>
+  <item>
+    <title>可以选择思考强度</title>
+    <link>https://www.comchatx.com/changelog/#thinking-level</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#thinking-level</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>每个模型可选的档位不同，选好后 cx 按这一档思考。</description>
+  </item>
+  <item>
+    <title>新增插件「cx 帮手」</title>
+    <link>https://www.comchatx.com/changelog/#helpers-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helpers-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>「cx 帮手」已上架，费时的事可以交给帮手在后台做，cx 继续回答你，做完后结果会回到对话里。</description>
+  </item>
+  <item>
+    <title>新增插件「定时任务」</title>
+    <link>https://www.comchatx.com/changelog/#scheduled-tasks-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#scheduled-tasks-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>「定时任务」已上架，cx 可以在你设定的时间替你做事。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊 listing 巡检」</title>
+    <link>https://www.comchatx.com/changelog/#listing-watch-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#listing-watch-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊 listing 巡检」已上架，cx 会按你的要求定期检查 listing，需要修改时再告诉你。</description>
+  </item>
+  <item>
+    <title>新增插件「亚马逊 Buy Box 守护」</title>
+    <link>https://www.comchatx.com/changelog/#buy-box-guard-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#buy-box-guard-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>「亚马逊 Buy Box 守护」已上架，失去 Buy Box 时，cx 会在你允许的范围内修复，再告诉你。</description>
+  </item>
+  <item>
+    <title>对话旁新增「看板」</title>
+    <link>https://www.comchatx.com/changelog/#board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#board</guid>
+    <pubDate>Wed, 28 Oct 2026 00:00:00 GMT</pubDate>
+    <description>cx 把发现、改动和建议放在看板上，需要你决定的可以直接在上面回答。</description>
+  </item>
+  <item>
+    <title>任何人都可以注册</title>
+    <link>https://www.comchatx.com/changelog/#sign-up-open</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#sign-up-open</guid>
+    <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
+    <description>不再需要邀请，用 Google 账号或邮箱就能注册。</description>
+  </item>
+  <item>
+    <title>2026 年 9 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-09</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-09</guid>
+    <pubDate>Wed, 30 Sep 2026 00:00:00 GMT</pubDate>
+    <description>9 月 22 日，现在的产品开始邀请试用，cx 有了一台自己的云端电脑。当月还加上了接入自己的 API Key，以及浅色和深色外观。4 月到 8 月的功能，大多已由现在的产品取代。</description>
+  </item>
+  <item>
+    <title>2026 年 8 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-08</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-08</guid>
+    <pubDate>Mon, 31 Aug 2026 00:00:00 GMT</pubDate>
+    <description>前一版加上了三样：在消息里引用产品卡和 listing 成稿，把跟进中的商品和最近查过的分开列出，以及重看一个商品已保存的最新数据。8 月 20 日起，转为开发现在的产品。</description>
+  </item>
+  <item>
+    <title>2026 年 7 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-07</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-07</guid>
+    <pubDate>Fri, 31 Jul 2026 00:00:00 GMT</pubDate>
+    <description>7 月 2 日，ComChatX 立项。开放后的几周里，陆续加上了对话里的价格和排名走势图、存放图表和 listing 成稿的工作栏、保存 listing 写作偏好的配方、产品卡，以及对比竞品的「深度调研」。</description>
+  </item>
+  <item>
+    <title>ComChatX 前一版开放使用</title>
+    <link>https://www.comchatx.com/changelog/#earlier-version-opens</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#earlier-version-opens</guid>
+    <pubDate>Mon, 06 Jul 2026 00:00:00 GMT</pubDate>
+    <description>用 Google 账号或邮箱注册后，就可以在对话里查询亚马逊商品的价格、排名、评分和评论数，并改写 listing。</description>
+  </item>
+  <item>
+    <title>2026 年 6 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-06</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-06</guid>
+    <pubDate>Tue, 30 Jun 2026 00:00:00 GMT</pubDate>
+    <description>这个月做了三样：在已保存的数据里筛选和比较多个商品，搜索网页并读取内容，以及改写 listing。</description>
+  </item>
+  <item>
+    <title>2026 年 5 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-05</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-05</guid>
+    <pubDate>Sun, 31 May 2026 00:00:00 GMT</pubDate>
+    <description>这个月做了三样：提问后查出商品当前的价格、排名和评分，保存对话供之后接着问，以及按设定的周期更新商品数据。</description>
+  </item>
+  <item>
+    <title>2026 年 4 月更新汇总</title>
+    <link>https://www.comchatx.com/changelog/#shipped-2026-04</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#shipped-2026-04</guid>
+    <pubDate>Thu, 30 Apr 2026 00:00:00 GMT</pubDate>
+    <description>4 月 27 日，项目提交了第一份代码。月底前做出了第一个对话页面，凭密码进入，并接通了 Keepa 数据。4 月到 7 月 5 日是内部测试。</description>
   </item>
 </channel>
 </rss>

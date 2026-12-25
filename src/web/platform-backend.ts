@@ -1,7 +1,7 @@
 import { RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { readBoxRates, type BoxRates } from "../shared/box-price.js";
 import { makerOf } from "../shared/model-makers.js";
@@ -70,7 +70,7 @@ export type PlatformPorts = {
   /** The platform marked the page it served as asked with a session. */
   readonly signedInHint?: () => boolean;
   /** The handle `/payment.js` puts on the page for the provider's form; the page's own unless a test names one. */
-  readonly payment?: () => { readonly open: (secret: string) => Promise<PayForm> } | undefined;
+  readonly payment?: () => PaymentHandle | undefined;
   /** The second site the page at `/` names, where a board's page is drawn; none, no page is drawn. */
   readonly pagesOrigin?: string;
 };
@@ -1150,7 +1150,7 @@ export class PlatformBackend implements Backend {
   board(before?: string, tab?: string): Promise<BoardRead> { return this.#board(ON_OWN, before, tab); }
   boardNamed(tab: string | undefined, files: readonly string[]): Promise<BoardRead> { return this.#board(ON_OWN, undefined, tab, files); }
 
-  /** The organization's board: each ask the member's own board's, naming the organization's (`parts/cx-board.md` §3). */
+  /** The organization's board: each ask the member's own board's, naming the organization's. */
   readonly organizationBoard: OrganizationBoard = Object.freeze({
     board: (before?: string, tab?: string) => this.#board(ON_ORGANIZATION, before, tab),
     boardPage: (tab: string) => this.#boardPage(ON_ORGANIZATION, tab),
@@ -1189,7 +1189,7 @@ export class PlatformBackend implements Backend {
   async #boardPage(on: BoardOn, tab: string): Promise<BoardPageRead> {
     const answer = await this.#call(`/board/page?${new URLSearchParams({ ...on, tab })}`);
     if (!answer.ok) { await drop(answer); throw new Error(`/board/page answered ${answer.status}`); }
-    // The page's head line, then the page as written (`parts/cx-board.md` §3); an answer cut short breaks the read, and the page did not load.
+    // The page's head line, then the page as written; an answer cut short breaks the read, and the page did not load.
     const text = await answer.text();
     const at = text.indexOf("\n");
     let head: unknown;
@@ -1205,7 +1205,7 @@ export class PlatformBackend implements Backend {
   async boardOpen(path: string, from: OpenedFrom, bytes: boolean): Promise<OpenRead> {
     const answer = await this.#call(`/board/open?${new URLSearchParams({ path, from, ...(bytes ? { as: "bytes" } : {}) })}`);
     if (answer.ok) {
-      // The file's head line, then the file as written (`parts/cx-board.md` §3); an answer cut short breaks the read, and the file did not read.
+      // The file's head line, then the file as written; an answer cut short breaks the read, and the file did not read.
       const all = await answer.arrayBuffer().then((one) => new Uint8Array(one), () => undefined);
       const at = all?.indexOf(0x0a) ?? -1;
       let parsed: unknown;
@@ -1260,7 +1260,7 @@ export class PlatformBackend implements Backend {
   async #boardFile(on: BoardOn, tab: string, file: string): Promise<string> {
     const answer = await this.#call(`/board/file?${new URLSearchParams({ ...on, tab, file })}`);
     if (!answer.ok) await this.#boardAsk(answer);
-    // A head line, then the file's words as written (`parts/cx-board.md` §3); an answer cut short breaks the read.
+    // A head line, then the file's words as written; an answer cut short breaks the read.
     const text = await answer.text().catch(() => undefined);
     const at = text?.indexOf("\n") ?? -1;
     if (text === undefined || at === -1) throw new BoardRefused("unreadable");
@@ -1807,18 +1807,18 @@ export class PlatformBackend implements Backend {
     if (!answer.ok || !record(body) || !count(body["due"]) || (body["next"] !== undefined && !count(body["next"])) || !count(body["at"])) throw new Error(`/billing/seats/price answered ${answer.status}`);
     return body["next"] === undefined ? { due: body["due"], at: body["at"] } : { due: body["due"], next: body["next"] as number, at: body["at"] };
   }
-  async setSeats(seats: number, at?: number): Promise<SeatsSet> {
-    const answer = await this.#call("/billing/seats", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(at === undefined ? { seats } : { seats, at }) });
-    const body: unknown = await answer.json().catch(() => undefined);
+  async setSeats(seats: number, held: number, at?: number, cover?: Cover): Promise<SeatsSet> {
+    const { answer, body } = await this.#raising("/billing/seats", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ seats, held, at }) }, seats, cover);
     if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string, word(body["message"]));
     if (!answer.ok || !record(body) || !count(body["seats"]) || (body["next"] !== undefined && !count(body["next"]))) throw new Error(`/billing/seats answered ${answer.status}`);
     return body["next"] === undefined ? { seats: body["seats"] } : { seats: body["seats"], next: body["next"] as number };
   }
   members(): Promise<Members> { return this.#read("/organization/members", readMembers); }
   membersFile(): string { return "/organization/members.csv"; }
-  async invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy): Promise<InviteAnswer> {
-    const answer = await this.#call("/organization/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(buy === undefined ? { emails, role } : { emails, role, seats: buy.seats, at: buy.at }) });
-    const body: unknown = await answer.json().catch(() => undefined);
+  async invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy, cover?: Cover): Promise<InviteAnswer> {
+    const { answer, body } = await this.#raising("/organization/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(buy === undefined ? { emails, role } : { emails, role, seats: buy.seats, at: buy.at }) }, buy?.seats ?? 0, cover);
+    // Paid at the bank, nothing is sent yet: the invitations are asked for alone, with no count to buy.
+    if (record(body) && count(body["seats"])) return { ...await this.invite(emails, role), seats: { seats: body["seats"] } };
     if (answer.status === 409 && record(body) && word(body["error"]) !== undefined) throw new SeatsRefused(body["error"] as string, word(body["message"]));
     if (answer.status === 429) throw new InvitationsLimited();
     const list = (key: string): readonly string[] | undefined => (record(body) && Array.isArray(body[key]) && body[key].every((one) => typeof one === "string") ? body[key] as string[] : undefined);
@@ -1894,9 +1894,33 @@ export class PlatformBackend implements Backend {
   async payIn(ask: CheckoutAsk, way: PayWay): Promise<string> { return this.#secret("/billing/checkout", { ...ask, way }); }
   async saveCard(replace: boolean): Promise<string> { return this.#secret("/billing/card", { replace }); }
   async payForm(secret: string): Promise<PayForm> {
-    const handle = (this.ports.payment ?? (() => (globalThis as { readonly cmxPayment?: { readonly open: (secret: string) => Promise<PayForm> } }).cmxPayment))();
+    const handle = this.#payment();
     if (handle === undefined) throw new Error("payment form unavailable");
     return handle.open(secret);
+  }
+  #payment(): PaymentHandle | undefined { return (this.ports.payment ?? (() => (globalThis as { readonly cmxPayment?: PaymentHandle }).cmxPayment))(); }
+  /**
+   * A call that may raise the seats to `seats`: where the bank asks the buyer to confirm the charge, its step opens over the page and, confirmed,
+   * the account is read until it holds them, the page covered, and `body` is `{seats}`, the count held. Nothing is asked a second time: however
+   * late the page comes back, it changes nothing planned since. Refused, left or closed, the raise is declined and lapses at the provider.
+   */
+  async #raising(path: string, init: RequestInit, seats: number, cover: Cover | undefined): Promise<{ readonly answer: Response; readonly body: unknown }> {
+    const answer = await this.#call(path, init);
+    const body: unknown = await answer.json().catch(() => undefined);
+    if (answer.status !== 409 || !record(body) || body["error"] !== "confirm") return { answer, body };
+    const secret = word(body["secret"]), handle = this.#payment();
+    if (secret === undefined || handle === undefined) throw new SeatsRefused("declined");
+    const uncover = cover?.();
+    try {
+      const step = await handle.next(secret);
+      if (step.state !== "paid") throw new SeatsRefused("declined", step.state === "refused" ? step.message : undefined);
+      // A page that slept past a renewal at fewer seats waits until it is loaded again.
+      for (;;) {
+        const me = await this.me().catch(() => undefined), held = me?.kind === "signed_in" ? me.organization?.seats?.thisPeriod : undefined;
+        if (held !== undefined && held >= seats) return { answer: new Response(), body: { seats: held } };
+        await new Promise((done) => setTimeout(done, 2_000));
+      }
+    } finally { uncover?.(); }
   }
   async returned(session: string): Promise<Returned> { return this.#read(`/billing/return?session=${encodeURIComponent(session)}`, readReturned); }
   cancelRenewal(): Promise<void> { return this.#move("/billing/cancel", "POST", {}); }

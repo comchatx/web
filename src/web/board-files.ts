@@ -59,7 +59,7 @@ export const pageFileBox = (path: string, say: Say): HTMLButtonElement =>
   h("button", { type: "button", class: "file-ref", dir: "auto", "data-cx-file": path, "aria-label": say("board.fileOpen", { name: fileName(path) }) }, mark(SHEET), h("span", { class: "file-ref-name" }, fileName(path))) as HTMLButtonElement;
 
 /**
- * The files open as tabs of the board (`parts/board-page.md` §1), by tree path in the order they were opened, for the account signed in:
+ * The files open as tabs of the board, by tree path in the order they were opened, for the account signed in:
  * kept in the browser, so a reload keeps them and a second device does not show them. At most `OPENED_MAX`; one more lets the first go.
  */
 export class OpenFiles {

@@ -384,6 +384,24 @@ describe("a page opens on what the store holds, and on nothing else", () => {
     expect(page.visit.link).toBe("awake");
   });
 
+  it("reads the account until a start ends on a page that listens and is idle, whichever read said starting, and asks nothing more once it is on", async () => {
+    for (const from of ["look", "another read"] as const) {
+      const page = await openedAwake();
+      await page.pass(3 * WAIT_MS);
+      page.setMe({ ...ME, machine: "starting" } as Me);
+      if (from === "look") await page.visit.look(); else page.visit.heardAccount({ ...ME, machine: "starting" } as Me, page.visit.asking());
+      const reads = (): number => page.asked.filter((one) => one === "me").length;
+      const before = reads();
+      await page.pass(WAIT_MS);
+      expect([page.visit.computer, page.visit.link, reads() - before], from).toEqual(["starting", "awake", 1]);
+      page.setMe({ ...ME, machine: "on" } as Me);
+      await page.pass(WAIT_MS);
+      expect([page.visit.computer, reads() - before], from).toEqual(["on", 2]);
+      await page.pass(6 * WAIT_MS);
+      expect(reads() - before, from).toBe(2);
+    }
+  });
+
   it("draws a start the account read as off once the account says the computer is off", async () => {
     const page = world({ me: { ...ME, machine: "starting" } as Me });
     await page.visit.look();
@@ -4646,6 +4664,95 @@ describe("a message the platform keeps has an opening under way, or it is back i
     await page.visit.send("behind the plugins");
     await page.pass(2 * OPEN_BOUND_MS);
     expect([page.given, drawnWaiting(page), takeBacks(page)]).toEqual([[], ["behind the plugins"], 0]);
+  });
+});
+
+describe("a start that is refused for as long as it lasts ends drawn failed, whoever asked for it", () => {
+  const BUSY: Opened = { kind: "refused", reason: "lease_held" };
+  const UNHEARD = { kind: "failed", step: "box", status: 504, reason: "no_life" };
+  const opens = (page: { readonly asked: readonly string[] }): number => page.asked.filter((one) => one === "open").length;
+  const drawn = (page: { readonly visit: Visit }) => [page.visit.computer, page.visit.blocked, page.visit.atWork];
+  /** A page whose message the platform tries for `tries` milliseconds and then keeps, the account saying off all the while; `then` answers the page's own asks. */
+  const refusedFor = async (tries: number, first: Opened, then: readonly Opened[]) => {
+    const answer = Promise.withResolvers<void>();
+    const page = await openedAsleep({ keeps: true, openAnswered: answer.promise, opens: [first, ...then] });
+    page.setMe({ ...ME, machine: "off" } as Me);
+    void page.visit.send("hello");
+    await page.settle();
+    page.setMe({ ...ME, machine: "off", held: [...page.row()] } as Me);
+    await page.pass(tries);
+    return { page, kept: async () => { answer.resolve(); await page.settle(); } };
+  };
+
+  it("by a message: drawn starting while the platform tries and past its last try, then failed at the start's bound, its words back in the box once", async () => {
+    const { page, kept } = await refusedFor(WAIT_MS + 1_000, BUSY, Array.from({ length: 200 }, () => BUSY));
+    // The account's first off, read while the platform asks for the message, is older than the start and moves nothing.
+    expect([...drawn(page), opens(page)]).toEqual(["starting", undefined, true, 0]);
+    await page.pass(119_000 - WAIT_MS - 1_000);
+    const streams = page.asked.filter((one) => one.startsWith("stream")).length;
+    await kept();
+    expect([...drawn(page), opens(page)]).toEqual(["starting", undefined, true, 1]);
+    // That the platform keeps the message does not say the computer is open: nothing is listened to yet.
+    expect(page.asked.filter((one) => one.startsWith("stream"))).toHaveLength(streams);
+    await page.pass(OPEN_BOUND_MS - 119_000 - 1);
+    expect([...drawn(page), page.given]).toEqual(["starting", undefined, true, []]);
+    await page.pass(1);
+    expect([...drawn(page), page.given, page.row()]).toEqual(["off", UNHEARD, false, ["hello"], []]);
+    const asked = opens(page);
+    await page.pass(OPEN_BOUND_MS);
+    expect([opens(page), page.given, page.visit.blocked]).toEqual([asked, ["hello"], UNHEARD]);
+  });
+
+  it("by a message to a computer the page last read as on: the off read meanwhile ends no start, and the end is the same", async () => {
+    const answer = Promise.withResolvers<void>();
+    const page = await openedAsleep({ me: { ...ME, machine: "on" } as Me, keeps: true, openAnswered: answer.promise, opens: Array.from({ length: 200 }, () => BUSY) });
+    void page.visit.send("hello");
+    await page.settle();
+    page.setMe({ ...ME, machine: "off", held: [...page.row()] } as Me);
+    await page.pass(119_000);
+    answer.resolve();
+    await page.pass(OPEN_BOUND_MS - 119_000);
+    expect([...drawn(page), page.given]).toEqual(["off", UNHEARD, false, ["hello"]]);
+  });
+
+  it("by the button: the same end at the same bound", async () => {
+    const page = await openedAsleep({ opens: Array.from({ length: 200 }, () => BUSY) });
+    page.setMe({ ...ME, machine: "off" } as Me);
+    void page.visit.wake();
+    await page.pass(OPEN_BOUND_MS - 1);
+    expect(drawn(page)).toEqual(["starting", undefined, false]);
+    await page.pass(1);
+    expect(drawn(page)).toEqual(["off", UNHEARD, false]);
+  });
+
+  it("a refusal that ends in time goes through: the message is sent once and nothing is drawn failed", async () => {
+    const { page, kept } = await refusedFor(119_000, BUSY, [BUSY, BUSY, { kind: "open" }]);
+    await kept();
+    await page.pass(OPEN_RETRIES[0] + OPEN_RETRIES[1]);
+    page.boxTook();
+    page.setMe({ ...ME, machine: "on", held: [] } as Me);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.hear("entry", entry(81, { form: "message", role: "user", content: "hello", timestamp: 5 }));
+    await page.pass(OPEN_BOUND_MS);
+    expect([page.visit.computer, page.visit.blocked, opens(page), page.given]).toEqual(["on", undefined, 3, []]);
+    expect(page.asked.filter((one) => one.startsWith("prompt"))).toEqual(["prompt hello steer"]);
+    expect(page.visit.stream.items.filter((item) => item.kind === "user" && item.text === "hello")).toHaveLength(1);
+  });
+
+  it("a start that failed on the way and fails again is drawn failed at once, its words back in the box", async () => {
+    const failed: Opened = { kind: "failed", step: "box", status: 503, reason: "indeterminate" };
+    const { page, kept } = await refusedFor(1_000, failed, [failed]);
+    await kept();
+    expect([...drawn(page), opens(page), page.given, page.row()]).toEqual(["off", failed, false, 1, ["hello"], []]);
+  });
+
+  it("a switch-off from elsewhere under a message's start is no failure", async () => {
+    const { page } = await refusedFor(1_000, BUSY, []);
+    for (const machine of ["starting", "closing", "off"] as const) {
+      page.setMe({ ...ME, machine, held: [...page.row()] } as Me);
+      await page.pass(WAIT_MS);
+    }
+    expect([page.visit.computer, page.visit.blocked]).toEqual(["off", undefined]);
   });
 });
 

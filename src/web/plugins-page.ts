@@ -3,7 +3,7 @@ import { ComputerOff, ComputerPending, MONEY_AS, isMember, refusalOf, NO_PACKAGE
 import type { Money } from "../shared/money.js";
 import { isOurs } from "../shared/package-names.js";
 import { declaredBy, nameIn, vendorIn, type Bundle, type Catalogue, type Plugin, type Way } from "./catalogue.js";
-import { fill, h, placed, refocus, svg, type Child } from "./dom.js";
+import { fill, h, drawingOf, placed, refocus, svg, type Child } from "./dom.js";
 import { ART, drawnLogo, LINES, ownMark } from "./plugin-marks.js";
 import { drawMark } from "./mark-shapes.js";
 import { cardWord, PROVIDERS } from "../shared/model-makers.js";
@@ -192,7 +192,9 @@ export class PluginsPage {
   /** Said after an action that has no page of its own to show, such as + installing a model plugin; announced, and gone after a moment. */
   readonly #toast = toast();
   /** The ⋮ menus of the rows drawn now, by their slot. */
-  readonly #menus = new Map<string, Menu>();
+  readonly #menus = new Map<Element, Menu>();
+  /** How many cards' rows were drawn: one asking stands in the chat and on a page at once, and each numbers its own parts. */
+  #drawings = 0;
   /** The cards a plugin card in the chat holds, drawn again at each of the page's draws while they stand in the chat. */
   #inChat: { readonly box: HTMLElement; readonly draw: () => void; was: boolean }[] = [];
   /**
@@ -294,6 +296,10 @@ export class PluginsPage {
     globalThis.document?.addEventListener?.("keydown", () => { this.#keyed = true; }, true);
     globalThis.document?.addEventListener?.("pointerdown", () => { this.#keyed = false; }, true);
     // The control a click replaced is found again by the place it holds, so the keyboard stays where the seller pressed.
+    // A plugin's row drawn under two others holds each place twice: `placed` takes the one under the row pressed or focused last.
+    const under = (event: Event): void => this.element.setAttribute("data-at-under", (event.target as Element).closest("[data-under]")?.getAttribute("data-under") ?? "");
+    this.element.addEventListener("focusin", under);
+    this.element.addEventListener("click", under, true);
     // A removal written down is under way on cx's computer until the list says it ended: every surface draws it as its own press.
     this.#doing.removing = (item) => !isBundle(item) && removalHeld(this.#held, item);
     this.#doing.brought = (bundle) => membersOf(this.#held, bundle).filter((plugin) => { const source = sourceFor(this.#held, plugin); return source !== undefined && broughtBy(this.#held, bundle, source); });
@@ -678,7 +684,7 @@ export class PluginsPage {
     clearTimeout(this.#queueTimer);
     // An item's end, a removal's included, is read again until the list is the computer's own: a kept list can still name what has gone.
     const ends = listed && this.#on() && (list.asleep === true || (list.waiting ?? []).length > 0);
-    const runs = (listed && this.#power() !== "off" && this.#rows().some((row) => row.stands !== "failed")) || (this.#owed && this.#on()) || ends;
+    const runs = (listed && this.#power() !== "off" && this.#rows().some((row) => row.id !== undefined)) || (this.#owed && this.#on()) || ends;
     if (runs) this.#again();
     if (listed) this.#watched();
     if (listed || this.#underWay()) this.ports.listRead?.();
@@ -725,7 +731,7 @@ export class PluginsPage {
     host.style.marginBottom = band?.side === "foot" ? `${band.px}px` : "";
   }
 
-  leave(): void { this.giveWay(null); this.#away = true; this.#page?.page.leave(); this.#sought = ""; this.#named = undefined; this.#removed = undefined; this.#doing.leave(); this.#unland(); this.#lands = true; this.#menus.get(CREATE)?.close(false); this.#address = undefined; this.#listAt = undefined; }
+  leave(): void { this.giveWay(null); this.#away = true; this.#page?.page.leave(); this.#sought = ""; this.#named = undefined; this.#removed = undefined; this.#doing.leave(); this.#unland(); this.#lands = true; [...this.#menus].find(([button]) => button.getAttribute("data-focus") === CREATE)?.[1].close(false); this.#address = undefined; this.#listAt = undefined; }
 
   /** The way a stopped turn's 开启 asks for, rung on its card's Settings when the page next draws them. */
   #wayAsked: { readonly card: string; readonly way: Way } | undefined;
@@ -880,17 +886,21 @@ export class PluginsPage {
     const address = `${globalThis.location?.hash ?? ""} ${JSON.stringify(this.#route)}`;
     const moved = address !== this.#address;
     this.#address = address;
-    const opened = moved ? undefined : [...this.#menus].find(([slot]) => placed(this.element, slot)?.getAttribute("aria-expanded") === "true")?.[0];
+    const opened = moved ? undefined : [...this.#menus].find(([button]) => button.getAttribute("aria-expanded") === "true");
     if (moved) {
       const focus = globalThis.document?.activeElement;
       const held = focus?.closest(".f-menu");
       for (const open of this.#menus.values()) open.close(false);
       if (held?.hasAttribute("hidden") === true) (focus as HTMLElement).blur();
     }
-    if (opened !== undefined) this.#menus.get(opened)!.close(true);
+    opened?.[1].close(true);
+    const before = [...this.#menus];
     this.#menus.clear();
     this.#drawPage();
-    if (opened !== undefined) this.#menus.get(opened)?.open();
+    // A record's tab is not drawn again on every pass: a row that still stands keeps its own menu.
+    for (const [button, menu] of before) if (this.element.contains?.(button)) this.#menus.set(button, menu);
+    const again = opened === undefined ? undefined : placed(this.element, opened[0].getAttribute("data-focus")!);
+    if (again !== undefined) this.#menus.get(again)?.open();
     // Shown, the page has put the chat aside, its plugin cards with it: their rows are drawn as they stand, to be in the chat when it is back.
     const aside = this.element.isConnected === true;
     if (!aside) this.#inChat = this.#inChat.filter((one) => !one.was || one.box.isConnected);
@@ -913,6 +923,7 @@ export class PluginsPage {
   }
   chatRows(names: readonly string[], heard: Heard): HTMLElement {
     const box = h("div", { class: "pc-rows" });
+    const card = ++this.#drawings;
     const open = new Set<string>();
     const draw = (): void => {
       const found = names.map((name) => [name, this.#chatPlugin(name)] as const);
@@ -923,7 +934,7 @@ export class PluginsPage {
       const focused = globalThis.document?.activeElement;
       const at = focused instanceof HTMLElement && box.contains(focused) ? focused.dataset["focus"] : undefined;
       hideTipWithin(box);
-      fill(box, ...shown.map(([name, plugin]) => this.#chatRow(name, plugin, open, draw, heard.pressed === undefined ? undefined : () => heard.pressed!(name))));
+      fill(box, ...shown.map(([name, plugin]) => this.#chatRow(card, name, plugin, open, draw, heard.pressed === undefined ? undefined : () => heard.pressed!(name))));
       if (at !== undefined) box.querySelector<HTMLElement>(`[data-focus="${CSS.escape(at)}"]`)?.focus();
     };
     this.#inChat.push({ box, draw, was: false });
@@ -934,12 +945,12 @@ export class PluginsPage {
   }
 
   /** One row of a plugin card: the chevron, mark, name and line as one press that opens it, then the page's control; opened, what Discover's card says of it. */
-  #chatRow(name: string, plugin: Plugin, open: Set<string>, draw: () => void, pressed?: Pressed): HTMLElement {
+  #chatRow(card: number, name: string, plugin: Plugin, open: Set<string>, draw: () => void, pressed?: Pressed): HTMLElement {
     const say = this.ports.say;
     const language = this.ports.language();
     const about = this.#about(plugin);
     const opened = open.has(name);
-    const more = `pc-more-${name.replace(/[^a-z0-9-]/g, "-")}`;
+    const more = `pc-more-${card}-${name.replace(/[^a-z0-9-]/g, "-")}`;
     const third = !madeByUs(plugin) && (plugin.npm !== undefined || plugin.own === true);
     const words = { say, language, ago: (iso: string) => ago(iso, this.ports.backend.now(), language, say) };
     return h("div", { class: "pc-row", ...(opened ? { "data-open": "" } : {}) },
@@ -981,7 +992,18 @@ export class PluginsPage {
     // An address with nothing at it is no list to go back to.
     if (route.kind === "home" && this.#loaded && this.#listAnswered() && this.#bare(route)) { this.#drop(undefined); this.#list0 = undefined; fill(this.element, ...this.#unknown(), this.#toast.element); keep?.(); return; }
     // The record page is kept for the way back, but a sign-in lives on its Settings alone: a list ends it.
-    if (route.kind === "home") { this.#page?.page.leave(); this.#home(route); this.element.append(this.#toast.element); holdRows(this.element); this.#barClear(); this.#stick(); keep?.(); return; }
+    if (route.kind === "home") {
+      this.#page?.page.leave();
+      const scroller = this.element.parentElement;
+      const shelves = (): number | undefined => this.element.querySelector(".pl-shelf:not(.pl-queue)")?.getBoundingClientRect().top;
+      const stood = scroller !== null && scroller.scrollTop > 0 ? shelves() : undefined;
+      this.#home(route); this.element.append(this.#toast.element); holdRows(this.element); this.#barClear(); this.#stick();
+      // Every row is drawn anew, so the browser has none to hold: scrolled down, the page moves by what the queue above the shelves grew or shrank.
+      const now = stood === undefined ? undefined : shelves();
+      if (now !== undefined) scroller!.scrollTop += now - stood!;
+      keep?.();
+      return;
+    }
     // A landing puts the keyboard where it lands, over wherever it was.
     const held = this.#held;
     const item = route.kind === "plugin" ? this.#plugin(route.id, route.npm) : held.catalogue.bundles.find((one) => one.id === route.id);
@@ -1117,10 +1139,11 @@ export class PluginsPage {
       const key = active.getAttribute("data-key");
       if (key !== null) return this.element.querySelector<HTMLElement>(`[data-key="${key}"]`);
       const link = active.getAttribute("href"), label = active.getAttribute("aria-label");
-      if (link !== null) return [...this.element.querySelectorAll<HTMLElement>("a")].find((one) => one.getAttribute("href") === link && one.className === active.className);
-      if (label !== null) return [...this.element.querySelectorAll<HTMLElement>("button")].find((one) => one.getAttribute("aria-label") === label);
+      const drawn = (tag: string, same: (one: HTMLElement) => boolean): HTMLElement | undefined => drawingOf(this.element, [...this.element.querySelectorAll<HTMLElement>(tag)].filter(same));
+      if (link !== null) return drawn("a", (one) => one.getAttribute("href") === link && one.className === active.className);
+      if (label !== null) return drawn("button", (one) => one.getAttribute("aria-label") === label);
       // A button named by its words alone, such as Try again: the same class and the same words.
-      if (active instanceof HTMLButtonElement) return [...this.element.querySelectorAll<HTMLElement>("button")].find((one) => one.className === active.className && one.textContent === active.textContent);
+      if (active instanceof HTMLButtonElement) return drawn("button", (one) => one.className === active.className && one.textContent === active.textContent);
       return undefined;
     };
     // A tick or a radio has no selection to put back.
@@ -1136,7 +1159,7 @@ export class PluginsPage {
 
   /** The card's name or the row a record is drawn as in a list. */
   #rowOf(item: Item): HTMLAnchorElement | undefined {
-    return [...this.element.querySelectorAll<HTMLAnchorElement>("a.pl-card-name, a.pl-row, a.pl-row-link")].find((link) => link.getAttribute("href") === href.item(item));
+    return drawingOf(this.element, [...this.element.querySelectorAll<HTMLAnchorElement>("a.pl-card-name, a.pl-row, a.pl-row-link")].filter((link) => link.getAttribute("href") === href.item(item)));
   }
   /** The lines the page now draws for what a click left: on one plugin, or on any. */
   #linesOf(item?: Item): readonly HTMLElement[] {
@@ -1222,7 +1245,7 @@ export class PluginsPage {
       ...(this.#features.uploadPlugin ? [greyed("upload", "pl.createUpload")] : []),
       menuRow(this.#say("pl.createAsk"), () => this.ports.ask(this.#say("pl.createDraft")), line("chat")));
     const button = h("button", { type: "button", class: "primary pl-create", "data-focus": CREATE }, line("plus") ?? "", h("span", {}, label), line("chevron") ?? "");
-    this.#menus.set(CREATE, menu(button, list, { end: true }));
+    this.#menus.set(button, menu(button, list, { end: true }));
     return h("div", { class: "pl-menu" }, button, list);
   }
 
@@ -1338,7 +1361,14 @@ export class PluginsPage {
     const answered = this.#answered;
     const list = answered !== undefined && answered.at > (this.#heardAt.get(listed) ?? 0) ? { ...listed, waiting: answered.waiting } : listed;
     // Where a row stands is the list's word alone: a click the platform answered 取消 had started runs by the next read that says so.
-    return queueOf(list, (source) => this.#ofSource(source), { installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)), on: this.#on() });
+    const rows = queueOf(list, (source) => this.#ofSource(source), { installed: (source) => (listed.unlisted === true ? undefined : listed.packages.some((one) => one.source === source)), on: this.#on() });
+    // An install pressed before the computer is on is written down only once it is: until then it waits here by the press alone, with no
+    // click to take back, and in the place of an older failure of the same plugin, which shows again if the computer does not come on.
+    const pressed = this.#doing.coming().flatMap((plugin): readonly QueueRow[] => {
+      const source = plugin.model === undefined ? sourceFor(this.#held, plugin) : undefined;
+      return source === undefined || rows.some((row) => row.source === source && row.stands !== "failed") ? [] : [{ plugin, act: "install", stands: "turn", source }];
+    });
+    return [...rows.filter((row) => row.stands !== "failed" || !pressed.some((one) => one.source === row.source)), ...pressed];
   }
   /** The queue as the newest list says it, for the chat. */
   queue(): readonly QueueRow[] { return this.#rows(); }
@@ -1591,7 +1621,7 @@ export class PluginsPage {
       take: (index) => { location.hash = href.third({ kind: bar.kind, order: NPM_ORDERS[index]! }); } });
     sort.button.classList.add("pl-sort");
     sort.button.setAttribute("data-focus", "sort");
-    this.#menus.set("sort", { open: () => sort.button.click(), close: sort.close });
+    this.#menus.set(sort.button, { open: () => sort.button.click(), close: sort.close });
     const kinds = ["all", ...NPM_KINDS] as const;
     const kind = choice({ label: this.#say("pl.npm.kinds"), held: kinds.indexOf(bar.kind), values: kinds.map((one) => ({ name: this.#say(`pl.npm.kind.${one}`), key: `kind:${one}` })),
       take: (index) => { location.hash = href.third({ kind: kinds[index]!, order: bar.order }); } }).element;
@@ -2044,7 +2074,7 @@ export class PluginsPage {
   #moreOf(item: Item, name: string): readonly Child[] {
     const slot = `more ${href.item(item)}`;
     const { controls: [button, list], menu } = moreMenu(this.#say("pl.head.more"), this.#say("pl.head.remove"), () => { menu.close(false); button.focus(); void remove(this.#cards(item), item); }, slot);
-    this.#menus.set(slot, menu);
+    this.#menus.set(button, menu);
     const card = cardFor(this.#held, "remove", item);
     if (card !== undefined) (button as HTMLElement).setAttribute("data-card", card);
     (button as HTMLElement).setAttribute("aria-label", `${this.#say("pl.head.more")} ${name}`);

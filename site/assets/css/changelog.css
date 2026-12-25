@@ -117,10 +117,11 @@
 .cl-day { position: relative; display: grid; grid-template-columns: var(--gut) minmax(0, 1fr); }
 .cl-day::before { content: ""; position: absolute; top: 10px; bottom: -10px; left: 4px; width: 1px; background: var(--line); transition: background-color .6s; }
 .cl-day[data-on]::before { background: var(--edge); }
-.cl-day:last-of-type::before { bottom: -100vh; }
-.cl-day:not(:last-of-type) { margin-bottom: -24px; }
-.cl-day:not(:last-of-type) > .cl-posts { padding-bottom: var(--sp-24); }
-.cl-day:not(:last-of-type)::before { bottom: 14px; }
+/* The last day is the last one shown: the script hides those past it. */
+.cl-day:not(:has(~ .cl-day:not([hidden])))::before { bottom: -100vh; }
+.cl-day:has(~ .cl-day:not([hidden])) { margin-bottom: -24px; }
+.cl-day:has(~ .cl-day:not([hidden])) > .cl-posts { padding-bottom: var(--sp-24); }
+.cl-day:has(~ .cl-day:not([hidden]))::before { bottom: 14px; }
 .cl-when {
   position: sticky; top: var(--held); z-index: 1; display: flex; align-self: start; align-items: center; gap: 15px; height: 24px;
   color: var(--quiet); font-size: var(--caption); line-height: var(--leading-small); letter-spacing: .01em; font-variant-numeric: tabular-nums;
@@ -137,13 +138,14 @@
 .cl-post[hidden] { display: none; }
 .cl-post h2 { margin: 0; font-size: var(--headline-6); font-weight: var(--weight-strong); line-height: var(--leading-tight); text-wrap: pretty; }
 .cl-post h2 a { color: inherit; text-decoration: none; border-radius: var(--radius-small); }
-/* The headline's link covers the entry, the still and its mat with it, as Claude's does; only the tags stand above it. */
+/* The headline's link covers the entry, the picture with it, as Claude's does; only the tags stand above it. */
 .cl-post h2 a::after { content: ""; position: absolute; inset: 0; }
 .cl-post:not(:first-child)::before {
   content: ""; position: absolute; left: 0; box-sizing: border-box; width: 9px; height: 9px; margin-top: 8px; border: 1px solid var(--line);
   border-radius: 50%; background: var(--ground); box-shadow: 0 0 0 5px var(--ground); transition: border-color .6s;
 }
 .cl-day[data-on] .cl-post:not(:first-child)::before { border-color: var(--edge); }
+.cl-next { display: flex; justify-content: center; margin-left: calc(var(--gut) + var(--sp-40)); }
 .cl-post-body { position: relative; padding-bottom: var(--sp-48); transition: opacity .2s; }
 .cl-post-body .cl-tag { position: relative; z-index: 1; }
 .cl-post-date { display: none; }
@@ -161,11 +163,8 @@ a.cl-tag:hover, button.cl-tag:hover { border-color: var(--edge); background: var
 button.cl-tag { cursor: pointer; }
 .cl-tag-type { border-color: var(--edge); background: var(--hover); color: var(--ink); }
 .cl-media { margin-top: var(--sp-16); overflow: hidden; border-radius: clamp(16px, 1.42857vw + 11.4286px, 32px); }
-/* Claude sets a still whole and centred on a coloured mat, an even margin on its four sides; a padding in percent is of the
-   mat's width on every side, so the four stay equal at any width. The mat is the theme's wash; the picture keeps the line's
-   edge and the large radius all round. */
-.cl-mat { padding: 5%; background: var(--wash); }
-.cl-mat img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-large); }
+/* A picture is Claude's changelog's: one piece of the product on a flat coloured ground, 16:9, its ground and soft shadow in the file. */
+.cl-media img { display: block; width: 100%; height: auto; }
 /* Under the pointer, the other entries fade, unless it is on a tag. */
 @media (hover: hover) {
   .cl-feed:has(.cl-post-body:hover):not(:has(.cl-tag:hover)) .cl-post-body:not(:hover) { opacity: .5; }
@@ -200,6 +199,7 @@ button.cl-tag { cursor: pointer; }
   .cl-when i { margin-top: 5px; }
   .cl-when time { display: none; }
   .cl-posts { margin-left: 0; }
+  .cl-next { margin-left: var(--sp-20); }
   .cl-post { position: relative; }
   .cl-post:not(:first-child)::before { top: 5px; left: -20px; margin-top: 0; }
   .cl-post-date { display: block; margin-bottom: var(--sp-8); color: var(--quiet); font-size: var(--caption); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }

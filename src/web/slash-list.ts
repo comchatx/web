@@ -15,7 +15,7 @@ export type SlashListPorts = {
   readonly draft: HTMLTextAreaElement;
   /** cx's computer runs: only then is `get_commands` asked, and nothing is woken for it. */
   readonly awake: () => boolean;
-  /** pi's answer to `get_commands`. */
+  /** pi's answer to `get_commands`, asked as the list opens: a package changed while it is open shows at its next opening. */
   readonly commands: () => Promise<unknown>;
   /** The line shown for a command, in the page's language as it is drawn. */
   readonly line: (command: Command) => Line;

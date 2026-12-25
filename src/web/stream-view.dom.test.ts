@@ -119,6 +119,18 @@ it("draws each card a script wrote, as pi records it, as the card's row under th
   page.element.remove();
 });
 
+it("draws a card's title without the colon it ends in, and keeps one inside it or one that is the whole title", () => {
+  const drawn = (title: string): readonly (string | null | undefined)[] => {
+    const page = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", card: () => ({ title, state: "answered" }) });
+    page.update(state(entry(1, { form: "message", role: "assistant", content: [{ form: "tool_call", id: "c1", name: "codemode", arguments: { code: "…" } }], stopReason: "toolUse" }),
+      entry(2, { form: "message", role: "tool_result", toolCallId: "c1", toolName: "codemode", content: [{ form: "text", text: "ok" }], isError: false, nestedCalls: { calls: [{ id: "c1/1", name: "write", status: "ok", arguments: { path: "board/acct-1/收件箱/low.md", content: "x" } }], complete: false } })));
+    const row = page.element.querySelector(".told-card");
+    return [row?.querySelector(".told-title")?.textContent, row?.getAttribute("aria-label")];
+  };
+  const named = (title: string): readonly string[] => [title, text("en", "board.toldOpen", { title, state: text("en", "board.wasAnswered") })];
+  expect(["库存不足：", "Two are low:", "At 9:30: the count", "："].map(drawn)).toEqual(["库存不足", "Two are low", "At 9:30: the count", "："].map(named));
+});
+
 it("draws the row of a card a script wrote even where the script failed after the write: the write's own record says it was written", () => {
   const calls = [{ id: "c1/1", name: "write", status: "ok", arguments: { path: "board/acct-1/收件箱/restock.md", content: "x" } }];
   const events = [entry(1, { form: "message", role: "user", content: "Restock?" }),

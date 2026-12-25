@@ -1,11 +1,11 @@
 import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
 import { boardIcon } from "./board-column.js";
-import type { CardAnswered, CardAsked, CardRow, CardState } from "../shared/board.js";
+import { titleShown, type CardAnswered, type CardAsked, type CardRow, type CardState } from "../shared/board.js";
 import type { Dialog, Notice } from "../shared/dialog.js";
 import { askedRecord, dialogCard, noticeLine, type DialogPorts } from "./dialog-card.js";
-import { confirmCard, confirmRows, formRows, optionCard, optionRows, pluginsCard, recordRows, type Heard, type PluginsAsked } from "./option-card.js";
+import { confirmCard, confirmRows, formRows, holdAsking, optionCard, optionRows, pluginsCard, recordRows, type Heard, type PluginsAsked } from "./option-card.js";
 import { isOptionCard } from "../shared/dialog.js";
-import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readOptionRecord } from "../shared/option-form.js";
+import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readAnswersValue, readConfirmedValue, readOptionRecord, type AskForm } from "../shared/option-form.js";
 import { carried, fill, h, svg } from "./dom.js";
 import { hideTipWithin, wayMark } from "./forms.js";
 import { bar, block, skeleton, Waits } from "./waiting.js";
@@ -33,6 +33,12 @@ const levelMark = (level: 1 | 2 | 3): SVGElement => svg("svg", { class: "told-le
   ...([[1.5, 9.5, 5], [6.5, 6, 8.5], [11.5, 2.5, 12]] as const).map(([x, y, height], at) => svg("rect", { x: String(x), y: String(y), width: "3", height: String(height), rx: "1", ...(at < level ? { class: "lit" } : {}) })));
 /** Where a card stands, in the chat's row's words (the signed table, rows 35, 36 and 39). */
 const CARD_STATES: Readonly<Record<CardState, StringKey>> = { toRead: "board.toRead", toAnswer: "board.toAnswer", read: "board.wasRead", answered: "board.wasAnswered", dismissed: "board.dismissed" };
+/** How an asking ended, as a board's card says it. */
+export type Settled = "answered" | "dismissed";
+/** An asking that takes no answer now, one on its way or its install under way, or that this answer is not for. */
+export type AnswerRefused = "busy" | "malformed" | "unsent";
+/** An asking pi holds without holding cx. */
+export type Asking = Extract<Dialog, { readonly method: "input" }> & { readonly form: AskForm };
 export type StreamViewPorts = {
   readonly say: Say;
   /** The language the page speaks; absent, Chinese. */
@@ -46,6 +52,11 @@ export type StreamViewPorts = {
    * until the board and the card are read; none otherwise, and the words stand.
    */
   readonly answerCard?: (card: BoardCard, answer: { readonly entryId: string; readonly words: string }) => ChatCardRow | null | undefined;
+  /**
+   * The board's card an asking stands on, by the path its package gave it, and its row: as it waits, or, `settled`, as it was answered.
+   * None where the board cannot draw that card, and the asking stands in the chat.
+   */
+  readonly askedCard?: (path: string, title: string, settled?: Settled) => { readonly card: BoardCard; readonly row: ChatCardRow } | undefined;
   /** Shows the board at a card. */
   readonly openCard?: (card: BoardCard) => void;
   /** A model's name as the page says it; absent, its id. */
@@ -634,14 +645,17 @@ export class StreamView {
     for (const ask of this.#going) if (!asks.has(ask)) this.#going.delete(ask);
     // The option cards stand under the newest output, in the order asked, and what a package said in passing after them.
     // A plugin card is drawn with the Plugins page's own rows; without them, it is not drawn. A member's is the rows alone, and answers nothing.
-    const cards = this.ports.pluginRows;
-    const again = this.ports.answerAgain;
-    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || (cards !== undefined && again !== undefined));
+    const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || (this.ports.pluginRows !== undefined && this.ports.answerAgain !== undefined));
     [...options, ...state.notices].forEach((one, at) => {
       const told = (words: string): void => { this.#told.textContent = words; };
-      const element = this.#asked.get(one) ?? (one.method === "notify" ? noticeLine(one, NOTICE_MS, this.ports.language?.() ?? "zh")
-        : one.form.form === PLUGINS_FORM ? pluginsCard(one.title, (heard) => cards!(one.form.form === PLUGINS_FORM ? one.form.packages : [], heard),
-          this.ports.member?.() === true ? undefined : { id: one.id, ask: one.form.ask, ports: { say: this.ports.say, answer: answer!, going: this.#going, told, again: again!, watching: this.#watching } })
+      // One that stands on a card of the board is that card's row here, drawn again as the row changes or the board can no longer draw it.
+      const on = one.method === "notify" ? undefined : this.#onBoard(one.form.card, one.title);
+      const stands = on === undefined ? "" : JSON.stringify(on.row);
+      const was = this.#asked.get(one), kept = was !== undefined && (was.dataset["stands"] ?? "") === stands ? was : undefined;
+      if (kept === undefined) was?.remove();
+      const element = kept ?? (on !== undefined ? h("div", { class: "told", "data-step": `asked:${one.id}`, "data-stands": stands }, this.#cardRow(on.card, on.row))
+        : one.method === "notify" ? noticeLine(one, NOTICE_MS, this.ports.language?.() ?? "zh")
+        : one.form.form === PLUGINS_FORM ? this.lent(one)!
         : one.form.form === CONFIRM_FORM ? confirmCard({ id: one.id, title: one.form.title, ask: one.form.ask, ...(one.form.message === undefined ? {} : { message: one.form.message }) }, { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC })
         : optionCard(one as Parameters<typeof optionCard>[0], { say: this.ports.say, answer: answer!, going: this.#going, told, mac: MAC, account: () => this.ports.account?.() }));
       this.#asked.set(one, element);
@@ -650,6 +664,55 @@ export class StreamView {
     if (this.#feature.nextSibling !== this.#tail) this.element.insertBefore(this.#feature, this.#tail);
     if (this.#told.nextSibling !== this.#feature) this.element.insertBefore(this.#told, this.#feature);
     if (this.#dialogs.nextSibling !== this.#told) this.element.insertBefore(this.#dialogs, this.#told);
+  }
+
+  /** Where an asking stands on the board, by the path its package gave: its card and that card's row; none where it stands in the chat. */
+  #onBoard(path: string | undefined, title: string, settled?: Settled): { readonly card: BoardCard; readonly row: ChatCardRow } | undefined {
+    return path === undefined ? undefined : this.ports.askedCard?.(path, title, settled);
+  }
+
+  /** An asking answered, as its fold or its package's record says: the card it stood on, and how it ended. */
+  #settledOn(item: Row): { readonly card: BoardCard; readonly row: ChatCardRow } | undefined {
+    if (item.kind === "asked" && item.form !== undefined) {
+      const away = !("value" in item.answer) || (item.form.form === PLUGINS_FORM && typeof readAddedValue(item.answer.value) !== "string");
+      return this.#onBoard(item.form.card, item.title, away ? "dismissed" : "answered");
+    }
+    const record = item.kind === "record" && item.form === "custom_message" ? readOptionRecord(item.body["options"]) : undefined;
+    if (record?.card === undefined) return undefined;
+    const away = record.form === PLUGINS_FORM ? record.added === null : record.form === OPTION_FORM && record.answers.every((one) => one === null);
+    return this.#onBoard(record.card, record.form === OPTION_FORM ? record.questions[0]?.words ?? "" : record.title, away ? "dismissed" : "answered");
+  }
+
+  /** A plugin card for an asking, wherever it is drawn: every drawing answers the one asking, once. `bare` is its rows alone. */
+  lent(one: Asking, bare = false): HTMLElement | undefined {
+    const { pluginRows: rows, answerAgain: again, answer } = this.ports;
+    const { form } = one;
+    if (form.form !== PLUGINS_FORM || rows === undefined || again === undefined || answer === undefined) return undefined;
+    return pluginsCard(one.title, (heard) => rows(form.packages, heard), this.ports.member?.() === true ? undefined
+      : { id: one.id, ask: form.ask, ports: { say: this.ports.say, answer, going: this.#going, told: (words) => { this.#told.textContent = words; }, again, watching: this.#watching } }, bare);
+  }
+
+  /** Whether an asking may be declined now: not a member's, and not while its answer or an install pressed on it is under way. */
+  closes(one: Asking): boolean {
+    return !(one.form.form === PLUGINS_FORM && this.ports.member?.() === true) && !this.#going.has(one.form.ask) && !this.#watching.has(one.form.ask);
+  }
+
+  /**
+   * An answer a board page sends to an asking on a card of its own: the input's value as the asking's form takes it, or, without one, a
+   * decline. A plugin card takes the decline alone: only an install that landed answers it, and that is pressed on the app's own card.
+   */
+  async answerOn(one: Asking, value?: string): Promise<AnswerRefused | undefined> {
+    const { ask, form } = one.form;
+    if (this.ports.answer === undefined || !this.closes(one)) return "busy";
+    if (value !== undefined && !(form === OPTION_FORM ? readAnswersValue(value)?.length === one.form.questions.length : form === CONFIRM_FORM && readConfirmedValue(value) !== undefined)) return "malformed";
+    this.#going.add(ask);
+    holdAsking(ask, true);
+    const taken = await this.ports.answer(one.id, value === undefined ? { cancelled: true } : { value });
+    this.#going.delete(ask);
+    holdAsking(ask, false);
+    if (!taken) return "unsent";
+    this.#told.textContent = this.ports.say(value === undefined ? "form.skipped" : "board.handed");
+    return undefined;
   }
 
   /** The feature card's place, after every dialog: one drawing at a time, or none. */
@@ -726,6 +789,8 @@ export class StreamView {
   #draw(item: Item, waits = false, now = false, cancel = true, tooLong?: string, resent?: string): HTMLElement { return this.#item(item, waits, now, cancel, tooLong, resent) ?? h("div", { class: "item", hidden: true }); }
 
   #item(item: Item, waits: boolean, now: boolean, cancel: boolean, tooLong: string | undefined, resent?: string): HTMLElement | undefined {
+    const settled = this.#settledOn(item);
+    if (settled !== undefined) return h("article", { class: "item", "data-key": item.key }, h("div", { class: "told", "data-step": `asked:${item.key}` }, this.#cardRow(settled.card, settled.row)));
     if (item.kind === "user") return this.#user(item, waits, now, cancel);
     // pi draws a tool's result on its call's card, and one whose call is not held is drawn by nobody.
     if (item.kind === "tool_result") return undefined;
@@ -974,8 +1039,9 @@ export class StreamView {
   #cardRow(card: BoardCard, row: ChatCardRow): HTMLElement {
     const many = row.state === "toAnswer" && row.asked?.form === OPTION_FORM && row.asked.questions.length > 1 ? row.asked.questions.length : undefined;
     const state = many === undefined ? this.ports.say(CARD_STATES[row.state]) : this.ports.say("board.toAnswerMany", { n: String(many) });
-    return h("button", { type: "button", class: "told-card", "aria-label": this.ports.say(row.organization === undefined ? "board.toldOpen" : "board.toldOpenOrg", { title: row.title, state }), onclick: () => this.ports.openCard?.(card) },
-      row.organization === undefined ? boardIcon() : h("span", { class: "org-key-mark", "aria-hidden": "true" }, h("span", {}, row.organization)), h("span", { class: "told-title", dir: "auto" }, row.title), row.level !== undefined && levelMark(row.level), h("span", { class: "told-state" }, state));
+    const title = titleShown(row.title);
+    return h("button", { type: "button", class: "told-card", "aria-label": this.ports.say(row.organization === undefined ? "board.toldOpen" : "board.toldOpenOrg", { title, state }), onclick: () => this.ports.openCard?.(card) },
+      row.organization === undefined ? boardIcon() : h("span", { class: "org-key-mark", "aria-hidden": "true" }, h("span", {}, row.organization)), h("span", { class: "told-title", dir: "auto" }, title), row.level !== undefined && levelMark(row.level), h("span", { class: "told-state" }, state));
   }
 
   /** What an answered card that asked with options leaves under its row: a question a row, its answer under it, as an option card does. */
@@ -1015,7 +1081,8 @@ export class StreamView {
         if (made !== undefined) named.push(made);
       }
     }
-    return [answered, ...named.map((card) => { const row = read(card); return row === undefined ? "" : `${card.tab}/${card.file}\u0000${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; })].join("\u0001");
+    const settled = this.#settledOn(item);
+    return [answered, settled === undefined ? "" : JSON.stringify(settled.row), ...named.map((card) => { const row = read(card); return row === undefined ? "" : `${card.tab}/${card.file}\u0000${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; })].join("\u0001");
   }
 
   #head(name: Name, settings: readonly Words[], tags: readonly (HTMLElement | false)[]): HTMLElement {

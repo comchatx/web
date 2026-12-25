@@ -6,6 +6,41 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Model list updated</title>
+    <link>https://www.comchatx.com/en/changelog/#model-list-1223</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#model-list-1223</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Models paid from your balance now include Claude Opus 5.6, Claude Sonnet 5.6 and GPT-6.3 Astra, and ten are gone. After cx's computer next switches on, a chat on a removed model moves to one of the same series; where there is none, choose another model before cx can answer.</description>
+  </item>
+  <item>
+    <title>New plugin: Data Visuals</title>
+    <link>https://www.comchatx.com/en/changelog/#data-visuals-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#data-visuals-plugin</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Install Data Visuals from Plugins › Discover, and cx finds what matters in your data and makes a page of it on the board, with charts that show why.</description>
+  </item>
+  <item>
+    <title>The Buy Box page follows the Inbox</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-follows-inbox</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-follows-inbox</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Mark a problem done in the Inbox, or change how urgent it is, and the Buy Box page shows it at once. Update Amazon Buy Box Guard, cx Helpers and Scheduled Tasks in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Background tasks lists helpers' commands</title>
+    <link>https://www.comchatx.com/en/changelog/#helper-commands-listed</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helper-commands-listed</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Commands a helper runs in the background are listed too, each with the helper's face, and can be stopped. Update cx Helpers, Scheduled Tasks and Background Commands in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Every question leaves a card in the Inbox</title>
+    <link>https://www.comchatx.com/en/changelog/#inbox-every-question</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#inbox-every-question</guid>
+    <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+    <description>The card says what you asked. A question cx didn't finish answering leaves one too, with Try again on it after a stop or an error. Update Board Inbox in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Any size for cx's computer</title>
     <link>https://www.comchatx.com/en/changelog/#computer-any-size</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-any-size</guid>
@@ -452,6 +487,265 @@
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#fetched-data-files</guid>
     <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
     <description>Data cx fetches from a source is saved as files by source and date on cx's computer.</description>
+  </item>
+  <item>
+    <title>A tutorial for new accounts</title>
+    <link>https://www.comchatx.com/en/changelog/#tutorial</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#tutorial</guid>
+    <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
+    <description>On a new account, cx shows you its computer, then how to install plugins and connect your store. You can skip any step.</description>
+  </item>
+  <item>
+    <title>Create an organisation</title>
+    <link>https://www.comchatx.com/en/changelog/#organisations</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#organisations</guid>
+    <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
+    <description>An organisation has 2 to 20 seats, and its members share one cx's computer and the organisation's balance.</description>
+  </item>
+  <item>
+    <title>Open files on the board from an answer</title>
+    <link>https://www.comchatx.com/en/changelog/#files-on-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#files-on-board</guid>
+    <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
+    <description>When an answer names a file that's on the board, click its name, and Word, Excel and PDF files open in a tab there.</description>
+  </item>
+  <item>
+    <title>New plugins and updates appear at the end of the chat</title>
+    <link>https://www.comchatx.com/en/changelog/#feature-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#feature-card</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>When there are new plugins or updates, a card appears at most once a day, where you can install, update or skip them.</description>
+  </item>
+  <item>
+    <title>Settings adds cx's computer, with a choice of size</title>
+    <link>https://www.comchatx.com/en/changelog/#computer-size</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-size</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>It shows each size's price per hour, with charts of processor, memory and storage use.</description>
+  </item>
+  <item>
+    <title>Storage on cx's computer is now charged</title>
+    <link>https://www.comchatx.com/en/changelog/#storage-charge</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#storage-charge</guid>
+    <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
+    <description>It costs $0.30 per GB per month, including while the computer is off, and has its own line in Usage.</description>
+  </item>
+  <item>
+    <title>Settings adds an Account page</title>
+    <link>https://www.comchatx.com/en/changelog/#account-settings</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#account-settings</guid>
+    <pubDate>Tue, 24 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Change your picture, tell cx what to call you, see the devices you're logged in on, and sign out on every device.</description>
+  </item>
+  <item>
+    <title>Use your own Keepa API key</title>
+    <link>https://www.comchatx.com/en/changelog/#own-keepa-key</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#own-keepa-key</guid>
+    <pubDate>Tue, 24 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Enter it in Keepa API's settings and Keepa bills your own account; nothing is taken from your balance.</description>
+  </item>
+  <item>
+    <title>Use models from Bedrock and Vertex AI</title>
+    <link>https://www.comchatx.com/en/changelog/#bedrock-and-vertex</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#bedrock-and-vertex</guid>
+    <pubDate>Wed, 18 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Install Amazon Bedrock or Google Vertex AI on the Plugins page, enter your own API key, and choose from its models.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon Claims Playbook</title>
+    <link>https://www.comchatx.com/en/changelog/#claims-playbook-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#claims-playbook-plugin</guid>
+    <pubDate>Wed, 18 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Claims Playbook is on the shelf: cx checks what Amazon may owe you, and says where to claim.</description>
+  </item>
+  <item>
+    <title>New plugin: Question Cards</title>
+    <link>https://www.comchatx.com/en/changelog/#question-cards-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#question-cards-plugin</guid>
+    <pubDate>Tue, 17 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Question Cards is on the shelf: cx asks in the chat with options you can pick.</description>
+  </item>
+  <item>
+    <title>Click cx's computer to see its status and cost</title>
+    <link>https://www.comchatx.com/en/changelog/#computer-window</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#computer-window</guid>
+    <pubDate>Thu, 12 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Its window shows whether it's on, the price per hour and this month's cost. You can also switch it off, restart it, or set how long it idles before switching off.</description>
+  </item>
+  <item>
+    <title>Create your own boards</title>
+    <link>https://www.comchatx.com/en/changelog/#new-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#new-board</guid>
+    <pubDate>Thu, 12 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Create, rename or delete a board from its tabs, and view it full screen.</description>
+  </item>
+  <item>
+    <title>Three new Amazon playbooks</title>
+    <link>https://www.comchatx.com/en/changelog/#three-playbooks</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#three-playbooks</guid>
+    <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
+    <description>The Ads playbook finds why spend or sales moved, the Finance playbook matches each settlement to its payout, and the Stock playbook works out when to restock and how much to send.</description>
+  </item>
+  <item>
+    <title>New plugin: S3 File Storage</title>
+    <link>https://www.comchatx.com/en/changelog/#s3-storage-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#s3-storage-plugin</guid>
+    <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
+    <description>S3 File Storage is on the shelf: cx can store your images in your own bucket, with links for listings.</description>
+  </item>
+  <item>
+    <title>New bundle: Amazon Seller Bundle</title>
+    <link>https://www.comchatx.com/en/changelog/#amazon-seller-bundle</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#amazon-seller-bundle</guid>
+    <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Install five plugins at once, among them Amazon SP-API, Keepa API, Amazon Ads API and Amazon Listing Playbook.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon Ads API</title>
+    <link>https://www.comchatx.com/en/changelog/#amazon-ads-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#amazon-ads-plugin</guid>
+    <pubDate>Wed, 04 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Ads API is on the shelf: once your ad account is connected, cx can pause keywords that don't sell, and tune budgets and bids.</description>
+  </item>
+  <item>
+    <title>A Plugins page</title>
+    <link>https://www.comchatx.com/en/changelog/#plugins-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugins-page</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Find and install plugins in Discover, and manage the ones you have in Yours.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon SP-API</title>
+    <link>https://www.comchatx.com/en/changelog/#amazon-sp-api-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#amazon-sp-api-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Amazon SP-API is on the shelf: once your store is connected, cx can check orders, stock and fees, and edit listings and prices.</description>
+  </item>
+  <item>
+    <title>New plugin: Keepa API</title>
+    <link>https://www.comchatx.com/en/changelog/#keepa-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#keepa-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Keepa API is on the shelf: cx can track price, BSR and Buy Box, yours and rivals'. The data is paid for from your balance.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon Listing Playbook</title>
+    <link>https://www.comchatx.com/en/changelog/#listing-playbook-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#listing-playbook-plugin</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Listing Playbook is on the shelf: cx finds why a listing won't sell, then judges if each fix worked.</description>
+  </item>
+  <item>
+    <title>Use your own API key or subscription</title>
+    <link>https://www.comchatx.com/en/changelog/#own-key-or-subscription</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#own-key-or-subscription</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>Enter an API key on a provider's model card, or sign in to a subscription such as ChatGPT, and model use goes to your own account there, not your balance.</description>
+  </item>
+  <item>
+    <title>Subscribe to Pro and top up</title>
+    <link>https://www.comchatx.com/en/changelog/#subscribe-and-top-up</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#subscribe-and-top-up</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>In Settings › Billing, subscribe by card, and top up by card or Alipay.</description>
+  </item>
+  <item>
+    <title>Choose a thinking level</title>
+    <link>https://www.comchatx.com/en/changelog/#thinking-level</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#thinking-level</guid>
+    <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
+    <description>The levels differ by model, and cx thinks at the one you choose.</description>
+  </item>
+  <item>
+    <title>New plugin: cx Helpers</title>
+    <link>https://www.comchatx.com/en/changelog/#helpers-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helpers-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>cx Helpers is on the shelf: cx can hand a long job to a helper in the background and keep answering you, and the result comes back to the chat.</description>
+  </item>
+  <item>
+    <title>New plugin: Scheduled Tasks</title>
+    <link>https://www.comchatx.com/en/changelog/#scheduled-tasks-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#scheduled-tasks-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>Scheduled Tasks is on the shelf: cx can do things for you at the times you set.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon Listing Watch</title>
+    <link>https://www.comchatx.com/en/changelog/#listing-watch-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#listing-watch-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Listing Watch is on the shelf: cx checks your listings regularly and says what needs changing.</description>
+  </item>
+  <item>
+    <title>New plugin: Amazon Buy Box Guard</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-guard-plugin</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-guard-plugin</guid>
+    <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
+    <description>Amazon Buy Box Guard is on the shelf: when you lose the Buy Box, cx fixes what you allow, then tells you.</description>
+  </item>
+  <item>
+    <title>A board beside the chat</title>
+    <link>https://www.comchatx.com/en/changelog/#board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board</guid>
+    <pubDate>Wed, 28 Oct 2026 00:00:00 GMT</pubDate>
+    <description>cx puts what it found, changed and suggests on the board, and you can answer there what needs your decision.</description>
+  </item>
+  <item>
+    <title>Anyone can sign up</title>
+    <link>https://www.comchatx.com/en/changelog/#sign-up-open</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#sign-up-open</guid>
+    <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
+    <description>You no longer need an invitation: sign up with Google or an email address.</description>
+  </item>
+  <item>
+    <title>Shipped in September 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-09</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-09</guid>
+    <pubDate>Wed, 30 Sep 2026 00:00:00 GMT</pubDate>
+    <description>On September 22 the present product began an invited trial, with cx working on a cloud computer of its own. Your own API keys and light and dark appearance followed that month. Most of what shipped from April to August has since been replaced by the present product.</description>
+  </item>
+  <item>
+    <title>Shipped in August 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-08</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-08</guid>
+    <pubDate>Mon, 31 Aug 2026 00:00:00 GMT</pubDate>
+    <description>The earlier version gained three things: quoting product cards and finished listings in a message, listing the products you follow apart from the ones you looked up lately, and rereading a product's latest saved data. From August 20, work moved to the present product.</description>
+  </item>
+  <item>
+    <title>Shipped in July 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-07</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-07</guid>
+    <pubDate>Fri, 31 Jul 2026 00:00:00 GMT</pubDate>
+    <description>ComChatX began under that name on July 2. In the weeks after it opened came price and rank charts in the chat, a workbench for charts and finished listings, recipes that kept your listing style, product cards, and Deep research, which compared competitors.</description>
+  </item>
+  <item>
+    <title>The earlier version of ComChatX opens</title>
+    <link>https://www.comchatx.com/en/changelog/#earlier-version-opens</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#earlier-version-opens</guid>
+    <pubDate>Mon, 06 Jul 2026 00:00:00 GMT</pubDate>
+    <description>People could sign up with Google or an email address, look up Amazon products' prices, ranks, ratings and review counts in a chat, and rewrite listings.</description>
+  </item>
+  <item>
+    <title>Shipped in June 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-06</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-06</guid>
+    <pubDate>Tue, 30 Jun 2026 00:00:00 GMT</pubDate>
+    <description>Three things were built this month: filtering and comparing products across saved data, searching the web and reading pages, and rewriting listings.</description>
+  </item>
+  <item>
+    <title>Shipped in May 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-05</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-05</guid>
+    <pubDate>Sun, 31 May 2026 00:00:00 GMT</pubDate>
+    <description>Three things were built this month: looking up a product's current price, rank and rating from a question, saving conversations to pick up later, and refreshing product data on a set schedule.</description>
+  </item>
+  <item>
+    <title>Shipped in April 2026</title>
+    <link>https://www.comchatx.com/en/changelog/#shipped-2026-04</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#shipped-2026-04</guid>
+    <pubDate>Thu, 30 Apr 2026 00:00:00 GMT</pubDate>
+    <description>The project's first code was committed on April 27. By the end of the month it had a first chat page, opened with a password, and a connection to Keepa's data. April to July 5 was an internal test.</description>
   </item>
 </channel>
 </rss>

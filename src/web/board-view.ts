@@ -1,4 +1,4 @@
-import { BOARD_MAX_FILES, BOARD_PART, BOARD_ROOT, fileKind, listedName, PAGE_KINDS, readEntry, TASKS_PACKAGE, TASKS_TAB, todoOrder, writeCursor, type BoardChange, type BoardSaid, type BoardEntry, type BoardLabel, type PageMaker } from "../shared/board.js";
+import { BOARD_MAX_FILES, BOARD_PART, BOARD_ROOT, fileKind, listedName, PAGE_KINDS, readEntry, TASKS_PACKAGE, TASKS_TAB, titleShown, todoOrder, writeCursor, type BoardChange, type BoardSaid, type BoardEntry, type BoardLabel, type PageMaker } from "../shared/board.js";
 import { BoardRefused, type Backend, type BoardPageRead, type OpenedFrom, type OpenRead } from "./backend.js";
 import { FILE_ADDRESS, FILES_PREFIX, fileBox, fileKey, fileMark, fileName, isFileKey, kindMark, OpenFiles } from "./board-files.js";
 import { dragAlong, ORDER_PREFIX, StripPlaces, UNPINNED_PREFIX, type Half } from "./board-strip.js";
@@ -118,7 +118,6 @@ type Card = HTMLElement & { update?: (data: unknown) => void };
 /** The tab a file is a card of, and its path there, as that tab's listing gave them. */
 export type FileOwner = { readonly tab: string; readonly file: string };
 
-const titleOf = (entry: BoardEntry): string => entry.title;
 /** The tab one of our packages draws its page on, among a read's pages; none where it draws none. */
 const pageTab = (pages: ReadonlyMap<string, PageMaker>, name: string): string | undefined => [...pages].find(([, by]) => by.kind === "ours" && by.package === name)?.[0];
 /**
@@ -167,7 +166,7 @@ const remOf = (): number => parseFloat(getComputedStyle(document.documentElement
 const HEARD_MS = 1500;
 
 /**
- * The board, the column's one page (`parts/cx-board.md`): a strip of tabs, one per directory of the board, each drawn as its files' cards
+ * The board, the column's one page: a strip of tabs, one per directory of the board, each drawn as its files' cards
  * or as the page its folder holds, and the files cx named open on tabs of their own. Each card is kept from draw to draw, so the focus
  * stays on it.
  */
@@ -551,7 +550,7 @@ export class BoardView {
     if (shown === undefined && !this.#settled) return "reading";
     return this.ports.computer?.off() ?? (shown === undefined ? "lost" : shown === true && this.#unread() ? "reading" : undefined);
   }
-  /** The count beside the board's icon: the sum of the numbers pages gave (`parts/board-page.md` §1); the base counts nothing (round 9). */
+  /** The count beside the board's icon: the sum of the numbers pages gave; the base counts nothing (round 9). */
   get count(): number {
     if (this.#model.shown !== true) return 0;
     return this.#counts.all([...this.#framed().keys()]).reduce((sum, one) => sum + one.n, 0);
@@ -636,6 +635,12 @@ export class BoardView {
 
   /** Whether a tab is drawn as its page, as the last read with pages said; none until a read has said them. */
   drawsPage(tab: string): boolean | undefined { return this.#pagesSaid ? this.#framed().has(tab) : undefined; }
+
+  /** Whether a tab's page can hold a card the app draws there: a package's page that has not failed to load; none until a read has said. */
+  lends(tab: string): boolean | undefined { const drawn = this.drawsPage(tab); return drawn === true ? this.#plugin(tab) && !this.#frame!.failed.includes(tab) : drawn; }
+
+  /** What is asked changed: each page's places are given their cards again. */
+  lentAgain(): void { this.#frame?.lentAgain(); }
 
   /** The names packages give their tabs, as the last read with pages said: a new map at each such read. */
   get names(): ReadonlyMap<string, BoardLabel> { return this.#names; }
@@ -802,7 +807,7 @@ export class BoardView {
   }
 
   /**
-   * A file of the tree shown on its own tab (`parts/board-page.md` §1): made at the press after the tabs there are, or the tab it has shown
+   * A file of the tree shown on its own tab: made at the press after the tabs there are, or the tab it has shown
    * again. A tab whose file was never read, changed, did not show, or is drawn by another page than its owner now calls for is read
    * afresh; one drawn is shown as it stands.
    */
@@ -941,7 +946,7 @@ export class BoardView {
       const module = this.tasksTab;
       const [page, open] = await Promise.all([this.ports.frame!.read(module), backend.boardOpen(path, from, false)]);
       if (open.kind !== "file" || open.text === undefined) return notShown(from, open);
-      const title = readEntry(card, card.startsWith("done/") ? "done" : "todo", open.text, open.modified).title;
+      const title = titleShown(readEntry(card, card.startsWith("done/") ? "done" : "todo", open.text, open.modified).title);
       const opened = { path, name, size: open.size, modified: open.modified, text: open.text, tab: module, file: card };
       return { from, state: "page", size: open.size, modified: open.modified, title, page: { html: page.html, by: page.by, ...(page.kit === undefined ? {} : { kit: page.kit }), opened } };
     }
@@ -1256,7 +1261,7 @@ export class BoardView {
     const unshown = h("p", { class: "board-unshown", hidden: true });
     // 引用 then 复制 in the card's corner (sheet 2 §六): the card whole, its title and cx's words, quoted named by the board it is on, or copied.
     const quoting = this.ports.quote;
-    const whole = (): string => [titleOf(entry), entry.body.trim()].filter((one) => one !== "").join("\n\n");
+    const whole = (): string => [entry.title, entry.body.trim()].filter((one) => one !== "").join("\n\n");
     const quote: HTMLButtonElement | undefined = quoting === undefined ? undefined : tip(h("button", { type: "button", class: "page-icon f-icon board-quote", onclick: () => quoting(whole(), { board: tab, card: entry.file, label: boardSource(this.label(tab), { card: entry.file, whole: true }) }) }, quoteIcon()) as HTMLButtonElement, () => [quote!.getAttribute("aria-label") ?? ""]);
     // 复制 stands wherever the card does, the board's own window among them, which has no chat to quote into (sheet 2).
     const copy = copyButton(this.ports.say, async () => navigator.clipboard.writeText(whole()), (words) => this.#tell(words));
@@ -1264,8 +1269,8 @@ export class BoardView {
     const card: Card = h("article", { class: "board-entry board-generic", "data-file": entry.file, "data-tab": tab, tabindex: "-1", "aria-labelledby": titleId }, h("p", { class: "board-meta" }, time, quote, copy), title, unshown);
     const drawn = (): void => {
       keep(time, "textContent", this.ports.time(entry.readable ? entry.at : entry.modified));
-      keep(title, "textContent", titleOf(entry));
-      quote?.setAttribute("aria-label", this.ports.say("quote.card", { words: titleOf(entry) }));
+      keep(title, "textContent", titleShown(entry.title));
+      quote?.setAttribute("aria-label", this.ports.say("quote.card", { words: titleShown(entry.title) }));
       words(entry.body);
       this.#drawUnshown(unshown, entry);
     };

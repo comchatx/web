@@ -257,21 +257,6 @@ export const dependencyOrder = (held: Held, roots: readonly Plugin[]): readonly 
 export const buildsOnAll = (held: Held, plugin: Plugin): readonly Plugin[] => allWalk(byIdIn(held), plugin);
 /** The plugins given and what each cannot work without, each once: what a press of them installs (`src/shared/plugin-builds.ts`). */
 export const installsWith = (held: Held, plugins: readonly Plugin[]): readonly Plugin[] => installsWalk(byIdIn(held), plugins);
-/**
- * What a plugin builds on: what it names itself, with no `via`, then everything those build on, each marked with the named plugin it
- * comes through and whether that one needs it or only uses it; required only where every link on the way is. Its page's plugins tab
- * lists the first alone; its remove card reads them all.
- */
-export type Reached = { readonly plugin: Plugin; readonly need: "required" | "optional"; readonly via?: { readonly plugin: Plugin; readonly needs: boolean } };
-export function reachedOf(held: Held, plugin: Plugin): readonly Reached[] {
-  const direct = plugin.builds.flatMap((link): readonly Reached[] => { const on = pluginById(held, link.on); return on === undefined ? [] : [{ plugin: on, need: link.need }]; });
-  const through = direct.flatMap((dep) => {
-    const needed = new Set(requiredOf(held, dep.plugin).map((one) => one.id));
-    return buildsOnAll(held, dep.plugin).map((one): Reached => ({ plugin: one, need: dep.need === "required" && needed.has(one.id) ? "required" : "optional", via: { plugin: dep.plugin, needs: needed.has(one.id) } }));
-  });
-  return [...direct, ...through.filter((one, at) => one.plugin.id !== plugin.id && !direct.some((dep) => dep.plugin.id === one.plugin.id) && through.findIndex((other) => other.plugin.id === one.plugin.id) === at)];
-}
-
 export const membersOf = (held: Held, item: Item): readonly Plugin[] => (isBundle(item) ? item.members.flatMap((id) => pluginById(held, id) ?? []) : [item]);
 /**
  * Everything a bundle installs: its list and what each member cannot work without; a member's optional plugin only where the list names it.
@@ -668,34 +653,35 @@ export type InstallPlan = {
 };
 /**
  * A row of the install card (sheet 2d). `pressed` is the plugin itself, with no switch; `held` is installed already, ticked; `free` turns;
- * `locked` is one something in this install cannot work without, on, and `users` are those, directly. `optional` rows stand under 可选,
- * and `under` is one an optional plugin switched on brings, drawn beneath it.
+ * `locked` is one something in this install cannot work without, on, and `users` are those, directly. `optional` rows stand under 可选.
  */
-export type InstallRow = {
-  readonly plugin: Plugin;
+export type InstallRow = Walked & {
   readonly role: "pressed" | "held" | "free" | "locked";
   readonly on: boolean;
   readonly users: readonly Plugin[];
   readonly optional: boolean;
-  readonly under: boolean;
-  /** The row this one is drawn beneath, tied to it, because that one brings it; a plugin two of them bring has a row under each. */
-  readonly head?: Plugin;
 };
+/** A plugin as every list draws it: `head` is the one whose row it hangs under, because that one brings it; a plugin two of them bring hangs under each. */
+export type Walked = { readonly plugin: Plugin; readonly head?: Plugin };
 /**
  * Each head, then, where it `brings`, what installing it brings, each marked as drawn beneath it with the head it stands under. What a
  * head reaches only through another head that brings stands under that one, so each stands under one that needs it itself, and what two
  * heads need stands under both. `seen` holds what stands elsewhere; `shown` says which may be drawn at all.
  */
-export function withUnder(held: Held, heads: readonly Plugin[], seen: ReadonlySet<string>, brings: (head: Plugin) => boolean, shown: (one: Plugin) => boolean = () => true): readonly (readonly [Plugin, boolean, Plugin])[] {
+export function withUnder(held: Held, heads: readonly Plugin[], seen: ReadonlySet<string> = new Set(), brings: (head: Plugin) => boolean = () => true, shown: (one: Plugin) => boolean = () => true): readonly Walked[] {
   const bringing = new Set(heads.filter(brings).map((head) => head.id));
   return heads.flatMap((head) => {
-    if (!bringing.has(head.id)) return [[head, false, head] as const];
-    const placed = new Set(seen);
+    if (!bringing.has(head.id)) return [{ plugin: head }];
+    const placed = new Set([...seen, ...heads.map((one) => one.id)]);
     const others = [...bringing].filter((id) => id !== head.id);
     const chain = walk(byIdIn(held), head, (need) => need === "required", new Set(others)).filter((one) => !others.includes(one.id));
-    return [[head, false, head] as const, ...chain.filter((one) => shown(one) && !placed.has(one.id) && (placed.add(one.id), true)).map((one) => [one, true, head] as const)];
+    return [{ plugin: head }, ...chain.filter((one) => shown(one) && !placed.has(one.id) && (placed.add(one.id), true)).map((one) => ({ plugin: one, head }))];
   });
 }
+/** A plugin's page's plugins tab: its install card's rows as the card opens, the plugin itself first and all it needs under it, each once, then what it can use. */
+export const pluginRows = (held: Held, plugin: Plugin): readonly InstallRow[] => installPlan(held, plugin).rows;
+/** A bundle's members, each with what it brings under it: its page's plugins tab, in its install card's order. */
+export const bundleRows = (held: Held, bundle: Bundle): readonly Walked[] => withUnder(held, readOrder(held, bundle, membersOf(held, bundle)));
 const requires = (one: Plugin, plugin: Plugin): boolean => one.id !== plugin.id && one.builds.some((link) => link.on === plugin.id && link.need === "required");
 export function installPlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set()): InstallPlan {
   // Of models a bundle's press installs those its members build on that serve no chat, since a package that needs a model gets it
@@ -713,24 +699,17 @@ export function installPlan(held: Held, item: Item, flips: ReadonlySet<string> =
   const usersIn = (plugin: Plugin): readonly Plugin[] => takes.filter((one) => requires(one, plugin));
   // A row turns while nothing else in this install cannot work without it.
   const free = (plugin: Plugin): boolean => !installsWith(held, roots.filter((one) => one.id !== plugin.id)).some((one) => one.id === plugin.id);
-  const row = (plugin: Plugin, optional = false, under = false): InstallRow => {
-    if (has(plugin)) return { plugin, role: "held", on: true, users: [], optional, under };
-    const turns = (optional && !under) || (isBundle(item) && free(plugin));
-    return { plugin, role: turns ? "free" : "locked", on: ids.has(plugin.id), users: turns ? [] : usersIn(plugin), optional, under };
+  const row = (one: Walked, optional = false): InstallRow => {
+    if (has(one.plugin)) return { ...one, role: "held", on: true, users: [], optional };
+    const turns = (optional && one.head === undefined) || (isBundle(item) && free(one.plugin));
+    return { ...one, role: turns ? "free" : "locked", on: ids.has(one.plugin.id), users: turns ? [] : usersIn(one.plugin), optional };
   };
-  // Both cards draw one walk: each head, and straight under each that brings anything, tied to it, what it brings, a plugin two heads
-  // bring under both. A bundle's heads are its members, what nothing on brings keeping its place after them; a plugin's are what it can
-  // use, under what it needs itself, which hangs from no row.
-  const brings = (plugin: Plugin): boolean => !has(plugin) && ids.has(plugin.id);
-  const tied = (heads: readonly Plugin[], shown: (one: Plugin) => boolean, optional: boolean): readonly InstallRow[] =>
-    withUnder(held, heads, new Set(heads.map((plugin) => plugin.id).concat(item.id, ...required.map((plugin) => plugin.id))), brings, shown)
-      .map(([plugin, under, head]) => (under ? { ...row(plugin, optional, true), head } : row(plugin, optional)));
-  const members = isBundle(item) ? new Set(membersOf(held, item).map((plugin) => plugin.id)) : new Set<string>();
-  const inList = new Set(listed.map((plugin) => plugin.id));
-  const walked = isBundle(item) ? tied(listed.filter((plugin) => members.has(plugin.id)), (one) => inList.has(one.id), false) : [];
-  const rows = isBundle(item) ? [...walked, ...listed.filter((plugin) => !walked.some((one) => one.plugin.id === plugin.id)).map((plugin) => row(plugin))] : [
-    { plugin: item, role: "pressed" as const, on: true, users: [], optional: false, under: false }, ...required.map((plugin) => row(plugin)),
-    ...tied(optional, () => true, true),
+  // The one walk: a bundle's members, installed or left on, each with what it brings, what only one switched off brings keeping its place
+  // after them; a plugin with what it needs, then what it can use, each switched on with what that one brings.
+  const walked = isBundle(item) ? withUnder(held, readOrder(held, item, membersOf(held, item)).filter(pressed), new Set(), (one) => has(one) || ids.has(one.id), (one) => listed.includes(one)) : [];
+  const rows = isBundle(item) ? [...walked, ...listed.filter((plugin) => !walked.some((one) => one.plugin === plugin)).map((plugin) => ({ plugin }))].map((one) => row(one)) : [
+    { plugin: item, role: "pressed" as const, on: true, users: [], optional: false }, ...required.map((plugin) => row({ plugin, head: item })),
+    ...withUnder(held, optional, new Set([item, ...required].map((plugin) => plugin.id)), (one) => !has(one) && ids.has(one.id)).map((one) => row(one, true)),
   ];
   const chain = dependencyOrder(held, roots).filter((plugin) => ids.has(plugin.id) && pressed(plugin));
   const todo = chain.filter((plugin) => !has(plugin));
@@ -763,9 +742,10 @@ export const usersOf = (held: Held, plugin: Plugin): readonly User[] =>
   });
 
 /**
- * What removing an item takes, as the card stands (sheet 2c, ruled 2026-11-17): with it go the plugins it requires that nothing else
- * installed requires, and theirs by the same rule, unless the seller switched one on (`flips`); a bundle's plugins count as what it
- * requires, and another bundle in Yours that installs one keeps it. An installed plugin that requires one that goes, directly or through
+ * What removing an item takes, as the card stands: a plugin goes alone (ruled 2026-12-23), and a plugin it requires that nothing else
+ * installed requires goes with it only where the seller switched it off, theirs by the same rule. A bundle takes its plugins and what they
+ * require, unless the seller switched one on; another bundle in Yours that installs one keeps it. `flips` holds the rows whose switch the
+ * seller turned from where it starts, and `takes` says it starts off, as a bundle's do. An installed plugin that requires one that goes, directly or through
  * another, stays and is switched off.
  */
 export type RemovePlan = {
@@ -776,7 +756,7 @@ export type RemovePlan = {
   readonly rows: readonly RemoveRow[];
 };
 /**
- * A row of the remove card. Under 所需插件 (a bundle's 插件): `go`, removed with it, switch off; `kept`, the seller switched it on; `stay`,
+ * A row of the remove card. Tied under the plugin's own row, or among a bundle's 插件: `go`, removed with it, switch off; `kept`, its switch on; `stay`,
  * still used by `users`, on and locked, which its mark names, a bundle's own plugin too. Under 受影响的插件: `off`, a plugin that cannot
  * work without `lost`, off and locked.
  */
@@ -787,7 +767,7 @@ export type RemoveRow = {
   readonly users: readonly (Plugin | Bundle)[];
   readonly lost?: Plugin;
 };
-export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set()): RemovePlan {
+export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set(), takes = isBundle(item)): RemovePlan {
   const has = (plugin: Plugin): boolean => installed(held, plugin);
   const members = isBundle(item) ? membersOf(held, item).filter(has) : [];
   const member = new Set(members.map((plugin) => plugin.id));
@@ -812,7 +792,7 @@ export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = 
     for (const plugin of [...members, ...[...gone.values()].flatMap(needsOf)]) {
       if (gone.has(plugin.id)) continue;
       if (!order.some((one) => one.id === plugin.id)) order.push(plugin);
-      if (usersOfRow(plugin).length > 0 || flips.has(plugin.id)) continue;
+      if (usersOfRow(plugin).length > 0 || flips.has(plugin.id) === takes) continue;
       gone.set(plugin.id, plugin);
       again = true;
     }

@@ -62,6 +62,7 @@ const { Element } = vi.hoisted(() => {
   return { Element };
 });
 vi.mock("./dom.js", () => ({
+  drawingOf: (_root: unknown, all: readonly unknown[]) => all[0],
   h: (tag: string, props: Record<string, unknown> = {}, ...children: unknown[]) => { const node = new Element(tag, props); node.append(...children); return node; },
   fill: (node: InstanceType<typeof Element>, ...children: unknown[]) => node.replaceChildren(...children),
   svg: (tag: string, props: Record<string, string> = {}, ...children: unknown[]) => { const node = new Element(tag, props); node.append(...children); return node; },

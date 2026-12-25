@@ -94,8 +94,10 @@ it("draws each control of the set once, under its own name, as the signed set do
   const away = [...app.matchAll(/^([^{@\n]+) \{[^}]*border-color: transparent;[^}]*\}/gm)].map((one) => one[1]!).filter((one) => !/pl-quietbtn|pl-act|pl-news-acts|pl-update-end|cw-num|\.input|input|textarea/.test(one));
   expect(away.length).toBeGreaterThan(5);
   for (const selector of away) for (const part of selector.split(/,\s*(?![^()]*\))/)) expect(part, selector).toMatch(/:not\(\.primary[,)]/);
-  // A question card's answers and the 试一试 rows are choices, not plain keys: they keep main's edges.
-  expect(app).toContain(":where(form[data-dialog]) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }");
+  // A question card's answers and the 试一试 rows are choices, not plain keys: they keep main's edges. The plugin card's keys are its own.
+  expect(app).toContain(":where(form[data-dialog]:not(.pc)) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }");
+  // A model out of service is red on cx's card too, whose own row colours the name.
+  expect(app).toContain(".cc-card .cc-row.cc-pick .mp-trigger.mp-unserved .cc-chosen { color: var(--bad); }");
   expect(app).toMatch(/^\.pl-try \{[^}]*border-color: var\(--line\);/m);
   expect(app).toContain(".pl-try:hover:not(:disabled) { border-color: var(--edge); }");
   expect(app).toContain(":where(.pl-page) button:where(:not(.primary, .pl-try)) { background: var(--key); }");

@@ -66,9 +66,11 @@ import { HistoryView } from "./history-view.js";
 import { CROSS, icon } from "./spend-chart.js";
 import { CX_SAYS, earlier, EMPTY, failureWords, joined, lastSaid, lastSeq, later, stretch, TurnEnds, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
 import { GUIDE_LINES, guideLength, guidePieces, type GuideLine } from "./guide-lines.js";
-import { StreamView, type ChatCardRow, type Say } from "./stream-view.js";
+import { isOptionCard } from "../shared/dialog.js";
+import { PLUGINS_FORM } from "../shared/option-form.js";
+import { StreamView, type Asking, type ChatCardRow, type Say, type Settled } from "./stream-view.js";
 import { HELPERS, LineClock, atWork, drawnLine, lineOf, sentOf, stepsUnderWay, type Line } from "./step-line.js";
-import { stepTime, type BoardCard } from "./chat-model.js";
+import { boardCard, stepTime, type BoardCard } from "./chat-model.js";
 import { preferredLanguage, sayAround, STRINGS as STRINGS_BY_KEY, text, type Language, type StringKey } from "./strings.js";
 import { fitsOneCommand, Visit, type Asked, type Connection } from "./visit.js";
 import { avatar, inviting, type ReadyPort } from "./account-pages.js";
@@ -240,6 +242,9 @@ export function boardWindowKey(hash: string): string | undefined {
   if (!hash.startsWith(`${BOARD_WINDOW}/`)) return undefined;
   try { return decodeURIComponent(hash.slice(BOARD_WINDOW.length + 1)); } catch { return ""; }
 }
+
+/** How long a page hidden asks its stream again when shown: a sleep or a network that changed meanwhile can leave it silent. */
+const AWAY_MS = 60_000;
 
 export class App {
   language: Language;
@@ -709,6 +714,7 @@ export class App {
       member: () => isMember(this.#me?.kind === "signed_in" ? this.#me : undefined),
       card: (card) => this.#cardRow(card),
       answerCard: (card, answer) => this.#answerCard(card, answer),
+      askedCard: (path, title, settled) => this.#askedCard(path, title, settled),
       openCard: (card) => this.#openBoardCard(card),
       beneath: {
         stamp: (said) => this.#under(said).map((row) => `${rowKey(row)}:${row.stands}:${this.#retrying.has(rowKey(row))}`).join(","),
@@ -1093,8 +1099,16 @@ export class App {
       const href = link.getAttribute("href")!;
       (organizationAddress(href) ? this.#organizationWindow : this.#window).open(href);
     });
-    // Shown again, a page whose box was last heard asleep catches up on what happened meanwhile.
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) this.#visit.show(); });
+    // Shown again, a page whose box was last heard asleep catches up on what happened meanwhile; one away a minute or more, or back on the
+    // network, asks its stream again, which may have gone silent with no error.
+    let hiddenAt: number | undefined;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { hiddenAt ??= Date.now(); return; }
+      const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
+      hiddenAt = undefined;
+      this.#visit.show(away >= AWAY_MS);
+    });
+    window.addEventListener("online", () => this.#visit.show(true));
   }
 
   /** The board read and opened: the preview draws its states so. */
@@ -1629,17 +1643,30 @@ export class App {
     this.#drawCard();
   }
 
+  /** The chat's sides as they are seen: a board beside it at its widest stands over the page's right edge. */
+  #chatSides(): { readonly left: number; readonly right: number } {
+    const { left, right } = this.#page.getBoundingClientRect();
+    return { left, right: this.#column.open && this.#column.beside ? Math.min(right, this.#column.element.getBoundingClientRect().left) : right };
+  }
+
+  /** A card's left, kept inside the chat as it is seen. */
+  #withinChat(node: HTMLElement, left: number): number {
+    const chat = this.#chatSides();
+    return Math.max(chat.left + CARD_EDGE, Math.min(left, chat.right - node.offsetWidth - CARD_EDGE));
+  }
+
   /**
-   * The computer's window stands over the chat, its left edge with the desk's, its foot just over the computer, never past the window's
-   * edges and never over the message box: where the room above is short, its body scrolls within it.
+   * The computer's window stands over the chat, its left edge with the desk's, its foot just over the computer, never wider than the
+   * chat and never over the message box: where the room above is short, its body scrolls within it.
    */
   #overWindow(): void {
     const node = this.#computer.element;
     const at = this.#cxTarget("computer").getBoundingClientRect();
     const band = this.#windowBand;
     node.style.maxHeight = `${Math.max(WINDOW_LEAST, at.top - CARD_GAP - CARD_EDGE - band)}px`;
-    const left = this.#status.getBoundingClientRect().left;
-    node.style.left = `${Math.max(CARD_EDGE, Math.min(left, innerWidth - node.offsetWidth - CARD_EDGE))}px`;
+    const chat = this.#chatSides();
+    node.style.maxWidth = `${chat.right - chat.left - 2 * CARD_EDGE}px`;
+    node.style.left = `${this.#withinChat(node, this.#status.getBoundingClientRect().left)}px`;
     node.style.top = `${Math.max(CARD_EDGE, at.top - CARD_GAP - band - node.offsetHeight)}px`;
     this.#computer.fit();
   }
@@ -2973,7 +3000,7 @@ export class App {
    * window lies.
    */
   #over(node: HTMLElement, name: CxTarget): void {
-    const within = (left: number): number => Math.max(CARD_EDGE, Math.min(left, innerWidth - node.offsetWidth - CARD_EDGE));
+    const within = (left: number): number => this.#withinChat(node, left);
     // cx's card stands where it opened until it is closed, whatever cx does, kept whole in the window by its edge on cx's side as it grows.
     if (node === this.#ccCard && this.#cardStood !== undefined) {
       const top = node.classList.contains("under") ? this.#cardStood.edge : this.#cardStood.edge - node.offsetHeight;
@@ -3676,6 +3703,7 @@ export class App {
     // A board page offers its own Retry only while the chat would: told as that turns.
     const may = this.#againMay();
     if (may !== this.#toldAgain) { this.#toldAgain = may; this.#ownBoard.whoChanged(); this.#orgBoard?.whoChanged(); }
+    this.#ownBoard.lentAgain();
     this.#drawContents();
     this.#drawBar();
   }
@@ -3776,7 +3804,7 @@ export class App {
   }
 
   /**
-   * The board's frame (`parts/cx-board.md`): shown while the account's packages hold cx-board and a person is signed in, its icon at the
+   * The board's frame: shown while the account's packages hold cx-board and a person is signed in, its icon at the
    * chat's top right with the count of what waits, and the column beside the chat or over it.
    */
   #drawBoard(): void {
@@ -3871,7 +3899,7 @@ export class App {
   #pressedOn(tab: string): void { if (this.#column.open && this.#board.visible === tab) this.#door.pressed(tab); }
 
   /**
-   * What a page may ask of the board around it (`parts/board-page.md` §1): a sentence after the message box's words, a message sent as the
+   * What a page may ask of the board around it: a sentence after the message box's words, a message sent as the
    * seller's own and naming its board, its own tab's files, and its board shown through the door. Its number is the board's to keep.
    */
   #pageAsks(): FrameAsks {
@@ -3881,6 +3909,15 @@ export class App {
       // A board in a window of its own has no message box to put a sentence in.
       ...(this.#boardWindowed ? {} : { draft: (_tab: string, text: string) => { this.#drafted = undefined; this.#draftFromPage(text); } }),
       send: (tab, text, card) => this.#sendFromPage(tab, text, card),
+      lend: (tab, file, rows) => {
+        const one = this.#askingOn(tab, file);
+        return one?.form.form !== PLUGINS_FORM ? undefined : { key: `${one.id} ${this.language}`, label: one.title, draw: () => this.#streamView.lent(one, rows)!, closes: () => this.#streamView.closes(one) };
+      },
+      answer: async (tab, file, value) => {
+        const one = this.#askingOn(tab, file);
+        const why = one === undefined ? "no_question" : await this.#streamView.answerOn(one, value);
+        if (why !== undefined) throw new BoardRefused(why);
+      },
       files: (tab) => backend.boardFiles?.(tab) ?? refused(),
       rows: (tab, after, n) => this.#ownBoard.rows(tab, after, n),
       read: (tab, file) => backend.boardFile?.(tab, file) ?? refused(),
@@ -4001,6 +4038,32 @@ export class App {
     return held.row;
   }
 
+  /** A card of the signed-in person's own board by its path in the tree, on the tab it stands on now; none for any other path. */
+  #ownCard(path: string): BoardCard | undefined {
+    const card = boardCard(path);
+    return card === undefined || card.person !== this.#who().person ? undefined : { tab: this.#tabNow(card.tab, card.file, this.#ownBoard), file: card.file };
+  }
+
+  /** The question that stands on a card of the own board, where the chat shows it as that card's line: one the chat draws itself is no page's. */
+  #askingOn(tab: string, file: string): Asking | undefined {
+    return this.#visit.stream.dialogs.filter(isOptionCard).find((one) => { const card = one.form.card === undefined ? undefined : this.#askedCard(one.form.card, one.title)?.card; return card?.tab === tab && card.file === file; });
+  }
+
+  /**
+   * The card a question stands on and its row, where the board can draw it: the computer on, a package's page on the card's tab, and the
+   * card there and not done. Till the board and the card are read the row takes the question's own title. One settled keeps its card's row
+   * as last read, whatever the board can draw now.
+   */
+  #askedCard(path: string, title: string, settled?: Settled): { readonly card: BoardCard; readonly row: CardRow } | undefined {
+    const card = this.#ownCard(path);
+    if (card === undefined || !this.#column.installed) return undefined;
+    const row = this.#cardRow(card), state = this.#cardRows.get(card.tab)?.get(card.file)?.state, done = row !== undefined && row.state !== "toAnswer" && row.state !== "toRead";
+    if (settled !== undefined) return row === undefined ? undefined : { card, row: done ? row : { ...row, state: settled } };
+    const computer = this.#visit.computer, lends = this.#ownBoard.lends(card.tab);
+    if (computer === "unknown" || (computer === "on" && (lends === undefined || (lends && state === "new")))) return { card, row: { title, state: "toAnswer" } };
+    return computer !== "on" || lends !== true || state === "failed" || row === undefined || done ? undefined : { card, row: { ...row, state: "toAnswer" } };
+  }
+
   /** Whether the computer was on as each answer that became a card was first drawn: kept till the next load, so its going off moves nothing in view. */
   readonly #answerOn = new Map<string, boolean>();
 
@@ -4033,6 +4096,7 @@ export class App {
   /**
    * One rule for reading the chat's cards: a tab's list says each file's time, and only a card not read, whose read failed, or whose file's
    * time is not the one it was read at is read again. A change told while a tab is read reads it again once that read is done, and a card met meanwhile is read then.
+   * So a file rewritten at an unchanged time keeps the words first read, and a card the list leaves out, past its bound, draws no row.
    */
   #readCards(tab: string, told = false): void {
     const reading = this.#cardTabs.get(tab);

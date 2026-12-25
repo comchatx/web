@@ -174,8 +174,8 @@ export type SeatsBuy = { readonly seats: number; readonly at: number };
 /** A count of seats set: the count held now, and the count a cut sets for the renewal. */
 export type SeatsSet = { readonly seats: number; readonly next?: number };
 /**
- * Why the platform did not change the count, which stays as it was: `declined`, `seats_limit`, `seats_taken`, `no_subscription`, `cancelling` or
- * `retrying`; a decline carries the payment provider's own message, where it gave one.
+ * Why the platform did not change the count, which stays as it was: `declined`, `seats_limit`, `seats_taken`, `no_subscription`, `cancelling`,
+ * `retrying`, or `changed` where another count is held than the one asked on; a decline carries the payment provider's own message, where it gave one. A bank's step refused, left or closed is `declined`.
  */
 export class SeatsRefused extends Error {
   constructor(readonly reason: string, readonly words?: string) { super(reason); }
@@ -300,6 +300,10 @@ export type PayForm = {
   /** Confirms with a saved card's id, or with what the fields hold; a way that leaves the page leaves before any answer. */
   pay(card?: string): Promise<PayAnswer>;
 };
+/** Covers the page a payment is made on, as a payment pressed is covered; what it returns takes the cover away. */
+export type Cover = () => () => void;
+/** The handle `/payment.js` puts on the page: the provider's form for a session, and the bank's step for a payment the platform made that the bank asks the buyer to confirm, `paid` or `refused`. */
+export type PaymentHandle = { readonly open: (secret: string) => Promise<PayForm>; readonly next: (secret: string) => Promise<PayAnswer> };
 /** The spans the platform reads spending by: those that end now, then the calendar's; `range` is days picked on the month. */
 export const SPANS_NOW = ["m15", "m30", "h1", "h3", "h24", "h48", "d7", "d30", "mo1", "y1"] as const;
 export const SPANS_CALENDAR = ["today", "yesterday", "week", "lastWeek", "month", "lastMonth", "year", "lastYear"] as const;
@@ -666,7 +670,7 @@ export type ListPart<T> = { readonly epoch: string; readonly items: readonly T[]
 export type Stretch = EarlierPart & { readonly later: boolean };
 
 /**
- * A part of the board (`parts/cx-board.md`): whether the account's packages show it, and the files of one tab, newest first, with `next`
+ * A part of the board: whether the account's packages show it, and the files of one tab, newest first, with `next`
  * naming where a later part starts. `keptAt` says the part is the one kept from when cx's computer was last asked, while it sleeps.
  */
 export type BoardRead = {
@@ -771,7 +775,7 @@ export interface Backend {
   boardNamed?(tab: string | undefined, files: readonly string[]): Promise<BoardRead>;
   /**
    * Where a board's page is drawn, the second site the platform names: absent, no page is drawn, and a board that holds one is drawn as
-   * its cards (`parts/board-page.md` §1).
+   * its cards.
    */
   readonly pagesOrigin?: string | undefined;
   /** A tab's page, who made it and the ready-made elements, as `GET /board/page` answers it; rejects where there is none or it cannot be read. */
@@ -997,8 +1001,9 @@ export interface Backend {
   /**
    * Invites the addresses with a role, as the admin. Where `seats` is given the organization's seats are bought up to it first, by the
    * seats' own road; a purchase refused rejects with `SeatsRefused` and sends nothing, the provider's day's limit with `InvitationsLimited`.
+   * `cover` covers the step while a bank's step stands over it, as `setSeats` does.
    */
-  invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy): Promise<InviteAnswer>;
+  invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy, cover?: Cover): Promise<InviteAnswer>;
   /** Sends a waiting invitation again, a new one for the same address and role: true where the provider sent it; rejects where it failed. */
   resendInvitation(id: string): Promise<boolean>;
   /** Takes a waiting invitation back; rejects where it was not. */
@@ -1015,9 +1020,10 @@ export interface Backend {
   seatsPrice(seats: number): Promise<SeatsPrice>;
   /**
    * Sets the organization's count: a raise is paid now, at `at` where a price read gave one; a cut takes the renewal. Rejects with
-   * `SeatsRefused` where the platform did not change it.
+   * `SeatsRefused` where the platform did not change it. Where the bank asks the buyer to confirm a raise, its step stands over the page,
+   * which `cover` covers until it ends.
    */
-  setSeats(seats: number, at?: number): Promise<SeatsSet>;
+  setSeats(seats: number, held: number, at?: number, cover?: Cover): Promise<SeatsSet>;
   /** What the person asked to be called, which the identity provider keeps as their name; rejects where it was not kept. */
   setName(name: string): Promise<void>;
   /** Closes the account's tutorial for good; rejects where the platform did not keep it. */

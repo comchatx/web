@@ -168,7 +168,7 @@ export function readBoardLabel(value: unknown): BoardLabel | undefined {
 
 /** The meta tag the app's page at `/` names the second site in, where a board's page is drawn; absent, no page is drawn. */
 export const PAGES_ORIGIN_META = "cmx-pages-origin";
-/** A tab's page file, at the top of its directory: written there, it is cx's (`parts/cx-board.md` §1). */
+/** A tab's page file, at the top of its directory: written there, it is cx's. */
 export const PAGE_FILE = "page.html";
 /**
  * The most of a viewer's page the board reads; a larger one is no viewer. The box's job hands it over in base64, kit and all, under the
@@ -181,7 +181,7 @@ export const KIT_MAX_BYTES = 256 * 1024;
 export const PLUGIN_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]{0,213}$/;
 /**
  * The most of a file a page hands the seller through `cxBoard.save`, or has drawn by `markdown` from a file opened; a larger one is
- * refused. The read itself is not bounded: it passes as it is read (`parts/cx-board.md` §2).
+ * refused. The read itself is not bounded: it passes as it is read.
  */
 export const BOARD_READ_MAX_BYTES = 5 * 1024 * 1024;
 /**
@@ -235,7 +235,7 @@ export function readBoardFiles(value: unknown): readonly BoardFileRow[] | undefi
   return Object.freeze(rows);
 }
 /**
- * A file of the tenant tree as a press names it, opened on its own tab of the board (`parts/cx-board.md` §2): its path under the tree's
+ * A file of the tenant tree as a press names it, opened on its own tab of the board: its path under the tree's
  * root, parts joined by `/`, none empty, `.` or `..` and none holding NUL, at most 4,096 characters. A dot-named part is a name like any
  * other: what cx may read, the tab may show.
  */
@@ -322,7 +322,7 @@ export function readPageHead(value: unknown): BoardPageHead | undefined {
   return { by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }), ...(reaches === undefined ? {} : { reaches }), ...(parts === undefined ? {} : { parts }) };
 }
 /**
- * A file's head line as the box hands a read on (`parts/cx-board.md` §2): its size, the time it was written, and the ready-made elements
+ * A file's head line as the box hands a read on: its size, the time it was written, and the ready-made elements
  * where it is drawn as its own page.
  */
 export type BoardFileHead = { readonly size: number; readonly modified: number; readonly kit?: { readonly css: string; readonly js: string } };
@@ -395,6 +395,9 @@ const oneLine = (value: string): string => value.replace(/\s+/g, " ").trim();
 /** A file's name as a title, for a file that gives none: without `.md`. */
 export const nameTitle = (file: string): string => file.slice(file.lastIndexOf("/") + 1).replace(/\.md$/, "");
 
+/** A card's title as the pages draw it: without a colon at its end, which cx writes before a list and the file keeps. The Inbox draws it so too. */
+export const titleShown = (title: string): string => title.replace(/\s*[:：]$/, "") || title;
+
 /**
  * A title and words from a file's text: the front matter's title, else its first heading at the top level as the page's renderer reads it,
  * which then leaves the words around it, else its name.
@@ -444,7 +447,7 @@ export function readEntry(file: string, place: BoardPlace, text: string | undefi
 }
 
 /**
- * Where any board's card stands, read from its front matter by the one reader of these keys (`parts/board-page.md` §1): `done: read`,
+ * Where any board's card stands, read from its front matter by the one reader of these keys: `done: read`,
  * `answered` or `dismissed` once the seller is done with it; else `asks: true` while it waits for an answer; else it waits to be read.
  */
 export type CardState = DoneWay | "toAnswer" | "toRead";

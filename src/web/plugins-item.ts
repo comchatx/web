@@ -9,7 +9,7 @@ import { shapeOf, signInCard, type SignInCard } from "./sign-in-card.js";
 import { badDomain, makesKey, stopsAt, type SignInStep } from "../shared/sign-in.js";
 import { PROVIDERS } from "../shared/model-makers.js";
 import { plainName, shortList } from "../shared/model-series.js";
-import { isBundle, unconnected, connects, isBase, href, idle, madeByUs, vendorModels, wayName, wayWord, signInName, stepsIn, filesMissing, installed, installsOf, isThird, inYours, whole, needsOf, membersOf, missingOf, modelOf, offIn, sourcesOf, reachedOf, readsOn, shippedOf, sourceFor, sourceOf, withPackage, type Held, type Item } from "./plugins-model.js";
+import { isBundle, unconnected, connects, isBase, href, idle, madeByUs, vendorModels, wayName, wayWord, signInName, stepsIn, filesMissing, installed, installsOf, isThird, inYours, whole, needsOf, membersOf, missingOf, modelOf, offIn, sourcesOf, readsOn, shippedOf, sourceFor, sourceOf, bundleRows, pluginRows, withPackage, type Held, type Item, type Walked } from "./plugins-model.js";
 import { bar, block, skeleton, spinner, Waits } from "./waiting.js";
 import { out, outLinks, pageLinks, type OutLink } from "./plugins-card.js";
 import { httpsAddress } from "../shared/https-address.js";
@@ -18,7 +18,7 @@ import { endSaid, NotOpened, removalWaits, switching, waitLook, type About, type
 import { readmeHtml } from "./markdown.js";
 import { rowUpdate } from "./plugins-update.js";
 import { dialog as modal, switchButton, tip, wayMark, type Menu } from "./forms.js";
-import { heldForRemoval, iconAct, moreMenu, moreWaits, rowIcon } from "./plugins-row.js";
+import { heldForRemoval, iconAct, moreMenu, moreWaits, rowIcon, tiedRows, cardRow } from "./plugins-row.js";
 import { cancelPlace, retryPlace, type QueueRow } from "./plugins-queue.js";
 import { authored, downloadsWord, galleryPlugin, langOf, npmFacts, npmPageOf, thirdMark } from "./plugins-npm.js";
 import { UNREAD } from "../shared/shipped.js";
@@ -83,7 +83,7 @@ export type ItemContext = {
   readonly row: (plugin: Plugin) => HTMLElement;
   readonly tile: (item: Plugin | Bundle, big?: boolean) => HTMLElement;
   /** A plugin's row head as 我的 draws it, for the cards' rows. */
-  readonly head?: (plugin: Plugin) => RowHead;
+  readonly head: (plugin: Plugin) => RowHead;
   /** After a removal: goes to Yours, where every removal lands, and says `words` there unless they are empty. */
   readonly land?: (words: string) => void;
   /** Says what happened where the seller is now, for a result that arrives after they left this page. */
@@ -204,7 +204,6 @@ export function tabsOf(plugin: Plugin): readonly Tab[] {
 }
 
 /** The plugins a plugin names itself, which its 配套插件 tab lists and counts (sheet 3): not those they build on in turn. */
-const directOf = (held: Held, plugin: Plugin): ReturnType<typeof reachedOf> => reachedOf(held, plugin).filter((one) => one.via === undefined);
 
 const DAY = 86_400;
 /** A count as "about" reads it: two significant figures. */
@@ -659,9 +658,9 @@ export class ItemPage {
     this.#same = false;
   }
 
-  /** A tab that counts says how many: the plugins it uses, the models served. */
+  /** A tab that counts says how many: the plugins its list draws under or after its own row. */
   #count(plugin: Plugin, tab: Tab): number | undefined {
-    if (tab === "deps") return directOf(this.#heldFor(plugin), plugin).length;
+    if (tab === "deps") return pluginRows(this.#heldFor(plugin), plugin).length - 1;
     return undefined;
   }
 
@@ -1141,20 +1140,18 @@ export class ItemPage {
     return short ? unitPrice(source, this.context.money) : this.#say("pl.src.platform", { price: unitPrice(source, this.context.money) });
   }
 
-  /** The plugins it builds on itself, each as its one row (sheet 3): under 必需 what installs with it, under 可选 what it can work without. */
+  /** Its install card's list: its own row, with nothing at its end, all it needs tied under it, and under 可选 what it can use; each of those its one row (sheet 3). */
   #deps(plugin: Plugin): readonly Child[] {
-    const held = this.#heldFor(plugin);
-    const group = (need: "required" | "optional"): Child => {
-      const some = directOf(held, plugin).filter((one) => one.need === need);
-      return some.length > 0 && h("section", { class: "pl-need" }, h("h2", {}, this.#say(`pl.dp.${need}`)), h("ul", { class: "pl-list pl-rows" }, ...some.map((one) => this.context.row(one.plugin))));
-    };
-    return [group("required"), group("optional")];
+    const rows = pluginRows(this.#heldFor(plugin), plugin);
+    const drawn = (optional: boolean): HTMLElement => tiedRows(rows.filter((one) => one.optional === optional)
+      .map((one) => [one.role === "pressed" ? cardRow(this.context.head(plugin), [], undefined, []) : this.context.row(one.plugin), one.head]));
+    return [h("section", { class: "pl-need" }, drawn(false)), rows.some((one) => one.optional) && h("section", { class: "pl-need" }, h("h2", {}, this.#say("pl.dp.optional")), drawn(true))];
   }
 
-  /** A bundle's 插件 tab: each plugin it installs as its one row (sheet 3), in the order its count counts them. */
-  #bundlePlugins(bundle: Bundle): readonly Child[] {
-    return [h("ul", { class: "pl-list pl-rows" }, ...installsOf(this.context.held, bundle).map((plugin) => this.context.row(plugin)))];
-  }
+  #tied(rows: readonly Walked[]): HTMLElement { return tiedRows(rows.map((one) => [this.context.row(one.plugin), one.head])); }
+
+  /** A bundle's 插件 tab: each member as its one row (sheet 3), and under it what it brings, as its install card draws them. */
+  #bundlePlugins(bundle: Bundle): readonly Child[] { return [this.#tied(bundleRows(this.context.held, bundle))]; }
 
   /** The source's record as the platform lists it, installed or not: a source removed keeps its month, its price and what was saved for it. */
   #listed(plugin: Plugin): Source | undefined { return this.context.held.sources.find((one) => one.name === plugin.source?.name); }
@@ -1826,13 +1823,21 @@ export class ItemPage {
       const typed = `${plugin.id}\u0000${provider}`;
       const field = h("input", { type: "password", class: "pl-key", "aria-label": this.#say("pl.ms.keyPh", { vendor: place !== "way-key" ? nameOf(door) : vendor }), autocomplete: "off", "data-focus": entry, size: "24" });
       field.value = this.#typed.get(typed) ?? "";
-      // The sentence is the key's write's alone: refused or unanswered, not saved, and a second press writes the same key. A key its vendor
-      // refused says the vendor's own words where ours would stand. Saved, the keyboard rests on the tail that replaced the box.
-      const save = (): Promise<unknown> => this.#act(async () => {
-        await backend.saveOwnKey(provider, field.value.trim());
-        this.#typed.delete(typed);
-        await store(given(door.entry)).catch(() => undefined);
-      }, undefined, (error) => (error instanceof KeyRefused ? error.words : undefined)).then((done) => { if (done) (placed(this.element, place) ?? placed(this.element, `${place}-forget`))?.focus(); });
+      // Refused or unanswered, the key is not saved, and a second press writes the same key. A key its vendor refused says the vendor's own
+      // words where ours would stand. The ways are a second write: one that fails is said by the same sentence, unless the card reads as
+      // asked, when only its answer was lost. The key kept, the keyboard rests on the tail that replaced the box.
+      const save = (): Promise<unknown> => {
+        let kept = false;
+        return this.#act(async () => {
+          await backend.saveOwnKey(provider, field.value.trim());
+          kept = true;
+          this.#typed.delete(typed);
+          await store(given(door.entry)).catch(async (error: unknown) => {
+            const now = (await backend.modelPlugins()).find((one) => one.id === plugin.id)?.ways;
+            if (now?.includes(door.entry) !== true || now.includes("platform")) throw error;
+          });
+        }, undefined, (error) => (error instanceof KeyRefused ? error.words : undefined)).then(() => { if (kept) (placed(this.element, place) ?? placed(this.element, `${place}-forget`))?.focus(); });
+      };
       const saving = button(this.#say("pl.ms.save"), save);
       saving.disabled = field.value.trim() === "";
       field.addEventListener("input", () => { this.#typed.set(typed, field.value); saving.disabled = field.value.trim() === ""; });

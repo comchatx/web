@@ -32,7 +32,7 @@ export type MessageBoxGiven = {
 };
 
 /**
- * The chat's message box (`parts/chat-page.md`): several lines, a bare Enter sends, Shift+Enter breaks the line, Enter with Ctrl, ⌘ or Alt,
+ * The chat's message box: several lines, a bare Enter sends, Shift+Enter breaks the line, Enter with Ctrl, ⌘ or Alt,
  * Shift held or not, breaks it too and does nothing else, a held Enter sends once, and nothing is sent while an input method is choosing (`isComposing`, or the key code 229 an input method's Enter carries in Safari). The
  * chat's box, the board's answer field and a board's page each draw theirs by this one function; a page is handed it by its source
  * (`src/platform/pages-proxy.ts`), so it reads nothing from outside itself. With a control, the control is off while the field holds

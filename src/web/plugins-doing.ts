@@ -22,7 +22,8 @@ export type Failed = { readonly act: Act; readonly reason: PackageRefusal | unde
  * seller asked, which says it is written down and not that it is done; the page draws a removal or a switch so from the moment it is
  * written down, from the row's waiting list the write's answer carries, and every list read after it, carrying the same list, keeps it so.
  */
-export type Busy = { readonly act: Act; readonly waits?: true; /** The press switches cx's computer on first: since when it has waited for it. */ readonly opens?: number };
+export type Busy = { readonly act: Act; readonly waits?: true; /** The press switches cx's computer on first: since when it has waited for it. */ readonly opens?: number;
+  /** What an install pressed before cx's computer was on brings, until it is written down. */ readonly brings?: readonly Plugin[] };
 /** cx's computer did not come on for a press: the press is dropped and nothing is kept of it. */
 export class NotOpened extends Error { constructor() { super("computer not on"); } }
 /** What the list says of a record's click: one that still waits, or how the last one ended, by the key the list's end has. */
@@ -89,6 +90,8 @@ export class Doing {
     const since = opens === undefined ? {} : { opens };
     return act(bundle) === "remove" ? { act: "remove", ...since } : [bundle, ...this.brought(bundle)].some((one) => act(one) === "install") ? { act: "install", ...since } : undefined;
   }
+  /** What the installs pressed before cx's computer was on bring, each until its press is written down. */
+  coming(): readonly Plugin[] { return [...new Set([...this.#busy.values()].flatMap((busy) => busy.brings ?? []))]; }
   /** An update cx's computer has not ended and the page reads for no longer: asked, as the seller asked it, until a list shows the new version. */
   updateAsked(item: Item): boolean { const busy = this.#busy.get(href.item(item)); return busy?.waits === true && busy.act === "update"; }
   /**
@@ -161,7 +164,8 @@ export class Doing {
     const key = href.item(about.item);
     const mine = {};
     this.#newestOn.set(key, mine);
-    this.#busy.set(key, { act: about.act, ...(wake === undefined ? {} : { opens: Date.now() }) });
+    const pressed: Busy = { act: about.act, ...(wake === undefined || about.act !== "install" ? {} : { brings: about.parts ?? [] }) };
+    this.#busy.set(key, { ...pressed, ...(wake === undefined ? {} : { opens: Date.now() }) });
     this.#parts.delete(key);
     this.#writing.set(key, () => { this.#busy.set(key, { act: about.act, waits: true }); this.#parts.set(key, (about.parts ?? []).map((plugin) => href.item(plugin))); this.changed(); wrote?.(); });
     this.changed();
@@ -170,7 +174,7 @@ export class Doing {
     try {
       if (wake !== undefined) {
         if (!(await wake())) throw new NotOpened();
-        this.#busy.set(key, { act: about.act });
+        this.#busy.set(key, pressed);
         this.changed();
       }
       const how = await work();

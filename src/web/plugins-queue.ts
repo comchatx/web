@@ -1,6 +1,6 @@
 /**
  * The queue: the installs and updates that wait their turn on cx's computer, first in Yours while it holds anything (ruled 2026-11-10).
- * What it holds is the platform's list, never the page's memory of a press: each install or update the account's row still keeps, in
+ * What it holds is the platform's list, and before it an install pressed while cx's computer is not on, until it is written down: each install or update the account's row still keeps, in
  * the row's order, and each failure the computer reported that the list keeps until 重试 or 取消. Where each stands is read from that
  * order and the computer's state, as the computer runs one at a time, in the list's order, when no answer of cx's is going.
  */
@@ -18,7 +18,7 @@ type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) 
 /** Waiting for cx's answer to end, for its turn behind the one running; running; or failed. */
 export type Stands = "turn" | "running" | "failed";
 export type QueueAct = "install" | "update";
-/** One row: the plugin, the act, where it stands, the entry's id while it waits, and npm's words where it failed. */
+/** One row: the plugin, the act, where it stands, the entry's id while it waits, none before its press is written down, and npm's words where it failed. */
 export type QueueRow = { readonly plugin: Plugin; readonly act: QueueAct; readonly stands: Stands; readonly source: string; readonly id?: string; readonly reason?: string; /** pi's own words, where pi is what refused. */ readonly detail?: string };
 
 /** cx's computer as cx's card holds it: off (or closing), starting, or on. */
@@ -132,7 +132,7 @@ export function queueRow(context: QueueContext, row: QueueRow): HTMLElement {
   const { say, language } = context;
   const update = row.act === "update";
   const name = nameIn(row.plugin, language);
-  const drawn = iconAct("close", say(update ? "pl.q.cancelUpdate" : "pl.q.cancelInstall", { name }), () => context.cancel(row), { off: row.stands === "running", focus: cancelPlace(row) });
+  const drawn = iconAct("close", say(update ? "pl.q.cancelUpdate" : "pl.q.cancelInstall", { name }), () => context.cancel(row), { off: row.stands === "running" || (row.stands === "turn" && row.id === undefined), focus: cancelPlace(row) });
   const cancel = context.cancelling?.(row, drawn) ?? drawn;
   const word = (words: string): HTMLElement => h("span", { class: "pl-q-state-word" }, words);
   const waits = context.busy?.(row.plugin);

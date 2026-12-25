@@ -49,7 +49,7 @@ export type WaitingEntry =
   | ({ readonly id: string; readonly op: "model"; readonly person?: string } & PendingPick)
   /**
    * The seller marked a board entry read, dismissed it, answered it with 交给 cx, or took the message that answered it back: the box moves
-   * the person's file to `done/` with how, and its answer, or back to `todo/` (`parts/cx-board.md`). `modified` is the entry's time as the
+   * the person's file to `done/` with how, and its answer, or back to `todo/`. `modified` is the entry's time as the
    * page read it, so with the file it is the entry's key, the cursor's `<modified>/<name>`: an end names the version it ends, and a new file
    * cx writes at the same path is another entry.
    */

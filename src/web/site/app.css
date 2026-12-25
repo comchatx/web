@@ -178,7 +178,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app.sidebar-shown .backdrop { display: block; position: absolute; z-index: 3; inset: 0; background: var(--scrim); }
 }
 
-/* ---- The board (`parts/cx-board.md`): the first page of a column on the chat's right whose pages are icons ---- */
+/* ---- The board: the first page of a column on the chat's right whose pages are icons ---- */
 /* The page icons: one per page of the column, the board's at the right end with its count of what waits, borderless as a message's actions are. */
 .page-icons { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 /* With the sidebar folded, the Plugins pages' line for a start stands at the end of the page's top row, before the board's key (Colab's
@@ -450,7 +450,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-empty > p { margin: 0; max-width: 26rem; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .board-empty > :is(h3, p) { text-wrap: balance; }
 /*
- * A board's page in a frame (`parts/board-page.md` §1). The board's part is the caption row on the wash over the page, in the quiet ink at
+ * A board's page in a frame. The board's part is the caption row on the wash over the page, in the quiet ink at
  * the caption size, with 重新加载 at its end; the frame has no line round it, takes the column's width and is as tall as the page, never
  * shorter than the board shows under the caption, so a page sized to its own window draws and scrolls inside; the column scrolls a page
  * taller than it. Its words while it loads or failed stand at the top. The stage is the board's height under the caption, and a page out
@@ -466,6 +466,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-body > .board-frame > .frame-stage > .frame-page.drawn[hidden] { display: none; }
 .board-frame { gap: 0; max-width: none; margin: 0; }
 .frame-page { display: block; width: 100%; height: 0; border: none; }
+/* The app's cards over the places a page leaves, in the box that scrolls the page: out of sight with it, and until it has drawn. */
+.frame-lent { position: absolute; inset: 0 0 auto; height: 0; }
+.frame-page[hidden] + .frame-lent { display: none; }
+.frame-page:not(.drawn) + .frame-lent { visibility: hidden; }
+.frame-lent-one { position: absolute; overflow: hidden; border-radius: var(--radius-large); background: var(--raised); }
+.app.resizing .frame-lent { pointer-events: none; }
 .frame-page[hidden], .frame-note[hidden], .frame-note > button[hidden] { display: none; }
 .frame-note { order: -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-6); }
 .frame-words { margin: 0; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -723,9 +729,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dialog-controls { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: 0; border: none; }
 .dialog-options { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
 .dialog-options button { text-align: left; overflow-wrap: anywhere; }
-/* A question card's answers and its 跳过 are a list of choices, not plain keys: the edge on the raised ground, as the card was signed. */
-:where(form[data-dialog]) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }
-:where(form[data-dialog]) button:not(.primary, .f-btn):disabled { border-color: var(--line); background: var(--wash); }
+/* A question card's answers and its 跳过 are a list of choices, not plain keys: the edge on the raised ground, as the card was signed. The
+   plugin card's keys are its own (`.pc`). */
+:where(form[data-dialog]:not(.pc)) button:not(.primary, .f-btn) { border-color: var(--edge); background: var(--raised); }
+:where(form[data-dialog]:not(.pc)) button:not(.primary, .f-btn):disabled { border-color: var(--line); background: var(--wash); }
 .dialog-acts { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dialog input, .dialog textarea { width: 100%; padding: var(--space-3) var(--space-4); font-size: var(--size-body); line-height: var(--leading-body); }
 .dialog textarea { resize: vertical; font-family: var(--font-mono); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -1121,10 +1128,11 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
   .cc-row { min-height: 2.75rem; }
 }
 /* ---- The window of cx's computer: a title bar; what it holds in rows; at its foot, outside the rows' scroll, one band with its presses
-   nearest the icon that opened it, its state, and the computer's picture. It is as large as what it holds. ---- */
+   nearest the icon that opened it, its state, and the computer's picture. It is as large as what it holds, and as narrow as the chat
+   beside the board, down to a phone's width: a board pulled over the chat past that covers it as it covers the chat. ---- */
 .cw[hidden] { display: none; }
 .cw:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
-.cw { position: fixed; z-index: 5; left: 0; top: 0; display: flex; flex-direction: column; width: 32rem; max-width: calc(100vw - 2 * var(--space-4));
+.cw { position: fixed; z-index: 5; left: 0; top: 0; display: flex; flex-direction: column; width: 32rem; min-width: 19rem;
   border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink);
   font-size: var(--size-small); line-height: var(--leading-small); box-shadow: var(--float-shadow); overflow: hidden;
   /* It stands in the status line, which takes no press but on its controls: every press inside the window is the window's. */
@@ -1337,7 +1345,7 @@ button.file-open { cursor: pointer; text-align: start; vertical-align: baseline;
 .mp { position: relative; display: flex; justify-content: flex-end; min-height: calc(1em * var(--leading-small) + 2 * var(--space-1)); font-size: var(--size-small); line-height: var(--leading-small); }
 .mp-trigger { max-width: 100%; padding: var(--space-1) var(--space-3); border: none; border-radius: var(--radius); background: none; color: var(--quiet); font: inherit; font-size: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-trigger:hover, .mp-trigger[aria-expanded="true"] { background: var(--shade); color: var(--ink); }
-.mp-trigger.mp-unserved { color: var(--bad); }
+.mp-trigger.mp-unserved, .cc-card .cc-row.cc-pick .mp-trigger.mp-unserved .cc-chosen { color: var(--bad); }
 /* With no model on offer a control that chooses nothing is not drawn: the line is the model in use in plain words. */
 .model-label { min-width: 0; padding: var(--space-1) var(--space-3); color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Where the line does not fit, the vendor's name gives way, to an ellipsis, and the model's keeps its length, cut only where it alone is
@@ -1916,7 +1924,7 @@ dialog.pl-card-dialog:has(.pl-card-rows) > .pl-card-body { max-height: 28rem; }
 .pl-card-warn > .icon { flex: none; margin-top: calc((1em * var(--leading-body) - 1rem) / 2); }
 .pl-row-item.pl-left .pl-row-link, .pl-row-item.pl-left .pl-row-link strong { color: var(--quiet); }
 .pl-rows > li.pl-under > .pl-row { padding-left: var(--space-8); }
-/* A needed row tied to its plugin, on the feature card and the install card alike, as a reply to its comment: down from under the plugin's mark, in at the needed row's mark. */
+/* A needed row tied to its plugin, on every list `tiedRows` draws, as a reply to its comment: down from under the plugin's mark, in at the needed row's mark. */
 .pl-tied > li { position: relative; }
 .pl-tied > li:not(.pl-under):has(+ li.pl-under)::after, .pl-tied > li.pl-under::before, .pl-tied > li.pl-under:has(+ li.pl-under)::after { content: ""; position: absolute; left: calc(var(--space-5) + 0.9rem); border-left: 1px solid var(--edge); pointer-events: none; }
 .pl-tied > li:not(.pl-under):has(+ li.pl-under)::after { top: calc(50% + 0.9rem); bottom: 0; }

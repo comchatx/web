@@ -3,7 +3,7 @@ import { BoardRefused } from "./backend.js";
 import { h } from "./dom.js";
 
 /**
- * A file a board's page hands the seller (`parts/board-page.md` §1), saved from the app's own origin: its words as UTF-8 under the name the
+ * A file a board's page hands the seller, saved from the app's own origin: its words as UTF-8 under the name the
  * page gave, at most `BOARD_READ_MAX_BYTES`, `BoardRefused("too_large")` over it. The browser saves it as it saves any download.
  */
 export function saveFile(name: string, text: string): void {

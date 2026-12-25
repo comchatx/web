@@ -4,6 +4,7 @@
  * words its tooltip and its name; and ⋮, whose menu holds 移除.
  */
 import { h, svg, type Child } from "./dom.js";
+import type { Plugin } from "./catalogue.js";
 import { menu, menuRow, tip, type Menu, type TipOptions } from "./forms.js";
 import type { RowHead } from "./plugins-queue.js";
 import { spinner } from "./waiting.js";
@@ -53,6 +54,17 @@ export function rowShell(tile: Child, name: HTMLElement, marks: readonly Child[]
 export function cardRow(head: RowHead, marks: readonly Child[], end: Child, classes: readonly (string | false | undefined)[]): HTMLElement {
   head.name.querySelector(".pl-row-link")?.setAttribute("data-close", "");
   return rowShell(head.tile, head.name, marks, [head.line], [end], classes);
+}
+
+/**
+ * The one list of plugins and what they bring, on the cards and on a record's tabs alike: each row as its place draws it, one that hangs
+ * under another set in and tied to it. `data-under` names that other, so the keyboard finds this drawing again (`placed`).
+ */
+export function tiedRows(rows: readonly (readonly [row: HTMLElement, head?: Plugin | undefined])[], more = ""): HTMLElement {
+  return h("ul", { class: `pl-list pl-rows pl-tied${more}` }, ...rows.map(([row, head]) => {
+    if (head !== undefined) { row.classList.add("pl-under"); row.setAttribute("data-under", head.id); }
+    return row;
+  }));
 }
 
 /**

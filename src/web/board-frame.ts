@@ -1,3 +1,6 @@
+import { drawMark } from "./mark-shapes.js";
+import { LentCards, type Lent } from "./lent-cards.js";
+import { readDrawnMark } from "../shared/drawn-mark.js";
 import { BOARD_PART, BOARD_READ_MAX_BYTES, BOARD_TAB, boardFilePath, COMMAND_NAME, COMMAND_TEXT_MAX, ENTRY_MAX_BYTES, PAGE_FILE, PERSON, treeFilePath, type BoardChange, type BoardFileRow, type PageMaker } from "../shared/board.js";
 import { addressBox, addressWho } from "./board-address.js";
 import { BoardRefused, type BoardPageRead, type OpenedFileBody } from "./backend.js";
@@ -44,7 +47,7 @@ export const THEME_VALUES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * What a page may ask of the board around it (`parts/board-page.md` §1), each for the tab whose page asks: a sentence in the message box, a
+ * What a page may ask of the board around it, each for the tab whose page asks: a sentence in the message box, a
  * message sent, its own tab's files listed, read and written, one named file of another tab of the board read, a number on the board's
  * icon, its board shown, another tab shown at a card, and a file handed to the seller. The frame checks each ask's shape; what the board does with it is the app's. `pressed` is the seller taking what the page shows:
  * a press in it, or the keyboard going into it. A text drawn as cx's answers are is the frame's own to answer.
@@ -53,6 +56,10 @@ export const THEME_VALUES: readonly string[] = Object.freeze([
 export type BoardRows = { readonly rows: readonly { readonly file: string; readonly modified: number; readonly text?: string }[]; readonly next?: string };
 
 export type FrameAsks = {
+  /** The app's card for a place a page leaves for a card of its own tab: only one a question pi holds stands on; `rows` without its title and its ×. */
+  readonly lend?: (tab: string, file: string, rows: boolean) => Lent | undefined;
+  /** Answers the question that stands on a card of the page's own tab: `value` as the question's form takes it, or, without one, a decline. */
+  readonly answer?: (tab: string, file: string, value: string | undefined) => Promise<void>;
   /** Puts the sentence in the message box. Absent where no message box stands beside the board, as in a window of its own. */
   readonly draft?: (tab: string, text: string) => void;
   /**
@@ -139,7 +146,7 @@ const reloadIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "
  * A page while it lives, shown or kept out of sight: its tab and frame, what it was read as, whether the proxy said it is ready, how far it
  * came (`shown` once the page loaded, `slow` and `failed` on the way), and how it goes.
  */
-type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; page?: BoardPageRead; ready: boolean; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
+type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; readonly lent: LentCards; page?: BoardPageRead; ready: boolean; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
 /**
  * One place a page is shown in: its caption row (whose page, 重新加载), its note, and the stage its pages stand in. The board has one, and
  * a second beside it while two tabs stand side by side; a page lives in one stage and moves to the other only to be shown there.
@@ -158,13 +165,14 @@ const fileName = (value: unknown): value is string => boardFilePath(value) && !v
 /** A page in sight, or kept loaded out of it: `app.css` takes one out of sight out of layout once it has drawn. */
 const sighted = (frame: HTMLIFrameElement, shown: boolean): void => { frame.hidden = !shown; };
 /**
- * The tabs a page reaches (`parts/board-asks.md`): those the packages its package names directly, required or optional, declare, as the
- * box read them with the page; none for a page cx wrote or one drawn for a file opened on a tab of its own.
+ * The tabs a page reaches: those the packages its package names directly, required or optional, declare, as the box read them with the
+ * page; none for a page cx wrote or one drawn for a file opened on a tab of its own. A package removed or switched off since keeps its
+ * tab here until the page is read again, so a write can land in a tab whose package is gone.
  */
 const reachOf = (page: BoardPageRead | undefined): readonly string[] => (page === undefined || page.opened !== undefined || page.by.kind === "cx" ? [] : page.reaches ?? []);
 
 /**
- * A board's pages in frames (`parts/board-page.md` §1): a caption row on the wash naming who made the page shown with 重新加载 at its end,
+ * A board's pages in frames: a caption row on the wash naming who made the page shown with 重新加载 at its end,
  * and each page drawn by the proxy on the second site, as wide as the column and as tall as the page says. Every tab's page is kept
  * loaded, so a page out of sight still counts and asks; a tab that no longer holds a page lets its page go.
  * It takes a message only from that origin and a frame of its own, and posts only to that origin. A page that comes at once says nothing;
@@ -257,7 +265,7 @@ export class BoardFrame {
     view.tab = tab;
     let live = this.#lives.get(tab);
     if (live !== undefined && live.frame.parentElement !== view.stage) {
-      if (movable(view.stage)) view.stage.moveBefore(live.frame, view.stage.firstChild); else live = this.#load(tab, view);
+      if (movable(view.stage)) { view.stage.moveBefore(live.frame, view.stage.firstChild); view.stage.moveBefore(live.lent.element, live.frame.nextSibling); } else live = this.#load(tab, view);
     }
     live ??= this.#load(tab, view);
     this.#hideBut(view);
@@ -319,7 +327,7 @@ export class BoardFrame {
     this.#says();
   }
 
-  /** Loads again, read afresh, the page of each tab named that lives, shown or out of sight; one not living stays unloaded. */
+  /** Loads again, read afresh, the page of each tab named that lives, shown or out of sight; one not living stays unloaded. What a page held unsent goes once its new page is read; a read that fails leaves the page as it was. */
   renew(tabs: readonly string[]): void {
     for (const tab of tabs) if (this.#lives.has(tab)) { const view = this.#showing(tab); if (view !== undefined) this.#reloadIn(view); else this.#load(tab); }
   }
@@ -491,11 +499,12 @@ export class BoardFrame {
     const frame = h("iframe", { class: "frame-page", src: `${this.ports.origin}${PROXY_PATH}#origin=${encodeURIComponent(app)}`, sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads", allow: "clipboard-write", referrerpolicy: "no-referrer", title: this.ports.name?.(tab) ?? tab }) as HTMLIFrameElement;
     const loading = setTimeout(() => { if (live.state === "loading") this.#state(live, "slow"); }, LOADING_AFTER_MS);
     const failing = setTimeout(() => { if (live.state === "loading" || live.state === "slow") this.#state(live, "failed"); }, FAILED_AFTER_MS);
-    const live: Live = { tab, frame, ready: false, state: "loading", stop: () => { clearTimeout(loading); clearTimeout(failing); frame.remove(); } };
+    const lent = new LentCards(frame, (file, rows) => { const own = this.#ownTab(live); return own === undefined ? undefined : this.ports.asks?.lend?.(own, file, rows); }, (data) => this.#post(live, data));
+    const live: Live = { tab, frame, lent, ready: false, state: "loading", stop: () => { clearTimeout(loading); clearTimeout(failing); lent.stop(); frame.remove(); } };
     this.#lives.set(tab, live);
     const view = into ?? this.#showing(tab) ?? this.#views[0];
     sighted(frame, tab === view.tab);
-    view.stage.prepend(frame);
+    view.stage.prepend(frame, lent.element);
     if (tab === view.tab) this.#says();
     void (read === undefined ? this.ports.read(tab) : Promise.resolve(read)).then((page) => {
       if (this.#lives.get(tab) !== live) return;
@@ -505,6 +514,15 @@ export class BoardFrame {
       this.#send(live);
     }, () => { if (this.#lives.get(tab) === live) { clearTimeout(loading); clearTimeout(failing); this.#state(live, "failed"); } });
     return live;
+  }
+
+  /** What is asked changed: each page's places are given their cards again. */
+  lentAgain(): void { for (const live of this.#lives.values()) live.lent.again(); }
+
+  /** The tab whose cards a page may be lent the app's card for, and may answer on: its own, for a package's page alone. One cx wrote has none. */
+  #ownTab(live: Live): string | undefined {
+    const page = live.page;
+    return page === undefined || page.by.kind === "cx" ? undefined : page.opened === undefined ? live.tab : page.opened.tab;
   }
 
   #heard(event: MessageEvent): void {
@@ -519,6 +537,14 @@ export class BoardFrame {
       const at = data["at"] as { file?: unknown; top?: unknown; height?: unknown; block?: unknown } | null | undefined;
       if (at?.file === this.#holding?.file && live.tab === this.#holding?.tab && typeof at?.top === "number" && typeof at.height === "number") this.#reach(live.frame, at.top, at.height, at.block);
     }
+    // The proxy checked each place's shape.
+    else if (data["cx"] === "lent") live.lent.place(data["places"] as Parameters<LentCards["place"]>[0]);
+    // A page hands over the keyboard only while it holds it: what the seller types elsewhere in the app is never moved onto a card's Install.
+    // The browser lets a page take the keyboard only just after the seller has pressed in it.
+    else if (data["cx"] === "lent-enter" || data["cx"] === "lent-out") {
+      if (document.activeElement !== live.frame) return;
+      if (data["cx"] === "lent-enter") live.lent.enter(String(data["file"]), data["back"] === true); else live.lent.leave(data["back"] === true);
+    }
     else if (data["cx"] === "pressed") { this.#moved(); this.ports.asks?.pressed(live.tab); }
     else if (data["cx"] === "moved") this.#moved();
     else if (data["cx"] === "ask" && typeof data["id"] === "number") this.#ask(live, data["id"], data);
@@ -532,6 +558,7 @@ export class BoardFrame {
     const asks = this.ports.asks;
     if (asks === undefined) { answer(false, undefined, "unavailable"); return; }
     const { verb, text, file, n, words, name, card, path, title, whole, person, after, at } = data;
+    const mark = verb === "mark" ? readDrawnMark(data["mark"]) : undefined;
     // Another tab is named only to read one of its files, or to show it at a card; and a tab the page reaches, to list, read and write it,
     // and to name one of its cards to a send or a quote, as the page names its own.
     const other = typeof data["tab"] === "string" && BOARD_TAB.test(data["tab"]) ? data["tab"] : undefined;
@@ -559,6 +586,12 @@ export class BoardFrame {
       else now(() => { asks.quote!(other ?? tab, { text, ...(card === undefined ? {} : { card }), ...(typeof title === "string" && title.trim() !== "" ? { title: title.trim() } : {}), whole: whole === true }); return "quoted"; });
     }
     else if (verb === "send" && said(text) && (card === undefined || boardFilePath(card))) now(() => asks.send(other ?? tab, text, card));
+    else if (verb === "answer" && boardFilePath(card) && (text === undefined || typeof text === "string")) {
+      const mine = this.#ownTab(live);
+      settle(mine === undefined || asks.answer === undefined ? Promise.reject(new BoardRefused("no_question")) : asks.answer(mine, card, text));
+    }
+    // A plugin's mark as the Plugins page draws it, from what its package declares, for the page to put where it likes.
+    else if (verb === "mark" && mark !== undefined) answer(true, drawMark(mark).outerHTML);
     else if (verb === "list") settle(asks.files(other ?? tab).then((rows) => rows.map((row) => ({ file: row.file, modified: row.modified, size: row.size }))));
     else if (verb === "read" && boardFilePath(file)) settle(asks.read(other ?? tab, file));
     else if (verb === "rows" && (after === undefined || (typeof after === "string" && /^\d{1,15}:/.test(after) && boardFilePath(after.slice(after.indexOf(":") + 1))))) settle(asks.rows?.(tab, after, Number.isSafeInteger(n) && (n as number) > 0 ? Math.min(n as number, BOARD_PART) : BOARD_PART) ?? Promise.reject(new BoardRefused("unavailable")));

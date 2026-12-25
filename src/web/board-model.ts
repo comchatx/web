@@ -1,7 +1,7 @@
 import { writeCursor, type BoardEntry } from "../shared/board.js";
 
 /**
- * What the page knows of the board (`parts/cx-board.md`): whether the account's packages show it, its tabs, and every file in each tab,
+ * What the page knows of the board: whether the account's packages show it, its tabs, and every file in each tab,
  * each drawn as a card of the base.
  */
 export type BoardModel = {

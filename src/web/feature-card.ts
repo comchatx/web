@@ -3,10 +3,10 @@ import type { Bundle, Plugin } from "./catalogue.js";
 import { fill, h, placed, type Child } from "./dom.js";
 import type { FilmFrame } from "./film-frame.js";
 import { hideTipWithin, switchButton, tip, toast } from "./forms.js";
-import { href, inYours, installPlan, installed, installsWith, isThird, keyHeld, membersOf, mine, newerOf, packageOf, pressOf, usersOf, YOURS_SHELVES, type Held, type Item } from "./plugins-model.js";
+import { href, inYours, installPlan, installed, installsWith, isThird, keyHeld, membersOf, mine, newerOf, packageOf, pressOf, usersOf, YOURS_SHELVES, type Held, type InstallRow, type Item } from "./plugins-model.js";
 import { thirdMark } from "./plugins-npm.js";
 import { installRow, standsWords, type QueueRow, type RowHead } from "./plugins-queue.js";
-import { cardRow, iconAct, rowIcon } from "./plugins-row.js";
+import { cardRow, iconAct, rowIcon, tiedRows } from "./plugins-row.js";
 import { usedByMark } from "./plugins-cards.js";
 import { icon } from "./spend-chart.js";
 import type { Say } from "./stream-view.js";
@@ -378,7 +378,7 @@ export class FeatureCard {
         ...(page.gained.length === 0 ? [] : [h("span", { class: "fd-plus" }, rowIcon("plus")), ...page.gained.slice(0, page.dropped.length === 0 ? MOST - 1 : 1).map((plugin) => this.#world.tile(plugin))]),
         ...(page.dropped.length === 0 ? [] : [h("span", { class: "fd-plus" }, rowIcon("minus")), ...page.dropped.slice(0, page.gained.length === 0 ? MOST - 1 : 1).map((plugin) => this.#world.tile(plugin))])]
       : page.plugins.slice(0, MOST).map((plugin) => this.#world.tile(plugin));
-    const rows = h("ul", { class: "pl-list pl-rows ir-rows pl-tied" }, ...(page.kind === "try" ? this.#tryRows(page, current) : page.kind === "gain" ? [...this.#gainRows(page, n), ...this.#dropRows(page, n)] : this.#updateRows(page, n)));
+    const rows = tiedRows(page.kind === "gain" ? [...this.#gainRows(page, n), ...this.#dropRows(page, n).map((row) => [row] as const)] : (page.kind === "try" ? this.#tryRows(page, current) : this.#updateRows(page, n)).map((row) => [row] as const), " ir-rows");
     // A plugin with a film and no sentence has no box under its film.
     const box = page.kind === "try" && (page.plugin.box?.prompts ?? []).length === 0 ? undefined : h("div", { class: "ir-box" }, rows);
     return h("section", { class: "fd-page", inert: !current, "aria-hidden": current ? undefined : "true" },
@@ -433,17 +433,20 @@ export class FeatureCard {
    * The rows the plan selects, every one in its order: each offered member, and what a member left on brings that the seller lacks, held
    * on. Once sent, the page draws what its press sent.
    */
-  #gainRows(page: Extract<FeaturePage, { kind: "gain" }>, n: number): readonly HTMLElement[] {
+  #gainRows(page: Extract<FeaturePage, { kind: "gain" }>, n: number): readonly (readonly [HTMLElement, (Plugin | undefined)?])[] {
     const { plan } = this.#planOf(page, n);
     const gained = new Set(page.gained.map((plugin) => plugin.id));
     const sent = this.#sent.get(n)?.plugins;
-    const rows = plan.rows.filter((row) => (sent === undefined ? gained.has(row.plugin.id) || (row.on && row.role !== "held") : sent.has(row.plugin.id)));
+    // A member installed already has no row on this card, so nothing it brings is drawn under it.
+    const drawn = (row: InstallRow): boolean => (sent === undefined ? gained.has(row.plugin.id) || (row.on && row.role !== "held") : sent.has(row.plugin.id));
+    const heads = new Set(plan.rows.filter((row) => row.head === undefined && drawn(row)).map((row) => row.plugin.id));
+    const rows = plan.rows.filter((row) => drawn(row) && (row.head === undefined || heads.has(row.head.id)));
     // The plan's own walk, the install card's: each offered member, and straight under it, tied, what it needs, under each that does.
-    const drawn = new Set<string>();
+    const before = new Set<string>();
     return rows.map((row) => {
-      const again = drawn.has(row.plugin.id);
-      drawn.add(row.plugin.id);
-      return this.#row(n, row.plugin, "install", row.role === "locked" ? row.users.map((user) => this.#world.name(user)) : [], row.head !== undefined, row.head, again);
+      const again = before.has(row.plugin.id);
+      before.add(row.plugin.id);
+      return [this.#row(n, row.plugin, "install", row.role === "locked" ? row.users.map((user) => this.#world.name(user)) : [], row.head, again), row.head];
     });
   }
 
@@ -497,12 +500,12 @@ export class FeatureCard {
   }
 
   #updateRows(page: Extract<FeaturePage, { kind: "update" }>, n: number): readonly HTMLElement[] {
-    return page.plugins.map((plugin) => this.#row(n, plugin, "update", [], false));
+    return page.plugins.map((plugin) => this.#row(n, plugin, "update", []));
   }
 
   /** A row: `users` are the plugins left on that cannot work without it, so it is held on, marked and said by them. */
   /** `under`: the plugin a needed row is drawn beneath, which names its place; `again`: a second drawing, whose state is not said aloud. */
-  #row(n: number, plugin: Plugin, act: "install" | "update", users: readonly string[], kid: boolean, under?: Plugin, again = false): HTMLElement {
+  #row(n: number, plugin: Plugin, act: "install" | "update", users: readonly string[], under?: Plugin, again = false): HTMLElement {
     const focus = under === undefined ? `fd ${n} ${plugin.id}` : `fd ${n} ${plugin.id} under ${under.id}`;
     const held = users.length > 0;
     const head = this.#world.head(plugin, `${focus} link`);
@@ -514,7 +517,7 @@ export class FeatureCard {
     const end = document.createDocumentFragment();
     end.append(...this.#end(n, plugin, act, held, focus, again).filter((one): one is Node | string => one !== undefined && one !== false));
     const out = !held && !sent && this.#offOf(n).has(plugin.id);
-    const row = cardRow({ ...head, line: line ?? "" }, [], end, [...(kid ? ["pl-under"] : []), ...(out ? ["fd-out"] : []), ...(held ? ["pl-why"] : [])]);
+    const row = cardRow({ ...head, line: line ?? "" }, [], end, [...(out ? ["fd-out"] : []), ...(held ? ["pl-why"] : [])]);
     const versionLine = row.querySelector<HTMLElement>(".pl-row-line");
     if (versions !== undefined && versionLine !== null) fill(versionLine, ...versions);
     // A needed row's switch bears its plugin's name, as each of its drawings does: its line, who needs it, tells a reader which one.

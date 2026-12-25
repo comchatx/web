@@ -240,7 +240,7 @@ describe("the board's base", () => {
 describe("quoting a card the board draws", () => {
   it("names a drawn card's 引用 in the page's language when the language changes, its file unchanged", async () => {
     let now: "en" | "zh" = "en";
-    const { view } = world({ todo: [entry("f.md", "finding", 10)] }, { quote: vi.fn(), language: () => now });
+    const { view } = world({ todo: [entry("f.md", "finding", 10, { title: "Title of f.md:" })] }, { quote: vi.fn(), language: () => now });
     await view.read();
     view.draw();
     const press = card("f.md").querySelector<HTMLButtonElement>(".board-meta .board-quote")!;
@@ -248,6 +248,8 @@ describe("quoting a card the board draws", () => {
     now = "zh";
     view.draw();
     expect([before, card("f.md").querySelector(".board-meta .board-quote")!.getAttribute("aria-label")]).toEqual(["Quote “Title of f.md”", text("zh", "quote.card", { words: "Title of f.md" })]);
+    // The colon its title ends in is the file's: neither the card nor the name of its 引用 draws it.
+    expect(card("f.md").getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual(["Title of f.md"]);
   });
 
   it("quotes a card whole from 引用 in its corner, by the board's name, and words selected in it with its title; none where no chat takes them", async () => {

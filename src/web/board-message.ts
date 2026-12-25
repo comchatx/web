@@ -13,7 +13,7 @@ export const tabNow = (tab: string, declared: (name: string) => string | undefin
 };
 
 /**
- * An answers' message the board once sent (`parts/cx-board.md`), as history holds it: each entry answered as a marker naming it by its key —
+ * An answers' message the board once sent, as history holds it: each entry answered as a marker naming it by its key —
  * its file and the time of the version answered — the entry's title inside it, and under it the seller's sentence. The chat draws it so.
  */
 export type BoardPair = { readonly file: string; readonly modified: number; readonly title: string; readonly said: string };
@@ -57,7 +57,7 @@ export function readBoardMessage(text: string): readonly BoardPair[] | undefined
 const FROM = /\n\n<board from="([^"\n]*)"(?: card="([^"\n]*)")?><\/board>$/;
 
 /**
- * A message a board's page sent (`parts/board-page.md` §1): the page's words, then on a line of its own after a blank one a marker naming the
+ * A message a board's page sent: the page's words, then on a line of its own after a blank one a marker naming the
  * board it came from, as the answers' markers name their files, and the card it answers where the page named one: cx reads where it came
  * from, and the chat reads the card it answers after a reload of history too.
  */

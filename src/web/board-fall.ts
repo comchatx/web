@@ -1,5 +1,5 @@
 /**
- * A board's cards as a waterfall (`parts/board-page.md` §1; round 8, "The width"): a list laid out as a grid of columns at least 20rem wide
+ * A board's cards as a waterfall (round 8, "The width"): a list laid out as a grid of columns at least 20rem wide
  * (`app.css`), each card given, in the board's own order, to the column that is shortest so far, so a card several screens long holds one
  * column and the rest stand beside it. The cards stay in the board's order in the page, so the keyboard and a screen reader go through
  * them as the board has them. A list with one column, or one card, or not drawn, is laid out as it stands.

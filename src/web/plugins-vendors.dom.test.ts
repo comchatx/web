@@ -116,8 +116,8 @@ it("draws the Subscription way at the first release where the platform signs in 
   expect(words(every.view.element, ".pl-way-list strong")).toContain("Subscription");
 });
 
-it("works a key row from the keyboard: Enter saves, no sentence is said and the keyboard is on what replaced the box, and × goes back to the box", async () => {
-  const { view, calls } = world({ features: EVERYTHING, hostKey: false });
+it("works a key row from the keyboard: Enter saves, the balance stops paying for the card, no sentence is said and the keyboard is on what replaced the box, and × goes back to the box", async () => {
+  const { view, calls } = world({ features: EVERYTHING, hostKey: false, ways: ["platform", "account:openai"] });
   await opened(view, "settings");
   const field = view.element.querySelector<HTMLInputElement>("#way-key input")!;
   expect(field.getAttribute("data-focus")).toBe("way-key-field");
@@ -137,6 +137,7 @@ it("works a key row from the keyboard: Enter saves, no sentence is said and the 
   await settle(); await settle();
   const keyed = (): readonly string[] => calls.filter((call) => call.includes("OwnKey"));
   expect(keyed()).toEqual(['saveOwnKey("openai","sk-typed")']);
+  expect(calls.filter((call) => call.startsWith("setModelWays"))).toEqual(['setModelWays("openai",["account:openai","key:openai"])']);
   expect([view.element.querySelector("#way-key")!.contains(document.activeElement), view.element.querySelector(".pl-said")]).toEqual([true, null]);
   view.element.querySelector<HTMLButtonElement>("[data-focus=way-key-forget]")!.click();
   await settle(); await settle();
@@ -510,7 +511,7 @@ it("draws a vendor under Plugins it uses and on a bundle's Plugins tab, read or 
   await read.view.load();
   read.view.show({ kind: "plugin", id: "asks", tab: "deps" } as never);
   await settle();
-  expect([rowLine(read.view), read.view.element.querySelector(".pl-tabbody")!.textContent!.includes("It asks GPT."), all(read.view.element, ".pl-news")]).toEqual([[`#/plugins/p/openai ${line}`], false, []]);
+  expect([rowLine(read.view), read.view.element.querySelector(".pl-tabbody")!.textContent!.includes("It asks GPT."), all(read.view.element, ".pl-news")]).toEqual([[`#/plugins/p/asks by ComChatX · ${user.about.en}`, `#/plugins/p/openai ${line}`], false, []]);
   read.view.show({ kind: "home", view: "yours", filter: "all" });
   expect(all(read.view.element, "a.pl-row-link").find((one) => one.getAttribute("href") === "#/plugins/p/openai")!.closest("li")!.querySelector(".pl-row-line")!.textContent).toBe(line);
   expect(all(read.view.element, ".pl-news-row")).toEqual([]);
@@ -522,7 +523,7 @@ it("draws a vendor under Plugins it uses and on a bundle's Plugins tab, read or 
   await unread.view.load();
   unread.view.show({ kind: "plugin", id: "asks", tab: "deps" } as never);
   await settle();
-  expect([all(unread.view.element, ".pl-tabbody a.pl-row-link").map((one) => one.getAttribute("href")), all(unread.view.element, ".pl-news")]).toEqual([["#/plugins/p/openai"], []]);
+  expect([all(unread.view.element, ".pl-tabbody a.pl-row-link").map((one) => one.getAttribute("href")), all(unread.view.element, ".pl-news")]).toEqual([["#/plugins/p/asks", "#/plugins/p/openai"], []]);
 });
 
 it("draws a model on a bundle's Plugins tab as its row in Yours, with no price of its own there, and installs no model with the bundle", async () => {
