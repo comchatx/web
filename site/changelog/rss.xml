@@ -6,6 +6,34 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>插件需要的插件列在它下面</title>
+    <link>https://www.comchatx.com/changelog/#plugin-needs-under-it</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugin-needs-under-it</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>安装卡片、插件页和整合包页上，一个插件需要的其他插件都列在它下面，用线连着。</description>
+  </item>
+  <item>
+    <title>移除插件时，保留它需要的插件</title>
+    <link>https://www.comchatx.com/changelog/#plugin-remove-keeps</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugin-remove-keeps</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>不再需要的，可以在「插件 › 我的」单独移除。</description>
+  </item>
+  <item>
+    <title>Buy Box 没有变化时不再发消息</title>
+    <link>https://www.comchatx.com/changelog/#buy-box-quiet</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#buy-box-quiet</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>守护检查后没有发现变化，就不再发消息；每次检查仍记在 Buy Box 页上。在「插件 › 我的」更新「亚马逊 Buy Box 守护」和「cx 帮手」即可。</description>
+  </item>
+  <item>
+    <title>帮手工作时也可以接新的事</title>
+    <link>https://www.comchatx.com/changelog/#helper-more-work</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helper-more-work</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>新的事会直接交给正在工作的帮手，不用等前一件做完；帮手会接着之前的对话做。在「插件 › 我的」更新「cx 帮手」和「定时任务」即可。</description>
+  </item>
+  <item>
     <title>模型列表更新</title>
     <link>https://www.comchatx.com/changelog/#model-list-1223</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#model-list-1223</guid>

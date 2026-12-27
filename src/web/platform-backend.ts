@@ -81,6 +81,8 @@ const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "d
 const TEST_SOURCE = "cx-fixture";
 /** How long an answer of ours that is not whole, or that failed, is kept before a page's own load reads it again: npm's first whole read takes about 40 s. */
 export const OURS_SHORT_MS = 30_000;
+/** How long a read of the account or its balance waits, the tab's token with it: the page's next look waits on this one, so one never answered would be its last. */
+const ACCOUNT_BOUND_MS = 15_000;
 /** A provider as the platform lists it; for one the person holds a key at, the models the platform's catalogue lists there. */
 type ProviderPresence = { readonly id: string; readonly name: string; readonly own_key: boolean; readonly tail?: string; readonly signed_in: boolean; readonly models: readonly Model[] };
 /** `GET /model-providers` as read: the providers a key is held for, and the ones pi signs in to. */
@@ -184,6 +186,8 @@ const asked = (token: (() => Promise<unknown> | undefined) | undefined): Promise
 };
 /** What the page answers itself where the tab has no token: no one to ask about, so nothing is sent, and the page reads it as a 401. */
 const unasked = (): Response => new Response(null, { status: 401 });
+/** What is waited for, until the signal ends the wait. */
+const bounded = <T>(waiting: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> => (signal == null ? waiting : Promise.race([waiting, new Promise<never>((_, over) => { signal.addEventListener("abort", () => over(signal.reason), { once: true }); })]));
 /** A request's headers as one plain record, whichever form they were given in. */
 const plainHeaders = (given: HeadersInit | undefined): Record<string, string> => Object.fromEntries(new Headers(given).entries());
 const refusedZone = async (answer: Response): Promise<boolean> => ((await answer.clone().json().catch(() => undefined)) as { readonly error?: unknown } | undefined)?.error === "time_zone";
@@ -804,7 +808,7 @@ export class PlatformBackend implements Backend {
     // call fails as a request with no answer does, so each page draws its failed read. A port that answers nothing at once is no identity
     // port, and the request goes as it was.
     const token = renewable ? this.#token(path === "/me") : undefined;
-    const ask = (to: string): Promise<Response> => { const waiting = asked(token); return waiting === undefined ? send(to) : waiting.then((bearer) => (bearer === undefined ? unasked() : send(to, bearer))); };
+    const ask = (to: string): Promise<Response> => { const waiting = asked(token); return waiting === undefined ? send(to) : bounded(waiting, init.signal).then((bearer) => (bearer === undefined ? unasked() : send(to, bearer))); };
     const zone = ZONED.has(path.split("?")[0]!) ? (this.ports.zone ?? browserZone)() : undefined;
     const zoned = (name: string): string => `${path}${path.includes("?") ? "&" : "?"}tz=${encodeURIComponent(name)}`;
     let answer = await ask(zone === undefined ? path : zoned(zone));
@@ -853,7 +857,7 @@ export class PlatformBackend implements Backend {
 
   async me(): Promise<Me> {
     this.#presence = undefined;
-    const answer = await this.#call("/me");
+    const answer = await this.#call("/me", { signal: AbortSignal.timeout(ACCOUNT_BOUND_MS) });
     if (answer.status === 401) { await drop(answer); return { kind: "signed_out" }; }
     // An account whose deletion was asked for is served nothing more; its session is ended, and the page goes to the door as any sign-out's.
     if (answer.status === 410) { await drop(answer); await this.leave().catch(() => undefined); return { kind: "signed_out" }; }
@@ -1763,12 +1767,12 @@ export class PlatformBackend implements Backend {
 
   /** The answers read in UTC because the platform could not read the browser's zone. */
   readonly #inUtc = new WeakSet<Response>();
-  async #read<T>(path: string, reader: (value: unknown) => T): Promise<T> {
-    const answer = await this.#call(path);
+  async #read<T>(path: string, reader: (value: unknown) => T, init?: RequestInit): Promise<T> {
+    const answer = await this.#call(path, init);
     if (!answer.ok) { await drop(answer); throw new Error(`${path.split("?")[0]!} answered ${answer.status}`); }
     return reader(await answer.json().catch(() => undefined));
   }
-  accountMoney(): Promise<AccountMoney> { return this.#read("/account/money", readAccountMoney); }
+  accountMoney(): Promise<AccountMoney> { return this.#read("/account/money", readAccountMoney, { signal: AbortSignal.timeout(ACCOUNT_BOUND_MS) }); }
   terms(): Promise<Terms> { return this.#read("/terms", readTerms); }
   invitations(): Promise<Invitations> { return this.#read("/invitations", readInvitations); }
   async setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined> {

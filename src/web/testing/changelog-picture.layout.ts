@@ -12,19 +12,19 @@ let chrome: Awaited<ReturnType<typeof browser>>;
 beforeAll(async () => { chrome = await browser(); });
 afterAll(async () => { await chrome.close(); });
 
-/** Each picture's margins in its place, left, right, top and foot, and its shape, once its file has drawn. */
-const PLACED = `Promise.all([...document.querySelectorAll(".cl-media img")].map(async (img) => {
+/** Each picture's margins in its place, left, right, top and foot, and its shape, once its file has drawn. The page shows twenty entries at a time; here every one is shown. */
+const PLACED = `(document.querySelectorAll(".cl-day, .cl-post").forEach((one) => { one.hidden = false; }), Promise.all([...document.querySelectorAll(".cl-media img")].map(async (img) => {
   img.loading = "eager"; img.scrollIntoView(); await img.decode();
   const place = img.parentElement.getBoundingClientRect(), box = img.getBoundingClientRect();
   return [...[box.left - place.left, place.right - box.right, box.top - place.top, place.bottom - box.bottom].map((one) => Math.round(one)), Math.round(100 * box.width / box.height), document.documentElement.scrollWidth > innerWidth];
-}))`;
+})))`;
 
 for (const [path, language] of PAGES) for (const theme of ["light", "dark"] as const) {
-  it(`draws each of the 28 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
+  it(`draws each of the 31 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
     for (const width of [320, 390, 768, 1280]) {
       await chrome.open(join(process.cwd(), path), width, 900);
       await chrome.evaluate(`(document.documentElement.dataset.theme = ${JSON.stringify(theme)}, true)`);
-      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(28).fill([0, 0, 0, 0, 178, false]));
+      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(31).fill([0, 0, 0, 0, 178, false]));
     }
   });
 }
@@ -49,7 +49,7 @@ const drawn = (png: string): string => `(async () => {
 it("holds each file on one of Claude's flat grounds, 16:9, its piece whole and centred, with a soft shadow under it", async () => {
   await chrome.open(join(process.cwd(), PAGES[0][0]), 390, 900);
   const files = readdirSync(join(process.cwd(), "site/assets/changelog")).filter((file) => file.endsWith(".png"));
-  expect(files.length).toBe(56);
+  expect(files.length).toBe(62);
   for (const file of files) {
     const one = await chrome.evaluate<{ shape: boolean; corners: string[]; left: number; right: number; top: number; foot: number; under: number; far: number }>(drawn(readFileSync(join(process.cwd(), "site/assets/changelog", file)).toString("base64")));
     expect([one.shape, one.corners.length, GROUNDS.includes(one.corners[0]!)], file).toEqual([true, 1, true]);

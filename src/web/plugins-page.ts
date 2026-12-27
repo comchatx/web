@@ -1,5 +1,5 @@
 import { linked, OFFER } from "./box-words.js";
-import { ComputerOff, ComputerPending, MONEY_AS, isMember, refusalOf, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmPackage, type PackageList, type Provider, type Words, type Written } from "./backend.js";
+import { ComputerOff, ComputerPending, MONEY_AS, isMember, refusalOf, NO_PACKAGES, NPM_KINDS, NPM_ORDERS, NPM_STEP, formatTotal, type Backend, type Click, type Features, type Me, type NpmListed, type NpmPackage, type PackageList, type Provider, type Words, type Written, type Source } from "./backend.js";
 import type { Money } from "../shared/money.js";
 import { isOurs } from "../shared/package-names.js";
 import { declaredBy, nameIn, vendorIn, type Bundle, type Catalogue, type Plugin, type Way } from "./catalogue.js";
@@ -11,8 +11,7 @@ import { failedInstalls, installsIn, linkedBy, sharedEnds,
   PER_SHELF, SHELVES, cardOf, href, whole, broughtBy, inYours, pressedAs, installed, installsOf, isBundle, matches, membersOf, mine, modelOf, offered,
   needsOf, readsOn, shown, sourceFor, sourceOf, type Filter, type Held, type HomeRoute, type Item, type Route, bannerOf, cameWith, route,
   skillWordsIn, vendorConnected, drawnCatalogue, openingWays, wayWord, type PlatformModel, type Standing, oursNewest,
-  soughtOf, THIRD, YOURS_SHELVES, asAsked, removalsIn, removalHeld, filesMissing, isThird, madeByUs, type Third, type YoursShelf, inOrder, ofKind, type Shelf,
-} from "./plugins-model.js";
+  soughtOf, THIRD, YOURS_SHELVES, asAsked, removalsIn, removalHeld, filesMissing, isThird, madeByUs, type Third, type YoursShelf, inOrder, ofKind, type Shelf, unconnected } from "./plugins-model.js";
 import { packageProvider, PLUGIN_PROVIDERS } from "../shared/provider-packages.js";
 import { factsLine, isPiPackage, linksLine, namesMaker, piMark } from "./plugins-card.js";
 import { Doing, doingName, endSaid, failureToast, failureWords, NotOpened, removalWaits, sentences, updateRefused, waitLook, type About, type Told } from "./plugins-doing.js";
@@ -334,6 +333,19 @@ export class PluginsPage {
     const card = provider === undefined ? undefined : PLUGIN_PROVIDERS[provider] ?? PROVIDERS[provider]?.card;
     const record = plugins?.find((one) => one.own !== true && one.box?.package === npm) ?? (card === undefined ? undefined : plugins?.find((one) => one.id === card));
     return record === undefined ? undefined : this.#name(record);
+  }
+
+  /** The packages a package of ours names, required or optional: what a page of its may open the Settings of. */
+  namedBy(npm: string): readonly Plugin[] {
+    const plugins = (this.#loaded ? this.#held.catalogue : this.#records)?.plugins ?? [];
+    return plugins.find((one) => one.own !== true && one.box?.package === npm)?.builds.flatMap((link) => plugins.find((one) => one.id === link.on && one.box !== undefined) ?? []) ?? [];
+  }
+  /** Those of them whose source is connected in their Settings, by npm name, and whether each is by the gate's list. */
+  connectedOf(npm: string, sources: readonly Source[]): Readonly<Record<string, boolean>> {
+    return Object.fromEntries(this.namedBy(npm).flatMap((plugin) => {
+      const source = sources.find((one) => one.name === plugin.source?.name);
+      return source?.connections === undefined && source?.checksFields !== true ? [] : [[plugin.box!.package, !unconnected({ ...EMPTY, sources }, plugin)]];
+    }));
   }
 
   nameFor(kind: "source" | "vendor", id?: string): string | undefined { const record = this.#recordFor(kind, id); return record === undefined ? undefined : this.#name(record); }

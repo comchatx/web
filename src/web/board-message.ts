@@ -1,3 +1,4 @@
+import type { Item } from "./stream-model.js";
 import { HELPERS_PACKAGE, readEntryTime, SCHEDULE_PACKAGE, TASKS_PACKAGE } from "../shared/board.js";
 
 /** The three tabs our packages named in Chinese before they named them plainly, each by the package that declares it now. */
@@ -105,4 +106,14 @@ export function writtenAt(file: string): number | undefined {
   const [, year, month, day, hour, minute, second] = parts.map(Number) as [number, number, number, number, number, number, number];
   const at = Date.UTC(year, month - 1, day, hour, minute, second);
   return Number.isFinite(at) ? at : undefined;
+}
+
+/**
+ * The seller's messages since cx's last finished answer that a board's page sent, each by the board and the card it names. A model's error
+ * with nothing asked after it finishes none, since pi tries again.
+ */
+export function workOf(items: readonly Item[]): readonly { readonly board: string; readonly card?: string }[] {
+  const last = items.findLastIndex((item) => item.kind === "user");
+  const ended = items.findLastIndex((item, at) => item.kind === "assistant" && item.stopReason !== undefined && item.stopReason !== "toolUse" && (item.stopReason !== "error" || at < last));
+  return items.slice(ended + 1).flatMap((item) => (item.kind === "user" ? readFromBoard(item.text) ?? [] : []));
 }

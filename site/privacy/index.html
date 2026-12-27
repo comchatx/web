@@ -60,7 +60,7 @@
 <div class="container">
 <div class="legal-column">
 <h1 id="page-title">隐私政策</h1>
-<p class="legal-date">2026 年 11 月 28 日起生效</p>
+<p class="legal-date">2026 年 12 月 27 日起生效</p>
 <nav class="legal-toc" aria-label="目录">
 <ol role="list">
 <li><a href="#collect">我们收集什么</a></li>
@@ -76,7 +76,7 @@
 <section class="legal-section" aria-labelledby="collect">
   <h2 id="collect">我们收集什么</h2>
   <p><strong>账户信息</strong>：你登录用的邮箱或 Google 账号，由 Clerk 保存，我们按需读取。我们自己保存账户编号、我们给账户和 cx 的电脑分配的内部编号、Clerk 给你的登录账户编号、你的邀请码，以及注册的时间。</p>
-  <p><strong>你的内容</strong>：对话记录、你上传的文件，以及 cx 为你生成的文件。</p>
+  <p><strong>你的内容</strong>：对话记录、你上传的文件、cx 为你生成的文件，以及 cx 从数据源取回的数据。</p>
   <p><strong>你接入的账户和密钥</strong>：你自己的模型 API 密钥和数据源凭据，加密保存，只在调用时使用，界面上不再显示。</p>
   <p><strong>用量和付款</strong>：每一笔扣费和充值的金额、时间和用途；每次调用数据源的记录，包括查询的内容和参数、每一项的结果、数据源返回的说明，以及用量和费用。银行卡和支付宝信息由 Stripe 处理，我们不保存卡号；为防止重复领取邀请奖励，我们保存付款方式的一个不可还原的摘要。</p>
   <p><strong>在组织里</strong>：你加入组织后，其他成员能看到你的名字、邮箱和角色；管理员能看到你每一笔用量；你留在组织电脑上的内容，任何成员都可以让 cx 读取。组织删除时，它的数据按删除账户的方式删除。</p>
@@ -88,18 +88,18 @@
 </section>
 <section class="legal-section" aria-labelledby="processors">
   <h2 id="processors">谁会处理你的数据</h2>
-  <p><strong>为提供服务，下面这些服务商会处理部分数据</strong>：Clerk（登录）、Stripe（付款）、Fly.io（运行 cx 的电脑和平台、存储你的文件，位于新加坡；每日副本存放在美国）、Cloudflare（存储你的文件和对话记录，位于亚太地区）、Supabase（数据库，位于新加坡）。</p>
+  <p><strong>为提供服务，下面这些服务商会处理部分数据</strong>：Clerk（登录）、Stripe（付款）、Fly.io（运行 cx 的电脑和平台、存储你的文件，位于新加坡；每日副本存放在美国）、Cloudflare（存储你的对话记录、从数据源取回的原始数据，以及以前保存的文件，位于亚太地区）、Supabase（数据库，位于新加坡）。</p>
   <p><strong>模型和数据源</strong>：你在对话中让 cx 调用模型时，相关内容会发送给该模型的供应方（经 OpenRouter 或你自己的密钥）；调用数据源时，查询会发送给该数据源，例如 Keepa。</p>
 </section>
 <section class="legal-section" aria-labelledby="retention">
   <h2 id="retention">保存多久</h2>
   <p><strong>保存期限</strong>：账户存在期间，你的内容一直保存。</p>
-  <p><strong>删除文件</strong>：你可以在对话里让 cx 删除文件；删除的文件不能恢复，7 天内从每日副本中删除。</p>
+  <p><strong>删除文件</strong>：你可以在对话里让 cx 删除文件；删除的文件不能恢复，7 天内从每日副本中删除。对话记录、cx 从数据源取回的原始数据（包括你店铺的数据），以及以前保存的文件，我们都另存一份；这一份 cx 无法删除，删除账户时一并删除。</p>
 </section>
 <section class="legal-section" aria-labelledby="deletion">
   <h2 id="deletion">删除账户</h2>
   <p><strong>怎么删除</strong>：在应用的设置里点“删除账户”并确认即可。</p>
-  <p><strong>删除什么</strong>：删除后账户立即停用，我们会取消订阅，销毁 cx 的电脑和它的磁盘，删除你的文件、对话记录、接入的密钥和数据源数据，最后删除你的登录账户。你购买过的数据副本平台保留一份。磁盘立即删除，每日副本在 7 天内删除，都不可恢复。</p>
+  <p><strong>删除什么</strong>：删除后账户立即停用，我们会销毁 cx 的电脑和它的磁盘，删除你的文件、对话记录、接入的密钥和数据源数据，最后删除你的登录账户。磁盘立即删除，每日副本在 7 天内删除，都不可恢复。</p>
   <p><strong>为了记账和防止滥用，下面这些会保留</strong>：每一笔扣费和充值的记录；每次调用数据源的记录（见上文“用量和付款”）；账户编号、内部编号、登录账户编号、邀请码，以及注册和删除的时间；付款方式的摘要。数据库备份保留 7&nbsp;天，到期后自动删除。</p>
 </section>
 <section class="legal-section" aria-labelledby="cookies">
@@ -108,7 +108,7 @@
 </section>
 <section class="legal-section" aria-labelledby="rights">
   <h2 id="rights">你的权利</h2>
-  <p><strong>怎么提出</strong>：你可以写信到 <a href="mailto:support@comchatx.com">support@comchatx.com</a>，要求查看、更正或删除你的个人信息，我们会在核实身份后处理。</p>
+  <p><strong>怎么提出</strong>：你可以写信到 <!--email_off--><a href="mailto:support@comchatx.com">support@comchatx.com</a><!--/email_off-->，要求查看、更正或删除你的个人信息，我们会在核实身份后处理。</p>
 </section>
 <section class="legal-section" aria-labelledby="policy-changes">
   <h2 id="policy-changes">政策的修改</h2>

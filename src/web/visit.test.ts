@@ -1061,6 +1061,42 @@ describe("a start is what the account says it is, whatever became of its request
     expect([came, requests.length, page.visit.startedAt, page.visit.connection]).toEqual([[false], 1, undefined, "idle"]);
   });
 
+  it.each([["the account's read", "/me"], ["the balance's read", "/account/money"], ["the tab's token", "token"]])("comes right by itself where %s never answers while the computer starts: given up after 15 s, and asked again 10 s later", async (_, hangs) => {
+    const body = { account: { id: "acct" }, tenant: { id: "t" }, box: { id: "b", state: "provisioned" }, balance: { available: 1000, open_floor: 10, can_open: true }, units_per_dollar: 1_000_000 };
+    let me: Me = { ...ME, machine: "starting" } as Me, hung = false;
+    const bounds: { readonly ms: number; readonly over: () => void }[] = [];
+    const bound = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { const one = new AbortController(); bounds.push({ ms, over: () => { one.abort(new DOMException("over", "TimeoutError")); } }); return one.signal; });
+    onTestFinished(() => { bound.mockRestore(); });
+    const never = (signal?: AbortSignal | null): Promise<never> => new Promise((_, no) => { signal?.addEventListener("abort", () => { no(signal.reason); }); });
+    const platform = new PlatformBackend({
+      fetch: ((path: string, init: RequestInit) => (hung && path.startsWith(hangs) ? never(init.signal) : Promise.resolve(Response.json(path.startsWith("/me") ? body : {})))) as typeof fetch,
+      token: () => (hung && hangs === "token" ? never() : Promise.resolve("one")),
+      eventSource: () => { throw new Error("no stream on this adapter"); }, clientId: "test", go: () => undefined, leaving: { set: () => undefined, take: () => false }, session: () => true,
+    });
+    const page = world({ me });
+    // As the page reads it: the balance beside the account, and the account's answer once both have come or ended.
+    vi.spyOn(page.visit.ports, "account").mockImplementation(async () => { const money = platform.accountMoney().catch(() => undefined); try { await platform.me(); await money; return me; } catch { return undefined; } });
+    const came = async (): Promise<void> => { for (let n = 0; n < 6; n++) { await new Promise((done) => setTimeout(done, 0)); await page.settle(); } };
+    void page.visit.look();
+    await came();
+    expect(page.visit.computer).toBe("starting");
+    hung = true;
+    await page.pass(WAIT_MS);
+    await came();
+    // The computer is on, and the read that would say so has no answer: no other is asked while it is out.
+    me = { ...ME, machine: "on" } as Me;
+    const asked = bounds.length;
+    await page.pass(150_000);
+    await came();
+    expect([page.visit.computer, bounds.length, [...new Set(bounds.map((one) => one.ms))]]).toEqual(["starting", asked, [15_000]]);
+    hung = false;
+    for (const one of bounds) one.over();
+    await came();
+    await page.pass(WAIT_MS);
+    await came();
+    expect([page.visit.computer, page.visit.unreachable]).toEqual(["on", false]);
+  });
+
   it("says the platform is out of reach while the account cannot be read, and takes the start up again on the same clock", async () => {
     const { page, requests, says, came, kind, pressed } = await pressedOn();
     await page.pass(20_000);

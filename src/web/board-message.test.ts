@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fromBoard, readBoardMessage, readFromBoard, tabNow, unmarked, writtenAt } from "./board-message.js";
+import type { Item } from "./stream-model.js";
+import { fromBoard, readBoardMessage, readFromBoard, tabNow, unmarked, workOf, writtenAt } from "./board-message.js";
 
 describe("an answers' message the board sent, read back from history", () => {
   it("reads each entry's marker, its key, file and time, its title, and the sentence under it", () => {
@@ -90,5 +91,24 @@ describe("a tab a message in history names", () => {
 
   it("keeps a renamed tab's old name while the board still holds the file there", () => {
     expect([tabNow("待办", () => "inbox", true), tabNow("待办", () => "inbox", false)]).toEqual(["待办", "inbox"]);
+  });
+});
+
+describe("the messages cx is at work on", () => {
+  const said = (text: string, pending = false): Item => ({ kind: "user", key: text, text, pending }) as Item;
+  const answer = (stopReason: string | undefined): Item => ({ kind: "assistant", key: `a ${stopReason}`, blocks: [], stopReason, errorMessage: undefined }) as unknown as Item;
+  const guard = fromBoard("Watch the price", "Buy Box"), floor = fromBoard("5%", "Buy Box", "floor.md");
+
+  it("are those a board's page sent since cx's last finished answer, one sent on the way and one that waits among them, by board and card and never by their words", () => {
+    expect(workOf([said(floor), answer("stop"), said(guard), answer("toolUse"), said("and the stock"), said(floor, true), answer(undefined)]).map(({ board, card }) => [board, card])).toEqual([["Buy Box", undefined], ["Buy Box", "floor.md"]]);
+  });
+
+  it("are none once an answer ends, is cut or is stopped, nor where a helper's report wakes cx after it", () => {
+    for (const end of ["stop", "length", "aborted"]) expect([end, workOf([said(guard), answer(end)]), workOf([said(guard), answer(end), answer("toolUse")]), workOf([said(guard), answer(end), said("something else"), answer(undefined)])]).toEqual([end, [], [], []]);
+  });
+
+  it("stay through a model's error pi tries again after, and go with it once the seller asks for something else", () => {
+    expect(workOf([said(guard), answer("error"), answer(undefined)]).map((one) => one.board)).toEqual(["Buy Box"]);
+    expect(workOf([said(guard), answer("error"), said("something else")])).toEqual([]);
   });
 });

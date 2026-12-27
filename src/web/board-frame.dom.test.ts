@@ -247,6 +247,31 @@ describe("a board's page in a frame", () => {
     expect(posted(one).at(-1)?.[0]).toMatchObject({ cx: "context", context: who });
   });
 
+  it("tells a page of the words cx works on that its own tab or one it reaches sent, and of another plugin's only that cx is at something else", async () => {
+    const reads: Readonly<Record<string, BoardPageRead>> = {
+      "Buy Box": { html: "<p>a</p>", by: { kind: "third", name: "guard" }, reaches: ["Inbox"] },
+      Restock: { html: "<p>b</p>", by: { kind: "third", name: "restock" } },
+    };
+    let work: Who["work"] = [{ tab: "Buy Box", card: "floor.md" }, { tab: "Inbox", card: "secret.md" }];
+    const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: async (tab) => reads[tab]!, say, who: () => ({ people: [], ...(work === undefined ? {} : { work }) }) });
+    document.body.append(frame.element);
+    const told = async (tab: string): Promise<{ readonly work?: unknown }> => {
+      frame.show(tab, reads[tab]!.by);
+      await settle();
+      const one = shownFrame()!;
+      from(one, { cx: "ready" });
+      return vi.waitFor(() => { const context = posted(one).map(([sent]) => (sent as { context?: { work?: unknown } }).context).filter((sent) => sent !== undefined).at(-1); expect(context).toBeDefined(); return context!; });
+    };
+    expect((await told("Buy Box")).work).toEqual([{ tab: "Buy Box", card: "floor.md" }, { tab: "Inbox", card: "secret.md" }]);
+    const other = await told("Restock");
+    expect(other.work).toEqual([]);
+    expect(JSON.stringify(other)).not.toMatch(/Buy Box|Inbox|floor|secret/);
+    work = undefined;
+    frame.told();
+    expect("work" in await told("Restock")).toBe(false);
+    frame.element.remove();
+  });
+
   it("tells the page whether the chat would retry, by the chat's rule, and again when it turns; a frame given no rule tells nothing", async () => {
     let may = false;
     const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: vi.fn(async () => ({ html: "<p>a</p>", by: { kind: "cx" as const } })), say, again: () => may });

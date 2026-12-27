@@ -49,7 +49,7 @@ import { ComputerWindow, type WindowAct, type WindowView } from "./computer-wind
 import { hourPrice } from "./computer-section.js";
 import { nextUp } from "./size-mix.js";
 import { BoardColumn, type ShownBoard } from "./board-column.js";
-import { fromBoard, readFromBoard, tabNow, unmarked } from "./board-message.js";
+import { fromBoard, readFromBoard, tabNow, unmarked, workOf } from "./board-message.js";
 import { BoardDoor } from "./board-door.js";
 import type { FrameAsks, Person, Quoted, Who } from "./board-frame.js";
 import { CARD_EDGE, CARD_GAP, FaceCard, CX_SIZE } from "./face-card.js";
@@ -432,6 +432,7 @@ export class App {
   readonly #sourcesReads = new SourcesReads(() => this.backend.sources(), (sources) => {
     if (this.#glance !== undefined) this.#glance = { ...this.#glance, sources };
     this.#bar.sources(sources);
+    this.#tellPages();
   });
   /** The account's reads at a turn's end; `#readAccount` draws the newest answer taken. */
   readonly #accountReads = new SourcesReads(async () => {
@@ -764,7 +765,7 @@ export class App {
       account: () => me()?.account,
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), board: "own" as const }), again: () => this.#againMay() } }),
+      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       // In a board's window the seller's own choice is what it shows: a tab asked at its opening and not yet shown is asked no more.
       chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); if (this.#boardWindowed) { this.#windowShows = undefined; this.#windowAsked = undefined; queueMicrotask(() => this.#titleWindow()); } },
       pressed: (tab) => this.#pressedOn(tab),
@@ -802,7 +803,7 @@ export class App {
       account: () => { const id = this.#organization()?.id; return id === undefined ? undefined : `${ORGANIZATION_STORE}${id}`; },
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), board: "organization" as const }), again: () => this.#againMay() } }),
+      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); },
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "organization",
@@ -1221,7 +1222,7 @@ export class App {
     void this.#readModels();
     // The sources bar and the sidebar's Plugins dot draw their own reads as they answer: the card and the composer row wait for neither.
     void this.#sourcesReads.refresh();
-    void this.#catalogue.glance().then(() => this.#drawSidebar(), () => undefined);
+    void this.#catalogue.glance().then(() => { this.#drawSidebar(); this.#toldPages = ""; this.#tellPages(); }, () => undefined);
     try {
       const [providers, accounts, menu] = await Promise.all([
         this.backend.providers().catch(() => this.#glance?.providers), this.backend.accounts().catch(() => this.#glance?.accounts ?? []),
@@ -3648,14 +3649,26 @@ export class App {
     return this.#away === undefined && !this.#visit.atWork && this.#boxLine() === undefined && kind !== "unreachable" && kind !== "unreachableAsleep" && kind !== "unknown" && kind !== "failed";
   }
 
-  /** Whether the board's pages were last told the chat would retry. */
-  #toldAgain: boolean | undefined;
+  /** While cx is at work, the messages it is at work on that one board's pages sent. */
+  #atWorkOn(board: string): Pick<Who, "work"> {
+    if (!this.#visit.atWork) return {};
+    return { work: workOf(this.#visit.stream.items).flatMap(({ board: tab, card }) => (tab.startsWith(ORGANIZATION_TAB) === (board !== "") ? [{ tab: tab.slice(board.length), ...(card === undefined ? {} : { card }) }] : [])) };
+  }
+
+  /** What the board's pages were last told that changes while they stand: whether the chat would retry, what cx is at work on, what is connected. */
+  #toldPages = "";
+  #tellPages(): void {
+    const told = JSON.stringify([this.#againMay(), this.#atWorkOn(""), this.#atWorkOn(ORGANIZATION_TAB), this.#sourcesReads.latest?.map((one) => [one.name, one.enabled, one.connections?.length])]);
+    if (told === this.#toldPages) return;
+    this.#toldPages = told;
+    this.#ownBoard.whoChanged();
+    this.#orgBoard?.whoChanged();
+  }
 
   #drawStream(): void {
     if (this.route === "stream") { this.#updateStream(); this.#drawComposer(); this.#newPart(); }
-    // A board page offers its own Retry only while the chat would: told as that turns.
-    const may = this.#againMay();
-    if (may !== this.#toldAgain) { this.#toldAgain = may; this.#ownBoard.whoChanged(); this.#orgBoard?.whoChanged(); }
+    // A board page offers its own Retry only while the chat would, and draws what cx is at work on: told as either turns.
+    this.#tellPages();
     this.#ownBoard.lentAgain();
     this.#drawContents();
     this.#drawBar();
@@ -3862,7 +3875,9 @@ export class App {
     return {
       // A board in a window of its own has no message box to put a sentence in.
       ...(this.#boardWindowed ? {} : { draft: (_tab: string, text: string) => { this.#drafted = undefined; this.#draftFromPage(text); } }),
-      send: (tab, text, card) => this.#sendFromPage(tab, text, card),
+      send: (tab, text, card, stay) => this.#sendFromPage(tab, text, card, stay),
+      // A board in a window of its own has no Plugins page beside it.
+      ...(this.#boardWindowed ? {} : { settings: (by: string, plugin: string) => { const one = this.#catalogue.namedBy(by).find((named) => named.box?.package === plugin); if (one !== undefined) this.#openSettings(`${href.item(one)}/settings`); return one !== undefined; } }),
       lend: (tab, file, rows) => {
         const one = this.#askingOn(tab, file);
         return one?.form.form !== PLUGINS_FORM ? undefined : { key: `${one.id} ${this.language}`, label: one.title, draw: () => this.#streamView.lent(one, rows)!, closes: () => this.#streamView.closes(one) };
@@ -3906,6 +3921,13 @@ export class App {
       ...(this.#boardWindowed ? {} : { add: () => { card.shut(false); this.#column.setFull(false); if (this.#column.over) this.#column.set(false); location.hash = "#/plugins/discover/shelf/models"; } }),
     });
     return card.open();
+  }
+
+  /** A plugin's Settings beside the board, which leaves full screen, and closes where it lies over everything: not installed, Install stands at their head. */
+  #openSettings(to: string): void {
+    this.#column.setFull(false);
+    if (this.#column.over) this.#column.set(false);
+    location.hash = to;
   }
 
   /**
@@ -3987,10 +4009,10 @@ export class App {
    * A page's message, sent as the seller's own through the ordinary send, naming the board it came from; the proxy lets it through only at
    * a real press. One that cannot go now is a draft.
    */
-  #sendFromPage(tab: string, text: string, card?: string): "sent" | "drafted" {
+  #sendFromPage(tab: string, text: string, card?: string, stay = false): "sent" | "drafted" {
     if (!this.#sendBoard(fromBoard(text, tab, card))) { this.#draftFromPage(text); this.#drafted = { tab, ...(card === undefined ? {} : { card }) }; return "drafted"; }
-    // An answer sent from a card leaves the board open where it lies over the chat (18 A); any other message closes it, so it is seen.
-    if (card === undefined && this.#column.over && !this.#column.full) this.#column.set(false);
+    // An answer sent from a card leaves the board open where it lies over the chat (18 A), and so does one the page says to stay for; any other message closes it, so it is seen.
+    if (card === undefined && !stay && this.#column.over && !this.#column.full) this.#column.set(false);
     return "sent";
   }
 
@@ -4261,7 +4283,7 @@ export class App {
     const own = this.#pageAsks();
     return {
       ...own,
-      send: (tab, text, card) => this.#sendFromPage(`${ORGANIZATION_TAB}${tab}`, text, card),
+      send: (tab, text, card, stay) => this.#sendFromPage(`${ORGANIZATION_TAB}${tab}`, text, card, stay),
       files: (tab) => organization.boardFiles(tab),
       rows: (tab, after, n) => this.#orgBoard?.rows(tab, after, n) ?? Promise.reject(new BoardRefused("no_board")),
       read: (tab, file) => organization.boardFile(tab, file),

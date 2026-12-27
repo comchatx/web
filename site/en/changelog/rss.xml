@@ -6,6 +6,34 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Plugins show what they need</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-needs-under-it</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-needs-under-it</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>On install cards and on the pages of plugins and bundles, the plugins each one needs are listed under it, joined by a line.</description>
+  </item>
+  <item>
+    <title>Removing a plugin keeps the ones it needs</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-remove-keeps</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-remove-keeps</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Remove any you no longer need in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>No message when the Buy Box hasn't changed</title>
+    <link>https://www.comchatx.com/en/changelog/#buy-box-quiet</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#buy-box-quiet</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When a check finds nothing changed, the guard no longer sends a message; every check is still on the Buy Box page. Update Amazon Buy Box Guard and cx Helpers in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Give a helper more work while it works</title>
+    <link>https://www.comchatx.com/en/changelog/#helper-more-work</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helper-more-work</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>New work goes straight to a helper that is already working, with no wait for the last piece to finish, and the helper carries on from its earlier conversation. Update cx Helpers and Scheduled Tasks in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Model list updated</title>
     <link>https://www.comchatx.com/en/changelog/#model-list-1223</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#model-list-1223</guid>
