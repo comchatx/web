@@ -39,7 +39,7 @@ function world(over: { features?: Features; catalogue?: Catalogue; source?: Part
   const fromRow = new PlatformBackend({
     fetch: (async () => Response.json({ ok: true, waiting: over.waits === "" ? [] : [{ id: "00000000000000a1", op: "install", source: over.waits ?? "npm:cx-sources" }], ends: over.ends ?? [] })) as unknown as typeof globalThis.fetch,
     eventSource: () => { throw new Error("not read"); }, clientId: "web-tab", go: () => undefined,
-    leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined }, now: () => Date.now(),
+    leaving: { set: () => undefined, take: () => false }, now: () => Date.now(),
   });
   const backend = {
     features: over.features ?? EVERYTHING, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
@@ -401,7 +401,7 @@ it("asks again for a package of ours whose catalogue record npm answered in part
         throw new Error(`not a route this page reads: ${input}`);
       }) as typeof globalThis.fetch,
       eventSource: () => { throw new Error("not read"); }, clientId: "web-tab", go: () => undefined,
-      leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined }, now: () => now,
+      leaving: { set: () => undefined, take: () => false }, now: () => now,
     });
     const { view, backend } = world({ features: FIRST_RELEASE, catalogue: { plugins: [ourRecord(edition("2.0.0"), (name) => name)], bundles: [], words: {} }, held });
     Object.assign(backend, { catalogue: () => platform.catalogue(), npmPackage: (name: string, version?: string) => platform.npmPackage(name, version) });

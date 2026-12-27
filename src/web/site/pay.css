@@ -13,7 +13,7 @@
 .sw-head :is(h3, h4) { margin: 0; font-size: var(--size-body); line-height: var(--leading-tight); }
 .sw-rows { margin: 0; padding: 0; list-style: none; }
 .sw-row { display: flex; align-items: center; gap: var(--space-4) var(--space-7); min-height: calc(var(--space-8) + 2 * var(--space-5)); padding: var(--space-5) 0; }
-.sw-rows > * + *, .sw-head + .sw-rows > :first-child, .sw-rule + .sw-rows > :first-child, .sw-lots > .sw-rows > :first-child { border-top: 1px solid var(--line); }
+.sw-rows > :where(:not(:first-child)), .sw-head + .sw-rows > :first-child, .sw-rule + .sw-rows > :first-child, .sw-lots > .sw-rows > :first-child { border-top: 1px solid var(--line); }
 .sw-text { flex: 1; min-width: 0; }
 .sw-text > p { margin: 0; overflow-wrap: anywhere; }
 .sw-label { line-height: var(--leading-small); }

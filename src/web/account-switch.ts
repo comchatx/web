@@ -7,8 +7,16 @@ export const firstLetter = (words: string): string => [...words.trim()][0]?.toUp
 /** The account in use as a person reads it: the organisation's name, or 个人账户 for their own. */
 export const inUseName = (spaces: Spaces, own: string): string => spaces.organizations.find((one) => one.id === spaces.active)?.name ?? own;
 
-/** The accounts worth a switch: a sign-in that holds an organisation, which is always beside the person's own. */
-export const switchable = (spaces: Spaces | undefined): Spaces | undefined => (spaces !== undefined && spaces.organizations.length > 0 ? spaces : undefined);
+/**
+ * The accounts worth a switch: a sign-in that holds an organisation, which is always beside the person's own. The one in use is the
+ * account this page's requests name, as `/me` said it, whatever another tab moved the sign-in to since; an organisation the sign-in does
+ * not list is listed by `/me`'s own word of it.
+ */
+export const switchable = (spaces: Spaces | undefined, { organization: at }: { readonly organization?: { readonly id: string; readonly name?: string } }): Spaces | undefined => {
+  const listed = spaces?.organizations ?? [];
+  const organizations = spaces === undefined || at === undefined || listed.some((one) => one.id === at.id) ? listed : [{ id: at.id, name: at.name ?? "" }, ...listed];
+  return organizations.length > 0 ? { active: at?.id ?? null, organizations } : undefined;
+};
 
 export type AccountGroup = {
   readonly spaces: Spaces;

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
 import { MODEL_GONE_ENTRY } from "../shared/model-gone.js";
+import { RESTORED_EMPTY, RESTORED_ENTRY } from "../shared/restored.js";
 import { cxSays, EMPTY, reduce, sent, type StreamEvent, type StreamState } from "./stream-model.js";
 import { droppedName } from "./model-card.js";
 import { StreamView } from "./stream-view.js";
@@ -369,6 +370,21 @@ it("says in the chat the model the seller chose was gone at a start, the gone on
   const from = held;
   expect(lines("en", from)).toEqual([text("en", "pl.c.chatNone")]);
   expect(lines("zh", from)).toEqual([text("zh", "pl.c.chatNone")]);
+});
+
+it("says in the chat that the computer came back from its copy, by the copy's time in the page's zone, or that it is a new one, open and in either language", () => {
+  const made = (at: string): StreamState => state(entry(1, { form: "custom_message", customType: RESTORED_ENTRY, display: true, content: "This computer failed.", details: { at } }));
+  const lines = (language: "en" | "zh", at: string): readonly (string | null)[] => {
+    const page = new StreamView({ say: (key, values) => text(language, key, values), now: () => 0, day: () => "Today", language: () => language });
+    page.update(made(at));
+    expect(page.element.textContent).not.toContain("This computer failed.");
+    return [...page.element.querySelectorAll(".moved")].map((line) => line.textContent);
+  };
+  const at = new Date(2026, 11, 22, 14, 5).toISOString();
+  expect(lines("zh", at)).toEqual(["cx 的电脑出现故障，已恢复到 12 月 22 日 14:05 的状态。此后的对话，以及文件和插件的改动都已丢失。"]);
+  expect(lines("en", at)).toEqual(["cx's computer failed and has been restored to how it was at 2:05 PM on Dec 22. The conversation after that, and changes to files and plugins, are lost."]);
+  expect(lines("zh", RESTORED_EMPTY)).toEqual([text("zh", "stream.replaced")]);
+  expect(lines("en", RESTORED_EMPTY)).toEqual([text("en", "stream.replaced")]);
 });
 
 it("holds one mark at a time for its whole moment: a second landing marks for as long, and the first item's mark goes with it", () => {

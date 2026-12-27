@@ -362,7 +362,7 @@ describe("ours while the queue runs", () => {
   const live = (answers: readonly (() => Response)[]) => {
     let asked = 0;
     const fetch = async (path: string | URL | Request): Promise<Response> => (String(path) === "/plugins/ours" ? answers[asked++]!() : Response.json({ bundles: OFFICIAL }));
-    const backend = new PlatformBackend({ fetch: fetch as typeof globalThis.fetch, eventSource: () => { throw new Error("no stream"); }, clientId: "web-tab", go: vi.fn(), leaving: { set: vi.fn(), take: () => false }, renewing: { set: vi.fn(), take: () => undefined }, now: () => 0, zone: () => "UTC" });
+    const backend = new PlatformBackend({ fetch: fetch as typeof globalThis.fetch, eventSource: () => { throw new Error("no stream"); }, clientId: "web-tab", go: vi.fn(), leaving: { set: vi.fn(), take: () => false }, now: () => 0, zone: () => "UTC" });
     return { backend, asked: () => asked };
   };
 

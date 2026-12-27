@@ -3,6 +3,7 @@ import { readOptionRecord, type AskForm } from "../shared/option-form.js";
 import { isBalanceRefusal } from "../shared/balance-refusal.js";
 import { BALANCE_PROVIDER } from "../shared/model-offer.js";
 import { isGuideLine, type GuideLine } from "./guide-lines.js";
+import { RESTORED_ENTRY } from "../shared/restored.js";
 import { readWaiting, type WaitingRow } from "../shared/waiting.js";
 import { BOARD_TAB, boardFilePath } from "../shared/board.js";
 
@@ -221,7 +222,7 @@ export function recordForView(form: string, body: Readonly<Record<string, unknow
   if (form === "custom_message" && body["display"] === true) {
     const options = readOptionRecord(body["details"]);
     const type = typeof body["customType"] === "string" ? { customType: body["customType"] } : {};
-    return { display: true, content: contentText(body["content"], "\n"), ...type, ...(options === undefined ? {} : { options }) };
+    return { display: true, content: contentText(body["content"], "\n"), ...type, ...(options === undefined ? {} : { options }), ...(body["customType"] === RESTORED_ENTRY && record(body["details"]) ? { at: word(body["details"]["at"]) } : {}) };
   }
   if (form === "bash_execution") return { command: word(body["command"]), output: word(body["output"]), cancelled: body["cancelled"] === true, exitCode: typeof body["exitCode"] === "number" ? body["exitCode"] : undefined };
   if (form === "custom_message") return undefined;
@@ -810,6 +811,10 @@ export function waitingIn(was: StreamState, rows: readonly WaitingRow[]): Stream
   const next = [...rest.slice(0, at), ...inOrder, ...rest.slice(at)];
   return next.length === state.items.length && next.every((item, index) => item === state.items[index]) ? state : { ...state, items: next };
 }
+
+/** The messages in pi's line whose ids this tab kept across a reload, this page's own again: to stop, send now and take back as before it. */
+export const ownAgain = (state: StreamState, ids: readonly string[]): StreamState => (state.items.some((item) => anothers(item) && item.kind === "user" && ids.includes(item.id!))
+  ? { ...state, items: state.items.map((item) => (anothers(item) && item.kind === "user" && ids.includes(item.id!) ? { ...item, key: `own-${item.id}` } : item)) } : state);
 
 /** Whether a turn is running: the box's word alone, which a page that has not heard it on this connection does not have. */
 export const working = (state: StreamState): boolean => state.turn === true;

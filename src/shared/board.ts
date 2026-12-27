@@ -278,7 +278,7 @@ export type BoardPageBy = "cx" | { readonly package: string };
  * package's page, the tabs it reaches and the parts it may place: those of the packages its package names directly, required or optional.
  */
 export type BoardPage = { readonly html: string; readonly by: BoardPageBy; readonly kit?: { readonly css: string; readonly js: string }; readonly reaches?: readonly string[]; readonly parts?: readonly BoardPagePart[] };
-/** A part a package hands out for the pages of the packages that name it (`comchatx.parts`): its owner, its element's name, its script. */
+/** A part a package hands out for the pages of its own, of the packages that name it, and of cx (`comchatx.parts`): its owner, its element's name, its script. */
 export type BoardPagePart = { readonly owner: string; readonly name: string; readonly js: string };
 /**
  * Who made a page, as its caption names it: cx, a plugin of ours by its name without our scope, where the page holds no record of its
@@ -318,7 +318,7 @@ export function readPageHead(value: unknown): BoardPageHead | undefined {
   if (by === undefined || (kit !== undefined && (!record(kit) || typeof kit["css"] !== "string" || typeof kit["js"] !== "string"))) return undefined;
   const reaches = readReaches(value["reaches"]);
   const parts = readParts(value["parts"]);
-  if (reaches === null || parts === null || ((reaches !== undefined || parts !== undefined) && by === "cx")) return undefined;
+  if (reaches === null || parts === null) return undefined;
   return { by, ...(kit === undefined ? {} : { kit: { css: kit["css"] as string, js: kit["js"] as string } }), ...(reaches === undefined ? {} : { reaches }), ...(parts === undefined ? {} : { parts }) };
 }
 /**

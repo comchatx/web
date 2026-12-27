@@ -4,6 +4,7 @@ import { CATALOGUE, OURS } from "./canned-catalogue.js";
 import type { Plugin } from "./catalogue.js";
 import { installsWith } from "../shared/plugin-builds.js";
 import { ESSENTIALS_ID } from "../shared/bundles.js";
+import type { BundleBeside } from "../shared/package-request.js";
 
 const recordOf = (id: string): Plugin | undefined => CATALOGUE.plugins.find((one) => one.id === id);
 const ESSENTIALS_MEMBERS = CATALOGUE.bundles.find((one) => one.id === ESSENTIALS_ID)!.members;
@@ -85,10 +86,10 @@ export function clickStub(start: readonly Package[] = []) {
     },
     /** 取消 on a failed row: the list keeps the source's end no longer. */
     forgetFailure: async (source: string): Promise<void> => { world.list = { ...world.list, ends: (world.list.ends ?? []).filter((one) => one.ok || one.source !== source) }; },
-    pressBundle: async (bundle: string, sources: readonly string[]): Promise<readonly Written[]> => {
+    pressBundle: async (bundle: string, sources: readonly string[], beside?: BundleBeside): Promise<readonly Written[]> => {
       if (world.refuse !== undefined) throw new Error(world.refuse);
       const clicks: Written[] = [];
-      for (const source of sources) clicks.push(await send("install", source));
+      for (const source of [...sources, ...(beside?.sources ?? [])]) clicks.push(await send("install", source));
       const had = world.pressed.find((one) => one.bundle === bundle)?.brought ?? [];
       world.pressed = [...world.pressed.filter((one) => one.bundle !== bundle), { bundle, at: made, brought: [...new Set([...had, ...sources.map((source) => source.replace(/^npm:/, ""))])] }];
       return clicks;

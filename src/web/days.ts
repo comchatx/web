@@ -35,3 +35,11 @@ export const dayAndTime = (time: number, now: number, language: Language, words:
 /** The time under a message: the clock alone for today's, and the day before it for any other, so no row's time is read as today's. */
 export const rowTime = (time: number, now: number, language: Language, words: { readonly today: string; readonly yesterday: string }): string =>
   dayKey(time) === dayKey(now) ? clockTime(time) : dayAndTime(time, now, language, words);
+
+/** A moment by its day and time, as a line that stays says it: "2:05 PM on Dec 22" and 「12 月 22 日 14:05」. */
+export function dayClock(time: number, language: Language): string {
+  const at = new Date(time);
+  if (language === "zh") return `${at.getMonth() + 1} 月 ${at.getDate()} 日 ${clockTime(time)}`;
+  const [day, clock] = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(time).split(", ");
+  return `${clock} on ${day}`;
+}

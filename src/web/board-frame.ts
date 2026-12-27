@@ -85,6 +85,11 @@ export type FrameAsks = {
    */
   readonly command?: (tab: string, by: string, name: string, text: string, person?: string) => Promise<void>;
   /**
+   * The card for choosing a model and a thinking level, opened at a face on the page (`page-card.ts`): what stands chosen once it is put
+   * away, or nothing where the seller chose nothing.
+   */
+  readonly modelCard?: (frame: HTMLElement, facts: string) => Promise<unknown>;
+  /**
    * Shows a file of the tenant tree on its own tab of the board, at a press the proxy held it to; absent, a page's open is refused.
    * `file` where the page named a file of its own tab: the row the tab's listing gave, so the board knows the card is that tab's.
    */
@@ -146,7 +151,7 @@ const reloadIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "
  * A page while it lives, shown or kept out of sight: its tab and frame, what it was read as, whether the proxy said it is ready, how far it
  * came (`shown` once the page loaded, `slow` and `failed` on the way), and how it goes.
  */
-type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; readonly lent: LentCards; page?: BoardPageRead; ready: boolean; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
+type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; readonly lent: LentCards; page?: BoardPageRead; ready: boolean; /** The newest read of the page drawn: an older one that answers later draws nothing. */ again?: object; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
 /**
  * One place a page is shown in: its caption row (whose page, 重新加载), its note, and the stage its pages stand in. The board has one, and
  * a second beside it while two tabs stand side by side; a page lives in one stage and moves to the other only to be shown there.
@@ -166,10 +171,10 @@ const fileName = (value: unknown): value is string => boardFilePath(value) && !v
 const sighted = (frame: HTMLIFrameElement, shown: boolean): void => { frame.hidden = !shown; };
 /**
  * The tabs a page reaches: those the packages its package names directly, required or optional, declare, as the box read them with the
- * page; none for a page cx wrote or one drawn for a file opened on a tab of its own. A package removed or switched off since keeps its
+ * page, and for a page cx wrote those of the packages whose parts it names; none for one drawn for a file opened on a tab of its own. A package removed or switched off since keeps its
  * tab here until the page is read again, so a write can land in a tab whose package is gone.
  */
-const reachOf = (page: BoardPageRead | undefined): readonly string[] => (page === undefined || page.opened !== undefined || page.by.kind === "cx" ? [] : page.reaches ?? []);
+const reachOf = (page: BoardPageRead | undefined): readonly string[] => (page === undefined || page.opened !== undefined ? [] : page.reaches ?? []);
 
 /**
  * A board's pages in frames: a caption row on the wash naming who made the page shown with 重新加载 at its end,
@@ -335,6 +340,7 @@ export class BoardFrame {
   /**
    * The board's files changed. With the files named, each page that lives hears those of the tab it reads — its own, or the tab of the file
    * it was opened at — and one whose tab holds none hears nothing; with none named, every page hears that its files may have changed.
+   * A tab's own page file named, its page is loaded again, shown or not: what stood half typed in it is lost, as at 重新加载.
    */
   files(changed?: readonly BoardChange[]): void {
     for (const live of this.#lives.values()) {
@@ -345,6 +351,7 @@ export class BoardFrame {
       const files = changed.flatMap((one) => (one.tab === tab ? [{ file: one.file, modified: one.modified }] : reached.includes(one.tab) ? [{ tab: one.tab, file: one.file, modified: one.modified }] : []));
       if (files.length > 0) this.#post(live, { cx: "files", files });
     }
+    this.renew([...new Set(changed?.filter((one) => one.file === PAGE_FILE).map((one) => one.tab))]);
   }
 
   /** Who looks and who shares the board changed: every page living is told its context again. */
@@ -487,7 +494,8 @@ export class BoardFrame {
     // A page drawn stays drawn while it is read again, and a read that fails leaves it: the next change or visit reads again. The failure
     // line is for a page that has not drawn.
     if (drawn?.state === "shown") {
-      void this.ports.read(tab).then((page) => { if (this.#lives.get(tab) === drawn) this.#frameFor(tab, into, page); }, () => {});
+      const again = drawn.again = {};
+      void this.ports.read(tab).then((page) => { if (this.#lives.get(tab) === drawn && drawn.again === again) this.#frameFor(tab, into, page); }, () => {});
       return drawn;
     }
     return this.#frameFor(tab, into);
@@ -553,8 +561,8 @@ export class BoardFrame {
   /** One ask of a page, its shape checked, answered to the page by its id: a value, or a refusal and why. */
   #ask(live: Live, id: number, data: Readonly<Record<string, unknown>>): void {
     const key = live.tab;
-    const answer = (ok: boolean, value?: unknown, reason?: string): void => { if (this.#lives.get(key) === live) this.#post(live, { cx: "answer", id, ok, ...(value === undefined ? {} : { value }), ...(reason === undefined ? {} : { reason }) }); };
-    const settle = (promise: Promise<unknown>): void => { void promise.then((value) => answer(true, value), (error: unknown) => answer(false, error instanceof BoardRefused ? error.present : undefined, error instanceof BoardRefused ? error.reason : "unreadable")); };
+    const answer = (ok: boolean, value?: unknown, reason?: string, pressed = false): void => { if (this.#lives.get(key) === live) this.#post(live, { cx: "answer", id, ok, ...(value === undefined ? {} : { value }), ...(reason === undefined ? {} : { reason }), ...(pressed ? { pressed } : {}) }); };
+    const settle = (promise: Promise<unknown>, card = false): void => { void promise.then((value) => answer(true, value, undefined, card && value !== undefined), (error: unknown) => answer(false, error instanceof BoardRefused ? error.present : undefined, error instanceof BoardRefused ? error.reason : "unreadable")); };
     const asks = this.ports.asks;
     if (asks === undefined) { answer(false, undefined, "unavailable"); return; }
     const { verb, text, file, n, words, name, card, path, title, whole, person, after, at } = data;
@@ -590,6 +598,8 @@ export class BoardFrame {
       const mine = this.#ownTab(live);
       settle(mine === undefined || asks.answer === undefined ? Promise.reject(new BoardRefused("no_question")) : asks.answer(mine, card, text));
     }
+    // The seller's choice in the card is the press the page's next write to another tab goes on; put away unchanged, it is none.
+    else if (verb === "modelCard" && typeof text === "string") settle(asks.modelCard?.(live.frame, text) ?? Promise.reject(new BoardRefused("unavailable")), true);
     // A plugin's mark as the Plugins page draws it, from what its package declares, for the page to put where it likes.
     else if (verb === "mark" && mark !== undefined) answer(true, drawMark(mark).outerHTML);
     else if (verb === "list") settle(asks.files(other ?? tab).then((rows) => rows.map((row) => ({ file: row.file, modified: row.modified, size: row.size }))));
@@ -618,8 +628,8 @@ export class BoardFrame {
     else if (verb === "save" && typeof text === "string" && file === undefined && fileName(name)) settle(asks.save(tab, name, { text }));
     else if (verb === "save" && text === undefined && boardFilePath(file) && (name === undefined || fileName(name))) settle(asks.save(tab, name ?? file.split("/").at(-1)!, { file }));
     else if (verb === "command" && typeof name === "string" && COMMAND_NAME.test(name) && typeof text === "string" && text.length <= COMMAND_TEXT_MAX && (person === undefined || (typeof person === "string" && PERSON.test(person)))) {
-      // The page asks as the maker of the page loaded, whatever the board lists now; a page cx wrote calls none.
-      const by = live.page === undefined ? undefined : makerPackage(live.page.by);
+      // The page asks as the maker of the page loaded, whatever the board lists now; a page cx wrote as `cx`, for which the box reads the packages whose parts it names.
+      const by = live.page === undefined ? undefined : makerPackage(live.page.by) ?? "cx";
       if (by === undefined) answer(false, undefined, "not_registered");
       else if (asks.command === undefined) answer(false, undefined, "unavailable");
       else settle((person === undefined ? asks.command(tab, by, name, text) : asks.command(tab, by, name, text, person)).then(() => "handled"));

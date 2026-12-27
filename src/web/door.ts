@@ -37,6 +37,12 @@ export const screenOf = (hash: string): DoorScreen => {
 /** The code screen of an account being made, which the vendor gives no way to its help screen, as it gives the returning one. */
 const codeOfNew = (hash: string): boolean => /^#\/?create\/verify-email-address(?:[/?]|$)/.test(hash);
 
+/**
+ * An address of the product's own pages, which the browser carries here when the person who opened one is not signed in. The card keeps its
+ * screens in the same place, and one that opens on a screen it does not have never leaves the page once the person is signed in.
+ */
+const OURS = /^#\/(?:board|invite|organization|plugins|settings)(?:[/?]|$)/;
+
 const record = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 
 export const readInvitation = (body: unknown): DoorInvitation | undefined => {
@@ -143,9 +149,10 @@ export function openDoor(win: DoorWindow, features: DoorFeatures = FEATURES): Do
   const reason = doorReason(win.location.search);
   // A sign-in begun from another for an organisation's work address: the address stands in the field, and the code right is the name page.
   const work = doorWork(win.location.search);
-  if (win.location.search !== "") {
+  const wanted = OURS.test(win.location.hash) ? win.location.hash : "";
+  if (win.location.search !== "" || wanted !== "") {
     const named = new URLSearchParams(win.location.search).get(LANGUAGE_PARAM);
-    win.history.replaceState(win.history.state, "", `${win.location.pathname}${named === null ? "" : `?${new URLSearchParams({ [LANGUAGE_PARAM]: named })}`}${win.location.hash}`);
+    win.history.replaceState(win.history.state, "", `${win.location.pathname}${named === null ? "" : `?${new URLSearchParams({ [LANGUAGE_PARAM]: named })}`}${wanted === "" ? win.location.hash : ""}`);
   }
 
   const noteSlot = byId(doc, "door-note");
@@ -201,7 +208,7 @@ export function openDoor(win: DoorWindow, features: DoorFeatures = FEATURES): Do
         ...(kept === "" ? {} : { initialValues: { emailAddress: kept } }),
         // Google opens in its own window beside the door, which stays where it is; "auto" would choose that only inside a frame. An
         // account just made has no computer: it goes to the road, which reads the account before it draws, not through the chat page.
-        withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: work === undefined ? "/" : CREATE_PATH, signUpFallbackRedirectUrl: work === undefined ? ROAD_PATH : CREATE_PATH,
+        withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: work === undefined ? `/${wanted}` : CREATE_PATH, signUpFallbackRedirectUrl: work === undefined ? ROAD_PATH : CREATE_PATH,
         appearance: { options: { socialButtonsPlacement: "top" }, variables: themed(win), elements: FOOT, captcha: { theme: doc.documentElement.dataset.theme === "dark" ? "dark" : "light", language: language === "zh" ? "zh-cn" : "en", size: captchaSize() } },
       });
       // The vendor gives its first field no keyboard while a social button stands beside it; the door opens with the keyboard there, once, unless

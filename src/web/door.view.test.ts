@@ -63,6 +63,29 @@ it("loads the vendor with its UI, the response's nonce, the language's words and
   expect(JSON.stringify((props.appearance as { elements: unknown }).elements)).not.toMatch(/underline|textDecorationThickness/);
 });
 
+it("takes a page of the product's own out of the address before the card is put in, which keeps its screens there, and goes to it once the person is signed in", async () => {
+  for (const [hash, to] of [["#/settings/billing", "/#/settings/billing"], ["#/plugins/yours/all?card=install:p:keepa", "/#/plugins/yours/all?card=install:p:keepa"], ["#/board/buy-box", "/#/board/buy-box"], ["#/organization/members", "/#/organization/members"], ["#/invite", "/#/invite"]] as const) {
+    const vendor = vendorOf();
+    const { win, location } = doorWindow({ vendor, search: "?door=expired" });
+    location.hash = hash;
+    let stood: string | undefined;
+    vendor.load.mockImplementation(async () => { stood = location.hash; });
+    await openDoor(win).mount();
+    expect([stood, location.pathname, location.search], hash).toEqual(["", "/login", ""]);
+    expect(vendor.mountSignIn.mock.calls[0]![1], hash).toMatchObject({ fallbackRedirectUrl: to, signUpFallbackRedirectUrl: "/start" });
+  }
+});
+
+it("leaves the card's own screens in the address, and goes to the chat from there", async () => {
+  for (const hash of ["", "#/factor-one", "#/create/verify-email-address", "#/sso-callback?x=1", "#/settingsx"]) {
+    const vendor = vendorOf();
+    const { win, location } = doorWindow({ vendor });
+    location.hash = hash;
+    await openDoor(win).mount();
+    expect([location.hash, (vendor.mountSignIn.mock.calls[0]![1] as Record<string, unknown>)["fallbackRedirectUrl"]]).toEqual([hash, "/"]);
+  }
+});
+
 it("sends no way to sign in or up off this origin: every address the vendor is given is the door's or the app's own path", async () => {
   const vendor = vendorOf();
   await openDoor(doorWindow({ vendor }).win).mount();

@@ -44,7 +44,7 @@ function world(language: "en" | "zh", start: readonly Package[] = []) {
     readme: async () => undefined, now: () => Date.UTC(2026, 10, 9), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-11-09T00:00:00Z" }),
     npmPackage: async (name: string) => { const ourOne = PACKAGES.find((one) => one.name === name); return ourOne ?? npm(name, { ours: false, author: "2betop" }); },
     installPackage: (source: string, on: boolean) => box.installPackage(source, on), setPackage: (source: string, on: boolean) => box.setPackage(source, on),
-    pressBundle: (bundle: string, sources: readonly string[]) => box.pressBundle(bundle, sources), removeBundle: (bundle: string, sources: readonly string[]) => box.removeBundle(bundle, sources),
+    pressBundle: (...sent: Parameters<typeof box.pressBundle>) => box.pressBundle(...sent), removeBundle: (bundle: string, sources: readonly string[]) => box.removeBundle(bundle, sources),
     bundleState: () => box.bundleState(),
   } as unknown as Backend;
   const say = (key: StringKey, values?: Record<string, string | number>): string => text(language, key, values);

@@ -31,7 +31,7 @@ export type Current = Named & { readonly name: string; readonly way?: Source; /*
  * is. `follows`: the chat is on it because the seller stored no pick, and its own row alone holds the ✓. `off`: the computer is off, so nothing can be changed: the line
  * names the model it last had, or the default where it kept none, as a new account's computer starts on it, and opens nothing.
  */
-export type CardView = { readonly vendors: readonly MenuVendor[]; readonly current: Current | undefined; readonly default: (Named & { readonly name: string; readonly way?: Source }) | undefined; readonly follows?: true; readonly off?: true ; /** A pick of the person's is out: pi has not answered it, and the ring stands beside the control. */ readonly waits?: true };
+export type CardView = { readonly vendors: readonly MenuVendor[]; readonly current: Current | undefined; readonly default: (Named & { readonly name: string; readonly way?: Source }) | undefined; readonly follows?: true; /** The default's row says by its name what it is, as 跟随 cx does: it carries no 默认. */ readonly untagged?: true; readonly off?: true ; /** A pick of the person's is out: pi has not answered it, and the ring stands beside the control. */ readonly waits?: true };
 /** The menu before the box has answered: no vendor, no model in use, no default. */
 export const NO_VIEW: CardView = Object.freeze({ vendors: Object.freeze([]), current: undefined, default: undefined });
 /** A list the menu shows: the vendors, a vendor's own, or its 更多模型. */
@@ -150,8 +150,8 @@ export type CardPorts = {
   readonly say: Say;
   /** `follow`: the default's own row, which clears the stored pick. */
   readonly choose: (provider: string, modelId: string, follow?: true) => void;
-  /** The last row: the Plugins page's models. */
-  readonly add: () => void;
+  /** The last row: the Plugins page's models; without it there is no such row. */
+  readonly add?: () => void;
   /** It opens: the one menu open beside it closes, its owner says which. */
   readonly opens?: () => void;
 };
@@ -342,12 +342,11 @@ export class ModelCard {
     const say = this.ports.say;
     const fallback = this.#view.default;
     const rule = (): HTMLElement => h("div", { class: "mp-sep", role: "separator" });
-    const inUse = this.#view.follows === true;
+    const inUse = this.#view.follows === true, add = this.ports.add;
     return [
       ...(fallback === undefined ? [] : [...(this.#view.vendors.length === 0 ? [] : [rule()]), h("button", { type: "button", class: `mp-row${inUse ? " mp-in-use" : ""}`, role: "menuitemradio", "aria-checked": String(inUse), "data-row": "default", onclick: () => { this.ports.choose(fallback.provider, fallback.id, true); this.close(); } },
-        h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, fallback.name), h("span", { class: "f-tag" }, say("card.default"))), this.#end(inUse))]),
-      rule(),
-      h("button", { type: "button", class: "mp-row", role: "menuitem", "data-row": "plugins:models", onclick: () => { this.close(); this.ports.add(); } }, h("span", { class: "mp-slot", "aria-hidden": "true" }, puzzleIcon()), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, say("card.toModels")))),
+        h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, fallback.name), ...(this.#view.untagged === true ? [] : [h("span", { class: "f-tag" }, say("card.default"))])), this.#end(inUse))]),
+      ...(add === undefined ? [] : [rule(), h("button", { type: "button", class: "mp-row", role: "menuitem", "data-row": "plugins:models", onclick: () => { this.close(); add(); } }, h("span", { class: "mp-slot", "aria-hidden": "true" }, puzzleIcon()), h("span", { class: "mp-name" }, h("span", { class: "mp-text" }, say("card.toModels"))))]),
     ];
   }
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import type { Me } from "./backend.js";
+import type { HeldMessage, Me } from "./backend.js";
 import type { StreamEvent } from "./stream-model.js";
 import { MessageRows } from "./message-rows.js";
 import { PlatformBackend } from "./platform-backend.js";
@@ -46,7 +46,7 @@ function computer() {
       return code === 200 ? Response.json({ type: "response", command, success: false, error }) : Response.json({ error }, { status: code });
     },
     eventSource: () => { throw new Error("no live stream"); }, clientId: "review-tab", go: () => undefined,
-    leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined },
+    leaving: { set: () => undefined, take: () => false },
   });
   let before: Row[] = [];
   const log: Stored[] = [];
@@ -115,8 +115,9 @@ function computer() {
     },
   };
   /** One tab of the account: a page of its own, drawn. */
-  const tab = () => {
+  const tab = (kept: { ids: readonly string[] } = { ids: [] }, held: () => readonly HeldMessage[] = () => []) => {
     const given: string[] = [];
+    const heard: Ear[] = [];
     let changed = 0;
     const visit: Visit = new Visit({
       backend: {
@@ -127,6 +128,7 @@ function computer() {
         takeBack: async () => "taken",
         stream: (since, hear, end) => {
           const ear: Ear = { hear, end, open: true };
+          heard.push(ear);
           const after = since === undefined || !since.includes(":") ? 0 : Number(since.slice(since.indexOf(":") + 1)) || 0;
           queueMicrotask(() => {
             if (!ear.open) return;
@@ -190,7 +192,7 @@ function computer() {
           return { type: "response", command: command["type"], success: true, data: { disposition: "queued" }, sentAt: at };
         },
       },
-      account: async () => ({ ...ME, machine }),
+      account: async () => ({ ...ME, machine, held: held() } as Me),
       glance: () => {},
       now: () => now,
       later: () => () => {},
@@ -198,7 +200,10 @@ function computer() {
       changed: () => { changed++; },
       heard: () => {},
       giveBack: (messages) => { given.push(...messages); },
+      sentHere: { read: () => kept.ids, write: (ids) => { kept.ids = ids; } },
     });
+    /** The page loaded again: this one hears nothing more, and the next has only what the tab kept. */
+    const reload = () => { for (const ear of heard) ear.open = false; return tab(kept); };
     const say = (key: Parameters<typeof text>[1], values?: Parameters<typeof text>[2]): string => text("en", key, values);
     const messageRows = new MessageRows({ say, clock: () => "10:12", fullDate: () => "", said: () => undefined, saidFar: async () => undefined, grew: () => undefined, quote: () => undefined, jump: () => undefined, copy: async () => true, cancel: () => undefined, sendNow: () => undefined, announce: () => undefined, later: () => undefined });
     const controls = { board: (pairs: Parameters<typeof messageRows.board>[0]) => messageRows.board(pairs), quoted: (quotes: Parameters<typeof messageRows.quoted>[0]) => messageRows.quoted(quotes), filed: (names: readonly string[]) => messageRows.filed(names), under: (message: Parameters<typeof messageRows.under>[0]) => messageRows.under(message), waiting: (message: Parameters<typeof messageRows.waiting>[0]) => messageRows.waiting(message) };
@@ -215,7 +220,7 @@ function computer() {
       controlled.update(visit.stream);
       return [...controlled.element.querySelectorAll(".item.user")].filter((one) => one.querySelector(".send-now") !== null).map((one) => (one.querySelector(".said, p")?.textContent ?? "").trim());
     };
-    return { visit, given, drawn, sendable, get changed() { return changed; } };
+    return { visit, given, drawn, sendable, kept, reload, get changed() { return changed; } };
   };
   return { box, tab };
 }
@@ -388,6 +393,102 @@ describe("every tab draws the messages cx's computer holds", () => {
       await settle();
       expect([a.given, b.given]).toEqual([["A2"], ["BBB"]]);
       expect([a.drawn(), b.drawn()]).toEqual([["Write the listing", "AAA (waiting)"], ["Write the listing", "AAA (waiting)"]]);
+    });
+  });
+
+  describe("a tab loaded again", () => {
+    /** Tab A with AAA and A2 waiting and tab B with BBB between them, A loaded again since. */
+    async function reloaded() {
+      const { box, a, b } = await sentInA();
+      for (const [one, words] of [[b, "BBB"], [a, "A2"]] as const) { box.tick(10); void one.visit.send(words); await settle(); }
+      const again = a.reload();
+      await again.visit.look();
+      await settle();
+      return { box, b, a: again };
+    }
+    const waiting = ["Write the listing", "AAA (waiting)", "BBB (waiting)", "A2 (waiting)"];
+
+    it("draws its own messages in the computer's order, offers Send now on them alone, and keeps their ids and no words", async () => {
+      const { a, b } = await reloaded();
+      expect([a.drawn(), a.sendable(), b.sendable()]).toEqual([waiting, ["AAA", "A2"], ["BBB"]]);
+      expect([a.kept.ids.length, JSON.stringify(a.kept.ids)]).toEqual([2, expect.stringMatching(/^\["[0-9a-f]{16}","[0-9a-f]{16}"\]$/)]);
+    });
+
+    it("the first Stop sends every message on, the second gives this tab its own back, once, and the other's is read", async () => {
+      const { box, a, b } = await reloaded();
+      await a.visit.stop();
+      await settle();
+      expect([a.given, b.given]).toEqual([[], []]);
+      await a.visit.stop();
+      await settle();
+      expect([a.given, b.given]).toEqual([["A2"], []]);
+      await box.close(false, () => true);
+      await settle();
+      for (let read = 0; read < 2; read++) { await Promise.all([a.visit.look(), b.visit.look()]); await settle(); }
+      expect([a.given, b.given]).toEqual([["A2"], []]);
+      // Read or given back, they are kept no more: the line the computer says next names none.
+      await a.visit.send("Write another");
+      await settle();
+      const again = a.reload();
+      await again.visit.look();
+      await settle();
+      expect([again.given, again.sendable()]).toEqual([[], []]);
+    });
+
+    it("its own switch-off with a stop gives both back, once", async () => {
+      const { a, b } = await reloaded();
+      void a.visit.sleep(true);
+      await settle();
+      expect([a.given, b.given]).toEqual([["AAA", "A2"], []]);
+    });
+
+    it("✕ on one of two gives that one back and leaves the other this tab's", async () => {
+      const { a, b } = await reloaded();
+      await a.visit.withdraw(a.visit.stream.items.find((item) => item.kind === "user" && item.pending && item.text === "A2")!.key);
+      await settle();
+      expect([a.given, b.given, a.drawn()]).toEqual([["A2"], [], waiting.slice(0, 3)]);
+      const again = a.reload();
+      await again.visit.look();
+      await settle();
+      expect(again.sendable()).toEqual(["AAA"]);
+    });
+
+    it("switched off elsewhere while it is open, each tab gets its own back, once", async () => {
+      const { box, a, b } = await reloaded();
+      await box.close(false, () => true);
+      await settle();
+      for (let read = 0; read < 2; read++) { await Promise.all([a.visit.look(), b.visit.look()]); await settle(); }
+      expect([a.given, b.given]).toEqual([["AAA", "A2"], ["BBB"]]);
+    });
+
+    it("keeps no id of a message another tab sent, which the platform kept as the computer started and every tab draws", async () => {
+      const { box, tab, a } = await sentInA();
+      const id = a.kept.ids.at(-1)!;
+      let kept: readonly HeldMessage[] = [{ id, message: "AAA", at: box.now }];
+      const b = tab(undefined, () => kept);
+      await b.visit.look();
+      await settle();
+      expect([b.drawn(), b.kept.ids]).toEqual([["Write the listing", "AAA (waiting)"], []]);
+      // Handed to the computer since, and B loaded again as it waits there: A's still.
+      kept = [];
+      const again = b.reload();
+      await again.visit.look();
+      await settle();
+      expect([again.drawn(), again.sendable(), a.sendable()]).toEqual([["Write the listing", "AAA (waiting)"], [], ["AAA"]]);
+    });
+
+    it("put away as a message goes out, before the computer's line named it, it knows that one too, and the ones before", async () => {
+      const { a } = await reloaded();
+      const again = a.reload();
+      const looked = again.visit.look();
+      while (again.visit.me === undefined) await Promise.resolve();
+      expect(again.drawn()).toEqual([]);
+      void again.visit.send("A3");
+      const last = again.reload();
+      await looked;
+      await last.visit.look();
+      await settle();
+      expect([last.drawn(), last.sendable()]).toEqual([[...waiting, "A3 (waiting)"], ["AAA", "A2", "A3"]]);
     });
   });
 

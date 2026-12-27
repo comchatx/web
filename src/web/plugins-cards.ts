@@ -180,18 +180,19 @@ export function install(context: CardContext, item: Item, agreed?: readonly stri
     const keep = (plugin: Plugin, made: readonly Written[]): void => { for (const click of made) sent.set(click.source, plugin); clicks.push(...made); };
     if (isBundle(item)) {
       // A bundle's press is one click and nothing moves before the platform admits it: every package on its list the seller left on that
-      // it lacks, a needed one first, in one request, each entry drawn on its own plugin. The platform takes only members in it, so each
-      // other package goes after it, its own click, and a refused press sends none of them; then the model plugins.
+      // it lacks, a needed one first, in one request, each entry drawn on its own plugin. What the members need that the bundle does not
+      // list, packages and model plugins, goes in the same request, so a page left once it is answered leaves nothing unsent. With no
+      // member left to send it is no press of the bundle, and each goes as its own install.
       // What already waits in the row, pressed on its own a moment before, is sent no second time: the computer would install it twice.
       const listed = membersOf(context.held, item);
       const ahead = plan.todo.filter((plugin) => plugin.model === undefined && !(context.held.installing ?? []).includes(sourceFor(context.held, plugin)!));
       const packages = ahead.filter((plugin) => listed.includes(plugin));
-      if (packages.length > 0) {
-        const made = await context.backend.pressBundle(item.id, packages.map((plugin) => sourceFor(context.held, plugin)!));
-        for (const plugin of packages) keep(plugin, made.filter((click) => click.source === sourceFor(context.held, plugin)));
-      }
-      for (const plugin of ahead.filter((one) => !packages.includes(one))) keep(plugin, await sendInstall(context, plugin));
-      for (const plugin of plan.todo.filter((one) => one.model !== undefined)) await sendInstall(context, plugin);
+      const others = ahead.filter((plugin) => !packages.includes(plugin)), models = plan.todo.filter((plugin) => plugin.model !== undefined);
+      if (packages.length === 0) { for (const plugin of [...others, ...models]) keep(plugin, await sendInstall(context, plugin)); return; }
+      const sourcesOf = (plugins: readonly Plugin[]): readonly string[] => plugins.map((plugin) => sourceFor(context.held, plugin)!);
+      const beside = others.length + models.length === 0 ? [] : [{ sources: sourcesOf(others), models: models.map((plugin) => plugin.id) }];
+      const made = await context.backend.pressBundle(item.id, sourcesOf(packages), ...beside);
+      for (const plugin of ahead) keep(plugin, made.filter((click) => click.source === sourceFor(context.held, plugin)));
       return;
     }
     for (const plugin of plan.todo) keep(plugin, await sendInstall(context, plugin));

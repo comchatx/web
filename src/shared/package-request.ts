@@ -1,5 +1,6 @@
 import { ENTRY_FILE, PERSON, entryTime } from "./board.js";
 import { readPendingPick, type PendingPick } from "./card-choices.js";
+import { keyProvidersOf, platformPaysFor } from "./provider-packages.js";
 /** What can be asked of a box's packages: two reads, pi's install, update and remove, and a package switched off and back on. */
 export const PACKAGE_OPS = ["list", "readme", "install", "update", "remove", "off", "on"] as const;
 export type PackageOp = (typeof PACKAGE_OPS)[number];
@@ -218,15 +219,24 @@ export const readPackagesBody = (body: unknown): EntriesRequest | PackageRequest
 export const BUNDLE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /**
  * A bundle's press or its Remove, each one click: the bundle, and the sources it installs, a needed one before what needs it, or removes.
- * Written in one statement, a press whole or not at all, with the account's record of what it brought.
+ * Written in one statement, a press whole or not at all, with the account's record of what it brought. `beside` is a press's alone: what
+ * its members need that the bundle does not list, the packages in the same statement and the model plugins right after it, so nothing of
+ * one press is left for the page to send. The record of what the bundle brought leaves them out.
  */
-export type BundleClick = { readonly op: "press" | "bundle_remove"; readonly bundle: string; readonly sources: readonly string[] };
+export type BundleClick = { readonly op: "press" | "bundle_remove"; readonly bundle: string; readonly sources: readonly string[]; readonly beside?: BundleBeside };
+export type BundleBeside = { readonly sources: readonly string[]; readonly models: readonly string[] };
 
-/** A press's or a Remove's own part, `{bundle, sources}` and nothing else, no source twice. */
+/** A press's or a Remove's own part, `{bundle, sources}`, a press's `beside` and nothing else, no source twice. */
 export function readBundleClick(op: BundleClick["op"], value: unknown): BundleClick | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).some(key => key !== "bundle" && key !== "sources")) return undefined;
-  const { bundle, sources } = value as Record<string, unknown>;
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).some(key => key !== "bundle" && key !== "sources" && !(key === "beside" && op === "press"))) return undefined;
+  const { bundle, sources, beside } = value as Record<string, unknown>;
   if (typeof bundle !== "string" || !BUNDLE_ID.test(bundle) || !Array.isArray(sources) || sources.length > MAX_WAITING_ENTRIES) return undefined;
   if (!sources.every(sendableSource) || new Set(sources).size !== sources.length) return undefined;
-  return { op, bundle, sources };
+  if (beside === undefined) return { op, bundle, sources };
+  if (typeof beside !== "object" || beside === null || Object.keys(beside).sort().join() !== "models,sources") return undefined;
+  const { sources: more, models } = beside as Record<string, unknown>;
+  const every = [...sources, ...(Array.isArray(more) ? more : [undefined])];
+  if (every.length > MAX_WAITING_ENTRIES || !every.every(sendableSource) || new Set(every).size !== every.length) return undefined;
+  if (!Array.isArray(models) || !models.every((id) => typeof id === "string" && (keyProvidersOf(id).length > 0 || platformPaysFor(id)))) return undefined;
+  return { op, bundle, sources, beside: { sources: every.slice(sources.length) as string[], models } };
 }

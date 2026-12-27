@@ -27,8 +27,8 @@ import { accountGroup, firstLetter, inUseName, switchable } from "./account-swit
 
 /** A control named by its `aria-label`, whose drawn tip says that name as it stands when shown (`forms.ts`); it carries no `title`. */
 const named = <T extends HTMLElement>(control: T): T => tip(control, () => [control.getAttribute("aria-label") ?? ""]);
-import { perFrame } from "./frame.js";
-import { pickLine, ModelCard, NO_VIEW, Picks, cardView, droppedName, type Level } from "./model-card.js";
+import { perFrame, rested } from "./frame.js";
+import { pickLine, NO_VIEW, Picks, cardView, droppedName, type Level } from "./model-card.js";
 import { cardOf, connected, holds, href, installed, pressOf, route as catalogueRoute } from "./plugins-model.js";
 import { packageNamed, type Plugin } from "./catalogue.js";
 import type { CardWords, NoticeHeadings } from "../shared/maker-words.js";
@@ -52,6 +52,8 @@ import { BoardColumn, type ShownBoard } from "./board-column.js";
 import { fromBoard, readFromBoard, tabNow, unmarked } from "./board-message.js";
 import { BoardDoor } from "./board-door.js";
 import type { FrameAsks, Person, Quoted, Who } from "./board-frame.js";
+import { CARD_EDGE, CARD_GAP, FaceCard, CX_SIZE } from "./face-card.js";
+import { cardFor, PageCard, readCardFacts, type Chosen } from "./page-card.js";
 import { saveFile } from "./page-save.js";
 import { BoardView, type FileOwner } from "./board-view.js";
 import { offOf, type Off } from "./board-off.js";
@@ -60,7 +62,7 @@ import { addIcon, MessageRows, sendIcon, stopIcon, type Said } from "./message-r
 import { boardSource, sentWith, unquoted, type Quote, type QuoteFrom } from "./quote.js";
 import { fileSaid, QuoteBox } from "./quote-box.js";
 import { SlashList } from "./slash-list.js";
-import { lastThinkingRecord, ThinkingCard, type Thinking } from "./thinking-level.js";
+import { lastThinkingRecord, type Thinking } from "./thinking-level.js";
 import { markWords, QuotePick, wordsIn } from "./quote-pick.js";
 import { HistoryView } from "./history-view.js";
 import { CROSS, icon } from "./spend-chart.js";
@@ -100,7 +102,6 @@ const WIDE = "(min-width: 56rem)";
 
 type Glance = { readonly sources: readonly Source[]; readonly models: Models; readonly providers: readonly Provider[] | undefined; readonly accounts: readonly Account[]; readonly menu?: readonly MenuRow[] | undefined };
 /** cx's size above the composer: the sidebar size of the character spike. */
-const CX_SIZE = 30;
 /** How long cx keeps typing after the person's last keystroke. */
 const TYPING_MS = 1200;
 /** How long cx says what a person can do nothing about, and for the balance gone under one unit, said once. */
@@ -131,9 +132,6 @@ const HOME_STEPS: ReadonlySet<Step> = new Set(["1.5", "2.1", "2.4", "2.6"]);
 const nameOfKey = (key: Element | null): string => (key === null ? "" : key.getAttribute("data-focus") ?? key.getAttribute("data-key") ?? key.getAttribute("data-target") ?? `${key.getAttribute("class") ?? ""} ${key.getAttribute("href") ?? ""}`);
 const PART_TWO_HREF = { keepa: `#/plugins/p/${KEEPA_ID}`, seller: `#/plugins/b/${SELLER_ID}`, store: `#/plugins/p/${STORE_ID}` } as const;
 type CxTarget = (typeof CX_TARGETS)[number];
-/** A card stands this far from the target it opened from, and from the window's edge. */
-const CARD_GAP = 6;
-const CARD_EDGE = 8;
 /** What the computer's window reads as it opens: 永不 and the idle minutes, the month's figure in units, and the plugins installed. */
 /** What the computer's window read at an opening, `opened` the count of that opening. */
 /** `rate` is the hourly price of the account answer the window last took its parts from: `units` absent where that answer had none. */
@@ -142,8 +140,6 @@ type ComputerRead = { readonly opened?: number; readonly awake?: Awake; readonly
 const WINDOW_LEAST = 160;
 /** How far left of cx its card stands, as the signed prototype places it. */
 const CC_TAIL = 8;
-/** The gap between the model's or the level's card and the card it rises over: the stylesheet's `--space-3`. */
-const MENU_GAP = 6;
 /** The least room, in the line's ems, the status row's words keep beside Back to latest: a little more than "Running a command 8 sec ›". */
 const LINE_ROOM_EMS = 15;
 /** How long what is open over cx follows it frame by frame after cx is sent somewhere: a hop and the glide after it. */
@@ -226,11 +222,13 @@ const ORGANIZATION_STORE = "org:";
 const SHOWN_BOARD = "cmx-board-shown";
 type HeldCard = { row: CardRow | undefined; text?: string | undefined; modified?: number | undefined; state: "new" | "read" | "failed"; told: number };
 
+/** Where the ids of the messages a tab sent wait for its reload: an entry for each person, account and organisation they were sent in. */
+const SENT_KEY = "cmx-sent";
 /** Where a deleted organization's name waits for the person's own page, across the switch's load. */
 const GONE_KEY = "cmx-organization-deleted";
 /** Where the name of an organization its owner deleted waits for a member's own page, across the switch's load. */
 const ENDED_KEY = "cmx-organization-ended";
-/** The words in the message box not yet sent, kept in this tab across a reload: one entry, for the account and organisation they were written in. */
+/** The words in the message box not yet sent, kept in this tab across a reload and an ended sign-in: an entry for each person, account and organisation they were written in. */
 export const DRAFT_KEY = "cmx-draft";
 
 /** The whole board in a window of its own: `#/board`, or `#/board/<address>` for the tab it opens on (`tabAddress`). */
@@ -279,6 +277,8 @@ export class App {
   #accountTaken = 0;
   /** The account this page was drawn for: what it holds is theirs. */
   #person: string | undefined;
+  /** Their address: two members of one organisation act as one account. */
+  #address: string | undefined;
   /**
    * The files the board lists, by tab, once read, none for a tab whose list has not yet answered; and the read out for them, read again at
    * its end where the board changed meanwhile.
@@ -508,8 +508,10 @@ export class App {
   #lastAt: "fill" | "send" | "none" | "saying" | undefined;
   readonly #fill = fillParts();
   #fillBox = "";
-  /** A renewal of the session carried the box's words: they stand, and nothing kept for a reload replaces them. */
-  #draftCarried = false;
+  /** The words kept for whoever writes here were looked for: once, at the first account that names them. */
+  #draftSought = false;
+  /** The messages refused as the sign-in ended, kept with the draft: they come back to the box, and nothing sends them but the person. */
+  readonly #refused = new Set<string>();
   /** The board's tab, and the card, whose page's send put words in the box that could not go then: the box's send names them, until the box is emptied or another draft replaces them. */
   #drafted: { readonly tab: string; readonly card?: string } | undefined;
   readonly #keyWatch = new MutationObserver(() => this.#roadLater());
@@ -620,18 +622,8 @@ export class App {
     later: (ms, then) => { setTimeout(then, ms); },
   });
   readonly #composer = h("form", { class: "composer", "data-zone": "" }, this.#slash.element, this.#quoteBox.element, this.#draft, this.#dropSaid, h("div", { class: "composer-row" }, this.#add, this.#picker, this.#control));
-  /** The model menu on cx's card. */
-  readonly #card = new ModelCard({
-    say: this.#say,
-    choose: (provider, modelId, follow) => this.#choose(provider, modelId, follow),
-    add: () => { location.hash = "#/plugins/discover/shelf/models"; },
-    // cx's card holds one menu open at a time: the model's opening closes the level's, and the level's the model's.
-    opens: () => this.#thinkingCard.close(),
-  });
   // A refused pick is said here, under the line it corrects, whatever the status line says.
   readonly #pickSaid = h("p", { class: "pick-said", role: "status" });
-  /** The thinking level beside the model: a press goes to the account's list for the box, as a pick does, and the button says the level drawn. */
-  readonly #thinkingCard: ThinkingCard = new ThinkingCard({ say: this.#say, choose: (level) => this.#chooseThinking(level), opens: () => this.#card.close() });
   readonly #thinkingSaid = h("p", { class: "pick-said", role: "status" });
   /** Levels chosen and not yet answered: the ring stands beside the level while any is out. */
   #levelsOut = 0;
@@ -643,27 +635,20 @@ export class App {
    * the thinking level, where the model takes more than one; what the computer answered a pick under the row it was made in; and at the
    * foot, quiet, the note that cx is an AI. Nothing of it stands under the message box.
    */
-  readonly #ccFace = h("span", { class: "cc-face", "aria-hidden": "true", inert: true });
-  /** cx's face in the card's head, there only while the card is open: a shut card draws nothing and runs no motion. */
-  #ccFaceCx: ReturnType<typeof CxCharacter.mount> | undefined;
   readonly #ccTitle = h("p", { class: "cc-title", id: "cc-title", role: "status" });
   readonly #ccHeadActs = h("span", { class: "cc-acts" });
-  readonly #ccContextWords = h("span", { class: "cc-text" });
-  readonly #ccFill = h("span");
   readonly #ccContextActs = h("span", { class: "cc-acts" });
-  readonly #ccContext = h("li", { class: "cc-row cc-context" }, this.#ccContextWords, this.#ccContextActs);
-  readonly #ccModelName = h("span", { class: "cc-text" });
-  readonly #ccLevelName = h("span", { class: "cc-text" });
-  /** 模型 and 思考强度 are each one press, the row whole: the name at its left, what is chosen at its right, the list opening on the row. */
-  readonly #ccModel = h("li", { class: "cc-row cc-pick" }, this.#card.element);
-  readonly #ccModelSaid = h("li", { class: "cc-row cc-said" }, this.#pickSaid);
-  readonly #ccLevel = h("li", { class: "cc-row cc-pick" });
-  readonly #ccLevelSaid = h("li", { class: "cc-row cc-said" }, this.#thinkingSaid);
-  readonly #ccRows = h("ul", { class: "cc-rows" });
-  readonly #ccHead = h("div", { class: "cc-head" }, this.#ccHeadActs, this.#ccTitle, this.#ccFace);
   readonly #ccCard = h("div", { class: "cc-card", "data-zone": "", id: "cc-card", role: "dialog", tabindex: "-1", "aria-labelledby": "cc-title", hidden: true });
-  /** How cx's card was last laid out, so it is moved only when that changes. */
-  #ccArranged: string | undefined;
+  readonly #cc = new FaceCard({
+    say: this.#say, element: this.#ccCard, title: this.#ccTitle,
+    choose: (provider, modelId, follow) => this.#choose(provider, modelId, follow),
+    // A press goes to the account's list for the box, as a pick does, and the button says the level drawn.
+    pick: (level) => this.#chooseThinking(level),
+    add: () => { location.hash = "#/plugins/discover/shelf/models"; },
+    own: { acts: this.#ccHeadActs, contextActs: this.#ccContextActs, modelSaid: this.#pickSaid, levelSaid: this.#thinkingSaid, note: this.#aiNote },
+  });
+  /** The card a page of the board asked for, the last one opened: open until it is put away. */
+  #pageCard: PageCard | undefined;
   /** The head's acts drawn since cx's card opened: one with nothing more to do stays where it stood, greyed, until the card closes, so nothing under the hand moves. */
   #ccHeld: readonly Act[] = [];
   /** How full the context is, as pi last answered while cx's card was open; `undefined` until it answers with a figure. */
@@ -902,7 +887,7 @@ export class App {
     // refused starts the page again, as a fresh load does, which the platform lands in the person's own account.
     this.#organizationWindow = new SettingsWindow({ ...windowPorts, kind: "organization", paying: this.#window.paying,
       organizationDeleted: (name) => { try { sessionStorage.setItem(GONE_KEY, name); } catch { /* the notice is lost, nothing else */ } void this.backend.use(null).catch(() => { this.backend.again(); }); },
-      organizationRenamed: (name) => { const active = this.#spaces?.active; if (active !== undefined && active !== null) { this.#renamed.set(active, name); this.draw(); } } });
+      organizationRenamed: (name) => { const active = this.#me?.kind === "signed_in" ? this.#me.organization?.id : undefined; if (active !== undefined) { this.#renamed.set(active, name); this.draw(); } } });
     // The payment provider sends a seller back to `?checkout=<session>`: the window opens on the 账单 of the account in use, which reads
     // that session's answer. Which account that is is known once `/me` answers (`#drawWindow`).
     const back = new URL(location.href);
@@ -913,9 +898,25 @@ export class App {
       this.#paidBack = true;
       if (session !== "") { this.#window.paying.cameBack(session); this.#cameBack = session; }
     }
+    const changed = (what: "stream" | "all"): void => {
+      const running = this.#visit.running;
+      if (!running && this.#wasRunning) this.#catalogue.settled();
+      this.#wasRunning = running;
+      this.#catalogue.powered();
+      this.#answered(); if (what === "stream") this.#drawStream(); else this.draw();
+      this.#noticeWaits();
+      this.#window.followPower();
+      this.#watchLoad();
+      this.#roadWent();
+    };
+    const pieces = rested(() => changed("stream"), () => performance.now(), (ms, then) => { const timer = setTimeout(then, ms); return () => clearTimeout(timer); });
     this.#visit = new Visit({
       backend, now: () => Date.now(),
       account: () => this.#readAccount(),
+      sentHere: {
+        read: () => { try { return (sessionStorage.getItem(SENT_KEY + this.#draftPlace()) ?? "").split(" "); } catch { return []; } },
+        write: (ids) => { try { sessionStorage.setItem(SENT_KEY + this.#draftPlace(), ids.join(" ")); } catch { /* a reload takes them for another tab's */ } },
+      },
       glance: () => { void this.#readGlance().then(() => this.draw()); void this.#readBoards(); },
       board: (said, named) => {
         // Files named are of the person's own board: its pages hear those of their tab, the board and the chat's rows read those alone, and
@@ -935,18 +936,9 @@ export class App {
       },
       later: (ms, then) => { const timer = setTimeout(then, ms); return () => clearTimeout(timer); },
       place: { read: () => localStorage.getItem(PLACE_KEY), write: (word) => localStorage.setItem(PLACE_KEY, word) },
-      // A turn's end comes as a change of the whole visit, not of the stream: each change is looked at for it.
-      changed: (what) => {
-        const running = this.#visit.running;
-        if (!running && this.#wasRunning) this.#catalogue.settled();
-        this.#wasRunning = running;
-        this.#catalogue.powered();
-        this.#answered(); if (what === "stream") this.#drawStream(); else this.draw();
-        this.#noticeWaits();
-        this.#window.followPower();
-        this.#watchLoad();
-        this.#roadWent();
-      },
+      // A turn's end comes as a change of the whole visit, not of the stream: each change is looked at for it. A piece of an answer waits
+      // while the chat is slow to draw; any other change draws at once, with every piece heard.
+      changed: (what) => { if (what === "piece") { pieces.ask(); return; } pieces.drop(); changed(what); },
       heard: () => { this.#lives++; void this.#readModels(); this.#catalogue.heard(); },
       life: () => { this.#lives++; void this.#readModels(); },
       giveBack: (given, how, why) => {
@@ -974,7 +966,7 @@ export class App {
         this.#draft.setSelectionRange(this.#draft.value.length, this.#draft.value.length);
       },
     });
-    backend.hold(() => this.#draft.value);
+    backend.hold((message) => { this.#refused.add(message); this.#keepDraft(); });
     this.#computer = new ComputerWindow({
       say: this.#say, does: (act) => this.#computerDoes(act), setAwake: (on, minutes) => this.#setAwake(on, minutes), close: (back) => this.#shutCard(back),
       // The keyboard goes back to the computer, so Settings takes it as its opener and gives it back there as it closes, where the window
@@ -987,11 +979,6 @@ export class App {
     new ResizeObserver(() => { if (this.#computer.opened && this.#opened === "computer") this.#overWindow(); }).observe(this.#computer.element);
     // A press in cx's card may open or shut the model's or the level's card: it is fitted to the window once drawn.
     this.#ccCard.addEventListener("click", () => requestAnimationFrame(() => this.#placeOver()));
-    this.#card.element.classList.add("cc-model");
-    this.#thinkingCard.element.classList.add("cc-model");
-    this.#card.lead(this.#ccModelName);
-    this.#thinkingCard.lead(this.#ccLevelName);
-    this.#arrangeCard();
     this.#wireCx();
     this.#draft.addEventListener("input", (event) => { if (!(event as InputEvent).isComposing) this.#lastTyped(); });
     // A box emptied lets go of the page its words came from.
@@ -1063,7 +1050,7 @@ export class App {
       // here before it is closed. cx's card and its computer's are read with them: they open while cx works too.
       const over = !this.#wide.matches && this.#sidebarOpen;
       const quoted = this.#pick.took(event) || this.#board.pickTook(event);
-      const modelOpen = this.#card.opened || this.#thinkingCard.opened;
+      const modelOpen = this.#cc.menuOpen;
       // History's search box holding words is open wherever the focus is: this Escape clears it as its own does, and the focus stays.
       const searched = !event.defaultPrevented && !quoted && !this.#menuOpen && !modelOpen && this.#sidebarOpen && this.#history.clearWords();
       const carded = this.#opened !== undefined;
@@ -1082,8 +1069,7 @@ export class App {
       if (carded && !modelOpen && !(event.defaultPrevented && this.#ccCard.contains(event.target as Node))) this.#shutCard(true);
       this.#tip(undefined);
       // The model card and the thinking level's hear the key only from inside themselves: open with the focus on their line, they close here.
-      if (this.#card.opened) this.#card.close();
-      if (this.#thinkingCard.opened) this.#thinkingCard.close();
+      this.#cc.closeMenus();
       // A key held down is one Stop.
       if (taken || event.repeat || this.route !== "stream" || !this.#visit.stoppable) return;
       event.preventDefault();
@@ -1109,6 +1095,9 @@ export class App {
       this.#visit.show(away >= AWAY_MS);
     });
     window.addEventListener("online", () => this.#visit.show(true));
+    // Beside another window a page is never hidden: one that holds no stream looks again as the person comes to it, from another window or
+    // from the board's frame.
+    window.addEventListener("focus", () => this.#visit.show());
   }
 
   /** The board read and opened: the preview draws its states so. */
@@ -1163,8 +1152,6 @@ export class App {
    * on the same connection. Nothing here opens the box: the person's first message does, or cx clicked.
    */
   async start(): Promise<void> {
-    const carried = this.backend.carried();
-    if (carried !== undefined) { this.#drafted = undefined; this.#draft.value = carried.draft; this.#draftCarried = true; if (carried.unsent !== undefined) this.#visit.resend(carried.unsent); }
     this.#showPage();
     // Back from renewing the session only to sign out: that is all this visit does. A sign-out that failed is said, and the person, still
     // signed in, goes on with the visit.
@@ -1273,13 +1260,13 @@ export class App {
       // Another person signed in on this browser, as in another tab: all the page holds is the last one's, so it starts again as them. Each
       // token is asked for the account the tab drew, so another tab's switch does not reach here; an organization left lands here once.
       const first = this.#person === undefined;
-      if (me.kind === "signed_in" && (this.#person ??= me.account) !== me.account) { this.backend.again(); return await new Promise<never>(() => {}); }
+      if (me.kind === "signed_in" && ((this.#person ??= me.account) !== me.account || (this.#address ??= me.email) !== (me.email ?? this.#address))) { this.backend.again(); return await new Promise<never>(() => {}); }
       // The account the page draws from here on is the one every later request names; a later read changes it only by the start above.
       if (first && me.kind === "signed_in") this.backend.draw?.(me.organization?.id ?? null);
       this.#me = me;
       // A removal the read gives is said once, by the same line as a deletion.
       if (me.kind === "signed_in" && me.removedFrom !== undefined && !this.#toldRemoved) { this.#toldRemoved = true; this.#tell(this.#say("orgs.removed", { org: me.removedFrom })); }
-      if (first && !this.#draftCarried) this.#draftBack();
+      this.#draftBack();
       this.#readPeople();
       // The board last shown is shown again once the account says whether it has an organization's board.
       if (this.#orgBoard !== undefined && localStorage.getItem(SHOWN_BOARD) === "organization") this.#show("organization");
@@ -1690,15 +1677,8 @@ export class App {
     // The press that opens the card from the conversation is the card's own: its click, reaching the page, shuts nothing.
     this.#pressedIn = true;
     if (this.#opened !== "cx") this.#openCard("cx");
-    this.#card.open();
-    this.#fitMenus();
-  }
-
-  /** The model's or the level's card rises over cx's card where the window has room above it, and covers the card where it has not. */
-  #fitMenus(): void {
-    const menu = this.#ccCard.querySelector<HTMLElement>(".open > .mp-card");
-    const above = this.#ccCard.getBoundingClientRect().top - CARD_EDGE - MENU_GAP;
-    this.#ccCard.classList.toggle("low", menu !== null && menu.scrollHeight > above);
+    this.#cc.models.open();
+    this.#cc.fit();
   }
 
   /** Closed by the person's own key or choice, the focus goes back to the target the card opened from; closed by a click or a focus elsewhere, it stays where they put it. */
@@ -1709,8 +1689,7 @@ export class App {
     this.#cardStood = undefined;
     this.#ccHeld = [];
     // The model card and the level's close with cx's card; the context's figure stays drawn and is asked again at the next opening.
-    if (this.#card.opened) this.#card.close();
-    if (this.#thinkingCard.opened) this.#thinkingCard.close();
+    this.#cc.closeMenus();
     this.#computer.close();
     this.#computerAsk++;
     this.#contextAsk++;
@@ -1919,7 +1898,7 @@ export class App {
     keep(this.#ccCard, "hidden", surface !== this.#ccCard);
     if (surface !== this.#computer.element) this.#computer.close();
     else if (drawn !== undefined) { this.#followComputer(); this.#computer.update(this.#windowView(drawn)); }
-    if (surface !== this.#ccCard && this.#ccFaceCx !== undefined) { this.#ccFaceCx.destroy(); this.#ccFaceCx = undefined; }
+    if (surface !== this.#ccCard) this.#cc.figure(undefined);
     // A shut card says nothing: its status would go on reading the state it was opened on.
     if (name === undefined || drawn === undefined) { this.#offered = undefined; this.#ccTitle.textContent = ""; return; }
     const card = drawn.cards[name];
@@ -1934,8 +1913,7 @@ export class App {
     keep(this.#ccTitle, "textContent", this.#words(drawn.cards.cx.title));
     // The card's face keeps its eyes open with cx's while the tutorial leads.
     const face = this.#leads && (drawn.state === "sleeping" || drawn.state === "waking") ? "ready" : drawn.state;
-    this.#ccFaceCx ??= CxCharacter.mount(this.#ccFace, { size: CX_SIZE, state: face });
-    if (this.#ccFaceCx.state !== face) this.#ccFaceCx.set(face);
+    this.#cc.figure(face);
     // Right after a tidy the row says so alone, as the signed frame does: pi would refuse a second until the context has a figure again.
     const tidied = this.#context === null;
     const live: readonly Act[] = acts.filter((act) => act !== "compact"), tail = acts.filter((act) => act === "compact" && !tidied);
@@ -1955,38 +1933,13 @@ export class App {
     this.#refocus = false;
     this.#actWords(this.#ccCard);
     const runs = drawn.kind === "on" || drawn.kind === "working";
-    keep(this.#ccContext, "hidden", !runs);
-    // pi's figure, summarised right after a compaction, and nothing where pi gave none: no figure is guessed.
-    const context = this.#context;
-    const shown = `${this.language} ${String(context)}`;
-    if (this.#ccContextWords.dataset["shown"] !== shown) {
-      this.#ccContextWords.dataset["shown"] = shown;
-      fill(this.#ccContextWords, ...(context === undefined ? [] : context === null ? [this.#say("cc.tidied")]
-        : [this.#say("cc.context", { n: context }), h("span", { class: "bar", "aria-hidden": "true" }, this.#ccFill)]));
-      // A property, not an attribute: the page's policy refuses inline style attributes.
-      this.#ccFill.style.width = `${context ?? 0}%`;
-    }
+    this.#cc.context(runs, this.#context, this.language);
   }
 
-  /**
-   * cx's card laid out from the icon that opened it: what is pressed nearest it, 模型 nearest of all, then 思考强度, then the context;
-   * what is read beyond them. Over the icon the rows run upward from the foot, the head and the note at the top; with 停止 to press
-   * there, the head is the foot. Under the icon (cx out beside its answer) the head is at the top with 停止, and the rows run downward.
-   */
+  /** cx's card laid out from the icon that opened it (`FaceCard.arrange`): over cx, with 停止 to press in the head, the head is the foot. */
   #arrangeCard(): void {
     const under = this.#ccCard.classList.contains("under");
-    const foot = !under && this.#ccHeadActs.childElementCount > 0;
-    const arranged = `${under} ${foot}`;
-    if (arranged === this.#ccArranged) return;
-    this.#ccArranged = arranged;
-    const held = document.activeElement;
-    const near = [this.#ccModel, this.#ccModelSaid, this.#ccLevel, this.#ccLevelSaid];
-    const up = [this.#ccContext, this.#ccLevel, this.#ccLevelSaid, this.#ccModel, this.#ccModelSaid];
-    this.#ccRows.replaceChildren(...(under ? [...near, this.#ccContext] : up));
-    this.#ccCard.classList.toggle("head-foot", foot);
-    this.#ccCard.replaceChildren(...(under ? [this.#ccHead, this.#ccRows, this.#aiNote] : foot ? [this.#aiNote, this.#ccRows, this.#ccHead] : [this.#ccHead, this.#aiNote, this.#ccRows]));
-    // Moving a node takes the focus from it: it goes back where it was.
-    if (held instanceof HTMLElement && held !== document.activeElement && this.#ccCard.contains(held)) held.focus({ preventScroll: true });
+    this.#cc.arrange(under, !under && this.#ccHeadActs.childElementCount > 0);
   }
 
   /** Each act's words, in the page's language. */
@@ -3051,7 +3004,7 @@ export class App {
   #placeOver(): void {
     if (this.#opened !== undefined && this.#surface(this.#opened) === this.#computer.element) this.#overWindow();
     else if (this.#opened !== undefined) this.#over(this.#surface(this.#opened), this.#opened);
-    this.#fitMenus();
+    this.#cc.fit();
     if (this.#tipped !== undefined && !this.#cxTip.hidden) this.#over(this.#cxTip, this.#tipped);
     if (this.#cxMark.hidden) return;
     const at = this.#cxTarget("computer").getBoundingClientRect();
@@ -3265,7 +3218,7 @@ export class App {
     this.draw();
     // The next person on this browser finds nothing of the last one's place, though no other account could have resumed it; one still signed in, whose sign-out went to renew the session first, keeps it.
     // The words the box kept for a reload, with the address they were kept under, go too.
-    if (await this.backend.leave(everywhere, landing) === "ended") { try { localStorage.removeItem(PLACE_KEY); sessionStorage.removeItem(DRAFT_KEY); } catch { /* nothing kept to clear */ } }
+    if (await this.backend.leave(everywhere, landing) === "ended") { try { localStorage.removeItem(PLACE_KEY); sessionStorage.removeItem(DRAFT_KEY + this.#draftPlace()); } catch { /* nothing kept to clear */ } }
   }
 
   /**
@@ -3822,6 +3775,7 @@ export class App {
     // The column is shown before the board in it is drawn, so what the board hands the keyboard to can take it: the page's draw
     // clears the root's classes first.
     this.root.classList.toggle("board-shown", column.installed && column.open);
+    this.root.classList.toggle("board-full", column.full);
     // The board shown in the open column is drawn first: what it shows is seen, and the icon's dot follows.
     if (column.open) this.#board.draw();
     // The board's key carries the person's own board's number and dot, the organization's key its board's; the pressed key is the board shown.
@@ -3929,9 +3883,29 @@ export class App {
       save: (tab, name, from) => this.#saveFromPage(tab, name, from),
       pressed: (tab) => this.#pressedOn(tab),
       command: (tab, by, name, text, person) => backend.boardCommand?.(tab, by, name, text, person) ?? refused(),
+      modelCard: (frame, text) => this.#openPageCard(frame, text),
       // A board in a window of its own has no chat beside it to quote into.
       ...(this.#boardWindowed ? {} : { quote: (tab: string, given: Quoted) => this.#quoteFromPage(tab, given) }),
     };
+  }
+
+  /** The card a page asked for at the seller's press: one at a time, and a press on the face it stands at puts it away, as cx's does. */
+  async #openPageCard(frame: HTMLElement, text: string): Promise<Chosen | undefined> {
+    const facts = readCardFacts(text);
+    if (facts === undefined) throw new BoardRefused("malformed");
+    if (this.#glance === undefined) throw new BoardRefused("unavailable");
+    const last = this.#pageCard;
+    const closing = last?.closedBy(frame, facts) === true;
+    last?.shut(false);
+    if (closing) return undefined;
+    if (this.#opened !== undefined) this.#shutCard(false);
+    const card = this.#pageCard = new PageCard(frame, facts, {
+      say: this.#say, language: () => this.language,
+      drawn: (chosen) => cardFor(chosen, { menu: this.#glance?.menu ?? [], models: this.#glance!.models, makers: this.#makers, levels: this.#thinkingDrawn()?.levels, off: this.#visit.off, same: this.#say("card.sameAsCx") }),
+      // In the board's own window it would take the board away for the Plugins page.
+      ...(this.#boardWindowed ? {} : { add: () => { card.shut(false); this.#column.setFull(false); if (this.#column.over) this.#column.set(false); location.hash = "#/plugins/discover/shelf/models"; } }),
+    });
+    return card.open();
   }
 
   /**
@@ -4479,7 +4453,7 @@ export class App {
     const who = me.name ?? me.email ?? say("account.signedIn");
     const help = this.backend.links.help;
     const listed = this.#spaces;
-    const spaces = switchable(listed === undefined ? undefined : { ...listed, organizations: listed.organizations.map((one) => ({ ...one, name: this.#renamed.get(one.id) ?? one.name })) });
+    const spaces = switchable(listed === undefined ? undefined : { ...listed, organizations: listed.organizations.map((one) => ({ ...one, name: this.#renamed.get(one.id) ?? one.name })) }, me);
     const inUse = spaces === undefined ? undefined : inUseName(spaces, say("space.own"));
     const admin = me.organization?.role === "admin";
     const rows = JSON.stringify([this.language, me.email, this.#inviting, help, who, spaces, admin]);
@@ -4626,18 +4600,25 @@ export class App {
     const at = this.#draftPlace();
     if (at === undefined) return;
     const words = this.#draft.value;
-    try { if (words.trim() === "") sessionStorage.removeItem(DRAFT_KEY); else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ at, words })); } catch { /* not kept */ }
+    try { if (words.trim() === "" && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, refused: [...this.#refused] })); } catch { /* not kept */ }
   }
 
-  /** Words a reload of this tab left in the box come back to it, where they were written in the same account and organisation. */
+  /**
+   * Words this tab kept come back to the box, ahead of any typed since the page opened, where they were written in the same account and
+   * organisation; a message refused as the sign-in ended comes back as one not sent does.
+   */
   #draftBack(): void {
     const at = this.#draftPlace();
-    if (at === undefined || this.#draft.value !== "") return;
-    let kept: unknown;
-    try { kept = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null"); } catch { return; }
-    if (typeof kept !== "object" || kept === null || (kept as { at?: unknown }).at !== at || typeof (kept as { words?: unknown }).words !== "string") return;
-    this.#drafted = undefined;
-    this.#draft.value = (kept as { words: string }).words;
+    if (at === undefined || this.#draftSought) return;
+    this.#draftSought = true;
+    let kept: { readonly at?: string; readonly words: string; readonly refused?: readonly string[] };
+    try { kept = JSON.parse(sessionStorage.getItem(DRAFT_KEY + at) ?? sessionStorage.getItem(DRAFT_KEY) ?? '{"words":""}'); } catch { return; }
+    // An entry of the version before stood alone, its owner in it: it is theirs once.
+    if (kept.at !== undefined && kept.at !== at) return;
+    if (kept.at === at) sessionStorage.removeItem(DRAFT_KEY);
+    if (kept.words !== "") this.#drafted = undefined;
+    this.#draft.value = [kept.words, this.#draft.value].filter((words) => words !== "").join("\n\n");
+    if (kept.refused !== undefined && kept.refused.length > 0) this.#visit.ports.giveBack(kept.refused);
   }
 
   #drawControl(): void {
@@ -4764,10 +4745,7 @@ export class App {
     // nothing opens. On and not answering, the rows are drawn as ever, and a press that does not get through is read again.
     const off = this.#visit.off;
     const view = glance === undefined ? NO_VIEW : { ...cardView(glance.menu ?? [], glance.models, this.#makers), ...(off ? { off: true as const } : {}), ...(this.#picks.waiting && !off ? { waits: true as const } : {}) };
-    this.#card.update(view, this.language);
     this.#aiNote.textContent = this.#say("composer.aiNote");
-    this.#ccModelName.textContent = this.#say("model.title");
-    this.#ccLevelName.textContent = this.#say("cc.level");
     const said = pickLine(this.#picks.failed, view, this.#say);
     // pi's own words beside the sentence, as given: a third party's message reaches the seller as written.
     const detail = said === undefined ? undefined : piWords(this.#picks.detail);
@@ -4778,11 +4756,8 @@ export class App {
     }
     this.#pickSaid.hidden = said === undefined;
     const thinking = this.#thinkingDrawn();
-    this.#thinkingCard.update({ thinking, way: view.current?.way === "account" ? "signedIn" : "paid", ...(off ? { off: true as const } : {}), ...(this.#levelsOut > 0 && !off ? { waits: true as const } : {}) }, this.language);
-    // A model with one level has no 思考强度 row: no control chooses nothing.
-    const selector = this.#thinkingCard.element;
-    if (selector.hidden) selector.remove(); else if (selector.parentElement !== this.#ccLevel) this.#ccLevel.append(selector);
-    keep(this.#ccLevel, "hidden", selector.hidden);
+    this.#cc.draw(view, { thinking, way: view.current?.way === "account" ? "signedIn" : "paid", ...(off ? { off: true as const } : {}), ...(this.#levelsOut > 0 && !off ? { waits: true as const } : {}) }, this.language);
+    this.#pageCard?.draw();
     const kept = this.#thinkingKept && !off && thinking !== undefined ? this.#say("thinking.kept", { level: thinking.level }) : undefined;
     this.#thinkingSaid.textContent = kept ?? "";
     this.#thinkingSaid.hidden = kept === undefined;
@@ -4791,7 +4766,7 @@ export class App {
   /** Opens the card on a level: the preview names one in its address so each state is one screenshot. */
   showCard(level: Level): void {
     if (this.#opened !== "cx") this.#openCard("cx");
-    this.#card.show(level);
+    this.#cc.models.show(level);
   }
 }
 

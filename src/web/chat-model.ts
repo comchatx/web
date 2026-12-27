@@ -12,6 +12,7 @@ import { BOARD_ROOT, BOARD_TAB, boardFilePath, PERSON } from "../shared/board.js
 import { markdownText } from "../shared/markdown.js";
 import { TOO_LONG_ENTRY } from "../shared/too-long.js";
 import { MODEL_GONE_ENTRY, readModelGone, type ModelRef } from "../shared/model-gone.js";
+import { RESTORED_ENTRY } from "../shared/restored.js";
 
 /** The page's words by key, or the session's own words as they came; `quiet` ones are drawn in the quiet colour, not their place's. */
 export type Words = { readonly key: StringKey; readonly values?: Readonly<Record<string, string | number>> } | { readonly text: string; readonly quiet?: true };
@@ -90,6 +91,7 @@ export type Answer = { readonly pieces: readonly Piece[]; readonly stop: readonl
  */
 export type Note =
   | { readonly kind: "gone"; readonly from: ModelRef; readonly to?: ModelRef }
+  | { readonly kind: "restored"; readonly at: string }
   | { readonly kind: "summary"; readonly title: StringKey; readonly markdown: string }
   | { readonly kind: "message"; readonly head: string; readonly markdown: string }
   | { readonly kind: "shell"; readonly command: readonly string[]; readonly body: Fold | undefined; readonly status: { readonly words: Words; readonly tone: "warning" | "error" } | undefined };
@@ -451,6 +453,7 @@ export function note(form: string, body: Readonly<Record<string, unknown>>): Not
   const words = (value: unknown): string => (typeof value === "string" ? value : "");
   if (form === "compaction") return { kind: "summary", title: "stream.compacted", markdown: words(body["summary"]) };
   if (form === "branch_summary") return { kind: "summary", title: "stream.branchSummary", markdown: words(body["summary"]) };
+  if (form === "custom_message" && body["customType"] === RESTORED_ENTRY) return { kind: "restored", at: words(body["at"]) };
   if (form === "custom_message" && body["display"] === true) {
     const markdown = words(body["content"]);
     return { kind: "message", head: markdownText(markdown).split("\n")[0]!, markdown };

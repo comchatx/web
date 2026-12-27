@@ -518,7 +518,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* An entry: a card, as main's note is: when, its title, cx's words, and what the seller can do with it. */
 .board-entry { padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
 .board-entry > * { margin: 0; }
-.board-entry > * + *:not([hidden]) { margin-top: var(--space-4); }
+.board-entry > :where(:not(:first-child)):not([hidden]) { margin-top: var(--space-4); }
 .board-entry > .board-meta + * { margin-top: var(--space-2); }
 .board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }
 /* 引用 stands in the card's corner, a mark in a row of marks, its row no taller for it. */
@@ -723,7 +723,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stream-dialogs > *, .stream > .dialog { margin: 0 0 var(--space-5); }
 .dialog { padding: var(--space-5); border: 1px solid var(--live-edge); border-radius: var(--radius); background: var(--raised); }
 .dialog > * { margin: 0; }
-.dialog > * + *:not([hidden]) { margin-top: var(--space-4); }
+.dialog > :where(:not(:first-child)):not([hidden]) { margin-top: var(--space-4); }
 .dialog-title { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .dialog-message { overflow-wrap: anywhere; white-space: pre-wrap; }
 .dialog-controls { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: 0; border: none; }
@@ -754,7 +754,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stream { --ask-width: 30rem; }
 .dialog.oc, .oc-done { width: 100%; max-width: var(--ask-width); margin-inline: 0 auto; border-radius: var(--radius-large); }
 .dialog.oc { padding: 0; overflow: hidden; border-color: var(--line); }
-.dialog.oc > * + *:not([hidden]) { margin-top: 0; }
+.dialog.oc > :where(:not(:first-child)):not([hidden]) { margin-top: 0; }
 .oc > .dialog-controls { gap: 0; }
 /* The card, waiting or left, at the foot or where pi asked it, stands as far under what is above it, so it does not jump as it folds. */
 .stream > :not(.stream-dialogs):not(.stream-tail) + .stream-dialogs:has(> .oc:first-child), .stream > .dialog.oc, .stream > .item.asked:has(> .oc-done) { margin-top: var(--space-7); }
@@ -772,7 +772,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .oc button.oc-going, .oc button.oc-going:hover { border-color: var(--live-edge); background: var(--live-wash); color: var(--ink); }
 .oc-rows { display: flex; flex-direction: column; }
 .oc-row { display: flex; align-items: flex-start; gap: var(--space-5); padding: var(--space-6); cursor: pointer; }
-.oc-rows > * + * { border-top: 1px solid var(--row-line); }
+.oc-rows > :where(:not(:first-child)) { border-top: 1px solid var(--row-line); }
 .oc-words { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .oc-words > b { font-weight: var(--weight-regular); }
 .oc-words > small { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -970,6 +970,8 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .step-line[hidden] { display: none; }
 .step-line .dot { align-self: center; border-color: var(--live); background: var(--live); animation: step-breathe 1.6s linear infinite; }
 .step-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A line that says no work says what the seller does next: it wraps, and is never cut. */
+.step-words:not(.f-working) { white-space: normal; }
 .step-time { flex: none; font-variant-numeric: tabular-nums; }
 .step-time:empty, .step-go:empty { display: none; }
 .step-go { flex: none; }
@@ -1123,6 +1125,13 @@ mark.t-removed { color: var(--ink); text-decoration: line-through; }
 .cc-card .cc-row.cc-pick .mp-card.mp-fly, .mp-card.mp-fly { top: auto; right: auto; width: 17rem; max-width: calc(100vw - 2 * var(--space-4)); max-height: calc(100vh - 2 * var(--space-4)); }
 /* Where the window has no room above cx's card, the model's or the level's card covers it, scrolling within it if it must. */
 .cc-card.low .mp-card { top: var(--space-2); bottom: auto; left: var(--space-2); right: var(--space-2); width: auto; max-height: calc(100% - 2 * var(--space-2)); overflow-y: auto; }
+/* The same card at a face on a board's page, over the board. A pointer's press draws no ring round it; its lines stand under its name. */
+.cc-card.at-page { z-index: 40; padding-bottom: calc(var(--space-6) - var(--space-3)); }
+.cc-card.at-page:not(.keyed):focus-visible { outline: none; }
+.at-page .cc-title > p { margin: 0; }
+.at-page .cc-line { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); font-weight: var(--weight-regular); }
+.cc-card.at-page > .cc-rows { margin-top: var(--space-5); }
+.cc-card.at-page > .cc-rows > .cc-row:not(:has(~ .cc-row:not([hidden]))) { padding-bottom: 0; min-height: 0; }
 @media (pointer: coarse), not (min-width: 30rem) {
   .cc-head button, .cc-card .cc-model .mp-trigger { min-height: 2.75rem; }
   .cc-row { min-height: 2.75rem; }
@@ -1459,7 +1468,7 @@ a.button:where(:not(.primary)):is(:hover, :focus-visible) { background: var(--ke
 .sign-in-steps > li::marker { color: var(--quiet); }
 .sign-in-steps > li > * { margin: 0; }
 .sign-in-steps > li > p { max-width: none; margin: 0; }
-.sign-in-steps > li > * + * { margin-top: var(--space-4); }
+.sign-in-steps > li > :where(:not(:first-child)) { margin-top: var(--space-4); }
 /* The page a sign-in that takes its address back stops on, a picture of a browser window: its address bar a wash over the card's ground, the address in the code face in a rounded box outlined as a line is, not as a control, selected in the theme's selected text, over a page that did not open in the quiet ink. It keeps to a line, since it shows only where the address starts. */
 .sign-in-stop { max-width: 28rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); overflow: hidden; }
 .sign-in-stop-bar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--wash); }
@@ -2417,7 +2426,7 @@ dialog.sw.person:not(.sheet) .sw-pane .sw-head { min-height: var(--key-height); 
 dialog.sw.person:not(.sheet) .sw-pane .sw-head :is(h3, h4) { line-height: var(--leading-small); }
 dialog.sw.person:not(.sheet) .sw-pane .sw-row { min-height: calc(var(--size-small) * var(--leading-small) + 2 * var(--space-5)); font-size: var(--size-small); }
 dialog.sw.person:not(.sheet) .sw-pane :is(.sw-head + .sw-rows, .sw-rule + .sw-rows, .sw-lots > .sw-rows) > :first-child { border-top: none; }
-dialog.sw.person:not(.sheet) .sw-pane .sw-rows > * + * { border-top-color: var(--row-line); }
+dialog.sw.person:not(.sheet) .sw-pane .sw-rows > :where(:not(:first-child)) { border-top-color: var(--row-line); }
 dialog.sw.person:not(.sheet) .sw-pane .sw-label { line-height: var(--leading-small); }
 dialog.sw.person:not(.sheet) .sw-pane .sw-row .sw-help { margin-top: var(--space-2); font-size: var(--size-small); line-height: var(--leading-small); }
 dialog.sw.person:not(.sheet) .sw-pane :is(.sw-value, .sw-said) { font-size: var(--size-small); }

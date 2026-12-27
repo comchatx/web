@@ -47,14 +47,17 @@ export const marker = (quote: Quote, zone: string = pageZone()): string => {
   return `<quote entry="${named(quote.entry)}" at="${named(quote.at)}"${zone === "" ? "" : ` zone="${named(zone)}"`}>${closed(quote.words)}</quote>`;
 };
 
+/** Where the box writes a file the seller adds: the top of their files. No name holds a slash, so what follows is the name whole. */
+const AT = "/tenant/";
 /**
- * One line naming a file. The name stands as it is, nothing in it escaped, so it is the path cx's tools open; the line's end closes it.
+ * One line naming a file by its full path, as pi names one given with `@`: cx opens it, and searches for none. Nothing in it is escaped;
+ * the line's end closes it.
  * A computer still on pi 1.9.1 drops a leading `@` from it and turns a full-width space (U+3000) into a plain one, so a name with either
  * needs a later image: there `@book.csv` can read `book.csv` instead when both are there.
  */
-export const fileLine = (name: string): string => `<file name="${name}"/>`;
-/** The line, and the `@name` or `@"name"` that messages sent before it hold. */
-const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
+export const fileLine = (name: string): string => `<file name="${AT}${name}"/>`;
+/** The line, with its path or the bare name it held before, and the `@name` or `@"name"` of messages sent before it. No name holds a slash, and a quote's closing tag does. */
+const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|([^\s/]+)))$/su;
 
 /**
  * A message as it is sent: one marker per quote, with the zone its card's time was shown in, then the person's words, then a line for
@@ -73,19 +76,19 @@ export function sentWith(quotes: readonly Quote[], words: string, files: readonl
  * last line of that shape is read as a file.
  */
 export function unquoted(message: string): { readonly quotes: readonly Quote[]; readonly files: readonly string[]; readonly text: string } {
+  // The files' lines go first: a quote's marker takes the blank line after it, and with it what holds them apart from a command.
+  const whole = message.trimEnd(), last = whole.split(/\n\s*\n/).at(-1)!, lines = last.trim().split("\n");
+  const files = lines.every((line) => FILE_LINE.test(line)) ? lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged?.replace(/^\/tenant\//, "") ?? quoted ?? bare!; }) : [];
   const quotes: Quote[] = [];
-  const rest = message.replace(MARKER, (_, attributes: string, words: string) => {
+  const rest = (files.length === 0 ? message : whole.slice(0, -last.length)).replace(MARKER, (_, attributes: string, words: string) => {
     const board = attribute(attributes, "board");
     const card = attribute(attributes, "card"), file = attribute(attributes, "file");
     const from: QuoteFrom | undefined = board === "" && file === "" ? undefined : { board, ...(card === "" ? {} : { card }), ...(file === "" ? {} : { file }), label: attribute(attributes, "from") || board || file };
     quotes.push({ entry: attribute(attributes, "entry"), at: attribute(attributes, "at"), words, ...(from === undefined ? {} : { from }) });
     return "";
   });
-  const blocks = rest.trimEnd().split(/\n\s*\n/);
-  const lines = blocks.at(-1)!.trim().split("\n");
-  const files = lines.every((line) => FILE_LINE.test(line)) ? lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged ?? quoted ?? bare!; }) : [];
   if (quotes.length === 0 && files.length === 0) return { quotes, files, text: message };
-  return { quotes, files, text: (files.length === 0 ? rest : blocks.slice(0, -1).join("\n\n")).trim() };
+  return { quotes, files, text: rest.trim() };
 }
 
 export const sameQuote = (a: Quote, b: Quote): boolean =>

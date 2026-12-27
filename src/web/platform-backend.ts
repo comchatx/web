@@ -1,18 +1,18 @@
-import { RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
+import { installWays, RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type Carried, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { BeingMade, type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { readBoxRates, type BoxRates } from "../shared/box-price.js";
 import { makerOf } from "../shared/model-makers.js";
 import { plainName } from "../shared/model-series.js";
-import { keyProvidersOf, platformPaysFor } from "../shared/provider-packages.js";
+import { keyProvidersOf } from "../shared/provider-packages.js";
 import type { StreamEvent } from "./stream-model.js";
 import { DOOR_KEY, DOOR_PATH, WORK_PARAM, type DoorReason, type DoorWork } from "../shared/door.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark } from "../shared/drawn-mark.js";
 import { catalogueWith, sourceWords, type Catalogue } from "./catalogue.js";
-import { readWaitingEntry, sendableSource } from "../shared/package-request.js";
+import { readWaitingEntry, sendableSource, type BundleBeside } from "../shared/package-request.js";
 import { BOARD_ROOT, BOARD_TAB, ORGANIZATION_BOARD, PERSON, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, readParts, readReaches, type BoardFileRow, type OpenedFile } from "../shared/board.js";
 import { base64 } from "./file-uploads.js";
 import type { DialogAnswer } from "../shared/dialog.js";
@@ -42,8 +42,6 @@ export type PlatformPorts = {
    * The mark a sign-out leaves across the session's renewal: `everywhere` where it ends every session of the account.
    */
   readonly leaving: { readonly set: (everywhere?: true) => void; readonly take: () => boolean | "everywhere" };
-  /** What the composer held when a 401 found the person signed out and the page went to its door; taken once, when the pages are loaded. */
-  readonly renewing: { readonly set: (carried: string) => void; readonly take: () => string | undefined };
   /**
    * The session token, asked of the identity SDK through the page's port before each request: it answers from its cache or fetches a new
    * one, and writes the session cookie the request then carries. None is a person signed out; a refusal is a token that could not be had.
@@ -166,11 +164,6 @@ function spoken(body: RequestInit["body"]): string | undefined {
   return record(inner) && (inner["type"] === "prompt" || inner["type"] === "steer") && typeof inner["message"] === "string" ? inner["message"] : undefined;
 }
 
-function readCarried(text: string): Carried {
-  const value = parse(text);
-  if (!record(value) || typeof value["draft"] !== "string") return { draft: "" };
-  return { draft: value["draft"], ...(typeof value["unsent"] === "string" ? { unsent: value["unsent"] } : {}) };
-}
 
 
 /** An answer whose body is not read: dropping it is a courtesy, and a body that errs while it is dropped says nothing about the open. */
@@ -739,6 +732,8 @@ function readList(body: Readonly<Record<string, unknown>> & { readonly packages:
 /** The reads that sum or date, asked in the seller's zone; a route's trip is the route's, whatever zone it was asked in. */
 const ZONED: ReadonlySet<string> = new Set(["/me", "/sources", "/account/money", "/account/spending", "/account/record", "/billing/subscription", "/billing/payments", "/billing/return", "/terms", "/invitations"]);
 const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** For a message, which goes without a zone where the browser will not say one. */
+const zoneOrNone = (zone: () => string): string | undefined => { try { return zone(); } catch { return undefined; } };
 
 const names = (value: unknown): value is string[] => Array.isArray(value) && value.every((name) => typeof name === "string");
 export class PlatformBackend implements Backend {
@@ -748,10 +743,8 @@ export class PlatformBackend implements Backend {
   readonly links = Object.freeze({ signIn: DOOR_PATH, help: HELP });
   #renewed: boolean | "everywhere" = false;
   readonly #now: () => number;
-  #carried: Carried | undefined;
   #leaving = false;
-  #unsent: string | undefined;
-  #draft: () => string = () => "";
+  #refused: (message: string) => void = () => undefined;
   /** The models the platform's key serves, as `/me` last named them; pi lists every model it could reach, and that list is not the platform's. */
   #served: readonly (Omit<Model, "name"> & { readonly name?: string })[] | undefined;
   /** Whether the last read of the models was pi's own list, the computer answering, or the platform's while it did not. */
@@ -765,9 +758,7 @@ export class PlatformBackend implements Backend {
   /** A write of the record, a pick or a level: a read asked after it is a read of its own, never one already out before it. */
   #moved(): void { this.#modelsReading = this.#recordReading = undefined; }
   constructor(readonly ports: PlatformPorts) {
-    const carried = ports.renewing.take();
     this.#now = ports.now ?? Date.now;
-    this.#carried = carried === undefined ? undefined : readCarried(carried);
   }
 
   /**
@@ -837,8 +828,7 @@ export class PlatformBackend implements Backend {
     // A message waiting on an open the platform refused so is carried as one whose own command was refused: neither reached the relay.
     const unsent = path === "/command" ? spoken(init.body) ?? carrying?.() : undefined;
     if (this.#leaving && unsent === undefined) return gone();
-    this.#unsent = unsent ?? this.#unsent;
-    this.ports.renewing.set(JSON.stringify({ draft: this.#draft(), ...(this.#unsent === undefined ? {} : { unsent: this.#unsent }) }));
+    if (unsent !== undefined) this.#refused(unsent);
     if (!this.#leaving) { this.#leaving = true; this.ports.go(this.links.signIn); }
     return gone();
   }
@@ -847,7 +837,8 @@ export class PlatformBackend implements Backend {
   }
   /** A pi command and pi's own answer to it. */
   async #ask(command: Readonly<Record<string, unknown>>, hold?: string): Promise<unknown> {
-    const answer = await this.#post({ command, ...(hold === undefined ? {} : { hold_id: hold }) });
+    // A message may be what starts a computer that never had a zone.
+    const answer = await this.#post({ command, ...(hold === undefined ? {} : { hold_id: hold }), ...(command["type"] === "prompt" ? { tz: zoneOrNone(this.ports.zone ?? browserZone) } : {}) });
     if (!answer.ok) {
       const body = await answerBody(answer);
       if (body["unopened"] === true) throw new Unopened(unopened(answer.status, body));
@@ -905,14 +896,15 @@ export class PlatformBackend implements Backend {
    * Admission refuses with 409 and its verdict, which the relay passes on as `{ kind: "refused", reason }`; anything else that is not an
    * open — the platform's own answer before the box, the routing step's, a 5xx, or no answer at all — failed past admission or short of it.
    */
-  async open(carrying?: () => string | undefined): Promise<Opened> {
+  async open(carrying?: () => string | undefined, computer?: { readonly on: boolean; readonly came: () => void }): Promise<Opened> {
     const zone = (this.ports.zone ?? browserZone)();
-    let box = await this.#post({ box: "open", tz: zone }, carrying).catch(() => undefined);
+    let box = computer?.on === true ? new Response("{}") : await this.#post({ box: "open", tz: zone }, carrying).catch(() => undefined);
     // The box's clock follows the seller's zone; one the platform cannot read opens the box in UTC, as a read that dates is asked again.
     if (box !== undefined && zone !== "UTC" && box.status === 400 && await refusedZone(box)) { await drop(box); box = await this.#post({ box: "open", tz: "UTC" }, carrying).catch(() => undefined); }
     if (box === undefined) return { kind: "failed", step: "box", status: undefined, reason: undefined };
     if (!box.ok) return unopened(box.status, await answerBody(box));
     await drop(box);
+    computer?.came();
     const open: Opened = { kind: "open" };
     const session = await this.#post({ session: "open" }, carrying).catch(() => undefined);
     if (session === undefined) return { kind: "failed", step: "session", status: undefined, reason: undefined };
@@ -1368,13 +1360,7 @@ export class PlatformBackend implements Backend {
     return this.#renewed;
   }
 
-  hold(draft: () => string): void { this.#draft = draft; }
-
-  carried(): Carried | undefined {
-    const carried = this.#carried;
-    this.#carried = undefined;
-    return carried;
-  }
+  hold(refused: (message: string) => void): void { this.#refused = refused; }
 
   /** The list, as long as the platform takes to answer it: the platform holds the one clock on it, and answers `box_slow` when it lapses. */
   async packages(): Promise<PackageList> {
@@ -1400,8 +1386,9 @@ export class PlatformBackend implements Backend {
   }
   installPackage(source: string, installed: boolean): Promise<Written> { return this.#click(installed ? "install" : "remove", source); }
   /** A bundle's press or its Remove, one request: its answer is every entry it wrote, one per source, in the order sent. */
-  async #bundleClick(key: "press" | "bundle_remove", bundle: string, sources: readonly string[]): Promise<readonly Written[]> {
-    const answer = await this.#post({ [key]: { bundle, sources } });
+  async #bundleClick(key: "press" | "bundle_remove", bundle: string, listed: readonly string[], beside?: BundleBeside): Promise<readonly Written[]> {
+    const sources = [...listed, ...(beside?.sources ?? [])];
+    const answer = await this.#post({ [key]: { bundle, sources: listed, ...(beside === undefined ? {} : { beside }) } });
     const body = await answer.json().catch(() => undefined) as unknown;
     const op = key === "press" ? "install" : "remove";
     const entries = answer.status === 202 && record(body) && Array.isArray(body["waiting"]) ? body["waiting"].map((value) => readWaitingEntry(value)) : undefined;
@@ -1411,7 +1398,12 @@ export class PlatformBackend implements Backend {
     if ((answer.status === 409 && (code === "waiting_full")) || (answer.status === 503 && code === "sources_unavailable") || (answer.status === 502 && code === "box_unreachable")) throw new Error(code);
     throw new Error(`click answered ${answer.status}`);
   }
-  pressBundle(bundle: string, sources: readonly string[]): Promise<readonly Written[]> { return this.#bundleClick("press", bundle, sources); }
+  /** A press may write the record on the platform, its model plugins: it takes its turn among the page's own writes, which put the record whole. */
+  pressBundle(bundle: string, sources: readonly string[], beside?: BundleBeside): Promise<readonly Written[]> {
+    const press = this.#writing.catch(() => undefined).then(() => { this.#moved(); return this.#bundleClick("press", bundle, sources, beside); }).finally(() => this.#moved());
+    this.#writing = press.then(() => undefined, () => undefined);
+    return press;
+  }
   removeBundle(bundle: string, sources: readonly string[]): Promise<readonly Written[]> { return this.#bundleClick("bundle_remove", bundle, sources); }
   /** `/me` read for its bundle fields alone: a record it cannot read is none, and a mark it does not state is not held. */
   async bundleState(): Promise<BundleState> {
@@ -1636,12 +1628,9 @@ export class PlatformBackend implements Backend {
       return;
     }
     const presence = await this.#held();
-    const providers = keyProvidersOf(id);
-    const held: WayOn[] = [
-      ...providers.filter((provider) => presence?.providers.some((one) => one.id === provider && one.own_key) === true).map((provider) => wayAt("key", provider)),
-      ...providers.filter((provider) => presence?.accounts.some((one) => one.id === provider && one.signedIn) === true).map((provider) => wayAt("account", provider)),
-    ];
-    const ways: readonly WayOn[] = held.length > 0 || !platformPaysFor(id) ? held : ["platform"];
+    const ways = installWays(id, {
+      key: new Set(presence?.providers.flatMap((one) => (one.own_key ? [one.id] : []))), account: new Set(presence?.accounts.flatMap((one) => (one.signedIn ? [one.id] : []))),
+    });
     await this.#change((held) => (held.plugins?.[id] !== undefined ? held
       : { ...held, plugins: { ...held.plugins, [id]: { on: true, ways } } }));
   }
@@ -1938,6 +1927,7 @@ export class PlatformBackend implements Backend {
     const answer = await this.#call(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const read = await answerBody(answer);
     const secret = word(read["client_secret"]);
+    if (read["error"] === "being_made") throw new BeingMade(String(read["session"]), Number(read["seats"]));
     if (!answer.ok || secret === undefined) throw new Error(word(read["error"]) ?? `${path} answered ${answer.status}`);
     return secret;
   }

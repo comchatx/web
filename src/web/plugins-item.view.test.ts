@@ -4,6 +4,7 @@ import { CATALOGUE } from "./canned-catalogue.js";
 import { withRecords, type Catalogue } from "./catalogue.js";
 import { route as parseRoute } from "./plugins-model.js";
 import { clickStub, listOf, sellsOf } from "./plugins-test-kit.js";
+import type { BundleBeside } from "../shared/package-request.js";
 
 // The page's DOM-construction port is replaced, not what it decides to draw.
 const { Element } = vi.hoisted(() => {
@@ -105,7 +106,7 @@ function page(world: { member?: boolean; series?: Record<string, unknown>; catal
       if (world.refuse !== undefined && world.refuse !== false) { calls.push("installPackage refused"); throw new Error(world.refuse === true ? "refused" : world.refuse); }
       return click("installPackage")(source, on);
     }),
-    pressBundle: async (bundle: string, sources: readonly string[]) => { calls.push(`pressBundle(${JSON.stringify(bundle)},${JSON.stringify(sources)})`); return box.pressBundle(bundle, sources); },
+    pressBundle: async (bundle: string, sources: readonly string[], ...beside: readonly BundleBeside[]) => { calls.push(`pressBundle(${[bundle, sources, ...beside].map((one) => JSON.stringify(one)).join()})`); return box.pressBundle(bundle, sources, ...beside); },
     removeBundle: async (bundle: string, sources: readonly string[]) => { calls.push(`removeBundle(${JSON.stringify(bundle)},${JSON.stringify(sources)})`); return box.removeBundle(bundle, sources); },
     bundleState: box.bundleState,
     setModel: record("setModel"), setPackage: click("setPackage"), setModelWays: record("setModelWays"), signIn: record("signIn"), signOut: record("signOut"),

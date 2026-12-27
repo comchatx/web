@@ -1,7 +1,7 @@
 import { isMember, Refused, Unopened, type Backend, type HeldMessage, type Me, type Opened, type Size } from "./backend.js";
 import { takesMessages, type Blocked, type Computer, type Link } from "./box-state.js";
 import { afterEnd, type Next } from "./reconnect.js";
-import { answering, answeredAsk, anothers, closed, CX_SAYS, cxSays, EMPTY, earlier, landedFirst, letGo, NEWEST, NOTICE_MS, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitingIn, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
+import { answering, answeredAsk, anothers, closed, CX_SAYS, cxSays, EMPTY, earlier, landedFirst, letGo, NEWEST, NOTICE_MS, ownAgain, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitingIn, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
 import { MAX_COMMAND_BYTES, MESSAGE_ID, QUEUE_STOP, QUEUE_TAKE_BACK, readWaiting } from "../shared/waiting.js";
 import { DIALOG_ANSWER, isOptionCard, type Dialog, type DialogAnswer } from "../shared/dialog.js";
 import { MODEL_GONE } from "../shared/model-gone.js";
@@ -30,7 +30,7 @@ export type VisitPorts = {
   /** The page's kept place across a reload: the word `placeWord` writes, per origin. */
   readonly place: { readonly read: () => string | null; readonly write: (word: string) => void };
   /** Something the page draws changed; `stream` when only what the stream holds did. */
-  readonly changed: (what: "stream" | "all") => void;
+  readonly changed: (what: "piece" | "stream" | "all") => void;
   /** The box was heard after the page last held it as not awake: what only a running box answers can be asked now. */
   readonly heard: () => void;
   /** An awake box announced another life than the one drawn: a new conversation, whose state is its own. */
@@ -41,6 +41,8 @@ export type VisitPorts = {
   readonly beforeSend?: () => Promise<void>;
   /** Messages that did not reach the session go back where they were written; `asked` when the person took one back themselves. */
   readonly giveBack: (messages: readonly string[], how?: "asked", why?: string) => void;
+  /** The ids of this tab's messages that wait, kept across a reload: the words are the computer's line's alone. */
+  readonly sentHere?: { readonly read: () => readonly string[]; readonly write: (ids: readonly string[]) => void };
 };
 
 /** How often a page asks again while it waits on the platform: unreachable, or the person's computer still being set up. */
@@ -195,7 +197,6 @@ export class Visit {
   #broken = false;
   #failures = 0;
   #kept: string | undefined;
-  #resend: string | undefined;
   readonly #queue: Waiting[] = [];
   /**
    * The computer went off with these messages of this page's pi held: the store's record is read to its end, and what it lacks given
@@ -362,10 +363,13 @@ export class Visit {
     // settles it, whatever became of the request.
     const asked = (this.#opening !== undefined || this.#holding.size > 0) && this.link !== "opened";
     const own = asked ? this.#start : undefined;
-    // An answer asked before the press is older than it, and so is an off from before the platform saw the open: it is what the
-    // computer was, and moves nothing the press began.
-    const after = press === undefined || (at > press.at && !(machine === "off" && own?.seen === false));
-    if (after) this.#press = undefined;
+    // An answer asked before the press is older than it. The platform tries a start again and again, and the account says off before the
+    // first try and between two: that is no answer to the start, which stays drawn starting until its own answer, or its bound, ends it.
+    // Switched off elsewhere during a message's start and read only as off, it is drawn starting up to that bound; nothing is lost.
+    const between = own !== undefined && machine === "off" && (!own.seen || this.#opening === undefined);
+    const after = !between && (press === undefined || at > press.at);
+    if (between && press === undefined) this.#pressed();
+    else if (after) this.#press = undefined;
     if (own !== undefined && after) {
       if (machine === "starting") own.seen = true;
       else if (machine === "on") own.on();
@@ -459,9 +463,6 @@ export class Visit {
     if ((this.#heldIds.size > 0 || working(this.stream)) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());
     // A start is followed by the account's word, and one past its bound until that word is on or off.
     if ((this.#start !== undefined || (this.blocked === unheard && signedIn?.machine !== "off")) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain(false));
-    const resend = this.#resend;
-    this.#resend = undefined;
-    if (resend !== undefined) { if (ready) void this.send(resend); else this.ports.giveBack([resend]); }
     // A first look listens, for what the store holds; after it, a computer the account says is on is listened to, and one off or closing
     // is not: it has nothing to say until it is opened. An open under way makes its own stream once it answers. After routing's 409 the
     // stream waits out its wait (`connection` idle with the connect timer set), though the account says on.
@@ -513,8 +514,6 @@ export class Visit {
     void this.ports.backend.takeBack(id).catch(() => { this.#cleared.delete(id); });
   }
 
-  /** A message the platform refused while the session was being renewed: sent once more when the page is back and knows its account. */
-  resend(message: string): void { this.#resend = message; }
 
   /**
    * A new connection from the cursor: the view's life and its place in it; with no place yet, the newest part of the kept life, or of the
@@ -602,6 +601,7 @@ export class Visit {
     const key = `sent-${this.stream.sent}`;
     const id = holdId();
     this.stream = sent(this.stream, message, this.ports.now(), id);
+    this.ports.sentHere?.write([...this.ports.sentHere.read(), id]);
     const one: Waiting = { key, message, id };
     this.#queue.push(one);
     // While the platform opens the box for a message, one sent after it goes to the platform too, which keeps it behind the first. One
@@ -699,13 +699,14 @@ export class Visit {
     const held = answer === undefined ? undefined : heldOf(answer.body);
     // Answered by pi, or not kept, it is no longer the platform's to give back.
     if (held === undefined) this.#heldIds.delete(next.key);
-    // pi's answer to a message the platform was asked to keep says the box is open. The platform's own, that it keeps it, does not: the page
-    // goes on with the same start as a press does, and a start that fails gives the message back.
+    // pi's answer to a message the platform was asked to keep says the box is open, and so does the platform's word that it opened it.
+    // That it only keeps the message does not: the page goes on with the same start as a press does, and one that fails gives it back.
+    const opened = held === undefined || (record(answer?.body) && answer.body["opened"] === true);
     const starting = answer !== undefined && this.#posting.has(next.key) && under !== undefined && this.#start === under;
-    if (starting && held === undefined) this.#openedForMessage();
+    if (starting && opened) this.#openedForMessage();
     if (held !== undefined) {
       this.#keptForBox(next, held);
-      if (starting) void this.#wake().then((up) => up ? undefined : this.#backToBox([...this.#heldIds.keys()].filter((key) => !this.#posting.has(key))));
+      if (starting && !opened) void this.#wake().then((up) => up ? undefined : this.#backToBox([...this.#heldIds.keys()].filter((key) => !this.#posting.has(key))));
       return;
     }
     // No answer to a message sent to a box that was not there is the platform out of reach, as an open of the page's own with none.
@@ -773,6 +774,7 @@ export class Visit {
   /**
    * What a read asked after a take-back's ask says of it, whatever that ask was answered: still listed, it is the platform's, asked out
    * again once answered; gone and in the chat, by its id, the box took it; gone and not in the chat, its words go into the box.
+   * Answered as taken, and read as gone before pi's record of it is heard, its words come back though they were sent.
    * Two windows that ask at once can each put the words in their own box; a page reloaded between the row's leaving and the answer loses them.
    */
   #settleWithdrawn(read: number, listed: ReadonlySet<string>): void {
@@ -1210,34 +1212,36 @@ export class Visit {
     const start = this.#beginStart();
     for (let attempt = 0; ; attempt++) {
       const on = new Promise<"on">((done) => { start.on = () => done("on"); });
-      const opened = await Promise.race([this.ports.backend.open(() => this.#queue[0]?.message).catch(() => failedOpen), start.ended, on]);
+      const opened = await Promise.race([this.ports.backend.open(() => this.#queue[0]?.message, { on: this.link === "opened", came: () => { if (this.#start === start && !this.#usable) this.link = "opened"; } }).catch(() => failedOpen), start.ended, on]);
       // Past the start's end, what this attempt answers is no longer the page's.
       if (typeof opened === "boolean" || this.#start !== start) return start.ended;
       // On with the request still unanswered: asked again, which a computer on answers at once.
       if (opened === "on") continue;
+      // No answer, a status with no word, or the platform's word that it lost the box's reply: the open may still be on its way. It is
+      // asked again, and the ask joins it, but not while the account says it is under way or cannot be read. A 401 is lost too: the
+      // platform checks a request as it arrives, so one held for minutes and answered so is a second arrival of it, its token out of
+      // date by then. Whether the person is signed out is the account's to say, read at once with a new token.
+      const lost = opened.kind === "failed" && (opened.status === 401 || opened.reason === "box_unreachable" || (opened.reason === undefined && (opened.status !== undefined || !this.#heardRunning)));
       // A session still opening is a box that answered: pi is up when its life is heard, as after any open.
-      if (opened.kind === "open" || opened.kind === "opening") {
+      // So is one whose session answered anything else: the account, read as the page listens, says what became of the computer.
+      if (opened.kind === "open" || opened.kind === "opening" || (this.link === "opened" && !lost && opened.reason !== undefined)) {
         this.#found++;
         // A box heard while the open was on its way is the one it opened.
         if (!this.#usable) {
           // The box speaks on a connection made after it opened.
           this.link = "opened";
           this.connect();
-          await this.#lifeHeard();
+          // Switched off again first, it is over: a press after it is a new ask.
+          if (!await Promise.race([this.#lifeHeard().then(() => true), start.ended])) return false;
         } else this.#endStart(true);
         // A box last heard on, opened again and heard, is heard as one that came up: it may be another start of it.
         if (was === "awake" && this.#usable) this.ports.heard();
         return true;
       }
-      // No answer, a status with no word, or the platform's word that it lost the box's reply: the open may still be on its way. It is
-      // asked again, and the ask joins it, but not while the account says it is under way or cannot be read. A 401 is lost too: the
-      // platform checks a request as it arrives, so one held for minutes and answered so is a second arrival of it, its token out of
-      // date by then. Whether the person is signed out is the account's to say, read at once with a new token.
-      const lost = opened.kind === "failed" && (opened.status === 401 || opened.reason === "box_unreachable" || (opened.reason === undefined && (opened.status !== undefined || !this.#heardRunning)));
       // A running turn's stream says the box is up: while one is heard, what the open answers is the card's alone.
       if (lost || BETWEEN_STATES.includes(opened.reason ?? "")) {
         if (lost) this.#lookAgain(false); else start.seen = false;
-        if (!this.#heardRunning) this.#starting();
+        if (!this.#heardRunning && this.link !== "opened") this.#starting();
         do {
           const woke = await Promise.race([this.#pause(OPEN_RETRIES[Math.min(attempt, OPEN_RETRIES.length - 1)]!), start.ended, on]);
           if (this.#start !== start) return start.ended;
@@ -1297,7 +1301,7 @@ export class Visit {
     const unanswered = opened.kind === "failed" && opened.status === undefined;
     if (unanswered) { if (this.link !== "awake") this.link = was; this.unreachable = true; } else { this.blocked = opened; this.link = "asleep"; }
     // The account is read once more where the platform's answer is not the computer's own: an open it failed may have left the computer
-    // on, drawn on as the read names it, and a box whose volume is gone is set up again at the next press. A box the page did not hear
+    // on, drawn on as the read names it, and a box taken back is set up again at the next press. A box the page did not hear
     // come up within the bound is the page's own failure, and stands.
     if (unanswered || (opened.kind === "failed" && opened !== unheard) || (opened.kind === "refused" && (opened.reason === "balance" || opened.reason === "not_provisioned"))) this.#lookAgain(false);
     this.ports.changed("all");
@@ -1363,6 +1367,12 @@ export class Visit {
     if (event.event === "life" && this.#offRead !== undefined) this.#offLife = true;
     if (event.event === "queue" && this.#offLife) this.#offGone(new Set((readWaiting(data["waiting"]) ?? []).map((row) => row.id)));
     this.stream = reduce(this.stream, event);
+    // The line names what waits: of the ids this tab kept, those are its messages again, and any other was read, given back or taken back.
+    // Only a send adds one: a message the platform keeps is drawn in every tab, whoever sent it.
+    if (event.event === "queue" && this.ports.sentHere !== undefined) {
+      this.stream = ownAgain(this.stream, this.ports.sentHere.read());
+      this.ports.sentHere.write(this.ports.sentHere.read().filter((id) => this.stream.items.some((item) => item.kind === "user" && item.pending && item.id === id)));
+    }
     // A wait on the earlier part of a life ends with that life: a new one has its own, or none.
     if (this.stream.epoch !== lived) this.loadingEarlier = this.earlierFailed = false;
     if (working(this.stream) && !this.#timers.has("look")) this.#after("look", WAIT_MS, () => this.#lookAgain());
@@ -1386,7 +1396,7 @@ export class Visit {
     if (event.event === "end") { this.#ended(typeof data["reason"] === "string" ? data["reason"] : "", typeof data["status"] === "number" ? data["status"] : undefined); return; }
     if ((was !== "awake" || (this.#reheard && event.event === "life")) && this.link === "awake") { this.#reheard = false; this.ports.heard(); }
     else if (event.event === "life" && was === "awake" && lived !== undefined && this.stream.epoch !== lived) this.ports.life?.();
-    this.ports.changed(["entry", "entries", "delta"].includes(event.event) ? "stream" : "all");
+    this.ports.changed(event.event === "delta" ? "piece" : event.event === "entry" || event.event === "entries" ? "stream" : "all");
   }
 
   /**

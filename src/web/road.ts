@@ -206,7 +206,7 @@ class Road {
     void terms.then((read) => { this.#termsRead = read; if (read !== undefined && (this.#step === "fork" || this.#step === "plans" || this.#step === "created")) this.draw(this.#step); });
     this.#asked = spaces;
     void spaces.then((held) => {
-      this.#spaces = switchable(held);
+      this.#spaces = switchable(held, me);
       this.#answered = held !== undefined;
       const head = this.root.querySelector(".road-head");
       if (this.#step === "fork" && head !== null && this.#spaces !== undefined) fill(head, this.#switch());

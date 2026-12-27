@@ -1,5 +1,5 @@
 import { cardProviders, PROVIDERS } from "./model-makers.js";
-import { PLUGIN_PROVIDERS } from "./provider-packages.js";
+import { keyProvidersOf, platformPaysFor, PLUGIN_PROVIDERS } from "./provider-packages.js";
 
 /** How many vendor places the model card has, and how many of one vendor's models it lists. */
 export const CARD_PLACES = 5;
@@ -102,6 +102,11 @@ const readPlugin = (value: unknown): PluginChoice | undefined => {
   return Object.freeze({ on: value["on"], ways: Object.freeze([...ways as StoredWay[]]) });
 };
 
+/** The ways a plugin's install turns on: each key and sign-in held at its providers, the balance off; or, holding none, the balance where it reaches the card. */
+export const installWays = (card: string, held: { readonly key: ReadonlySet<string>; readonly account: ReadonlySet<string> }): readonly WayOn[] => {
+  const own = (["key", "account"] as const).flatMap((way) => keyProvidersOf(card).filter((provider) => held[way].has(provider)).map((provider) => wayAt(way, provider)));
+  return own.length > 0 || !platformPaysFor(card) ? own : ["platform"];
+};
 /**
  * The ways on at a card, door by door. A record written before a way named its door holds a bare `"key"` or `"account"`, read here as every
  * door of that kind on the card being on; the record itself is never rewritten, and the page's next write for the card names its doors.

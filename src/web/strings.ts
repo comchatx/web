@@ -283,6 +283,8 @@ export const STRINGS = Object.freeze({
   "stream.failed": { en: "Failed", zh: "失败" },
   "stream.compacted": { en: "cx summarised the earlier conversation", zh: "cx 已把较早的对话整理成摘要" },
   "stream.branchSummary": { en: "cx summarised an earlier attempt", zh: "cx 已把之前的尝试整理成摘要" },
+  "stream.restored": { en: "cx's computer failed and has been restored to how it was at {time}. The conversation after that, and changes to files and plugins, are lost.", zh: "cx 的电脑出现故障，已恢复到 {time} 的状态。此后的对话，以及文件和插件的改动都已丢失。" },
+  "stream.replaced": { en: "cx's computer failed and has been replaced with a new one. Files, installed plugins and earlier conversations are lost.", zh: "cx 的电脑出现故障，已换成一台新电脑。文件、已安装的插件和之前的对话都已丢失。" },
   "stream.skill": { en: "{name} skill", zh: "{name} 技能" },
 
   // The line beside cx's desk while cx works: what it is doing now. A step under way is its card's name (`step.*`) said as under way.
@@ -569,6 +571,7 @@ export const STRINGS = Object.freeze({
   "model.spoken": { en: "Model: {model}. Choose a model", zh: "模型：{model}。选择模型" },
 
   "card.default": { en: "Default", zh: "默认" },
+  "card.sameAsCx": { en: "Same as cx", zh: "跟随 cx" },
   // The thinking level beside the model: the level is pi's own name, in English in both languages, as pi lists it.
   "thinking.spoken": { en: "Thinking: {level}. Choose a thinking level", zh: "思考强度：{level}。选择思考强度" },
   "thinking.choose": { en: "Choose a thinking level", zh: "选择思考强度" },

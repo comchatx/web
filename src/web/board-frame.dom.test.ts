@@ -455,6 +455,19 @@ describe("what a page asks of the board", () => {
     for (const [at, data] of [{ verb: "rows", after: "../b.md" }, { verb: "rows", after: "3:../b.md" }, { verb: "rows", after: "a.md" }, { verb: "rows", tab: "待办" }].entries()) expect((await ask(10 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
   });
 
+  it("answers a page's model card with what was chosen, as a press; put away unchanged it is an answer and no press", async () => {
+    const { asks: answered, ask } = await asking();
+    expect((await ask(1, { verb: "modelCard", text: "{}" }))?.[0]).toEqual({ cx: "answer", id: 1, ok: false, reason: "unavailable" });
+    const modelCard = vi.fn(async (_frame: HTMLElement, _facts: string): Promise<unknown> => ({ model: "anthropic/one" }));
+    Object.assign(answered, { modelCard });
+    expect((await ask(2, { verb: "modelCard", text: '{"name":"A"}' }))?.[0]).toEqual({ cx: "answer", id: 2, ok: true, value: { model: "anthropic/one" }, pressed: true });
+    expect(modelCard).toHaveBeenCalledWith(shownFrame(), '{"name":"A"}');
+    modelCard.mockResolvedValueOnce({});
+    expect((await ask(3, { verb: "modelCard", text: "{}" }))?.[0]).toEqual({ cx: "answer", id: 3, ok: true, value: {}, pressed: true });
+    modelCard.mockResolvedValueOnce(undefined);
+    expect((await ask(4, { verb: "modelCard", text: "{}" }))?.[0]).toEqual({ cx: "answer", id: 4, ok: true });
+  });
+
   it("tells a page drawn for one file of its tab which file, with the page and again with each context", async () => {
     const opened = { path: "board/acct-1/待办/a.md", name: "a.md", size: 3, modified: 4, text: "# A", tab: "待办", file: "a.md" };
     const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: async () => ({ html: "<p>inbox</p>", by: { kind: "ours", name: "cx-board-tasks", package: "@comchatx/cx-board-tasks" }, opened }), say, asks: asks() });
@@ -523,11 +536,11 @@ describe("what a page asks of the board", () => {
     }
   });
 
-  it("gives no reach to a page cx wrote or to a viewer, whatever a read named", async () => {
+  it("gives a page cx wrote the reach its read named, and a viewer none", async () => {
     const cx = await asking("Notes", { by: { kind: "cx" }, reaches: ["帮手"] });
-    expect(posted(cx.one).map(([sent]) => sent as { cx: string; context?: { reaches?: unknown } }).find((sent) => sent.cx === "page")?.context?.reaches).toEqual([]);
-    expect((await cx.ask(1, { verb: "list", tab: "帮手" }))?.[0]).toEqual({ cx: "answer", id: 1, ok: false, reason: "no_reach" });
-    expect((await cx.ask(2, { verb: "read", tab: "帮手", file: "a.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: false, reason: "no_press" });
+    expect(posted(cx.one).map(([sent]) => sent as { cx: string; context?: { reaches?: unknown } }).find((sent) => sent.cx === "page")?.context?.reaches).toEqual(["帮手"]);
+    expect((await cx.ask(1, { verb: "list", tab: "帮手" }))?.[0]).toMatchObject({ cx: "answer", id: 1, ok: true });
+    expect((await cx.ask(2, { verb: "read", tab: "收件箱", file: "a.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: false, reason: "no_press" });
     cx.frame.element.remove();
     const viewer = await asking("~md", { by: { kind: "ours", name: "cx-viewer", package: "@comchatx/cx-viewer" }, reaches: ["帮手"], opened: { path: "board/acct-1/a.md", name: "a.md", size: 1, modified: 1, text: "a" } });
     for (const [at, data] of [{ verb: "list", tab: "帮手" }, { verb: "read", tab: "帮手", file: "a.md", pressed: true }, { verb: "write", tab: "帮手", file: "a.md", text: "x" }].entries()) {
@@ -617,7 +630,7 @@ describe("what a page asks of the board", () => {
     expect(answered.command).toHaveBeenCalledTimes(1);
   });
 
-  it("asks a command for the maker of the page it has loaded: cx's is refused, a new maker listed loads the page again, and the page loaded says who it is", async () => {
+  it("asks a command for the maker of the page it has loaded: cx's as cx, a new maker listed loads the page again, and the page loaded says who it is", async () => {
     const answered = asks();
     let by: PageMaker = { kind: "cx" };
     const read = vi.fn(async () => ({ html: `<p>${by.kind}</p>`, by }));
@@ -627,12 +640,14 @@ describe("what a page asks of the board", () => {
     await settle();
     const ask = async (one: HTMLIFrameElement | null, id: number) => { from(one, { cx: "ready" }); from(one, { cx: "ask", id, verb: "command", name: "cron", text: "run" }); await settle(); return posted(one).find(([sent]) => (sent as { id?: number }).id === id)?.[0]; };
     const first = shownFrame();
-    expect(await ask(first, 1)).toEqual({ cx: "answer", id: 1, ok: false, reason: "not_registered" });
+    expect(await ask(first, 1)).toEqual({ cx: "answer", id: 1, ok: true, value: "handled" });
+    expect(answered.command).toHaveBeenLastCalledWith("Restock", "cx", "cron", "run");
     // The tab is a package's now; the box still answers the read with the page it had, so that page asks as what it is.
     frame.keep(new Map([["Restock", { kind: "third", name: "example-restock" } as PageMaker]]));
     await settle();
     expect([read.mock.calls.length, shownFrame() === first]).toEqual([2, false]);
-    expect(await ask(shownFrame(), 2)).toEqual({ cx: "answer", id: 2, ok: false, reason: "not_registered" });
+    expect(await ask(shownFrame(), 2)).toEqual({ cx: "answer", id: 2, ok: true, value: "handled" });
+    expect(answered.command).toHaveBeenLastCalledWith("Restock", "cx", "cron", "run");
     by = { kind: "third", name: "example-restock" };
     frame.reload();
     await settle();
@@ -642,7 +657,7 @@ describe("what a page asks of the board", () => {
     frame.keep(new Map([["Restock", by]]));
     await settle();
     expect(await ask(shownFrame(), 4)).toEqual({ cx: "answer", id: 4, ok: true, value: "handled" });
-    expect(answered.command.mock.calls.map((call) => call[1])).toEqual(["example-restock", "@comchatx/cx-schedule"]);
+    expect(answered.command.mock.calls.map((call) => call[1])).toEqual(["cx", "cx", "example-restock", "@comchatx/cx-schedule"]);
     // The same maker listed again loads nothing.
     frame.keep(new Map([["Restock", by]]));
     await settle();
@@ -990,6 +1005,48 @@ describe("a page drawn, read again", () => {
     frame.renew(["a"]);
     await settle();
     expect([note(), frame.failed]).toEqual([say("frame.failed"), ["a"]]);
+  });
+});
+
+describe("a tab's page rewritten while it stands open", () => {
+  /** A page drawn and one out of sight, their reads answered by hand in the order asked. */
+  const open = async () => {
+    const asked: { readonly tab: string; readonly answer: (html: string) => void }[] = [];
+    const read = (tab: string): Promise<BoardPageRead> => new Promise((done) => asked.push({ tab, answer: (html) => done({ html, by: { kind: "cx" } }) }));
+    const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read, say });
+    document.body.append(frame.element);
+    frame.keep(new Map([["a", { kind: "cx" } as const], ["b", { kind: "cx" } as const]]));
+    frame.show("a", undefined);
+    const drawn = (tab: string): HTMLIFrameElement => document.querySelector<HTMLIFrameElement>(`#board-frame iframe[title='${tab}']`)!;
+    const words = (tab: string): unknown => { from(drawn(tab), { cx: "ready" }); return (posted(drawn(tab)).map(([sent]) => sent as { cx: string; html?: string }).findLast((sent) => sent.cx === "page"))?.html; };
+    for (const one of asked.splice(0)) one.answer("old");
+    await settle();
+    for (const tab of ["a", "b"]) { words(tab); from(drawn(tab), { cx: "shown" }); }
+    return { frame, asked, drawn, words };
+  };
+  const change = (tab: string, file: string, modified: number | null = 1) => ({ tab, file, modified });
+
+  it("draws the new page once at a change of the tab's own page file, shown or out of sight, the file gone too, and at no other change", async () => {
+    const { frame, asked, words } = await open();
+    frame.files([change("a", "data.json"), change("a", "deep/page.html"), change("z", "page.html")]);
+    frame.files();
+    expect(asked).toEqual([]);
+    frame.files([change("a", "page.html"), change("a", "data.json"), change("b", "page.html", null)]);
+    expect(asked.map((one) => one.tab)).toEqual(["a", "b"]);
+    for (const one of asked) one.answer("new");
+    await settle();
+    expect([words("a"), words("b"), asked.length]).toEqual(["new", "new", 2]);
+    frame.element.remove();
+  });
+
+  it("ends on the last of two changes, whichever read answers first", async () => {
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const { frame, asked, words } = await open();
+      for (const _ of order) frame.files([change("a", "page.html")]);
+      for (const at of order) { asked[at]!.answer(at === 0 ? "first" : "last"); await settle(); }
+      expect([order, words("a")]).toEqual([order, "last"]);
+      frame.element.remove();
+    }
   });
 });
 

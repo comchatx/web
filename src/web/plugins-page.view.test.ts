@@ -6,6 +6,7 @@ import { CATALOGUE } from "./canned-catalogue.js";
 import { catalogueWith, withRecords, type Catalogue } from "./catalogue.js";
 import { REREAD_MS } from "./plugins-clicks.js";
 import { clickStub, listOf, sellsOf } from "./plugins-test-kit.js";
+import type { BundleBeside } from "../shared/package-request.js";
 
 // The page's DOM-construction port is replaced, not what it decides to draw.
 const { Element } = vi.hoisted(() => {
@@ -111,7 +112,7 @@ function page(world: { member?: boolean; series?: Record<string, unknown>; catal
   box.world.hold = world.hold === true;
   const installPackage = vi.fn(async (source: string, on: boolean) => { await world.wait; if (typeof world.refuse === "string") throw new Error(world.refuse); return box.installPackage(source, on); });
   const setPackage = vi.fn(box.setPackage);
-  const pressBundle = vi.fn(async (bundle: string, sources: readonly string[]) => { await world.wait; if (typeof world.refuse === "string") throw new Error(world.refuse); return box.pressBundle(bundle, sources); });
+  const pressBundle = vi.fn(async (bundle: string, sources: readonly string[], ...beside: readonly BundleBeside[]) => { await world.wait; if (typeof world.refuse === "string") throw new Error(world.refuse); return box.pressBundle(bundle, sources, ...beside); });
   const ask = vi.fn();
   const send = vi.fn();
   const changed = vi.fn(async () => {});

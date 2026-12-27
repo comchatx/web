@@ -1,4 +1,4 @@
-import type { Backend, Me, SeatBounds } from "./backend.js";
+import { BeingMade, type Backend, type Me, type SeatBounds } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
 import { NAME_MOST } from "./org-page.js";
 import { cardForm } from "./pay-step.js";
@@ -200,8 +200,15 @@ export class CreateOrg {
       payBox.replaceChildren();
       agreeBox.replaceChildren();
       press.replaceChildren();
-      secret.catch(() => {
+      secret.catch((error: unknown) => {
         if (mine !== asked) return;
+        // Seats bought before are still becoming an organisation: nothing is left to choose or to pay, and that purchase is waited for.
+        if (error instanceof BeingMade) {
+          const turning = h("div", { class: "road-spin", "aria-hidden": "true" }, h("span", { class: "cl-spinner" }));
+          this.#step([turning], back);
+          void this.#wait(error.session, error.seats, turning);
+          return;
+        }
         shownFor = undefined;
         // The organisation was not made and nothing was paid: main's sentence, and the press asks again with everything kept.
         payBox.replaceChildren(h("p", { class: "road-bad is-alone", role: "alert" }, say("pl.toastNotDone")));

@@ -19,7 +19,7 @@ function live(ways: readonly string[], served: boolean | readonly object[] = tru
     if (route === "/card-choices") return Response.json({ choices, pending: null });
     return Response.json({ error: "box_unavailable" }, { status: 409 });
   });
-  const backend = new PlatformBackend({ fetch: fetch as typeof globalThis.fetch, eventSource: () => { throw new Error("no stream"); }, clientId: "web-tab", go: vi.fn(), leaving: { set: vi.fn(), take: () => false }, renewing: { set: vi.fn(), take: () => undefined }, now: () => 0, zone: () => "UTC" });
+  const backend = new PlatformBackend({ fetch: fetch as typeof globalThis.fetch, eventSource: () => { throw new Error("no stream"); }, clientId: "web-tab", go: vi.fn(), leaving: { set: vi.fn(), take: () => false }, now: () => 0, zone: () => "UTC" });
   const view = new PluginsPage({ say: (key, values) => text("en", key as StringKey, values), language: () => "en", backend, me: () => signedIn, ask: vi.fn(), announce: vi.fn(), changed: vi.fn(async () => {}) });
   document.body.append(view.element);
   return { view, backend };

@@ -64,7 +64,7 @@ if (typeof document !== "undefined") {
     const now = new Date();
     localStorage.setItem("cx.feature-card.day", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
     // Each test begins with no words an earlier test's page left in its message box for a reload.
-    sessionStorage.removeItem("cmx-draft");
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith("cmx-draft")) sessionStorage.removeItem(key);
     if (started) return;
     started = true;
     timeouts.length = 0; intervals.length = 0; frames.length = 0; listeners.length = 0; observers.length = 0;

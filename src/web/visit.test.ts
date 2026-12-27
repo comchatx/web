@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { NotRunning, Refused, Unopened, type EarlierPart, type HeldMessage, type Me, type Opened } from "./backend.js";
+import { NotRunning, type Backend, Refused, Unopened, type EarlierPart, type HeldMessage, type Me, type Opened } from "./backend.js";
 import { NOTICE_MS, placeWord, working, type StreamEvent } from "./stream-model.js";
 import { kindOf, turnOf } from "./cx-scene.js";
 import { PlatformBackend } from "./platform-backend.js";
@@ -46,7 +46,7 @@ function world(options: { readonly me?: Me; readonly kept?: string; readonly ope
   /** Whether cx's actions were offered at each draw the page was asked for. */
   const drawn: boolean[] = [];
   /** What each draw the page asked for covered. */
-  const whats: ("stream" | "all")[] = [];
+  const whats: ("piece" | "stream" | "all")[] = [];
   /** At each draw: the messages the page was told still wait. */
   const waiting: (readonly string[])[] = [];
   /** At each draw: whether the page would draw the computer switching on, and whether an open was refused or a message given back by then. */
@@ -507,16 +507,6 @@ describe("the box opens for a message, or for cx, and for nothing that only read
     await last;
     expect(page.asked.filter((one) => one === "platform open")).toHaveLength(1);
     expect([page.asked.includes("open"), page.given, page.waiting.at(-1)]).toEqual([false, [], ["one", "two", "three"]]);
-  });
-
-  it("carries a message the platform refused while the session was renewed back to the platform once the page knows its account", async () => {
-    const page = world();
-    page.visit.resend("carried");
-    await page.visit.look();
-    await page.settle();
-    // The page connects from its place first; the message then goes, and the platform opens the box for it.
-    expect(page.asked.slice(0, 4)).toEqual(["me", `stream ${EPOCH}:newest`, "prompt carried steer", "platform open"]);
-    expect([page.given, page.visit.stream.items.at(-1)]).toEqual([[], expect.objectContaining({ kind: "user", text: "carried", pending: true })]);
   });
 
   it("takes the platform's word for a message it kept though the box spoke while it opened, and lets messages after it go straight to that box", async () => {
@@ -1538,7 +1528,7 @@ describe("what cx's cards ask of the computer", () => {
   /** The platform's own reader over canned answers: the open a page asks, read as the live page reads it. */
   const platformOver = (answer: () => Response): PlatformBackend => new PlatformBackend({
     fetch: (async () => answer()) as typeof fetch, eventSource: () => { throw new Error("no stream on this adapter"); }, clientId: "test",
-    go: () => undefined, leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined }, session: () => true,
+    go: () => undefined, leaving: { set: () => undefined, take: () => false }, session: () => true,
   });
   const RECOVERY_ANSWERS = {
     "refused for management, 503": () => Response.json({ error: "management_unavailable", at: "control_unavailable" }, { status: 503 }),
@@ -4746,6 +4736,42 @@ describe("a start that is refused for as long as it lasts ends drawn failed, who
     expect([...drawn(page), opens(page), page.given, page.row()]).toEqual(["off", failed, false, 1, ["hello"], []]);
   });
 
+  /** The platform's tries as the account tells them: starting while one runs, off in the wait before the next. `good` is the try that opens the computer. */
+  const tried = async (road: "message" | "button", from: "off" | "closing" | "on", good: number | undefined) => {
+    const TRY_MS = 1_100, TRIES = 25, CLOSED_MS = 5_000;
+    const answer = Promise.withResolvers<void>();
+    const page = await openedAsleep({ ...(from === "on" ? { me: { ...ME, machine: "on" } as Me } : {}), keeps: true, openAnswered: answer.promise, opens: [good === undefined ? BUSY : { kind: "open" }] });
+    if (from === "closing") page.visit.heardAccount({ ...ME, machine: "closing" } as Me, page.visit.asking());
+    let clock = 0, under: { readonly at: number; readonly done: (opened: Opened) => void } | undefined, asks = 0;
+    page.visit.ports.backend.open = () => new Promise<Opened>((done) => { asks++; under = { at: clock, done }; });
+    const starts = Array.from({ length: TRIES }, (_, n) => Array.from({ length: n }, (__, k) => TRY_MS + OPEN_RETRIES[Math.min(k, OPEN_RETRIES.length - 1)]!).reduce((sum, ms) => sum + ms, 0));
+    const over = starts[(good ?? TRIES) - 1]! + TRY_MS;
+    const seen: unknown[] = [];
+    if (road === "message") void page.visit.send("hello"); else void page.visit.wake();
+    let on = false, answered = false, lives = false;
+    for (; clock < OPEN_BOUND_MS + WAIT_MS; clock += 100) {
+      if (under !== undefined && clock >= under.at + TRY_MS) { const { done } = under; under = undefined; on ||= road === "button" && asks === good; done(on ? { kind: "open" } : BUSY); }
+      if (road === "message" && !answered && clock >= over) { answered = true; on = good !== undefined; if (on) page.boxTook(); answer.resolve(); }
+      const trying = under !== undefined || (road === "message" && !answered && starts.some((at) => clock >= at && clock < at + TRY_MS));
+      page.setMe({ ...ME, machine: on ? "on" : clock < CLOSED_MS && from === "closing" ? "closing" : trying ? "starting" : "off", held: [...page.row()] } as Me);
+      await page.settle();
+      if (on && !lives && page.visit.link === "opened") { lives = true; await page.hear("life", { kind: "life", epoch: EPOCH }); }
+      await page.pass(100);
+      const now = `${page.visit.computer}${page.visit.blocked === undefined ? "" : " failed"}`;
+      if (seen.at(-1) !== now) seen.push(now);
+    }
+    return { seen, given: page.given };
+  };
+  for (const road of ["message", "button"] as const) for (const from of ["off", "closing", "on"] as const) {
+    const before = from === "off" ? [] : [from];
+    it(`by a ${road}, the computer read ${from}: starting without a break while the account says starting and off by turns, until it is on at the ninth try`, async () => {
+      expect(await tried(road, from, 9)).toEqual({ seen: [...before, "starting", "on"], given: [] });
+    });
+    it(`by a ${road}, the computer read ${from}: the same where no try opens it, until the start's bound ends it failed`, async () => {
+      expect(await tried(road, from, undefined)).toEqual({ seen: [...before, "starting", "off failed"], given: road === "message" ? ["hello"] : [] });
+    });
+  }
+
   it("a switch-off from elsewhere under a message's start is no failure", async () => {
     const { page } = await refusedFor(1_000, BUSY, []);
     for (const machine of ["starting", "closing", "off"] as const) {
@@ -4753,6 +4779,160 @@ describe("a start that is refused for as long as it lasts ends drawn failed, who
       await page.pass(WAIT_MS);
     }
     expect([page.visit.computer, page.visit.blocked]).toEqual(["off", undefined]);
+  });
+});
+
+describe("a computer that answered an open is not asked open again by that press", () => {
+  const LOST: Opened = { kind: "failed", step: "session", status: undefined, reason: undefined };
+  const UNSAID: Opened = { kind: "failed", step: "session", status: 503, reason: "management_unavailable" };
+  /** A page whose open is the platform's two asks, each answered by the test: the computer, then the session. */
+  const pressed = async () => {
+    const page = await openedAsleep();
+    page.setMe({ ...ME, machine: "off" } as Me);
+    const boxes: PromiseWithResolvers<Opened | undefined>[] = [];
+    const sessions: PromiseWithResolvers<Opened>[] = [];
+    (page.visit.ports.backend as { open: Backend["open"] }).open = async (_carrying, computer) => {
+      if (computer?.on !== true) {
+        const box = Promise.withResolvers<Opened | undefined>();
+        boxes.push(box);
+        const said = await box.promise;
+        if (said !== undefined) return said;
+        computer?.came();
+      }
+      const session = Promise.withResolvers<Opened>();
+      sessions.push(session);
+      return session.promise;
+    };
+    void page.visit.wake();
+    await page.settle();
+    page.setMe({ ...ME, machine: "starting" } as Me);
+    return { page, boxes, sessions };
+  };
+  const reads = async (page: Awaited<ReturnType<typeof openedAsleep>>, machine: "on" | "closing" | "off"): Promise<void> => { page.setMe({ ...ME, machine } as Me); await page.pass(WAIT_MS); };
+
+  it.each([300, 2_000])("switched off elsewhere %i ms after the answer, its session answered 503: off, nothing asked again and no failure drawn", async (after) => {
+    const { page, boxes, sessions } = await pressed();
+    boxes[0]!.resolve(undefined);
+    await page.settle();
+    // The account's on, read while the session is still asked, is no answer lost.
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.pass(after);
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    sessions[0]!.resolve(UNSAID);
+    await page.settle();
+    await page.end("box_unavailable", 409);
+    expect([page.visit.computer, page.visit.blocked]).toEqual(["closing", undefined]);
+    await reads(page, "off");
+    await page.pass(2 * OPEN_BOUND_MS);
+    expect([page.visit.computer, page.visit.blocked, page.visit.failed, boxes.length]).toEqual(["off", undefined, undefined, 1]);
+    // A message sent after it is the seller's newer word: it opens the computer, once.
+    void page.visit.send("later");
+    await page.settle();
+    await page.pass(LIFE_WAIT_MS);
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    await page.pass(2 * WAIT_MS);
+    expect([page.visit.computer, page.asked.filter((one) => one === "platform open").length, boxes.length]).toEqual(["on", 1, 1]);
+  });
+
+  it("on, read by the account while the session is asked, asks nothing again", async () => {
+    const { page, boxes, sessions } = await pressed();
+    boxes[0]!.resolve(undefined);
+    await reads(page, "on");
+    await page.pass(WAIT_MS);
+    expect([boxes.length, sessions.length, page.visit.computer]).toEqual([1, 1, "on"]);
+    sessions[0]!.resolve({ kind: "open" });
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([page.visit.link, page.visit.blocked]).toEqual(["awake", undefined]);
+  });
+
+  it("a session whose answer was lost is asked again, the computer not; switched off meanwhile, neither", async () => {
+    const { page, boxes, sessions } = await pressed();
+    boxes[0]!.resolve(undefined);
+    await page.settle();
+    sessions[0]!.resolve(LOST);
+    page.setMe({ ...ME, machine: "on" } as Me);
+    for (let second = 0; second < 3; second++) await page.pass(1_000);
+    expect([boxes.length, sessions.length]).toEqual([1, 2]);
+    sessions[1]!.resolve(LOST);
+    await page.settle();
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.pass(WAIT_MS);
+    const asked = sessions.length;
+    for (const one of sessions) one.resolve(LOST);
+    await page.pass(OPEN_BOUND_MS);
+    expect([boxes.length, sessions.length, page.visit.computer, page.visit.blocked]).toEqual([1, asked, "off", undefined]);
+  });
+
+  it.each([[502, "box_unreachable"], [401, "signed_out"]])("a session the platform lost the reply of, answered %i %s, is asked again, the computer not", async (status, reason) => {
+    const { page, boxes, sessions } = await pressed();
+    boxes[0]!.resolve(undefined);
+    await page.settle();
+    sessions[0]!.resolve({ kind: "failed", step: "session", status, reason });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    for (let second = 0; second < 3; second++) await page.pass(1_000);
+    expect([boxes.length, sessions.length]).toEqual([1, 2]);
+  });
+
+  it("switched off before its life is heard, and pressed on at once: the computer is asked again", async () => {
+    const { page, boxes, sessions } = await pressed();
+    boxes[0]!.resolve(undefined);
+    await page.settle();
+    sessions[0]!.resolve({ kind: "open" });
+    await page.settle();
+    page.setMe({ ...ME, machine: "off" } as Me);
+    await page.end("box_unavailable", 409);
+    await page.settle();
+    expect(page.visit.computer).toBe("off");
+    void page.visit.wake();
+    await page.settle();
+    expect([boxes.length, page.visit.computer]).toEqual([2, "starting"]);
+  });
+
+  it("a message the platform keeps though it opened the computer asks no open: switched off elsewhere, it stays off", async () => {
+    const page = await openedAsleep();
+    page.setMe({ ...ME, machine: "off" } as Me);
+    const answer = Promise.withResolvers<void>();
+    const held = { id: "00000000000000e1", message: "hello", at: 0 };
+    const backend = page.visit.ports.backend as { command: unknown; takeBack: Backend["takeBack"] };
+    backend.command = async () => { await answer.promise; return { held, opened: true }; };
+    backend.takeBack = async () => "back";
+    void page.visit.send("hello");
+    await page.pass(2_000);
+    answer.resolve();
+    await page.settle();
+    page.setMe({ ...ME, machine: "off", held: [held] } as Me);
+    await page.end("box_unavailable", 409);
+    await page.pass(2 * OPEN_BOUND_MS);
+    expect([page.visit.computer, page.visit.blocked, page.asked.includes("open"), page.given]).toEqual(["off", undefined, false, ["hello"]]);
+  });
+
+  it("an open asked while a run is still heard leaves that stream alone", async () => {
+    const page = await openedAwake();
+    await page.hear("turn", { kind: "turn", running: true });
+    page.visit.notThere(page.visit.found);
+    const session = Promise.withResolvers<Opened>();
+    (page.visit.ports.backend as { open: Backend["open"] }).open = (_carrying, computer) => { computer?.came(); return session.promise; };
+    const streams = page.asked.filter((one) => one.startsWith("stream")).length;
+    void page.visit.wake();
+    await page.settle();
+    expect(page.visit.link).toBe("awake");
+    session.resolve({ kind: "open" });
+    await page.settle();
+    expect([page.visit.awake, page.asked.filter((one) => one.startsWith("stream")).length]).toEqual([true, streams]);
+  });
+
+  it("an open whose answer was lost is asked again, and comes on", async () => {
+    const { page, boxes, sessions } = await pressed();
+    await reads(page, "on");
+    expect(boxes).toHaveLength(2);
+    boxes[1]!.resolve(undefined);
+    await page.settle();
+    sessions[0]!.resolve({ kind: "open" });
+    await page.settle();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([page.visit.link, page.visit.computer, boxes.length]).toEqual(["awake", "on", 2]);
   });
 });
 

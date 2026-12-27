@@ -38,7 +38,7 @@ export type Way = "paid" | "signedIn";
 
 /** `off`: the computer is off, so the level it last had is named and nothing opens. */
 /** `waits`: a level the person chose is out, not yet answered by pi: the ring stands beside the control. */
-export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way; readonly off?: true; readonly waits?: true };
+export type ThinkingView = { readonly thinking: Thinking | undefined; readonly way: Way; readonly off?: true; readonly waits?: true; /** No level is said to be the default. */ readonly untagged?: true };
 
 /**
  * The selector beside the model, in the model card's own form: a quiet button that says the level pi answered, and a card of the model's
@@ -123,7 +123,7 @@ export class ThinkingCard {
     this.#trigger.setAttribute("aria-label", say("thinking.spoken", { level: thinking.level }));
     if (this.#view.waits === true) this.#trigger.setAttribute("aria-busy", "true"); else this.#trigger.removeAttribute("aria-busy");
     this.#card.setAttribute("aria-label", say("thinking.choose"));
-    const fallback = piDefault(thinking.levels);
+    const fallback = this.#view.untagged === true ? undefined : piDefault(thinking.levels);
     const focused = document.activeElement;
     const held = focused instanceof Element && this.#rows.contains(focused) ? focused.getAttribute("data-level") : null;
     this.#rows.style.gridTemplateRows = `repeat(${thinking.levels.length}, var(--row)) auto`;

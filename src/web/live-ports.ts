@@ -5,7 +5,6 @@ import { PAGES_ORIGIN_META } from "../shared/board.js";
 import { clientId } from "./visit.js";
 
 const LEAVING = "cmx-leaving";
-const RENEWING = "cmx-renewing";
 
 /** The platform as a page it serves from its own origin reaches it: every answer is the platform's, and nothing canned is in the bundle. */
 export const liveBackend = (): PlatformBackend => new PlatformBackend({
@@ -28,10 +27,6 @@ export const liveBackend = (): PlatformBackend => new PlatformBackend({
   switching: {
     set: () => sessionStorage.setItem(SWITCHED, "1"),
     take: () => { const back = sessionStorage.getItem(SWITCHED) !== null; sessionStorage.removeItem(SWITCHED); return back; },
-  },
-  renewing: {
-    set: (carried) => sessionStorage.setItem(RENEWING, carried),
-    take: () => { const carried = sessionStorage.getItem(RENEWING) ?? undefined; sessionStorage.removeItem(RENEWING); return carried; },
   },
 });
 

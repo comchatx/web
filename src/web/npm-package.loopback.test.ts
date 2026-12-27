@@ -18,7 +18,7 @@ async function listening() {
   await new Promise<void>((done) => server!.listen(0, "127.0.0.1", done));
   const { port } = server.address() as AddressInfo;
   const fetch = ((path: string, init?: RequestInit) => globalThis.fetch(`http://127.0.0.1:${port}${path}`, init)) as typeof globalThis.fetch;
-  const backend = new PlatformBackend({ fetch, eventSource: () => { throw new Error("no stream here"); }, clientId: "tab-1", go: () => undefined, leaving: { set: () => undefined, take: () => false }, renewing: { set: () => undefined, take: () => undefined } });
+  const backend = new PlatformBackend({ fetch, eventSource: () => { throw new Error("no stream here"); }, clientId: "tab-1", go: () => undefined, leaving: { set: () => undefined, take: () => false }, });
   return { backend, received };
 }
 

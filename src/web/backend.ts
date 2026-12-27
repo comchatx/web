@@ -10,6 +10,7 @@ import type { Shipped as Files } from "../shared/shipped.js";
 import type { BoardEntry, BoardFileRow, BoardLabel, BoardPagePart, OpenedFile, PageMaker } from "../shared/board.js";
 import type { Why } from "../shared/cancel-why.js";
 import type { BoxRates } from "../shared/box-price.js";
+import type { BundleBeside } from "../shared/package-request.js";
 
 /**
  * The computer's parts as the platform read them from Fly, each figure left out where it read none: the processor's and the memory's
@@ -515,6 +516,10 @@ export class NotRunning extends Error {
 export class KeyRefused extends Error {
   constructor(readonly words?: string) { super("invalid_api_key"); }
 }
+/** A purchase of an organisation's seats not opened: the person's earlier one is paid for, and its organisation is still being made. */
+export class BeingMade extends Error {
+  constructor(readonly session: string, readonly seats: number) { super("being_made"); }
+}
 /** A command pi answered and refused: `words` are pi's own reason, where it gave one. */
 export class Refused extends Error {
   constructor(readonly words?: string) { super("command refused"); }
@@ -726,8 +731,6 @@ export type BoardViewer = { readonly html: string; readonly by: PageMaker; reado
 /** The tabs that hold a page: each by its maker, and by the name in each language its package gives it, where it gives one. */
 export type BoardPages = readonly { readonly tab: string; readonly by: PageMaker; readonly name?: BoardLabel }[];
 
-/** What the composer held when the page left to renew the session: its text, and a message the platform refused for the lapsed session. */
-export type Carried = { readonly draft: string; readonly unsent?: string };
 /** How a sign-out went: the session ended and the browser is being sent on, or the pages left to renew the session first and post again on return, the person still signed in. */
 export type Left = "ended" | "renewing";
 
@@ -742,7 +745,7 @@ export interface Backend {
    * Makes the person's box and its session ready to be streamed and commanded, or says why not. `carrying` names the message waiting on
    * the open, when there is one: a 401 carries it through the renewal as a message whose own command was refused.
    */
-  open(carrying?: () => string | undefined): Promise<Opened>;
+  open(carrying?: () => string | undefined, computer?: { readonly on: boolean; readonly came: () => void }): Promise<Opened>;
   /**
    * Stops the person's computer, which nothing at work refuses: it saves and is off; `unanswered` when the request ended with no word
    * (the platform's 502 `box_unreachable`, or the connection ending), so a stop it began may still run; rejects when the platform answered
@@ -870,9 +873,10 @@ export interface Backend {
   installPackage(source: string, installed: boolean): Promise<Written>;
   /**
    * A bundle's press, one click: an install of each source, a needed one before what needs it, each one of the bundle's members, written
-   * down whole or not at all with the account's record of what the press brought. Answers the entries; refused as an install is.
+   * down whole or not at all with the account's record of what the press brought. `beside` is what its members need that the bundle does
+   * not list, packages and model plugins, in the same request. Answers the packages' entries; refused as an install is.
    */
-  pressBundle(bundle: string, sources: readonly string[]): Promise<readonly Written[]>;
+  pressBundle(bundle: string, sources: readonly string[], beside?: BundleBeside): Promise<readonly Written[]>;
   /** A bundle's Remove, one click: a remove of each source, each one of the bundle's members, whatever its presses brought. Answered and refused as a press is. */
   removeBundle(bundle: string, sources: readonly string[]): Promise<readonly Written[]>;
   /** What `/me` says of the account's bundles; rejects where it could not be read. */
@@ -955,10 +959,8 @@ export interface Backend {
   switched(): boolean;
   /** Whether the pages are back from renewing the session only to sign out again, `everywhere` for every device; asking spends it. */
   leaving(): boolean | "everywhere";
-  /** Names what the composer holds, for the backend to carry through a round trip that renews the session. */
-  hold(draft: () => string): void;
-  /** What the composer held when the page last left to renew the session; asking spends it. */
-  carried(): Carried | undefined;
+  /** Hears each message the platform refused as the sign-in ended, before the page leaves for the door: the page keeps it with its draft. */
+  hold(refused: (message: string) => void): void;
   readonly links: { readonly signIn: string; readonly help: string };
   /** The account's money as the ledger has it, every day in the seller's zone; asked with a top-up's dollars, its renewal with that top-up landed. Rejects where it could not be read. */
   accountMoney(): Promise<AccountMoney>;

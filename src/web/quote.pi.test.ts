@@ -18,7 +18,9 @@ it.each([
   await writeFile(join(tree, name), "held");
   const line = fileLine(name);
   const said = line.slice(line.indexOf("\"") + 1, line.lastIndexOf("\""));
-  const { content } = await createReadTool(tree).execute("one", { path: said });
+  // cx's files lie under `/tenant`; here they lie in `tree`.
+  expect(said).toBe(`/tenant/${name}`);
+  const { content } = await createReadTool(tree).execute("one", { path: said.replace("/tenant", tree) });
   expect(content).toMatchObject([{ type: "text", text: expect.stringContaining("held") }]);
   expect(unquoted(`Read this.\n\n${line}`)).toEqual({ quotes: [], files: [name], text: "Read this." });
 });

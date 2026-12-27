@@ -13,7 +13,7 @@ import { renderMarkdown, type PathLink } from "./markdown.js";
 import { GUIDE_LINES, GUIDE_VALUE, guideMarkdown, guidePieces, SELLERS } from "./guide-lines.js";
 import type { FileNames } from "./paths.js";
 import { fileBox } from "./board-files.js";
-import { dayKey } from "./days.js";
+import { dayClock, dayKey } from "./days.js";
 import { anothers, message, NOTICE_MS, working, type Block, type Item, type StreamState } from "./stream-model.js";
 import type { Language, StringKey } from "./strings.js";
 import type { NoticeHeadings } from "../shared/maker-words.js";
@@ -816,6 +816,10 @@ export class StreamView {
       const name = (model: { readonly provider: string; readonly id: string; readonly name?: string }): string => this.ports.modelName?.(model) ?? model.id;
       const line = drawn.to === undefined ? this.ports.say("pl.c.chatNone") : this.ports.say("card.defaultDropped", { legacyModel: name(drawn.from), defaultModel: name(drawn.to) });
       return h("article", { class: "item" }, h("p", { class: "quiet moved" }, line));
+    }
+    if (drawn.kind === "restored") {
+      const at = Date.parse(drawn.at);
+      return h("article", { class: "item" }, h("p", { class: "quiet moved" }, Number.isNaN(at) ? this.ports.say("stream.replaced") : this.ports.say("stream.restored", { time: dayClock(at, this.ports.language?.() ?? "zh") })));
     }
     // The person's own command, which pi runs outside the model's turn: ruled above and below, its last lines, how it ended.
     const shell = h("div", { class: "shell" });
