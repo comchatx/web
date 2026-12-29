@@ -2133,6 +2133,8 @@ dialog.sw::backdrop { background: var(--scrim); }
 .sw-pane:focus-visible { outline-offset: -2px; }
 /* Chinese keeps a word whole: a line breaks at its punctuation or at a space, and inside a word only where a clause is longer than its line. */
 :lang(zh) :is(dialog.sw, .status-reason, .status-text) { word-break: keep-all; overflow-wrap: anywhere; }
+/* A row's value, the help address among them, is one name: its column is at least that wide. */
+:lang(zh) dialog.sw .sw-value { overflow-wrap: break-word; }
 
 /* Many values: a menu the page draws, with its chevron. A list longer than eight rows shows half of the ninth, so it is seen to go on. */
 .sw-menu-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -2224,6 +2226,8 @@ section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-t
 .bl-words p { margin: 0; overflow-wrap: anywhere; }
 .bl-name { font-weight: var(--weight-strong); line-height: var(--leading-small); }
 .bl-sub { margin-top: var(--space-1) !important; color: var(--quiet); font-size: var(--size-note); line-height: var(--leading-note); text-wrap: pretty; }
+/* What a renewal not paid is for is one clause longer than a phone's line: it breaks as Chinese does, so its full stop never starts a line. */
+:lang(zh) .bl-sub + .bl-sub { word-break: normal; }
 .bl-top > .sw-ctl { justify-content: flex-end; max-width: none; }
 .bl-ticks { display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-6) 0 0; padding: 0; list-style: none; }
 .bl-ticks li { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: var(--space-4); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
@@ -2721,7 +2725,7 @@ a.cz-go:hover .cw-spec { color: var(--ink); }
 .u-table thead th:first-child { text-align: left; }
 /* A part's name gives way before a column does: it wraps between its words, under its amounts, so 合计 stays in the card. A word is
    never split: a column is at least its longest word wide, and the table's sideways scroll carries what a narrow window cannot hold. */
-.u-table thead th { vertical-align: bottom; white-space: normal; }
+.u-table thead th { vertical-align: bottom; white-space: normal; overflow-wrap: break-word; }
 .u-table .u-word { white-space: nowrap; }
 .u-table td.zero { color: var(--quiet); }
 /* The span's menu as Claude's Range: its four spans on the left, a line, the month on the right, Apply under both at the right. */

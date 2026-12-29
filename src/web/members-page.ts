@@ -1,6 +1,7 @@
 import { dots } from "./account-pages.js";
 import type { Backend, Member, Members, Organization, WaitingInvitation } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
+import { csvButton } from "./page-save.js";
 import { choice, dialog, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
 import { inviteStep } from "./invite-step.js";
 import { confirmStep } from "./pay-step.js";
@@ -9,7 +10,7 @@ import type { Say } from "./stream-view.js";
 import { ringed, Waits } from "./waiting.js";
 
 /** What 成员 asks of the platform. */
-export type MembersBackend = Pick<Backend, "members" | "membersFile" | "invite" | "resendInvitation" | "revokeInvitation" | "removeMember" | "seatsPrice" | "transferOwner">;
+export type MembersBackend = Pick<Backend, "members" | "membersFile" | "csv" | "invite" | "resendInvitation" | "revokeInvitation" | "removeMember" | "seatsPrice" | "transferOwner">;
 export type MembersPorts = {
   readonly backend: MembersBackend; readonly say: Say;
   /** The organization as this opening's read of `/me` holds it: the asker's role and the seats. */
@@ -91,7 +92,7 @@ export class MembersPage {
     if (!this.#told.element.isConnected) this.ports.home().append(this.#told.element);
     const head = h("div", { class: "sw-head" }, h("h3", { id: "sw-g-members" }, say("osw.sec.members")),
       inviting && h("div", { class: "iv-head-acts" },
-        h("a", { class: "f-btn sw-btn", "data-key": "export", href: this.ports.backend.membersFile(), download: "members.csv" }, say("inv.export")),
+        csvButton(this.ports.backend, say, this.ports.backend.membersFile(), { class: "f-btn sw-btn", "data-key": "export" }, say("inv.export")),
         h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "invite", onclick: () => this.#invite() }, say("members.invite"))));
     if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty", role: "status" }, say("sw.unread")), h("p", { class: "quiet" }, say("sw.retry")))];
     this.#leadLine = lead === undefined ? undefined : h("div", { class: "sw-leads" },

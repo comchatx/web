@@ -37,7 +37,7 @@ const fresh = (): HTMLElement => {
 beforeEach(() => {
   who = ADA; standing = true; failsOnce = false; prompts = []; left = []; late = undefined;
   sessionStorage.clear(); localStorage.clear(); document.body.replaceChildren();
-  Object.assign(globalThis, { [SESSION_PORTS]: { token: async () => "t", session: () => standing } });
+  Object.assign(globalThis, { [SESSION_PORTS]: { token: async () => "h.e30.s", session: () => standing } });
   vi.stubGlobal("setTimeout", (...args: Parameters<typeof setTimeout>) => { const timer = wait(...args); timers.push(timer); return timer; });
   vi.spyOn(location, "assign").mockImplementation((url) => { left.push(String(url)); });
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {

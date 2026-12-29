@@ -999,6 +999,8 @@ export interface Backend {
   members(): Promise<Members>;
   /** Where the admin downloads the members, each one's name, address and role, as a file a spreadsheet opens. */
   membersFile(): string;
+  /** One of those files, under the name the platform gives it. */
+  csv(path: string): Promise<{ readonly name: string; readonly blob: Blob }>;
   /**
    * Invites the addresses with a role, as the admin. Where `seats` is given the organization's seats are bought up to it first, by the
    * seats' own road; a purchase refused rejects with `SeatsRefused` and sends nothing, the provider's day's limit with `InvitationsLimited`.

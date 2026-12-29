@@ -553,6 +553,68 @@
       "uses": []
     },
     {
+      "name": "@comchatx/cx-data-visuals",
+      "description": "Charts what matters in your data, and why.",
+      "kinds": [
+        "skill"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-28T08:00:00.000Z",
+      "version": "0.1.2",
+      "repository": "https://github.com/comchatx/cx-data-visuals",
+      "readme": "Send cx a report, or connect your store and have cx read its data, and cx makes a page from it on the board beside the chat. The page uses charts to show what cx found, why it reads the data that way and what it suggests, and says what the data can't tell you. Data from other platforms works too.\n\nSome things you can ask:\n\n- Which search terms in this report cost money but bring no orders? Show me in a chart.\n- Which products lost Buy Box share in the last 60 days? Use charts to show why.\n- Chart this Shopify order sheet by month, and show me which products are selling less and less.\n\n## What it costs\n\nThere's no extra charge for charts. Model usage and the time cx's computer is on are billed as usual.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "Data Visuals",
+        "nameZh": "数据图解",
+        "about": "从数据中找出重点，并用图表说明判断依据。",
+        "skills": {
+          "find-and-show": {
+            "en": "Tells cx which charts are read accurately, and what data can and can't show.",
+            "zh": "告诉 cx 哪些图表容易看准、数据能说明什么。"
+          }
+        },
+        "mark": {
+          "cx": [
+            {
+              "x": 7.744,
+              "y": 16.256,
+              "size": 22.216
+            }
+          ],
+          "on": "cx",
+          "draw": [
+            {
+              "d": "M11.4 3.9H12.9A1.5 1.5 0 0 1 14.4 5.4V9.9A1.5 1.5 0 0 1 12.9 11.4H11.4A1.5 1.5 0 0 1 9.9 9.9V5.4A1.5 1.5 0 0 1 11.4 3.9ZM11.7 5.4H12.6A0.3 0.3 0 0 1 12.9 5.7V9.6A0.3 0.3 0 0 1 12.6 9.9H11.7A0.3 0.3 0 0 1 11.4 9.6V5.7A0.3 0.3 0 0 1 11.7 5.4ZM23.4 0.9H24.9A1.5 1.5 0 0 1 26.4 2.4V9.9A1.5 1.5 0 0 1 24.9 11.4H23.4A1.5 1.5 0 0 1 21.9 9.9V2.4A1.5 1.5 0 0 1 23.4 0.9ZM23.7 2.4H24.6A0.3 0.3 0 0 1 24.9 2.7V9.6A0.3 0.3 0 0 1 24.6 9.9H23.7A0.3 0.3 0 0 1 23.4 9.6V2.7A0.3 0.3 0 0 1 23.7 2.4Z",
+              "rule": "evenodd"
+            },
+            {
+              "d": "M17.4 -2.1H18.9A1.5 1.5 0 0 1 20.4 -0.6V9.9A1.5 1.5 0 0 1 18.9 11.4H17.4A1.5 1.5 0 0 1 15.9 9.9V-0.6A1.5 1.5 0 0 1 17.4 -2.1Z"
+            }
+          ]
+        },
+        "section": "extensions",
+        "order": 112,
+        "builds": [
+          "@comchatx/cx-board"
+        ]
+      },
+      "shipped": {
+        "readme": "Send cx a report, or connect your store and have cx read its data, and cx makes a page from it on the board beside the chat. The page uses charts to show what cx found, why it reads the data that way and what it suggests, and says what the data can't tell you. Data from other platforms works too.\n\nSome things you can ask:\n\n- Which search terms in this report cost money but bring no orders? Show me in a chart.\n- Which products lost Buy Box share in the last 60 days? Use charts to show why.\n- Chart this Shopify order sheet by month, and show me which products are selling less and less.\n\n## What it costs\n\nThere's no extra charge for charts. Model usage and the time cx's computer is on are billed as usual.\n",
+        "readme_zh": "把报表发给 cx，或连接店铺后让 cx 读取数据，cx 会分析这些数据，在对话旁的看板上做成一页。页面用图表说明 cx 发现了什么、为什么这样判断、建议怎么做，也写明这份数据看不出什么。其他平台的数据也可以。\n\n你可以这样问：\n\n- 这份搜索词报告里，哪些词花了钱却不出单？画成图给我看。\n- 最近 60 天哪些商品的 Buy Box 占比下降了？用图说明原因。\n- 把这份 Shopify 订单表按月画成图，看看哪些商品越卖越少。\n\n## 费用\n\n画图不另收费。模型用量和 cx 的电脑开机时长照常计费。\n",
+        "skills": [
+          {
+            "name": "find-and-show",
+            "description": "Facts for finding what matters in a seller's data and drawing it on a page of the board so the reader understands cx's judgement and its plan. For any page, chart, table or summary cx makes from data: what a reader takes from a mark, what a finding is, and what the board gives a page to draw with."
+          }
+        ],
+        "prompts": [],
+        "unread": []
+      },
+      "uses": []
+    },
+    {
       "name": "cx-amazon-seller",
       "description": "Tells cx you sell on Amazon and come to it for your store.",
       "kinds": [

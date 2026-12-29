@@ -1,6 +1,7 @@
 import { type AccountMoney, type Awake, type Backend, type Features, type Me, type Member, type Models, type MoneyLot, type RecordEntry, type SpanSpending, type SpendBy, type SpendKind, type Subscription, type Terms, type UsagePageSpan } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
+import { csvButton } from "./page-save.js";
 import { choice, dialog, select, tip, wayMark, type Room } from "./forms.js";
 import { drawChart, drawTable, icon, kindKey, rangeMenu, seriesOf, spanKey, styled, viewOf, type By, type Series, type Shown, type View } from "./spend-chart.js";
 import { localDay, tie, type Writer } from "./settings-words.js";
@@ -234,7 +235,7 @@ export class UsagePage {
       } });
     if (who !== false) who.button.dataset["key"] = "member";
     // The export is the platform's file of the span's charges, which a span with nothing spent has none of.
-    const exported = answer !== undefined && answer.total > 0 && tip(h("a", { class: "f-icon", href: backend.spendingFile(this.#span, filedBy(this.#by), this.#person ?? undefined), download: "", "aria-label": `${say("sw.export")}${w.comma}${words}${this.#person === null ? "" : `${w.comma}${personName(this.#person) ?? ""}`}`, "data-key": "download" },
+    const exported = answer !== undefined && answer.total > 0 && tip(csvButton(backend, say, backend.spendingFile(this.#span, filedBy(this.#by), this.#person ?? undefined), { class: "f-icon", "aria-label": `${say("sw.export")}${w.comma}${words}${this.#person === null ? "" : `${w.comma}${personName(this.#person) ?? ""}`}`, "data-key": "download" },
       icon(MARKS.download)), say("sw.export"), { at: "before" });
     const groupMenu = h("span", { class: "sw-span-menu" }, group.button, group.list);
     const tools = !never && answer !== undefined && h("div", { class: "u-tools" }, who === false ? groupMenu : h("span", { class: "u-picks" }, h("span", { class: "sw-span-menu" }, who.button, who.list), groupMenu), exported);
@@ -398,7 +399,7 @@ export class UsagePage {
       // A record that could not be read is not an empty one: it says so and offers no file. It is read as Settings opens, not as this opens.
       ...(reads.record === undefined ? [h("p", { class: "unread" }, say("sw.unread"))] : [h("ul", {}, ...entries.map((entry) => h("li", {}, h("div", {}, h("p", {}, say(seats && entry.kind === "included" ? "sw.entryIncludedSeats" : `sw.entry.${entry.kind}`)), h("p", { class: "when" }, ...line(entry))), amount(entry.units, w))))]),
       h("div", { class: "u-record-foot" }, termsLink(say, w, "sw.lotsRules", "balance"),
-        entries.length > 0 && h("a", { class: "f-btn", href: backend.recordFile(), download: "", "data-key": "record-download" }, say("board.download"))));
+        entries.length > 0 && csvButton(backend, say, backend.recordFile(), { class: "f-btn", "data-key": "record-download" }, say("board.download"))));
     box.addEventListener("close", () => box.remove());
     (opener.closest("dialog[open]") ?? document.body).append(box);
     dialog(box, title)(opener);

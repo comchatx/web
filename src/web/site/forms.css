@@ -166,7 +166,7 @@ a.f-link:hover { border-radius: var(--radius-small); background: var(--shade, va
 .f-dialog { width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--space-6))); padding: var(--space-6); border: 1px solid var(--float-edge); border-radius: var(--radius-large); background: var(--raised); color: var(--ink); box-shadow: var(--float-shadow); }
 .f-dialog::backdrop { background: var(--scrim); }
 .f-dialog h2 { margin: 0 0 var(--space-4); font-size: var(--size-body); line-height: var(--leading-tight); font-weight: var(--weight-strong); }
-.f-dialog p { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
+.f-dialog p:where(:not(.f-toast)) { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); }
 /* A step's typed confirmation: its label as 添加成员's addresses' (.iv-name), and the field under it as wide as the step, at every width. */
 .f-field-label { display: block; margin: var(--space-6) 0 var(--space-3); font-size: var(--size-body); line-height: var(--leading-body); }
 .f-field-label + .sw-name-field { display: block; box-sizing: border-box; width: 100%; min-width: 0; }

@@ -357,6 +357,19 @@
       }
     },
     {
+      "name": "@comchatx/cx-data-visuals",
+      "version": "0.1.2",
+      "source": "npm:@comchatx/cx-data-visuals",
+      "about": {
+        "en": "Tells cx which charts are read accurately, and what data can and can't show.",
+        "zh": "告诉 cx 哪些图表容易看准、数据能说明什么。"
+      },
+      "description": {
+        "en": "Charts what matters in your data, and why.",
+        "zh": "从数据中找出重点，并用图表说明判断依据。"
+      }
+    },
+    {
       "name": "pi-web-access",
       "version": "0.42.0",
       "source": "npm:pi-web-access",
@@ -567,6 +580,11 @@
       "name": "@comchatx/cx-background",
       "source": "npm:@comchatx/cx-background",
       "version": "0.2.0"
+    },
+    {
+      "name": "@comchatx/cx-data-visuals",
+      "source": "npm:@comchatx/cx-data-visuals",
+      "version": "0.1.2"
     },
     {
       "name": "cx-sources",

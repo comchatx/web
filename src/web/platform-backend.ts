@@ -185,6 +185,12 @@ const asked = (token: (() => Promise<unknown> | undefined) | undefined): Promise
     return answer === undefined ? undefined : Promise.resolve(answer).then(held, unheld);
   } catch { return Promise.reject(new Error("no token to be had")); }
 };
+/** Whether a session token names an organization, by the vendor's `o` claim, or `org_id` in its first form; one that cannot be read names nobody and is refused. */
+const namesOrganization = (token: string): boolean => {
+  const claims: unknown = parse(atob((token.split(".")[1] ?? "").replaceAll("-", "+").replaceAll("_", "/")));
+  if (!record(claims)) throw new Error("a token that does not read");
+  return (claims["o"] ?? claims["org_id"] ?? undefined) !== undefined;
+};
 /** What the page answers itself where the tab has no token: no one to ask about, so nothing is sent, and the page reads it as a 401. */
 const unasked = (): Response => new Response(null, { status: 401 });
 /** What is waited for, until the signal ends the wait. */
@@ -791,9 +797,27 @@ export class PlatformBackend implements Backend {
     return () => {
       const drawn = this.#drawn;
       const asking = token(drawn);
+      if (drawn === null && asking !== undefined) return this.#asPerson(asking);
       if (!mine || typeof drawn !== "string" || asking === undefined) return asking;
       return Promise.resolve(asking).catch(() => token(null));
     };
+  }
+
+  /** Whether the person's own switch is on its way: a request still going out beside it never moves the session back. */
+  #switching = false;
+  /**
+   * The person's own token. Asked for `null`, the vendor answers for the account the session is in, which another tab may have moved to an
+   * organization: the session is then moved to the person's own account and a token minted anew, and one that still names an organization
+   * is refused, as one that does not read is at either ask, so nothing the page sends as the person reaches an organization.
+   */
+  async #asPerson(asking: Promise<unknown>): Promise<unknown> {
+    const held = word(await asking);
+    if (held === undefined || !namesOrganization(held)) return held;
+    if (this.#switching) throw new Error("the page is switching account");
+    await this.ports.use?.(null);
+    const own = word(await this.ports.renew?.(null));
+    if (own !== undefined && namesOrganization(own)) throw new Error("the session stays in an organization");
+    return own;
   }
 
   async #call(path: string, init: RequestInit = {}, renewable = true, carrying?: () => string | undefined): Promise<Response> {
@@ -1340,7 +1364,8 @@ export class PlatformBackend implements Backend {
   async spaces(): Promise<Spaces | undefined> { return await this.ports.spaces?.(); }
 
   async use(organization: string | null, landing?: string): Promise<void> {
-    await this.ports.use?.(organization);
+    this.#switching = true;
+    try { await this.ports.use?.(organization); } catch (error) { this.#switching = false; throw error; }
     this.ports.switching?.set();
     if (landing === undefined) this.again(); else this.ports.go(landing);
   }
@@ -1804,6 +1829,11 @@ export class PlatformBackend implements Backend {
   }
   members(): Promise<Members> { return this.#read("/organization/members", readMembers); }
   membersFile(): string { return "/organization/members.csv"; }
+  async csv(path: string): Promise<{ readonly name: string; readonly blob: Blob }> {
+    const answer = await this.#call(path);
+    if (!answer.ok) { await drop(answer); throw new Error(`${path.split("?")[0]!} answered ${answer.status}`); }
+    return { name: /filename="([^"]+)"/.exec(answer.headers.get("content-disposition") ?? "")?.[1] ?? "export.csv", blob: await answer.blob() };
+  }
   async invite(emails: readonly string[], role: MemberRole, buy?: SeatsBuy, cover?: Cover): Promise<InviteAnswer> {
     const { answer, body } = await this.#raising("/organization/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(buy === undefined ? { emails, role } : { emails, role, seats: buy.seats, at: buy.at }) }, buy?.seats ?? 0, cover);
     // Paid at the bank, nothing is sent yet: the invitations are asked for alone, with no count to buy.
