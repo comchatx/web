@@ -29,15 +29,10 @@ export type CardContext = {
   readonly seeRule?: () => void;
   /** Who made a plugin, its version and when it was updated, as its page's header says them. */
   readonly meta: (plugin: Plugin) => string;
-  /** Who pays for a source and at what price, in the one sentence every surface uses. */
-  readonly payLine: (plugin: Plugin) => string;
-  /** What the account's money buys from a plugin's source, where the balance pays it; empty where it does not. */
-  /** A source's prices as its Overview draws them: the pay line, the scale, the table and how long a purchase is reused. */
+  /** The price or the seller's own key terms on the turn-on card. */
   readonly prices: (plugin: Plugin) => readonly Child[];
   /** Whether a source is paid through the person's own key, so the balance is not named for it. */
   readonly byKey: (plugin: Plugin) => boolean;
-  /** A model plugin's price from the balance, in and out per million tokens, and the model it is the price of, where its models are known. */
-  readonly modelPrice: (plugin: Plugin) => { readonly model: string; readonly price: string } | undefined;
   /** This month's spend from the balance through a plugin, a source's or a model's, drawn as money, where there was any. */
   readonly spent: (plugin: Plugin) => string | undefined;
   /**

@@ -42,6 +42,8 @@ export class LentCards {
       if (given === undefined) continue;
       const key = `${given.key} ${String(place.rows)}`;
       let held = this.#boxes.get(place.file);
+      // A card drawn anew in its place, as when the asking on it is answered, keeps the keyboard on the key it had.
+      const on = held === undefined || held.key === key || !held.box.contains(document.activeElement) ? undefined : (document.activeElement as HTMLElement).dataset["focus"];
       if (held?.key !== key) { held?.stop(); held = this.#box(place.file, key, given); this.#boxes.set(place.file, held); }
       left.delete(place.file);
       const { box } = held;
@@ -52,8 +54,13 @@ export class LentCards {
       box.style.clipPath = place.cuts.length === 0 ? "" : `path(evenodd, "M-4 -4H${place.width + 4}V${place.height + 4}H-4Z ${place.cuts.map(([x, y, wide, tall]) => `M${x} ${y}h${wide}v${tall}h${-wide!}Z`).join(" ")}")`;
       box.inert = place.cuts.length > 0;
       held.tell();
+      if (on !== undefined) box.querySelector<HTMLElement>(`[data-focus="${CSS.escape(on)}"]`)?.focus({ preventScroll: true });
     }
-    for (const file of left) { this.#boxes.get(file)!.stop(); this.#boxes.delete(file); this.post({ cx: "lent-size", file, height: 0, label: "", closes: false }); }
+    for (const file of left) {
+      const { box, stop } = this.#boxes.get(file)!, had = box.contains(document.activeElement);
+      stop(); this.#boxes.delete(file); this.post({ cx: "lent-size", file, height: 0, label: "", closes: false });
+      if (had) this.#back(file, false);
+    }
   }
 
   #box(file: string, key: string, given: Lent): { readonly box: HTMLElement; readonly key: string; readonly tell: () => void; readonly stop: () => void } {

@@ -71,6 +71,14 @@ export class QuoteBox {
     this.ports.changed();
   }
 
+  /** Quotes this tab kept come back ahead of any added since, and the keyboard stays where it is. */
+  restore(kept: readonly Held[]): void {
+    if (kept.length === 0) return;
+    this.#quotes = [...kept, ...this.#quotes.filter((held) => !kept.some((quote) => sameQuote(quote, held)))];
+    this.draw();
+    this.ports.changed();
+  }
+
   /** Whose words a waiting quote holds and when they were said, learned after its card was drawn. */
   know(quote: Quote, who: "you" | "cx", time: number | undefined): void {
     if (!this.#quotes.some((held) => sameQuote(held, quote) && held.who === undefined)) return;

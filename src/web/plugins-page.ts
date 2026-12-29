@@ -517,6 +517,25 @@ export class PluginsPage {
     void this.load();
   }
 
+  /** cx's computer said its plugins changed: the list is read again, wherever the seller is. */
+  async spoke(): Promise<void> {
+    if (this.#loaded) return this.load();
+    await this.glance(true);
+  }
+
+  /** Each installed npm package's version as cx's computer last listed it: what an open page of a plugin was loaded from. */
+  #versions = new Map<string, string>();
+  /**
+   * The packages this list holds at another version than the last one did, by npm name, each said once. One still in the queue is said
+   * when it leaves; a list the platform kept says none, and is held only until the computer's own is read.
+   */
+  #moved(list: PackageList): readonly string[] {
+    if (list.unlisted === true || (list.asleep && this.#versions.size > 0)) return [];
+    const was = this.#versions, waits = new Set((list.waiting ?? []).map((one) => npmNameOf(one.source)));
+    this.#versions = new Map(list.packages.flatMap((one) => { const name = npmNameOf(one.source); return name === undefined ? [] : [[name, waits.has(name) ? was.get(name) ?? one.version : one.version] as const]; }));
+    return [...this.#versions].flatMap(([name, version]) => (was.has(name) && was.get(name) !== version ? [name] : []));
+  }
+
   newDot(): readonly Child[] {
     if (isMember(this.ports.me())) return [];
     const rows = this.#rows();
@@ -527,10 +546,12 @@ export class PluginsPage {
    * What the sidebar's reminder needs before the page opens: ours from the catalogue, the list, and npm's newest for the rest. A list
    * read while cx's computer is off answers none, so the glance wakes nothing.
    */
-  async glance(): Promise<void> {
+  async glance(fresh = false): Promise<void> {
     if (this.#loaded || this.ports.me()?.kind !== "signed_in") return;
     const backend = this.ports.backend;
-    const [catalogue, list] = await Promise.all([backend.catalogue(), this.#clicks.join()]);
+    const [catalogue, list] = await Promise.all([backend.catalogue(), fresh ? this.#clicks.read() : this.#clicks.join()]);
+    const moved = this.#moved(list);
+    if (moved.length > 0) void this.ports.changed(moved);
     // An install or an update waiting or running is read as the page reads it, again on its own time until it ends, so the line beside
     // cx names it wherever the seller is.
     if ((list.waiting ?? []).some((click) => queued(click.op))) void this.load();
@@ -682,11 +703,16 @@ export class PluginsPage {
     this.#owed = !told && this.#underWay();
     if (listed) this.#doing.listed(this.#held);
     // An entry that left the queue landed or failed, which changes what the rest of the app reads: the sidebar's counts, the sources bar.
-    // An update that left the queue ended well where the list keeps an end of it that did: a click on a source takes its old end away.
+    // An install that left the queue ended well where the list keeps an end of it that did: a click on a source takes its old end away.
     const rows = this.#rows().filter((row) => row.id !== undefined);
     const now = rows.map((row) => row.id!);
     const left = listed ? this.#queued.filter((row) => !now.includes(row.id!)) : [];
-    if (left.length > 0) void this.ports.changed(left.flatMap((row) => ((row.act === "update" || row.act === "install") && list.ends?.some((end) => end.op === row.act && end.ok && end.source === row.source) ? npmNameOf(row.source) ?? [] : [])), list.packages.length);
+    const moved = listed ? this.#moved(list) : [];
+    // A package put in again has its pages loaded again whatever its version; an update's end loads none, its version moved says it.
+    const again = left.flatMap((row) => (row.act === "install" && list.ends?.some((end) => end.op === "install" && end.ok && end.source === row.source) ? npmNameOf(row.source) ?? [] : []));
+    // Told here ahead of the computer's own list, so that list does not tell it a second time.
+    if (list.asleep) for (const name of again) this.#versions.delete(name);
+    if (left.length > 0 || moved.length > 0) void this.ports.changed([...moved, ...again], left.length > 0 ? list.packages.length : undefined);
     // The rows as this read says them, to know next time what left: where a row stands is the list's word, a kept list's included.
     if (listed) this.#queued = rows;
     // cx's computer runs what the queue holds one by one and says each only to a read: on, with something in the queue that has not
@@ -1447,6 +1473,17 @@ export class PluginsPage {
   }
   /** 重试 pressed elsewhere than the page, under a message in the chat: a refusal is told where it was pressed, by `tell`. */
   retry(row: QueueRow, tell: (words: string) => void): Promise<void> { return this.#retryRow(row, tell); }
+  /** The plugin a file on cx's computer is of, by the folder the list has it in or, installed from npm, by its npm name; none where more than one holds it. */
+  owns(path: string): Plugin | undefined {
+    const npm = /^\/tenant\/\.pi\/npm\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1];
+    const [found, another] = this.#held.packages.filter((one) => path.startsWith(`${one.source}/`) || (npm !== undefined && npmNameOf(one.source) === npm));
+    return found === undefined || another !== undefined ? undefined : this.#ofSource(found.source);
+  }
+  /** 关闭 pressed elsewhere than the page, by the switch's own road; what was refused is told where it was pressed. */
+  off(plugin: Plugin, tell: (words: string) => void): Promise<boolean> {
+    const cards = this.#cards(plugin);
+    return turnOff({ ...cards, run: async (work, told, failed, about) => { const done = await cards.run(work, told, failed, about); if (!done) tell(failed); return done; } }, plugin);
+  }
   /** What cx's computer installs or updates now, for the line above the message box: the queue's running row, by the newest list. */
   installing(): { readonly name: string; readonly act: "install" | "update" } | undefined {
     const row = this.lost() ? undefined : runningRow(this.#rows());

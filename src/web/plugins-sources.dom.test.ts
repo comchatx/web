@@ -169,11 +169,11 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   const { view, calls } = world();
   await opened(view, "settings");
   const pay = (): Element => all(body(view), "section").at(-1)!;
-  const rows = (): readonly (readonly string[])[] => all(pay(), "ul.pl-list.pl-way-list > li > div.pl-row.pl-way-row").map((row) => [row.querySelector(".pl-row-text strong")!.textContent!, row.querySelector(".pl-row-text .quiet")!.textContent!, ...[...row.querySelector(".pl-way-act")!.children].map((one) => `${one.tagName}${one.className === "" ? "" : `.${one.className.replace(/ /g, ".")}`}:${one.textContent}`)]);
+  const rows = (): readonly (readonly string[])[] => all(pay(), "ul.pl-list.pl-way-list > li > div.pl-row.pl-way-row").map((row) => [row.querySelector(".pl-row-text strong")!.textContent!, row.querySelector(".pl-row-text > :is(.pl-cost, .quiet)")!.textContent!, ...[...row.querySelector(".pl-way-act")!.children].map((one) => `${one.tagName}${one.className === "" ? "" : `.${one.className.replace(/ /g, ".")}`}:${one.textContent}`)]);
   // The rows say which pays; no line above them says it again.
   expect(pay().querySelector(":scope > p")).toBeNull();
   expect(rows()).toEqual([
-    ["Balance", "Paid from your balance at $1/1,000,000 tokens."],
+    ["Balance", "Usually under $0.01 / product"],
     ["API key", "Keepa bills your own account; ComChatX charges nothing.", "INPUT.pl-key:", "BUTTON.primary:Save"],
   ]);
   const field = pay().querySelector<HTMLInputElement>("input.pl-key")!;
@@ -186,7 +186,7 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   expect(calls).toEqual(['saveSourceKey("keepa","k-1")']);
   expect(pay().querySelector(":scope > p")).toBeNull();
   expect(rows()).toEqual([
-    ["Balance", "Paid from your balance at $1/1,000,000 tokens.", "BUTTON:Use"],
+    ["Balance", "Usually under $0.01 / product", "BUTTON:Use"],
     ["API key", "Keepa bills your own account; ComChatX charges nothing.", "SPAN.quiet:Key saved.", "BUTTON:Remove key"],
   ]);
   // The rows say what was saved: no other word is said.
@@ -197,7 +197,7 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   (document.activeElement as HTMLElement).click();
   await settle();
   expect(calls).toEqual(['saveSourceKey("keepa","k-1")']);
-  expect(all(pay(), "[data-focus]").map((one) => `${one.textContent}:${one.getAttribute("data-focus")}`)).toEqual(["Use:way-platform", "Key saved.:way-key", "Remove key:way-forget"]);
+  expect(all(pay(), "[data-focus]").map((one) => `${one.textContent}:${one.getAttribute("data-focus")}`)).toEqual(["Usually under $0.01 / product:cost", "Use:way-platform", "Key saved.:way-key", "Remove key:way-forget"]);
   await press(all(pay(), "button").find((one) => one.textContent === "Use"));
   expect(calls.at(-1)).toBe('removeSourceKey("keepa")');
   // Use went with the key: the keyboard is in the key's box, where one can be saved again.
@@ -207,9 +207,10 @@ it("pays a source from the balance or with the person's own key, one at a time: 
   await press(all(pay(), "button").find((one) => one.textContent === "Remove key"));
   expect([calls.at(-1), document.activeElement === pay().querySelector("input.pl-key")]).toEqual(['removeSourceKey("keepa")', true]);
   expect(headings(view)).toEqual(["How it is paid"]);
-  expect(rows()[0]).toEqual(["Balance", "Paid from your balance at $1/1,000,000 tokens."]);
+  expect(rows()[0]).toEqual(["Balance", "Usually under $0.01 / product"]);
   const zh = world({ source: { ownKey: { held: true } }, language: "zh" });
   await opened(zh.view, "settings");
+  expect(body(zh.view).querySelector(".pl-cost-more")?.getAttribute("aria-label")).toBe("每个商品通常不到 $0.01，每 1,000,000 Keepa tokens $1");
   expect(words(all(body(zh.view), "section").at(-1)!, ".pl-way-act > *")).toEqual(["使用", "API Key 已保存。", "移除 API Key"]);
 });
 
@@ -235,37 +236,48 @@ it("offers no key row on a source that takes none", async () => {
   expect(words(all(body(view), "section").at(-1)!, ".pl-row-text strong")).toEqual(["Balance"]);
 });
 
-it("says a source's Pricing as its unit price, in each language, with no table and no count of products a dollar buys", async () => {
-  const en = world();
-  await opened(en.view);
-  expect([en.view.element.querySelector(".pl-table"), en.view.element.textContent!.includes(" buys about "), en.view.element.textContent!.includes("Paid from your balance at ")]).toEqual([null, false, true]);
-  const zh = world({ language: "zh" });
-  await opened(zh.view);
-  expect(zh.view.element.querySelector(".pl-table")).toBeNull();
-  expect(zh.view.element.textContent).not.toMatch(/大约可以查/);
-  expect(zh.view.element.textContent).toMatch(/从你的余额扣费。/);
+it.each(["en", "zh"] as const)("shows one product estimate and gives the supplier price in its tip and spoken label: %s", async (language) => {
+  const { view } = world({ language, source: { unitsPerNative: 793 } });
+  await opened(view);
+  const price = view.element.querySelector<HTMLElement>(".pl-side .pl-cost-more")!;
+  expect(price.textContent).toBe(language === "zh" ? "通常不到 $0.01 / 商品" : "Usually under $0.01 / product");
+  expect(price.getAttribute("aria-label")).toBe(language === "zh" ? "每个商品通常不到 $0.01，每 1,000 Keepa tokens $0.79" : "Usually under $0.01 a product, $0.79 per 1,000 Keepa tokens");
+  expect([price.tabIndex, price.querySelectorAll(".icon").length]).toEqual([0, 1]);
+  price.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+  expect(document.querySelector(".f-tip")?.textContent).toBe("$0.79 / 1,000 Keepa tokens");
+  price.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  expect(view.element.querySelector(".pl-table")).toBeNull();
 });
 
-it("draws a source's README as its Overview, and the own-key sentence in the side card's How you pay only where its Settings draws the key's row", async () => {
-  // The README's words, and How you pay's own-key sentence.
+it("rounds a changed supplier price up to the cent, so that it is under the figure said and gives the exact price alone without each", async () => {
+  const changed = world({ source: { unitsPerNative: 1_100 } });
+  await opened(changed.view);
+  expect(words(changed.view.element, ".pl-cost")).toEqual(["Usually under $0.02 / product"]);
+  const plugins = CATALOGUE.plugins.map((one) => one.id === "keepa" ? { ...one, source: { name: "keepa" } } : one);
+  const exact = world({ catalogue: { ...CATALOGUE, plugins }, source: { unitsPerNative: 793 } });
+  await opened(exact.view);
+  expect(words(exact.view.element, ".pl-cost")).toEqual(["$0.79 / 1,000 tokens"]);
+  expect(exact.view.element.querySelector(".pl-cost-more")).toBeNull();
+});
+
+it("keeps the README on the left and omits the pricing cell when the person's key pays", async () => {
   const said = (page: PluginsPage): readonly [string, readonly string[]] => {
     const section = page.element.querySelector(".pl-main")!;
-    return [section.querySelector(".pl-readme")!.textContent!.trim(), words(page.element, ".pl-side .pl-own-key")];
+    return [section.querySelector(".pl-readme")!.textContent!.trim(), words(page.element, ".pl-side .pl-cost")];
   };
   const keyed = world();
   await opened(keyed.view);
-  expect(said(keyed.view)).toEqual([expect.stringMatching(/^cx tells you when your products and rivals/), ["Usage is billed to your balance. You can also use your own Keepa API Key."]]);
+  expect(said(keyed.view)).toEqual([expect.stringMatching(/^cx tells you when your products and rivals/), ["Usually under $0.01 / product"]]);
   const zh = world({ language: "zh" });
   await opened(zh.view);
   // The pinned version ships its README in Chinese too, which stands as the Overview in Chinese.
-  expect(said(zh.view)).toEqual([expect.stringMatching(/^竞品和你的商品哪天调价/), ["按用量从余额扣费，也可以使用你自己的 Keepa API Key。"]]);
-  // A source that takes no key has no row, and no sentence; the first release draws both.
-  const platform = world({ source: { ownKey: undefined } as unknown as Partial<Source> });
+  expect(said(zh.view)).toEqual([expect.stringMatching(/^竞品和你的商品哪天调价/), ["通常不到 $0.01 / 商品"]]);
+  const platform = world({ source: { ownKey: { held: true } } });
   await opened(platform.view);
   expect(said(platform.view)[1]).toEqual([]);
   const first = world({ features: FIRST_RELEASE });
   await opened(first.view);
-  expect(said(first.view)[1]).toEqual(["Usage is billed to your balance. You can also use your own Keepa API Key."]);
+  expect(said(first.view)[1]).toEqual(["Usually under $0.01 / product"]);
 });
 
 describe("a package's Overview, from the README its files hold", () => {

@@ -1,6 +1,6 @@
 import { firstHeading } from "./markdown.js";
 import { defaultSource, isOurs, NPM_SCOPE } from "./package-names.js";
-import { CONFIRM_FORM, OPTION_FORM, readAnswersValue, readConfirmedValue, type OptionAnswer } from "./option-form.js";
+import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAnswersValue, readConfirmedValue, readPackages, type OptionAnswer } from "./option-form.js";
 
 /** The board's base: a directory whose Markdown files are cards, by the name pi lists it under and the source its install names. */
 export const BOARD_PACKAGE = "@comchatx/cx-board";
@@ -59,7 +59,7 @@ export type BoardKind = (typeof BOARD_KINDS)[number];
 /** The kinds that wait for the seller's answer; the rest are only to read. */
 export const ASKING_KINDS: readonly BoardKind[] = Object.freeze(["proposal", "choice", "input"]);
 
-export const DONE_WAYS = ["read", "dismissed", "answered"] as const;
+export const DONE_WAYS = ["read", "dismissed", "answered", "unanswered"] as const;
 export type DoneWay = (typeof DONE_WAYS)[number];
 
 /** A person's id as a directory name: the account's id, which the platform makes. */
@@ -448,11 +448,11 @@ export function readEntry(file: string, place: BoardPlace, text: string | undefi
 
 /**
  * Where any board's card stands, read from its front matter by the one reader of these keys: `done: read`,
- * `answered` or `dismissed` once the seller is done with it; else `asks: true` while it waits for an answer; else it waits to be read.
+ * `answered` or `dismissed` once the seller is done with it, `unanswered` where it was closed with nobody's press; else `asks: true` while it waits for an answer; else it waits to be read.
  */
 export type CardState = DoneWay | "toAnswer" | "toRead";
-/** What a card asks with options, as the chat says it: its questions' words, or the question a yes or a no answers. */
-export type CardAsked = { readonly form: typeof OPTION_FORM; readonly questions: readonly { readonly words: string }[] } | { readonly form: typeof CONFIRM_FORM; readonly title: string };
+/** What a card asks with options, as the chat says it: its questions' words, or the question a yes or a no answers; or the plugins it offers, by their npm names. */
+export type CardAsked = { readonly form: typeof OPTION_FORM; readonly questions: readonly { readonly words: string }[] } | { readonly form: typeof CONFIRM_FORM; readonly title: string } | { readonly form: typeof PLUGINS_FORM; readonly packages: readonly string[] };
 /** The seller's answer a card keeps, in the platform's own form. */
 export type CardAnswered = { readonly answers: readonly OptionAnswer[] } | { readonly confirmed: boolean };
 /**
@@ -466,14 +466,15 @@ const json = (value: string | undefined): unknown => { try { return value === un
 const wordy = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 /** A card's `questions` read as the Inbox reads them: a form with each question and option whole, or none, the card then one without options. */
 function readAsked(value: string | undefined): CardAsked | undefined {
-  const form = json(value) as { form?: unknown; title?: unknown; questions?: unknown } | undefined;
+  const form = json(value) as { form?: unknown; title?: unknown; questions?: unknown; packages?: unknown } | undefined;
   if (form?.form === CONFIRM_FORM) return wordy(form.title) ? { form: CONFIRM_FORM, title: form.title } : undefined;
+  if (form?.form === PLUGINS_FORM) { const packages = readPackages(form.packages); return packages === undefined ? undefined : { form: PLUGINS_FORM, packages }; }
   if (form?.form !== OPTION_FORM || !Array.isArray(form.questions) || form.questions.length === 0) return undefined;
   const whole = form.questions.every((one: { words?: unknown; options?: unknown } | null) => typeof one?.words === "string" && Array.isArray(one.options) && one.options.length > 0 && one.options.every((option: { name?: unknown } | null) => typeof option?.name === "string"));
   return whole ? { form: OPTION_FORM, questions: form.questions.map((one: { words: string }) => ({ words: one.words })) } : undefined;
 }
 function readAnswered(value: string | undefined, asked: CardAsked | undefined): CardAnswered | undefined {
-  if (asked === undefined || value === undefined) return undefined;
+  if (asked === undefined || value === undefined || asked.form === PLUGINS_FORM) return undefined;
   if (asked.form === CONFIRM_FORM) { const confirmed = readConfirmedValue(value); return confirmed === undefined ? undefined : { confirmed }; }
   const answers = readAnswersValue(value);
   return answers !== undefined && answers.length === asked.questions.length ? { answers } : undefined;

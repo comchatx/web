@@ -471,6 +471,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .frame-page[hidden] + .frame-lent { display: none; }
 .frame-page:not(.drawn) + .frame-lent { visibility: hidden; }
 .frame-lent-one { position: absolute; overflow: hidden; border-radius: var(--radius-large); background: var(--raised); }
+/* Rows alone stand inside a card the page draws, whose frame and ground are theirs. */
+.frame-lent-one:has(> .pc[aria-label]) { border-radius: unset; background: none; }
+.frame-lent-one > .pc[aria-label] { border: none; border-radius: unset; }
 .app.resizing .frame-lent { pointer-events: none; }
 .frame-page[hidden], .frame-note[hidden], .frame-note > button[hidden] { display: none; }
 .frame-note { order: -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-6); }
@@ -1724,6 +1727,20 @@ a.pl-row:hover { background: var(--shade); }
 .pl-side h2 { margin: 0 0 var(--space-3); font-size: var(--size-caption); font-weight: var(--weight-regular); }
 .pl-side p { margin: 0; }
 .pl-part > p + p, .pl-part > ul + p { margin-top: var(--space-3); }
+/* A price as a figure: the amount at the size of the month's figure, in ink and strong, what it buys in quiet beside it. Where the same
+   price has another reading, the mark the disk's bar carries stands after it, and the whole line shows the exact price below. */
+.pl-cost { font-variant-numeric: tabular-nums; }
+/* Where the price takes two lines, its unit goes down whole, the slash with it. */
+.pl-cost b + .quiet { white-space: nowrap; }
+.pl-cost b { font-size: var(--size-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+.pl-cost-more { display: inline-block; border-radius: var(--radius-small); cursor: default; }
+.pl-cost-more > .icon { margin-left: var(--space-3); vertical-align: -0.1875rem; stroke-width: 1.25; color: var(--quiet); }
+.pl-cost-more:hover > .icon { color: var(--ink); }
+.pl-cost-more:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+/* In a row's own words the figure keeps the row's size, its amount in ink. */
+.pl-row-text > .pl-cost { font-size: var(--size-small); line-height: var(--leading-small); font-variant-numeric: tabular-nums; }
+.pl-row-text > .pl-cost b { font-size: inherit; line-height: inherit; }
+.pl-row-text > .pl-cost .icon { margin-left: var(--space-2); }
 .pl-side .pl-page-links { flex-wrap: wrap; gap: var(--space-2) var(--space-5); overflow: visible; }
 .pl-plain { margin: 0; padding-left: var(--space-6); }
 .pl-side .pl-plain { padding-left: 0; list-style: none; }

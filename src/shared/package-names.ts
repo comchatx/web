@@ -4,7 +4,7 @@ export const NPM_SCOPE = "@comchatx";
  * The names our organization published bare before the scope's rule (ruled 2026-10-20), as the organization's list holds them: npm lets
  * no one else publish under one, so each is ours as the scope is. A package of ours published from now is scoped.
  */
-const PUBLISHED_BARE: readonly string[] = Object.freeze(["cx-sources", "cx-keepa", "cx-amazon-sp-api", "cx-amazon-seller", "cx-feishu", "cx-listing-playbook"]);
+const PUBLISHED_BARE: readonly string[] = Object.freeze(["cx-sources", "cx-keepa", "cx-amazon-sp-api", "cx-amazon-seller", "cx-listing-playbook"]);
 
 /**
  * Whether an npm name is ours, the one answer the box, the platform and the page give: the scope, which only our organization can

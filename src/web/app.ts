@@ -1,4 +1,4 @@
-import { BoardRefused, ComputerOff, ComputerPending, MONEY_AS, isMember, type Account, type Member, type OrganizationBoard, type Awake, type AccountMoney, type Backend, type Me, type MenuRow, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription, type Size } from "./backend.js";
+import { BoardRefused, ComputerOff, ComputerPending, MONEY_AS, isDefault, isMember, type Unloaded, type Account, type Member, type OrganizationBoard, type Awake, type AccountMoney, type Backend, type Me, type MenuRow, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription, type Size } from "./backend.js";
 import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
@@ -36,7 +36,7 @@ import { HOME, PENDING_AGAIN_MS, PluginsPage } from "./plugins-page.js";
 import { FeatureCard, featureDue, keepShown, lastShown, pagesOf, putAway, type FeatureWorld } from "./feature-card.js";
 import { FilmFrame, frameKit } from "./film-frame.js";
 import { isOurs } from "../shared/package-names.js";
-import { failedUnder, failureUnder, noteWaited, rowKey, type QueueRow } from "./plugins-queue.js";
+import { failedUnder, failureUnder, noteWaited, rowKey, unloadedUnder, type QueueRow } from "./plugins-queue.js";
 import { ignoreHeld, twice } from "./press.js";
 import { organizationAddress, SettingsWindow, sectionOf, underOf, windowAddress, type WindowPorts } from "./settings-window.js";
 import { writer, type Writer } from "./settings-words.js";
@@ -59,7 +59,7 @@ import { BoardView, type FileOwner } from "./board-view.js";
 import { offOf, type Off } from "./board-off.js";
 import { FileUploads, type FileCard, type UploadWhy } from "./file-uploads.js";
 import { addIcon, MessageRows, sendIcon, stopIcon, type Said } from "./message-rows.js";
-import { boardSource, sentWith, unquoted, type Quote, type QuoteFrom } from "./quote.js";
+import { boardSource, sentWith, unquoted, type Held, type Quote, type QuoteFrom } from "./quote.js";
 import { fileSaid, QuoteBox } from "./quote-box.js";
 import { SlashList } from "./slash-list.js";
 import { lastThinkingRecord, type Thinking } from "./thinking-level.js";
@@ -213,6 +213,8 @@ export const piWords = (words: string | undefined): string | undefined => {
   return line.length <= PI_WORDS ? line : `${line.slice(0, PI_WORDS - 1).trimEnd()}…`;
 };
 
+/** The plugin pi would not start for, drawn once the list that names it is read again; `off` from its key's press until pi's next word. */
+type Broken = { readonly at: Unloaded; plugin?: Plugin | undefined; read: boolean; off: boolean };
 /** A card the chat holds: its row as last read, the file's time it was read at, whether it was read, and how often a write told it since. */
 /** A page's answer or a card naming the organization's board carries its tab so: a tab's name holds no "/", so none is misread. */
 const ORGANIZATION_TAB = "@org/";
@@ -285,7 +287,10 @@ export class App {
    */
   #namesBy: ReadonlyMap<string, readonly BoardName[] | undefined> | undefined;
   #names = new FileNames([]);
-  #namesReading: { again: boolean } | undefined;
+  #namesReading: { again: boolean; done?: Promise<void> } | undefined;
+  /** What words that name files wait for: the newest reading of the names, or the end of the two seconds that the readings still out have between them. */
+  #namesWait: Promise<void> = Promise.resolve();
+  #namesLeft: Promise<void> | undefined;
   #namesTabs = "";
   /** The platform said the page was asked with a session: its frame is drawn before the account answers. */
   readonly #presumed: boolean;
@@ -313,6 +318,8 @@ export class App {
   #leaveFailed = false;
   readonly #leaving = new Waits(() => this.#accountList);
   #unsent = false;
+  /** Nobody answered the message given back, so the page cannot say it was not sent: the line says it cannot connect. */
+  #unanswered = false;
   /**
    * pi's own words for the message it refused, drawn after the line that says it was not sent, at most a line's worth; or the box's word
    * that the chosen model is gone, which the page says in its own words.
@@ -411,6 +418,7 @@ export class App {
   #sectionWatched = false;
   #loadTimer: ReturnType<typeof setTimeout> | undefined;
   #computerAsk = 0;
+  #awakeSet = 0;
   /** A restart asked from the window that has not ended: the window says the computer is restarting. */
   #restarting = false;
   /** A switch-off asked from the window, 关机 or 停止并关机: its key turns until the computer is no longer on, or the close was not taken. */
@@ -469,6 +477,8 @@ export class App {
   #greeted = false;
   #played = false;
   #roadHeld = false;
+  /** The tutorial's end is written, or on its way (`#endRoad`). */
+  #roadEnded = false;
   /** 1.11 stands with the tutorial's first question offered in the box (`#firstQuestion`). */
   #firstOffered = false;
   /** The tutorial line cx stands beside while it writes it (`BESIDE`). */
@@ -530,7 +540,6 @@ export class App {
   #newerSaying = false;
   #newerHushed = false;
   /** 永不 as the account holds it was asked of the platform for the new version's word, before any opening of the window read it. */
-  #keptAsked = false;
   /** cx placed beside the last line once per frame, however many deltas, scrolls and resizes ask for it within one. */
   readonly #placeSoon = perFrame((then) => requestAnimationFrame(then), () => this.#placeCx());
   readonly #statusText = h("span", { class: "status-text", role: "status" });
@@ -703,8 +712,9 @@ export class App {
       askedCard: (path, title, settled) => this.#askedCard(path, title, settled),
       openCard: (card) => this.#openBoardCard(card),
       beneath: {
-        stamp: (said) => this.#under(said).map((row) => `${rowKey(row)}:${row.stands}:${this.#retrying.has(rowKey(row))}`).join(","),
-        draw: (said) => this.#under(said).map((row) => failureUnder(this.#say, this.language, row, isMember(this.#me?.kind === "signed_in" ? this.#me : undefined) ? undefined : () => {
+        waits: (said) => this.#brokenUnder(said),
+        stamp: (said) => this.#brokenUnder(said) ? `unloaded:${this.#broken?.plugin?.id}:${this.#broken?.off}` : this.#under(said).map((row) => `${rowKey(row)}:${row.stands}:${this.#retrying.has(rowKey(row))}`).join(","),
+        draw: (said) => this.#brokenUnder(said) ? [this.#brokenLine(this.#broken!)] : this.#under(said).map((row) => failureUnder(this.#say, this.language, row, isMember(this.#me?.kind === "signed_in" ? this.#me : undefined) ? undefined : () => {
           this.#retrying.add(rowKey(row));
           this.#updateStream();
           void this.#catalogue.retry(row, (words) => { this.#chatToast().tell(words, true); }).finally(() => { this.#retrying.delete(rowKey(row)); this.#updateStream(); });
@@ -765,7 +775,7 @@ export class App {
       account: () => me()?.account,
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
+      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), ...this.#autoOff(), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       // In a board's window the seller's own choice is what it shows: a tab asked at its opening and not yet shown is asked no more.
       chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); if (this.#boardWindowed) { this.#windowShows = undefined; this.#windowAsked = undefined; queueMicrotask(() => this.#titleWindow()); } },
       pressed: (tab) => this.#pressedOn(tab),
@@ -803,7 +813,7 @@ export class App {
       account: () => { const id = this.#organization()?.id; return id === undefined ? undefined : `${ORGANIZATION_STORE}${id}`; },
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
+      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), ...this.#autoOff(), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); },
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "organization",
@@ -834,7 +844,7 @@ export class App {
     // Words already in the message box are replaced, by the browser's own edit, so its Undo brings them back, and the status line says so.
     const ask = (words: string, select?: readonly [number, number]): void => this.#intoBox(words, select, this.#draft.value.trim() !== "" && this.#draft.value !== words);
     // A change to the account's packages can change whether History shows titles, so History is read again with it.
-    this.#catalogue = new PluginsPage({ say: this.#say, language: () => this.language, backend, me, changed: (updated, installed) => { void this.#history.reread(); void this.#readBoards(); if (updated !== undefined) this.#board.updated(updated); if (installed !== undefined) this.#installed(installed); return this.refresh(false); }, ask, announce: (words) => { this.#announce.textContent = words; }, glanced: () => this.#drawSidebar(), drewEarly: () => this.#roadLater(),
+    this.#catalogue = new PluginsPage({ say: this.#say, language: () => this.language, backend, me, changed: (updated, installed) => { void this.#history.reread(); void this.#readBoards(); if (updated !== undefined) { this.#ownBoard.updated(updated); this.#orgBoard?.updated(updated); } if (installed !== undefined) this.#installed(installed); return this.refresh(false); }, ask, announce: (words) => { this.#announce.textContent = words; }, glanced: () => this.#drawSidebar(), drewEarly: () => this.#roadLater(),
       starting: () => this.#me?.kind === "signed_in" && this.#me.box !== "pending" && this.#visit.computer === "starting",
       wake: () => this.#visit.wake(),
       offWhy: () => {
@@ -901,6 +911,7 @@ export class App {
     }
     const changed = (what: "stream" | "all"): void => {
       const running = this.#visit.running;
+      this.#findBroken();
       if (!running && this.#wasRunning) this.#catalogue.settled();
       this.#wasRunning = running;
       this.#catalogue.powered();
@@ -927,13 +938,15 @@ export class App {
           this.#staleCards(named.changed);
           const came = named.tabs || named.changed.some((one) => one.modified === null || !this.#namesBy?.get(one.tab)?.some((row) => row.path === `${one.tab}/${one.file}`));
           if (!came) this.#namesTimed(named.changed);
-          void this.#ownBoard.readNamed(named).then(() => { if (came) this.#readNames(); });
+          const read = this.#ownBoard.readNamed(named);
+          if (came) this.#namesDue(read.then(() => this.#readNames()));
           return;
         }
         // With no names, or at a new life, every page that lives hears that its files may have changed, and the boards are read whole.
         this.#ownBoard.filesChanged(); this.#orgBoard?.filesChanged();
         if (said === "board") this.#staleCards();
-        void this.#readBoards().then(() => { if (said === "board") this.#readNames(); });
+        const read = this.#readBoards();
+        if (said === "board") this.#namesDue(read.then(() => this.#readNames()));
       },
       later: (ms, then) => { const timer = setTimeout(then, ms); return () => clearTimeout(timer); },
       place: { read: () => localStorage.getItem(PLACE_KEY), write: (word) => localStorage.setItem(PLACE_KEY, word) },
@@ -942,6 +955,7 @@ export class App {
       changed: (what) => { if (what === "piece") { pieces.ask(); return; } pieces.drop(); changed(what); },
       heard: () => { this.#lives++; void this.#readModels(); this.#catalogue.heard(); },
       life: () => { this.#lives++; void this.#readModels(); },
+      spoke: () => { void this.#catalogue.spoke().then(() => { this.#drawSidebar(); }, () => undefined); },
       giveBack: (given, how, why) => {
         // A board's page's message comes back as its words, without the marker naming the board.
         const messages = given.map((message) => readFromBoard(message)?.text ?? message);
@@ -962,6 +976,7 @@ export class App {
         if (this.#roadSent !== undefined && given.includes(this.#roadSent.message)) { this.#roadSent = undefined; this.#roadBack(); }
         // One that came back because the computer's start failed is said on the status line too, as one pi refused is; a start the
         // platform refused stays as it is.
+        this.#unanswered = how === "unanswered";
         if (how !== "asked") { this.#unsent = this.#visit.blocked === undefined || this.#visit.blocked.kind === "failed"; this.#unsentWhy = !this.#unsent ? undefined : why === MODEL_GONE ? MODEL_GONE : piWords(why); return; }
         this.#toBox();
         this.#draft.setSelectionRange(this.#draft.value.length, this.#draft.value.length);
@@ -1222,6 +1237,7 @@ export class App {
     void this.#readModels();
     // The sources bar and the sidebar's Plugins dot draw their own reads as they answer: the card and the composer row wait for neither.
     void this.#sourcesReads.refresh();
+    this.#readAwake();
     void this.#catalogue.glance().then(() => { this.#drawSidebar(); this.#toldPages = ""; this.#tellPages(); }, () => undefined);
     try {
       const [providers, accounts, menu] = await Promise.all([
@@ -1499,6 +1515,7 @@ export class App {
     if (JSON.stringify(read) === JSON.stringify(this.#computerRead)) return;
     this.#computerRead = read;
     this.#drawCard();
+    this.#tellPages();
     this.#placeOver();
   }
 
@@ -1621,14 +1638,29 @@ export class App {
     return me?.kind === "signed_in" ? { on, read: me } : { on };
   }
 
-  /** 永不 or a time, written for the account; the window then holds what the platform answered. */
+  /** 永不 and the idle minutes, for the board's pages and a waiting version's line; one the window read or the seller set meanwhile is newer than this answer. */
+  #readAwake(): void {
+    const was = this.#computerRead.awake;
+    void this.backend.keptAwake().then((awake) => {
+      if (awake === undefined || this.#computerRead.awake !== was) return;
+      this.#computerRead = { ...this.#computerRead, awake };
+      this.#drawCx();
+      this.#tellPages();
+    }, () => undefined);
+  }
+
+  /** 永不 or a time, written for the account; the page then holds what the platform answered to the newest choice, its window shut or not. */
   async #setAwake(on: boolean, minutes: number): Promise<void> {
-    const ask = ++this.#computerAsk;
+    const set = ++this.#awakeSet;
     const row = await this.backend.setAwake(on, minutes);
-    if (ask !== this.#computerAsk) return;
+    if (set !== this.#awakeSet) return;
+    this.#computerAsk++; // what the window has asked until now may answer with what the account held before
     const awake: Awake = { ...this.#computerRead.awake, ...(row?.on === undefined ? { on } : { on: row.on }), minutes: row?.minutes ?? minutes };
     this.#computerRead = { ...this.#computerRead, awake };
+    // 永不 answered: the time left to a switch-off that no longer comes is drawn no more, before the computer's own word of it.
+    if (awake.on === true) this.#visit.sleepDueAt = undefined;
     this.#drawCard();
+    this.#tellPages();
   }
 
   /** The chat's sides as they are seen: a board beside it at its widest stands over the page's right edge. */
@@ -1765,7 +1797,7 @@ export class App {
     const low = balance?.available !== undefined && me !== undefined && balance.available < 100 * me.money.unitsPerMinor;
     const was = this.#scene;
     const read = scene({
-      pending: me?.box === "pending", computer: visit.computer, stream: visit.stream, atWork: visit.atWork, refusal: visit.blocked,
+      pending: me?.box === "pending", computer: visit.computer, stream: visit.stream, atWork: visit.atWork, unstarted: visit.unloaded !== undefined, refusal: visit.blocked,
       floor: balance?.can_open === false, unreachable: visit.unreachable, asking: visit.asked !== undefined,
       low, typing: this.#typing !== undefined, draft: this.#draft.value.length, sleepDueAt: visit.sleepDueAt, now, restarting: this.#restarting,
       newer: this.#newerWaits(me), member: isMember(me), boxWorks: visit.boxWorks,
@@ -1835,24 +1867,12 @@ export class App {
 
   /**
    * A new version waits on a computer kept on, which takes it only at a restart (decision D227: nothing restarts it for the seller). 永不
-   * is asked of the platform once, when the computer is on and a version waits, unless an opening of the window has read it already.
+   * is read with the glance.
    */
   #newerWaits(me: SignedIn | undefined): boolean {
     if (me?.newer !== true) return false;
     const awake = this.#computerRead.awake;
-    if (awake === undefined) {
-      if (!this.#keptAsked && this.#visit.computer === "on") {
-        this.#keptAsked = true;
-        void this.backend.keptAwake().then((read) => {
-          // It fills a value no one has read: one the window read, or the seller set, meanwhile is newer than this answer.
-          if (read === undefined || this.#computerRead.awake !== undefined) return;
-          this.#computerRead = { ...this.#computerRead, awake: read };
-          this.#drawCx();
-        }, () => undefined);
-      }
-      return false;
-    }
-    return (awake.on ?? awake.waiting ?? false) === true;
+    return (awake?.on ?? awake?.waiting ?? false) === true;
   }
 
   /**
@@ -2236,14 +2256,15 @@ export class App {
 
   /**
    * The tutorial, for an account it is due to: a load takes the step the page shows (guide-road.ts `loadStep`), and each draw moves it
-   * to the step what the page shows is at. Whether the seller has spoken is read once the stream has served what the conversation holds,
-   * which it does before it asks the computer anything; the last scene waits for the chat. The lines cx said before the load were the
+   * to the step what the page shows is at. It ends at a load once the seller has spoken, read when the stream has served what the
+   * store holds of the conversation, which it does before it asks the computer anything. Its end written, a road begun on this page still goes on to
+   * its last step. The last scene waits for the chat. The lines cx said before the load were the
    * visit's, and the step a load lands on does not say its own again.
    */
   #followRoad(): void {
     const me = this.#me;
     const at = this.#road;
-    if (me?.kind !== "signed_in" || me.guideClosed === true || at === "closed" || this.#scene?.kind === "unknown") return;
+    if (me?.kind !== "signed_in" || (me.guideClosed === true && at === undefined) || at === "closed" || this.#scene?.kind === "unknown") return;
     if (!this.#roadAsked) {
       this.#roadAsked = true;
       // With cx's computer off there is no list: a due account's is read as holding nothing, as a new one does.
@@ -2258,20 +2279,20 @@ export class App {
     if (at === undefined) {
       const chat = seen.page === "chat";
       const stream = this.#visit.stream;
+      if (stream.items.some((item) => item.kind === "user")) { this.#closeRoad(); return; }
+      // Not known yet: the conversation is still on its way, or an earlier part of it is not on the page. An account with no computer yet has none.
+      if (me.box !== "pending" && (!this.#visit.served || stream.earlier)) return;
       if (chat && seen.some && !heldOfPartTwo(seen) && stream.epoch === undefined) return;
-      const spoke = stream.items.some((item) => item.kind === "user");
       // The Plugins page opens and closes its cards with no draw of the page's: the road is read again after each press.
       document.addEventListener("click", this.#roadPressed);
       document.addEventListener("input", this.#roadTyped);
-      // A member's road opens with the greeting at the computer or at cx's card; once they have spoken, it stands past the first question.
+      // A member's road opens with the greeting at the computer or at cx's card.
       if (this.#member) {
-        const first = memberLoad(seen, spoke);
-        if (first === "closed") { this.#closeRoad(); return; }
-        if (spoke) { this.#greeted = true; this.#roadSaid.add(first); }
+        const first = memberLoad(seen);
         this.#lead(first === "1.1" ? stepFor(first, seen) : first);
         return;
       }
-      const step = loadStep(seen, spoke);
+      const step = loadStep(seen);
       // 1.1 begins the road and cx leads at once: T1n as the page has what it reads.
       if (step === "1.1") { this.#lead(stepFor(step, seen)); return; }
       this.#roadSaid.add(step);
@@ -2570,8 +2591,15 @@ export class App {
     document.removeEventListener("click", this.#roadPressed);
     document.removeEventListener("input", this.#roadTyped);
     this.guide(null);
-    if (account) void this.backend.closeGuide().catch(() => undefined);
+    if (account) this.#endRoad();
     if (this.route === "stream") this.#drawFeature();
+  }
+
+  /** The tutorial's end written on the account, once: no later load begins it again. A road that still leads on this page goes on. */
+  #endRoad(): void {
+    if (this.#roadEnded) return;
+    this.#roadEnded = true;
+    void this.backend.closeGuide().catch(() => { this.#roadEnded = false; });
   }
 
   /**
@@ -2585,8 +2613,8 @@ export class App {
 
   /**
    * The question sent at the last scene, once its row is drawn, has been taken by cx's computer only when pi's record of that row lands
-   * (its echo, or the row itself no longer waiting): the tutorial is closed for the account then. A row put back comes back through
-   * `giveBack` (#roadBack), and one that leaves otherwise is no take: nothing is closed.
+   * (its echo, or the row itself no longer waiting): this page's tutorial is over then, and its end, written at the send, is written
+   * again only where that write failed. A row put back comes back through `giveBack` (#roadBack), and one that leaves otherwise is no take.
    */
   #roadWent(): void {
     const sent = this.#roadSent;
@@ -2599,7 +2627,7 @@ export class App {
     }
     if (!items.some((one) => one.kind === "user" && (one.echo === sent.key || (one.key === sent.key && !one.pending)))) return;
     this.#roadSent = undefined;
-    void this.backend.closeGuide().catch(() => undefined);
+    this.#endRoad();
   }
 
   /** The question sent at the last scene, taken back (✕) before cx's computer had it: the last scene stands as before the send. */
@@ -2872,6 +2900,7 @@ export class App {
 
   #skipRoad(step: Step): void {
     const to = this.#skipTo(step);
+    if (to !== "closed") this.#endRoad();
     // 跳过 at the store's install: the store is left for later, and the road goes on to what part two holds next.
     // So does 跳过 at Keepa API's or the bundle's steps, to the store's 设置; either shuts a card open over the page first,
     // whose key the next step's is not.
@@ -2933,7 +2962,7 @@ export class App {
    */
   get #leads(): boolean {
     const me = this.#me;
-    return me?.kind === "signed_in" && me.guideClosed !== true && this.#road !== "closed";
+    return me?.kind === "signed_in" && (me.guideClosed !== true || this.#road !== undefined) && this.#road !== "closed";
   }
 
   /** cx's scene on the page: what a guided step moves cx and its hand by. */
@@ -3086,6 +3115,24 @@ export class App {
     const waiting = this.#visit.stream.items.flatMap((item) => (item.kind === "user" && item.pending ? [item.key] : []));
     noteWaited(this.#waitedBehind, this.#seenFailed, this.#catalogue.queue(), waiting);
   }
+  #broken: Broken | undefined;
+  #findBroken(): void {
+    const at = this.#visit.unloaded;
+    if (at === this.#broken?.at) return;
+    const broken: Broken | undefined = this.#broken = at === undefined ? undefined : { at, read: false, off: false };
+    if (broken !== undefined) void this.#catalogue.load().then(() => { broken.plugin = this.#catalogue.owns(broken.at.path); broken.read = true; this.#updateStream(); });
+  }
+  #brokenUnder(said: string): boolean { return this.#broken?.read === true && this.#visit.stream.items.findLast((item) => item.kind === "user" && item.pending)?.key === said; }
+  #brokenLine(broken: Broken, plugin = broken.plugin): HTMLElement {
+    const press = isMember(this.#me?.kind === "signed_in" ? this.#me : undefined) ? undefined : (): void => {
+      if (plugin === undefined) { location.hash = "#/plugins/yours/all"; return; }
+      const drawn = (off: boolean): void => { broken.off = off; this.#updateStream(); };
+      drawn(true);
+      // Off, cx is started again: another plugin pi will not start for is said in its place.
+      void this.#catalogue.off(plugin, (words) => { this.#chatToast().tell(words, true); }).then((done) => { if (done) void this.#visit.wake(); else drawn(false); });
+    };
+    return unloadedUnder(this.#say, this.language, broken.at.words, plugin, broken.off, press);
+  }
   /** What the chat says under a message that waited behind the queue, by its echo's key. */
   #under(said: string): readonly QueueRow[] {
     const waited = this.#waitedBehind.get(said);
@@ -3103,8 +3150,10 @@ export class App {
     if (starting) this.#startSeen = true;
     else if (this.#startSeen) { this.#startSeen = false; this.#catalogue.settled(); }
     this.#noteWaited();
+    // A message still waiting on a computer that did not come up is no work: cx's bubble says why, and no line counts beside it.
+    const working = visit.atWork && (visit.blocked === undefined || visit.running);
     // The tutorial's played answer says what an answer being written says, its time from its start; no step of a turn is under way.
-    const said = this.#played ? PLAYED_LINE : lineOf({ stream: visit.stream, atWork: visit.atWork, starting, untimed: visit.startUntimed, closing: visit.computer === "closing", installing: this.#catalogue.installing(), on: visit.computer === "on", helpers: visit.helpers,
+    const said = this.#played ? PLAYED_LINE : lineOf({ stream: visit.stream, atWork: working, starting, untimed: visit.startUntimed, closing: visit.computer === "closing", installing: this.#catalogue.installing(), on: visit.computer === "on", helpers: visit.helpers,
       skillPlugin: (pkg) => packageNamed(this.#catalogue.held.catalogue.plugins, pkg, this.language) });
     this.#lineNow = drawnLine(this.#lineClock, said, now, { startedAt: starting ? visit.startedAt : undefined, cardFrom: (key) => this.#streamView.cardFrom(key), sent: sentOf(visit.stream), running: stepsUnderWay(visit.stream) });
     this.#fillLine(now);
@@ -3534,13 +3583,15 @@ export class App {
     // nothing waits in the conversation for a start that is not happening. It is said on the status line, as it says of one pi refused.
     if (kind === "failed") {
       keep();
-      this.#unsent = true; this.#unsentWhy = undefined;
+      this.#unsent = true; this.#unanswered = false; this.#unsentWhy = undefined;
       void this.#visit.wake();
       this.#drawComposer();
       return;
     }
     // A message names a file only once it is whole in the seller's files: Send is off until then. A sample names none.
     if (sample === undefined && !files.ready) return;
+    // The seller's first message of their own is the tutorial's end for the account, taken or refused.
+    if (sample === undefined && this.#boxHolds() && this.#leads) this.#endRoad();
     const plain = sentWith(quotes, words, sample === undefined ? files.names : []);
     // Words a page's send put in the box go from it as that send would have: naming the board and the card, however the seller changed them.
     const drafted = sample === undefined ? this.#drafted : undefined;
@@ -3655,10 +3706,16 @@ export class App {
     return { work: workOf(this.#visit.stream.items).flatMap(({ board: tab, card }) => (tab.startsWith(ORGANIZATION_TAB) === (board !== "") ? [{ tab: tab.slice(board.length), ...(card === undefined ? {} : { card }) }] : [])) };
   }
 
-  /** What the board's pages were last told that changes while they stand: whether the chat would retry, what cx is at work on, what is connected. */
+  /** 自动关机 as a page is told it, once the account's setting is read. */
+  #autoOff(): Pick<Who, "autoOff"> {
+    const { on, waiting, minutes } = this.#computerRead.awake ?? {}, never = on ?? waiting;
+    return never === undefined || (!never && minutes === undefined) ? {} : { autoOff: { minutes: never ? null : minutes!, mayChange: !this.#member } };
+  }
+
+  /** What the board's pages were last told that changes while they stand: whether the chat would retry, what cx is at work on, what is connected, 自动关机. */
   #toldPages = "";
   #tellPages(): void {
-    const told = JSON.stringify([this.#againMay(), this.#atWorkOn(""), this.#atWorkOn(ORGANIZATION_TAB), this.#sourcesReads.latest?.map((one) => [one.name, one.enabled, one.connections?.length])]);
+    const told = JSON.stringify([this.#againMay(), this.#atWorkOn(""), this.#atWorkOn(ORGANIZATION_TAB), this.#autoOff(), this.#sourcesReads.latest?.map((one) => [one.name, one.enabled, one.connections?.length])]);
     if (told === this.#toldPages) return;
     this.#toldPages = told;
     this.#ownBoard.whoChanged();
@@ -3842,7 +3899,7 @@ export class App {
     this.#drawBoard();
     // A read that brought other tabs than the files were last read for reads the files again; a change to a tab's files is said apart.
     const namesTabs = this.#namedTabs().join("/");
-    if (namesTabs !== this.#namesTabs) { this.#namesTabs = namesTabs; this.#readNames(); }
+    if (namesTabs !== this.#namesTabs) { this.#namesTabs = namesTabs; this.#namesDue(this.#readNames()); }
     // A message a page sent names its board as the board does: the stream takes the names a read brought, each row drawn again only if its name changed.
     if (this.#board.names !== this.#namesDrawn) { this.#namesDrawn = this.#board.names; if (this.route === "stream") this.#updateStream(); }
     if (this.route === "stream" && this.#me?.kind === "signed_in") this.#drawComposer();
@@ -3878,8 +3935,13 @@ export class App {
       send: (tab, text, card, stay) => this.#sendFromPage(tab, text, card, stay),
       // A board in a window of its own has no Plugins page beside it.
       ...(this.#boardWindowed ? {} : { settings: (by: string, plugin: string) => { const one = this.#catalogue.namedBy(by).find((named) => named.box?.package === plugin); if (one !== undefined) this.#openSettings(`${href.item(one)}/settings`); return one !== undefined; } }),
+      // The computer's window stands over the chat, which a board in a window of its own has not.
+      ...(this.#boardWindowed ? {} : { computer: () => this.#showComputer() }),
       lend: (tab, file, rows) => {
         const one = this.#askingOn(tab, file);
+        // With no asking on it, a card that offers plugins has their rows from its own file: an Install there tells cx nothing.
+        const left = one === undefined ? this.#cardRow({ tab, file }) : undefined;
+        if (left?.asked?.form === PLUGINS_FORM) { const { packages } = left.asked; return { key: `${file} ${this.language}`, label: left.title, draw: () => this.#streamView.left(left.title, packages, rows)!, closes: () => false }; }
         return one?.form.form !== PLUGINS_FORM ? undefined : { key: `${one.id} ${this.language}`, label: one.title, draw: () => this.#streamView.lent(one, rows)!, closes: () => this.#streamView.closes(one) };
       },
       answer: async (tab, file, value) => {
@@ -3921,6 +3983,15 @@ export class App {
       ...(this.#boardWindowed ? {} : { add: () => { card.shut(false); this.#column.setFull(false); if (this.#column.over) this.#column.set(false); location.hash = "#/plugins/discover/shelf/models"; } }),
     });
     return card.open();
+  }
+
+  /** The window of cx's computer over the chat, the board out of the way as for a plugin's Settings. */
+  #showComputer(): void {
+    this.#column.setFull(false);
+    if (this.#column.over) this.#column.set(false);
+    if (this.route === "stream") { this.#openCard("computer"); return; }
+    this.#backToComputer = true;
+    location.hash = "#/";
   }
 
   /** A plugin's Settings beside the board, which leaves full screen, and closes where it lies over everything: not installed, Install stands at their head. */
@@ -4123,26 +4194,32 @@ export class App {
     })();
   }
 
+  #namesDue(read: Promise<void>): void {
+    this.#namesLeft ??= new Promise((done) => { setTimeout(done, 2_000); });
+    const wait = this.#namesWait = Promise.race([read, this.#namesLeft]);
+    void read.finally(() => { if (this.#namesWait === wait) this.#namesLeft = undefined; });
+  }
+
   /**
    * The files the board lists, each tab's as its list last answered: a tab whose list is refused, the computer asleep among the reasons, keeps
    * the files it last listed, or none where it has not yet listed any, which is not an empty list; and a tab the board no longer has goes. A change met while they are read reads them again once that read is done.
    */
-  #readNames(): void {
+  async #readNames(): Promise<void> {
     const { boardFiles } = this.backend;
     if (boardFiles === undefined) return;
-    if (this.#namesReading !== undefined) { this.#namesReading.again = true; return; }
-    const now = { again: false };
+    if (this.#namesReading !== undefined) { this.#namesReading.again = true; return this.#namesReading.done; }
+    const now: { again: boolean; done?: Promise<void> } = { again: false };
     this.#namesReading = now;
     const organization = this.#organization();
     const tabs = this.#namedTabs();
     const listed = (tab: string): Promise<readonly BoardFileRow[]> => (tab.startsWith(ORGANIZATION_TAB) ? organization?.board.boardFiles(tab.slice(ORGANIZATION_TAB.length)) ?? Promise.resolve([]) : boardFiles.call(this.backend, tab));
-    void Promise.all(tabs.map((tab) => listed(tab).then((rows) => rows.flatMap((row) => (row.tree === undefined ? [] : [{ path: `${tab.startsWith(ORGANIZATION_TAB) ? tab.slice(ORGANIZATION_TAB.length) : tab}/${row.file}`, tree: row.tree, modified: row.modified }])), () => this.#namesBy?.get(tab)))).then((lists) => {
+    return now.done = Promise.all(tabs.map((tab) => listed(tab).then((rows) => rows.flatMap((row) => (row.tree === undefined ? [] : [{ path: `${tab.startsWith(ORGANIZATION_TAB) ? tab.slice(ORGANIZATION_TAB.length) : tab}/${row.file}`, tree: row.tree, modified: row.modified }])), () => this.#namesBy?.get(tab)))).then((lists) => {
       this.#namesReading = undefined;
       this.#namesBy = new Map(tabs.map((tab, at) => [tab, lists[at]] as const));
       this.#names = new FileNames([...this.#namesBy.values()].flatMap((one) => one ?? []));
       this.#drawStream();
       this.#board.draw();
-      if (now.again) this.#readNames();
+      return now.again ? this.#readNames() : undefined;
     });
   }
 
@@ -4351,6 +4428,7 @@ export class App {
     this.#shutCard(false);
     if (this.#away !== undefined || this.#jumping !== undefined || this.#jumpFailed !== undefined) { this.#leaveStretch(); this.#reading = undefined; this.#streamView.toLatest(); this.draw(); }
     void this.#visit.send(message);
+    this.#feature?.sent();
     return true;
   }
 
@@ -4527,7 +4605,7 @@ export class App {
     // card that did not finish, or that the box refused because the chosen model is gone, said as a refused message's reason is.
     // Why a start did not happen is cx's bubble and the cards'.
     const replaced = this.#replaced !== undefined && this.#draft.value === this.#replaced;
-    const said: StringKey | undefined = visit.connection === "held" ? "status.conflict" : replaced ? "try.replaced" : this.#unsent ? "status.unsent"
+    const said: StringKey | undefined = visit.connection === "held" ? "status.conflict" : replaced ? "try.replaced" : this.#unsent ? this.#unanswered ? "status.unreachable" : "status.unsent"
       : failed === undefined ? undefined : visit.failedWhy === MODEL_GONE ? "pl.c.chatNone" : "cx.failed";
     // cx's line is drawn first: the balance's words give way to it while cx works, and come back when its turn ends.
     this.#drawCx();
@@ -4585,12 +4663,12 @@ export class App {
   }
 
   /**
-   * After a model call the balance could not cover, with the box still open: the sentence the closed box draws for this reader, until the
-   * person sends again, whose answer is the test of a top-up. The box still takes messages: a smaller call may yet be covered.
+   * After a call of the default model the balance could not cover, with the box still open: the sentence the closed box draws for this reader,
+   * until the person sends again, whose answer is the test of a top-up. A dearer model's says nothing of the balance: the default may go on.
    */
   #stoppedLine(): BoxLine | undefined {
     const me = this.#me;
-    if (me?.kind !== "signed_in" || me.balance?.can_open === false || !balanceStopped(this.#visit.stream.items)) return undefined;
+    if (me?.kind !== "signed_in" || me.balance?.can_open === false || !balanceStopped(this.#visit.stream.items, this.#glance?.models.default)) return undefined;
     const { reads, w } = this.#boxReads(me);
     return closedLine({ ...reads, balance: { available: 0, open_floor: 0, ...me.balance, can_open: false } }, w);
   }
@@ -4617,12 +4695,12 @@ export class App {
     return me?.kind === "signed_in" && me.email !== undefined ? JSON.stringify([me.email, me.account, me.organization?.id ?? null]) : undefined;
   }
 
-  /** The box's words kept for a reload of this tab, or the entry let go once the box is empty. A store that refuses keeps nothing. */
+  /** The box's words and quotes kept for a reload of this tab, or the entry let go once the box is empty. A store that refuses keeps nothing. */
   #keepDraft(): void {
     const at = this.#draftPlace();
     if (at === undefined) return;
-    const words = this.#draft.value;
-    try { if (words.trim() === "" && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, refused: [...this.#refused] })); } catch { /* not kept */ }
+    const words = this.#draft.value, quotes = this.#quoteBox.held;
+    try { if (words.trim() === "" && quotes.length === 0 && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, quotes, refused: [...this.#refused] })); } catch { /* not kept */ }
   }
 
   /**
@@ -4633,13 +4711,14 @@ export class App {
     const at = this.#draftPlace();
     if (at === undefined || this.#draftSought) return;
     this.#draftSought = true;
-    let kept: { readonly at?: string; readonly words: string; readonly refused?: readonly string[] };
+    let kept: { readonly at?: string; readonly words: string; readonly quotes?: readonly Held[]; readonly refused?: readonly string[] };
     try { kept = JSON.parse(sessionStorage.getItem(DRAFT_KEY + at) ?? sessionStorage.getItem(DRAFT_KEY) ?? '{"words":""}'); } catch { return; }
     // An entry of the version before stood alone, its owner in it: it is theirs once.
     if (kept.at !== undefined && kept.at !== at) return;
     if (kept.at === at) sessionStorage.removeItem(DRAFT_KEY);
     if (kept.words !== "") this.#drafted = undefined;
     this.#draft.value = [kept.words, this.#draft.value].filter((words) => words !== "").join("\n\n");
+    this.#quoteBox.restore(kept.quotes ?? []);
     if (kept.refused !== undefined && kept.refused.length > 0) this.#visit.ports.giveBack(kept.refused);
   }
 
@@ -4798,10 +4877,10 @@ export function current(entry: string, hash: string): "page" | undefined {
   return page === entry || page.startsWith(`${entry}/`) ? "page" : undefined;
 }
 
-/** The conversation's last word is an answer that ended on a model call the balance could not cover, as the page words it. */
-function balanceStopped(items: readonly Item[]): boolean {
+/** The conversation's last word is an answer that ended on a call of the default model the balance could not cover, as the page words it. */
+function balanceStopped(items: readonly Item[], fallback: Models["default"]): boolean {
   const last = items.findLast((item) => item.kind === "assistant" || item.kind === "user");
-  return last?.kind === "assistant" && last.stopReason === "error" && failureWords(last.errorMessage, last.model?.provider) === "cx.say.balance";
+  return last?.kind === "assistant" && last.stopReason === "error" && isDefault(last.model, fallback) && failureWords(last.errorMessage, last.model?.provider) === "cx.say.balance";
 }
 
 /** Where a page's quote was, as its card draws it: a file's tab by the file's name, a board's by `boardSource`'s rule. */

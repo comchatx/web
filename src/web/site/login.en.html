@@ -335,7 +335,7 @@
   </div>
   <p class="footnote reveal">Prices are in US dollars. Models, data sources and cx's computer are paid from your balance, and every charge shows in Usage.</p>
 </div>
-<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" hidden>
+<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" data-away>
   <div class="meters">
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M7 11.5A3.5 3.5 0 0 1 10.5 8h23A3.5 3.5 0 0 1 37 11.5v14a3.5 3.5 0 0 1-3.5 3.5H20l-7 6v-6h-2.5A3.5 3.5 0 0 1 7 25.5v-14Z"/><path d="M14 16h16M14 21h10"/></g></svg>
@@ -352,8 +352,13 @@
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="8" width="32" height="22" rx="3"/><path d="M16 37h12M22 30v7M12 15l4 3-4 3M19 21h7"/></g></svg>
       <h3>cx's computer</h3>
-      <p>One per account, in the cloud, used by your cx alone. Billed for its time on, its storage and its data transfer. It shuts down <span class="nowrap">when idle.</span></p>
-      <p class="meter-cost">By time on, storage and data transfer</p>
+      <p>One per account, in the cloud, used by your cx alone. It shuts down <span class="nowrap">when idle.</span></p>
+      <dl class="meter-prices">
+        <div><dt>Time on, personal default, dedicated <span class="nowrap">1-core, 2 GB</span></dt><dd><b>$0.116</b> per hour</dd></div>
+        <div><dt>Time on, organisation default, dedicated <span class="nowrap">2-core, 8 GB</span></dt><dd><b>$0.317</b> per hour</dd></div>
+        <div><dt>Storage</dt><dd><b>$0.30</b> per GB per month</dd></div>
+        <div><dt>Data transfer</dt><dd><b>$0.08</b> per GB</dd></div>
+      </dl>
     </article>
   </div>
   <p class="meters-foot">Every charge shows in Usage, by plugin or by type, and you can download the details.</p>
@@ -367,31 +372,31 @@
       <ul class="faq-list" role="list">
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-1-q" aria-expanded="false" aria-controls="faq-1"><span>What can ComChatX do?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-          <div class="faq-a" id="faq-1" role="region" aria-labelledby="faq-1-q" hidden><div class="faq-a-inner">
+          <div class="faq-a" id="faq-1" role="region" aria-labelledby="faq-1-q"><div class="faq-a-inner">
             <p>cx is an operations assistant for Amazon sellers. Checking the market, comparing competitors, organising spreadsheets, working out profit or writing a weekly report takes a single instruction. On cx's computer, cx gets the data, does the calculations and writes up the results, then puts its conclusions in the chat along with the data sources and how up to date the data is. ComChatX can connect to many data sources, from the market and products to your own store, and the more complete the data, the more cx can do.</p>
           </div></div>
         </li>
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-2-q" aria-expanded="false" aria-controls="faq-2"><span>How much does it cost?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-          <div class="faq-a" id="faq-2" role="region" aria-labelledby="faq-2-q" hidden><div class="faq-a-inner">
+          <div class="faq-a" id="faq-2" role="region" aria-labelledby="faq-2-q"><div class="faq-a-inner">
             <p>The trial is free, and you are not charged automatically when it ends. Signing up<span data-invited> directly</span> gives you $1.00 of trial balance, <span data-invited>and signing up with an invitation gives you <span data-up-to>up to </span>$5.00, </span>good for 7&nbsp;days. Pro is $10.00 a month, all of it added to your balance for the period. You can cancel at any time, and top up when your balance runs low. See the <a href="https://www.comchatx.com/en/pricing/">pricing page</a>.</p>
           </div></div>
         </li>
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-3-q" aria-expanded="false" aria-controls="faq-3"><span>Do I need to connect my Amazon store?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-          <div class="faq-a" id="faq-3" role="region" aria-labelledby="faq-3-q" hidden><div class="faq-a-inner">
+          <div class="faq-a" id="faq-3" role="region" aria-labelledby="faq-3-q"><div class="faq-a-inner">
             <p>No, it is not required. ComChatX can connect to many data sources, so you can get a wide range of market and product data without connecting a store. With your store connected, cx reads your own orders, inventory and settlements, so the data is more precise and the analysis is specific to your listings and inventory. Within the permissions you grant, cx can also carry out operations in your store directly on your behalf. Store connections are provided as plugins, and each store is authorised separately.</p>
           </div></div>
         </li>
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-4-q" aria-expanded="false" aria-controls="faq-4"><span>Who can see my data?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-          <div class="faq-a" id="faq-4" role="region" aria-labelledby="faq-4-q" hidden><div class="faq-a-inner">
+          <div class="faq-a" id="faq-4" role="region" aria-labelledby="faq-4-q"><div class="faq-a-inner">
             <p>Conversations, the files you upload and the files cx makes belong to you. They are kept on cx's computer, which is dedicated to you. They are used only to provide and improve ComChatX. ComChatX does not use your data to train models; model providers handle it under their own terms. We keep our own copy of your conversations and of the raw data cx gets from data sources, including your store's data. cx cannot delete this copy; it is deleted with your account.</p>
           </div></div>
         </li>
         <li class="faq-item">
           <h3 class="faq-q"><button class="faq-button" type="button" id="faq-5-q" aria-expanded="false" aria-controls="faq-5"><span>Which model does ComChatX use?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-          <div class="faq-a" id="faq-5" role="region" aria-labelledby="faq-5-q" hidden><div class="faq-a-inner">
+          <div class="faq-a" id="faq-5" role="region" aria-labelledby="faq-5-q"><div class="faq-a-inner">
             <p>You choose the model. By default, ComChatX offers leading models from several providers, paid from your balance as you use them. You can also connect your own ChatGPT or Claude subscription, or your own API key, in which case the model's provider bills you directly. You don't need Pro <span class="nowrap">to connect them.</span></p>
           </div></div>
         </li>

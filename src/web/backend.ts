@@ -157,7 +157,9 @@ export type Opened =
   /** The box's session is being opened by another ask: not open yet, and the start goes on. */
   | { readonly kind: "opening" }
   | { readonly kind: "refused"; readonly reason: string }
-  | { readonly kind: "failed"; readonly step: "box" | "session"; readonly status: number | undefined; readonly reason: string | undefined };
+  | { readonly kind: "failed"; readonly step: "box" | "session"; readonly status: number | undefined; readonly reason: string | undefined; readonly unloaded?: Unloaded };
+/** The plugin's file pi refused as it started, by its path on cx's computer, and pi's own words on why: pi starts with none of them left out. */
+export type Unloaded = { readonly path: string; readonly words: string };
 
 /**
  * What the world behind the pages offers. The canned preview shows every page drawn; the platform offers what it has a route for, and a
@@ -516,6 +518,8 @@ export class NotRunning extends Error {
 export class KeyRefused extends Error {
   constructor(readonly words?: string) { super("invalid_api_key"); }
 }
+/** A command nobody answered, or the platform had no answer from the computer to: it may have been done all the same. */
+export class Unanswered extends Error {}
 /** A purchase of an organisation's seats not opened: the person's earlier one is paid for, and its organisation is still being made. */
 export class BeingMade extends Error {
   constructor(readonly session: string, readonly seats: number) { super("being_made"); }
@@ -908,11 +912,6 @@ export interface Backend {
   setModel(id: string, enabled: boolean): Promise<void>;
   /** The ways of a model plugin that are on, written whole. */
   setModelWays(id: string, ways: readonly WayOn[]): Promise<void>;
-  /** The Feishu bot cx posts to, the empty string where the seller has none; the account's row is the record. */
-  feishu(): Promise<string>;
-  /** Saves the bot's webhook address; a box reads it at its next start. Rejects with the platform's word, `malformed` for no address of a bot. */
-  saveFeishu(hook: string): Promise<void>;
-  removeFeishu(): Promise<void>;
   /** A source's own key, where the source declares one field of its own: saved and checked as `saveSourceFields` does, a refusal rejecting with the gate's words. */
   saveSourceKey(name: string, key: string): Promise<void>;
   /** Clears every field the source takes as the person's own and turns it off. */

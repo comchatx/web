@@ -71,7 +71,7 @@ const MARKS = {
   reset: ["M2.75 8A5.25 5.25 0 1 0 4.4 4.2L2.75 5.75", "M2.75 2.75v3h3"],
   arrow: ["M3 8h10", "M9 4l4 4-4 4"],
 } as const;
-const mark = (name: keyof typeof MARKS): SVGElement => svg("svg", { class: "icon", viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linecap": "round", "stroke-linejoin": "round" }, ...MARKS[name].map((d) => svg("path", { d })));
+export const mark = (name: keyof typeof MARKS): SVGElement => svg("svg", { class: "icon", viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linecap": "round", "stroke-linejoin": "round" }, ...MARKS[name].map((d) => svg("path", { d })));
 /** A size in the page's words: its cores and its memory, as 1 核 1 GB. */
 /** A size's processor: its cores, and the word that tells a dedicated row from the shared one of the same numbers beside it. */
 export const coresName = (size: Size, say: Say): string => {

@@ -37,7 +37,7 @@
   text-align: left; white-space: nowrap; transition: background-color .2s ease-in-out, color .1s ease-in-out;
 }
 .tabs-more-menu button:hover { background: var(--float-hover); }
-.tabpanel[hidden] { display: none; }
+.js .tabpanel[data-away] { display: none; }
 .tabpanel:focus-visible { outline-offset: 8px; }
 
 /* ── Plans ───────────────────────────────────────────────────────────── */
@@ -99,9 +99,19 @@
 .meter p { color: var(--ink); font-size: 1rem; line-height: 1.6; text-wrap: pretty; }
 .meter .plan-icon { margin-bottom: 12px; }
 .meter-cost { margin: auto 0 0; padding-top: 12px; font-weight: var(--weight-strong); }
+/* The computer's prices, a name and its price a line, as vercel.com/docs/sandbox/pricing sets its own (read 2026-12-25). */
+.meter-prices { margin: auto 0 0; padding-top: 12px; display: grid; gap: 8px; font-size: 1rem; line-height: 1.6; }
+.meter-prices > div { display: flex; justify-content: space-between; column-gap: 16px; }
+.meter-prices dd { margin: 0; white-space: nowrap; }
+:lang(zh) .meter-prices .nowrap { display: block; }
+.meter-prices b { font-weight: var(--weight-strong); }
+/* Three cards abreast in a narrow window, or the narrowest phone: the price goes under its name. */
+@media (max-width: 359px), (min-width: 1024px) and (max-width: 1199px) { .meter-prices > div { display: block; } }
+/* Abreast, the three cards share their rows, so what each is billed by starts level under the longest text. */
+@media (min-width: 1024px) { .meter { display: grid; grid-row: span 4; grid-template-rows: subgrid; } .meter-cost, .meter-prices { margin-top: 0; } }
 .meters-foot { margin-top: 32px; color: var(--quiet); font-size: .875rem; text-align: center; }
 @media (max-width: 1023px) { .meters { grid-template-columns: minmax(0, 1fr); max-width: 30rem; margin-inline: auto; gap: 24px; } }
-@media (max-width: 767px) { .meter { padding: 28px 20px; } .meter p { font-size: .9375rem; } }
+@media (max-width: 767px) { .meter { padding: 28px 20px; } .meter p, .meter-prices { font-size: .9375rem; } }
 
 /* The pricing page's FAQ: icon and topics over the list, which the chosen topic names. */
 .faq-tabs .faq-list { margin-top: 48px; }

@@ -13,11 +13,15 @@ import { cardWords, type CardWords } from "../shared/maker-words.js";
  */
 export const OURS: readonly NpmPackage[] = ours.packages as readonly NpmPackage[];
 /**
- * Ours as the preview's platform reads them: `OURS`, with a film declared on a package ahead of the release that declares it, so the
- * feature card's last page draws it (`canned/films.json`; `canned/film/`, the package's own film file).
+ * The preview adds films and per-item estimates ahead of the pinned releases, leaving their recorded fields intact.
  */
 const FILMS: Readonly<Record<string, { readonly page: string }>> = films;
-export const OURS_READ: readonly NpmPackage[] = OURS.map((pkg) => (FILMS[pkg.name] === undefined ? pkg : { ...pkg, comchatx: { ...(pkg.comchatx as object), film: FILMS[pkg.name] } }));
+const EACH: Readonly<Record<string, unknown>> = ours.each;
+export const OURS_READ: readonly NpmPackage[] = OURS.map((pkg) => {
+  const film = FILMS[pkg.name], each = EACH[pkg.name];
+  if (film === undefined && each === undefined) return pkg;
+  return { ...pkg, comchatx: { ...pkg.comchatx, ...(film === undefined ? {} : { film }), ...(each === undefined ? {} : { source: { ...pkg.comchatx?.["source"] as object, each } }) } };
+});
 /**
  * cx-s3-storage as npm holds the version the root pins (`canned/s3-storage.json`, its entry in `canned/ours.json` with its own date):
  * the package the `s3_*` states draw.

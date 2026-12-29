@@ -270,12 +270,11 @@ it("keeps the arriving title's focus without the keyboard's ring after a pointer
   expect(css).toMatch(/h1\[data-pointed\]:focus-visible \{ outline: none; \}/);
 });
 
-it("says on a vendor's Overview, in the side card's How you pay, what its card says: the balance pays, at its first priced model's rate", async () => {
+it("says no How you pay on a vendor's Overview, though its models are priced: the table on the page says each model's rate", async () => {
   const { view } = world();
   await opened(view);
-  const side = view.element.querySelector(".pl-side")!;
-  expect([words(side, "h2"), all(side, ".pl-part > p").map((one) => one.textContent)]).toEqual([["How you pay"], ["Answers from your balance", expect.stringMatching(/ per M tokens in \/ out$/)]]);
-  expect(view.element.querySelector(".pl-main")!.contains(side)).toBe(false);
+  expect(all(view.element, ".pl-main table td.num").map((one) => one.textContent)).toContainEqual(expect.stringMatching(/\$\d/));
+  expect([words(view.element, "h2").includes("How you pay"), view.element.textContent!.includes("Answers from your balance")]).toEqual([false, false]);
 });
 
 it("counts no host's key as a way to the maker: an OpenRouter key held leaves GPT on its balance, and the maker's own key is said under its name", async () => {

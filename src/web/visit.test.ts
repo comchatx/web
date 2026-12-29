@@ -4987,3 +4987,44 @@ describe("fitsOneCommand", () => {
     }
   });
 });
+
+describe("a computer whose pi did not start for a plugin", () => {
+  const unloaded = { path: "/tenant/cx-hello/extensions/say-hello.ts", words: "broken on purpose" };
+  const DEAD: Opened = { kind: "failed", step: "session", status: 500, reason: "session process exited during start (code 1)", unloaded };
+  const kept = { id: "00000000000000d1", message: "What needs me today?", at: 0 };
+  const waiting = async (opens: readonly Opened[]) => {
+    const page = world({ me: { ...ME, machine: "on", held: [kept] } as Me, opens });
+    const { backend } = page.visit.ports;
+    const { open } = backend;
+    // The computer answers before its session does.
+    (backend as { open: Backend["open"] }).open = async (carrying, computer) => { computer?.came(); return open(carrying, computer); };
+    await page.visit.look();
+    return page;
+  };
+
+  it("is asked why by a page loaded with a message that waits, once, and is not drawn at work until pi is heard", async () => {
+    const page = await waiting([DEAD]);
+    expect([page.asked.includes("open"), page.visit.atWork, page.visit.unloaded]).toEqual([false, true, undefined]);
+    for (let second = 0; second < 40; second++) await page.pass(1_000);
+    expect([page.asked.filter((one) => one === "open").length, page.visit.atWork, page.visit.unloaded]).toEqual([1, false, unloaded]);
+    expect(lineOf({ stream: page.visit.stream, atWork: page.visit.atWork, starting: false, on: true })).toBeUndefined();
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    expect([page.visit.atWork, page.visit.unloaded]).toEqual([true, undefined]);
+  });
+
+  it("is said no more once the computer is off", async () => {
+    const page = await waiting([DEAD]);
+    for (let second = 0; second < 15; second++) await page.pass(1_000);
+    expect(page.visit.unloaded).toEqual(unloaded);
+    page.setMe({ ...ME, machine: "off", held: [kept] } as Me);
+    await page.end("box_unavailable", 409);
+    expect(page.visit.unloaded).toBeUndefined();
+  });
+
+  it("asks nothing of a computer whose pi is heard, though a message waits on it", async () => {
+    const page = await waiting([]);
+    await page.hear("life", { kind: "life", epoch: EPOCH });
+    for (let second = 0; second < 30; second++) await page.pass(1_000);
+    expect(page.asked).not.toContain("open");
+  });
+});

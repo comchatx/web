@@ -92,12 +92,12 @@ export type Plugin = {
   readonly box?: { readonly package: string; readonly skills: readonly Skill[]; readonly prompts?: readonly Prompt[]; readonly source?: string; readonly readme?: Readme; readonly unread?: readonly ShippedPart[]; readonly film?: string };
   /**
    * A data source: the name the gate lists it under, and each kind of purchase in a seller's words. `baseWhy` is the sentence why it
-   * needs what it builds on, for a link that gives none of its own. `ownKey` is the sentence its description ends on where the
-   * person's own key is a way to pay for it, and is said nowhere else. `help` is the supplier's page on getting what the source's
+   * needs what it builds on, for a link that gives none of its own. `each` estimates how many supplier units one item costs and
+   * names that item in both languages. `help` is the supplier's page on getting what the source's
    * Settings ask the person for. `fields` words each field the source's Settings ask for by the gate's name for it: its label, and the
    * line under it where it says more than the label.
    */
-  readonly source?: { readonly name: string; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
+  readonly source?: { readonly name: string; readonly each?: { readonly units: number; readonly of: Words }; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
   /**
    * A model maker: who makes the models, whether they answer in chat, and the ways the maker can be reached; `subscription` is the plans the
    * maker's subscription is sold as, where they are not the maker's name. `keys` and `accounts` are the providers, in the platform's own lists,
@@ -313,7 +313,12 @@ function readPlugin(value: Value, at: string): Plugin {
     }))));
     // A region's name, by the region the gate lists a connection's reach in.
     const regions = optional(s["regions"], (value) => Object.freeze(Object.fromEntries(Object.entries(obj(value, `${at}.source.regions`)).map(([region, said]) => [region, words(said, `${at}.source.regions.${region}`)]))));
-    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
+    const each = optional(s["each"], (value) => {
+      const e = obj(value, `${at}.source.each`), units = e["units"];
+      if (typeof units !== "number" || !Number.isFinite(units) || units <= 0) throw new Unreadable(`${at}.source.each.units must be positive`);
+      return Object.freeze({ units, of: words(e["of"], `${at}.source.each.of`) });
+    });
+    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(each === undefined ? {} : { each }), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
   });
   const model = optional(given["model"], (one) => {
     const m = obj(one, `${at}.model`);
@@ -452,7 +457,7 @@ export function ourRecord(pkg: NpmPackage, on: (name: string) => string | undefi
   return withNpm(ourRecordOf(pkg, on, dropped), pkg);
 }
 /** What the page reads of a package's source: each key of it, and each of its lines. */
-const SOURCE_KEYS: readonly string[] = ["name", "baseWhy", "ownKey", "help", "fields", "lines", "regions"];
+const SOURCE_KEYS: readonly string[] = ["name", "each", "baseWhy", "ownKey", "help", "fields", "lines", "regions"];
 
 /**
  * A package's source, less each key and each line the page does not read, each named with a sentence: a package that says more than

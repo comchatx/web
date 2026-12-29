@@ -151,7 +151,7 @@
   </div>
   <p class="footnote reveal">价格以美元计。模型、数据源和 cx 的电脑从余额扣费，每一笔都记在用量里。</p>
 </div>
-<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" hidden>
+<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" data-away>
   <div class="meters">
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M7 11.5A3.5 3.5 0 0 1 10.5 8h23A3.5 3.5 0 0 1 37 11.5v14a3.5 3.5 0 0 1-3.5 3.5H20l-7 6v-6h-2.5A3.5 3.5 0 0 1 7 25.5v-14Z"/><path d="M14 16h16M14 21h10"/></g></svg>
@@ -168,8 +168,13 @@
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="8" width="32" height="22" rx="3"/><path d="M16 37h12M22 30v7M12 15l4 3-4 3M19 21h7"/></g></svg>
       <h3>cx 的电脑</h3>
-      <p>每个账户一台，在云端运行，只供你的 cx 使用。按开机时长、存储空间和流量计费，空闲时<span class="nowrap">自动关机。</span></p>
-      <p class="meter-cost">按开机时长、存储和流量</p>
+      <p>每个账户一台，在云端运行，只供你的 cx 使用。空闲时<span class="nowrap">自动关机。</span></p>
+      <dl class="meter-prices">
+        <div><dt>开机，个人默认<span class="nowrap">独享 1 核 2 GB</span></dt><dd>每小时 <b>$0.116</b></dd></div>
+        <div><dt>开机，组织默认<span class="nowrap">独享 2 核 8 GB</span></dt><dd>每小时 <b>$0.317</b></dd></div>
+        <div><dt>存储</dt><dd>每 GB 每月 <b>$0.30</b></dd></div>
+        <div><dt>流量</dt><dd>每 GB <b>$0.08</b></dd></div>
+      </dl>
     </article>
   </div>
   <p class="meters-foot">每一笔花费都能在用量里按插件、按类型查看，也能下载明细。</p>
@@ -267,57 +272,57 @@
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q11-q" aria-expanded="false" aria-controls="q11"><span>试用能用多久？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q11" role="region" aria-labelledby="q11-q" hidden><div class="faq-a-inner"><p>直接注册送 $1.00 试用余额，通过邀请链接注册最多送 $5.00，7&nbsp;天内有效，每个账户只送一次。试用余额可用于全部模型、数据源和 cx 的电脑。</p></div></div>
+            <div class="faq-a" id="q11" role="region" aria-labelledby="q11-q"><div class="faq-a-inner"><p>直接注册送 $1.00 试用余额，通过邀请链接注册最多送 $5.00，7&nbsp;天内有效，每个账户只送一次。试用余额可用于全部模型、数据源和 cx 的电脑。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q12-q" aria-expanded="false" aria-controls="q12"><span>Pro 包含什么？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q12" role="region" aria-labelledby="q12-q" hidden><div class="faq-a-inner"><p>Pro $10.00 一个月，每月赠送 $10.00 余额，当期结束时清零，不能用于支付 Pro 的费用。订阅后可以充值，并可邀请好友。</p></div></div>
+            <div class="faq-a" id="q12" role="region" aria-labelledby="q12-q"><div class="faq-a-inner"><p>Pro $10.00 一个月，每月赠送 $10.00 余额，当期结束时清零，不能用于支付 Pro 的费用。订阅后可以充值，并可邀请好友。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q13-q" aria-expanded="false" aria-controls="q13"><span>用量怎么计费？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q13" role="region" aria-labelledby="q13-q" hidden><div class="faq-a-inner"><p>cx 使用的模型、数据源和 cx 的电脑，按实际用量从余额扣除。cx 的电脑流量按发出的数据量计费，每 GB $0.08。每一笔都记在用量里，可按插件、按类型查看，也可下载明细。</p></div></div>
+            <div class="faq-a" id="q13" role="region" aria-labelledby="q13-q"><div class="faq-a-inner"><p>cx 使用的模型、数据源和 cx 的电脑，按实际用量从余额扣除。cx 的电脑流量按发出的数据量计费。每一笔都记在用量里，可按插件、按类型查看，也可下载明细。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q14-q" aria-expanded="false" aria-controls="q14"><span>余额不足时会怎样？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q14" role="region" aria-labelledby="q14-q" hidden><div class="faq-a-inner"><p>已经开始的这轮回答会做完。余额不够时，cx 会停下并告诉你；订阅或充值后就能继续。</p></div></div>
+            <div class="faq-a" id="q14" role="region" aria-labelledby="q14-q"><div class="faq-a-inner"><p>已经开始的这轮回答会做完。余额不够时，cx 会停下并告诉你；订阅或充值后就能继续。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q15-q" aria-expanded="false" aria-controls="q15"><span>试用结束后还能用吗？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q15" role="region" aria-labelledby="q15-q" hidden><div class="faq-a-inner"><p>试用余额用完或到期后，账户仍可登录，订阅后即可继续使用。</p></div></div>
+            <div class="faq-a" id="q15" role="region" aria-labelledby="q15-q"><div class="faq-a-inner"><p>试用余额用完或到期后，账户仍可登录，订阅后即可继续使用。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q16-q" aria-expanded="false" aria-controls="q16"><span>Enterprise 怎么收费？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q16" role="region" aria-labelledby="q16-q" hidden><div class="faq-a-inner"><p>Enterprise 按公司的需求定制，单独报价。可以在<a href="../contact/">联系销售</a>页留下需求。</p></div></div>
+            <div class="faq-a" id="q16" role="region" aria-labelledby="q16-q"><div class="faq-a-inner"><p>Enterprise 按公司的需求定制，单独报价。可以在<a href="../contact/">联系销售</a>页留下需求。</p></div></div>
           </li>
         </ul>
       </div>
 
-      <div class="tabpanel" role="tabpanel" id="fp-2" aria-labelledby="ft-2" tabindex="0" hidden>
+      <div class="tabpanel" role="tabpanel" id="fp-2" aria-labelledby="ft-2" tabindex="0" data-away>
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q21-q" aria-expanded="false" aria-controls="q21"><span>可以用哪些方式付款？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q21" role="region" aria-labelledby="q21-q" hidden><div class="faq-a-inner"><p>Pro 用银行卡按月订阅，每月同一日自动续费。充值可用支付宝或银行卡。</p></div></div>
+            <div class="faq-a" id="q21" role="region" aria-labelledby="q21-q"><div class="faq-a-inner"><p>Pro 用银行卡按月订阅，每月同一日自动续费。充值可用支付宝或银行卡。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q22-q" aria-expanded="false" aria-controls="q22"><span>充值有什么规则？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q22" role="region" aria-labelledby="q22-q" hidden><div class="faq-a-inner"><p>订阅 Pro 或创建组织后才能充值。每次至少 $10.00，不收手续费，12 个月内有效。</p></div></div>
+            <div class="faq-a" id="q22" role="region" aria-labelledby="q22-q"><div class="faq-a-inner"><p>订阅 Pro 或创建组织后才能充值。每次至少 $10.00，不收手续费，12 个月内有效。</p></div></div>
           </li>
         </ul>
       </div>
 
-      <div class="tabpanel" role="tabpanel" id="fp-3" aria-labelledby="ft-3" tabindex="0" hidden>
+      <div class="tabpanel" role="tabpanel" id="fp-3" aria-labelledby="ft-3" tabindex="0" data-away>
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q31-q" aria-expanded="false" aria-controls="q31"><span>怎么取消自动续费？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q31" role="region" aria-labelledby="q31-q" hidden><div class="faq-a-inner"><p>随时可以取消。取消后不再自动扣款，Pro 用到当期结束。</p></div></div>
+            <div class="faq-a" id="q31" role="region" aria-labelledby="q31-q"><div class="faq-a-inner"><p>随时可以取消。取消后不再自动扣款，Pro 用到当期结束。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q33-q" aria-expanded="false" aria-controls="q33"><span>邀请好友有什么奖励？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q33" role="region" aria-labelledby="q33-q" hidden><div class="faq-a-inner"><p>Pro 账户可邀请好友，人数不限。好友通过你的邀请链接注册，前 3 位可获得 $5.00 试用余额，之后的好友可获得 $1.00 试用余额，均 7&nbsp;天内有效；好友在注册后 30 天内首次订阅，你可获得 $5.00 奖励余额，12 个月内有效。同一张银行卡或同一个支付宝账户仅奖励一次。</p></div></div>
+            <div class="faq-a" id="q33" role="region" aria-labelledby="q33-q"><div class="faq-a-inner"><p>Pro 账户可邀请好友，人数不限。好友通过你的邀请链接注册，前 3 位可获得 $5.00 试用余额，之后的好友可获得 $1.00 试用余额，均 7&nbsp;天内有效；好友在注册后 30 天内首次订阅，你可获得 $5.00 奖励余额，12 个月内有效。同一张银行卡或同一个支付宝账户仅奖励一次。</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q34-q" aria-expanded="false" aria-controls="q34"><span>使用自己的模型 API 密钥或订阅，需要付费吗？</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q34" role="region" aria-labelledby="q34-q" hidden><div class="faq-a-inner"><p>模型费用由模型供应方直接收取，不从余额扣除；数据源和 cx 的电脑仍从余额扣费。不订阅 Pro 也可以接入自己的订阅或密钥。</p></div></div>
+            <div class="faq-a" id="q34" role="region" aria-labelledby="q34-q"><div class="faq-a-inner"><p>模型费用由模型供应方直接收取，不从余额扣除；数据源和 cx 的电脑仍从余额扣费。不订阅 Pro 也可以接入自己的订阅或密钥。</p></div></div>
           </li>
         </ul>
       </div>

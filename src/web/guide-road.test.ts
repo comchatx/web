@@ -70,14 +70,13 @@ describe("the tutorial's first part", () => {
     expect((["1.12", "1.13", "1.11′"] as const).map((at) => skipFrom(at))).toEqual(["closed", "closed", "closed"]);
   });
 
-  it("takes at a load the step the page shows, as a draw does: 1.1, the computer's or the Plugins page's step, cx's card, the first question or, once the seller has spoken, the way to 插件; part two's step or the last scene", () => {
-    const at = (over: Partial<Seen>, spoke = false): Step => loadStep(seen(over), spoke);
-    expect([at({}), at({ power: "starting" }), at({ power: "on" }), at({ page: "plugins", power: "on" }), at({}, true)]).toEqual(["1.1", "1.4", "1.4", "1.5", "1.4"]);
+  it("takes at a load the step the page shows, as a draw does: 1.1, the computer's or the Plugins page's step, cx's card, the first question; part two's step or the last scene", () => {
+    const at = (over: Partial<Seen>): Step => loadStep(seen(over));
+    expect([at({}), at({ power: "starting" }), at({ power: "on" }), at({ page: "plugins", power: "on" })]).toEqual(["1.1", "1.4", "1.4", "1.5"]);
     expect([at({ page: "plugins", power: "on", some: true }), at({ page: "plugins", power: "starting", some: true })]).toEqual(["1.9", "1.9"]);
     expect([at({ power: "starting", some: true }), at({ power: "on", some: true }), at({ power: "off", some: true }), at({ opened: "cx", power: "on", some: true })]).toEqual(["1.9", "1.11", "1.9", "1.10"]);
-    expect([at({ power: "on", some: true }, true), at({ power: "off", some: true }, true)]).toEqual(["1.11′", "1.11′"]);
     // Part two short of a store connected holds its step, unseen in the chat until the Plugins page.
-    expect([at({ power: "on", some: true, keepa: true }), at({ power: "on", some: true, storeComing: true, keepa: true, seller: true }, true), at({ page: "plugins", power: "on", some: true, storeIn: true, keepa: true })]).toEqual(["2.1", "2.2", "2.6"]);
+    expect([at({ power: "on", some: true, keepa: true }), at({ power: "on", some: true, storeComing: true, keepa: true, seller: true }), at({ page: "plugins", power: "on", some: true, storeIn: true, keepa: true })]).toEqual(["2.1", "2.2", "2.6"]);
     expect([at({ power: "on", some: true, storeIn: true, keepa: true, seller: true, store: true }), at({ page: "plugins", power: "on", some: true, storeIn: true, keepa: true, seller: true, store: true })]).toEqual(["2.8", "2.8"]);
   });
 });
@@ -197,8 +196,7 @@ describe("a member's road", () => {
     expect(memberEnd(seen({ store: true, keepa: true, seller: true }))).toBe("2.8");
   });
 
-  it("begins at the greeting in the chat and at cx's card elsewhere, and past the first question once the member has spoken", () => {
-    expect([memberLoad(AT_START, false), memberLoad(seen({ page: "plugins" }), false)]).toEqual(["1.1", "1.9"]);
-    expect([memberLoad(seen({ store: true }), true), memberLoad(seen({ keepa: true }), true)]).toEqual(["2.8", "closed"]);
+  it("begins at the greeting in the chat and at cx's card elsewhere", () => {
+    expect([memberLoad(AT_START), memberLoad(seen({ page: "plugins" }))]).toEqual(["1.1", "1.9"]);
   });
 });

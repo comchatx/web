@@ -561,6 +561,74 @@ describe("what a page asks of the board", () => {
     }
   });
 
+  it("tells the one page whose press put the words in the message box that they went, so its words are in the card, and the tab's own page once that one is gone or loaded again", async () => {
+    const reads: Readonly<Record<string, BoardPageRead>> = {
+      "Buy Box": { html: "<p>a</p>", by: { kind: "third", name: "guard" }, reaches: ["Inbox"] },
+      Inbox: { html: "<p>b</p>", by: { kind: "third", name: "inbox" } },
+    };
+    const answered = { ...asks(), send: vi.fn((): "sent" | "drafted" => "drafted") };
+    const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: async (tab) => reads[tab]!, say, asks: answered });
+    document.body.append(frame.element);
+    const open = async (tab: string): Promise<HTMLIFrameElement> => { frame.show(tab, reads[tab]!.by); await settle(); const one = shownFrame()!; from(one, { cx: "ready" }); await settle(); from(one, { cx: "shown" }); return one; };
+    const heard = (one: HTMLIFrameElement): readonly unknown[] => posted(one).map(([sent]) => sent).filter((sent) => (sent as { cx?: string }).cx === "sent");
+    const inbox = await open("Inbox"), guard = await open("Buy Box");
+    const press = async (id: number): Promise<void> => { from(guard, { cx: "ask", id, verb: "send", text: "降到 19.99", tab: "Inbox", card: "floor.md" }); await settle(); };
+    await press(1);
+    frame.sent("Inbox", "floor.md");
+    // Each page that hears it marks the card: the one pressed with the seller's words, the Inbox, which kept none, without.
+    let id = 10;
+    for (const [one, words] of [[guard, "answered: 降到 19.99"], [inbox, "answered"]] as const) for (const _ of heard(one)) from(one, { cx: "ask", id: id++, verb: "write", ...(one === guard ? { tab: "Inbox" } : {}), file: "floor.md", text: words });
+    await settle();
+    expect(heard(guard)).toEqual([{ cx: "sent", tab: "Inbox", card: "floor.md" }]);
+    expect(answered.write.mock.calls.map((call) => call.slice(0, 3))).toEqual([["Inbox", "floor.md", "answered: 降到 19.99"]]);
+    // Told once: a later send of the box, not from that press, is the Inbox's.
+    frame.sent("Inbox", "floor.md");
+    expect([heard(guard).length, heard(inbox)]).toEqual([1, [{ cx: "sent", card: "floor.md" }]]);
+    // Another card's words are not the pressed page's.
+    await press(2);
+    frame.sent("Inbox", "other.md");
+    expect([heard(guard).length, heard(inbox).length]).toEqual([1, 2]);
+    // Words that went at the press were never in the box.
+    answered.send.mockReturnValueOnce("sent");
+    await press(3);
+    frame.sent("Inbox", "floor.md");
+    expect([heard(guard).length, heard(inbox).length]).toEqual([1, 3]);
+    await press(4);
+    frame.renew(["Buy Box"]);
+    await settle();
+    frame.sent("Inbox", "floor.md");
+    expect([heard(guard).length, heard(inbox).length]).toEqual([1, 4]);
+    frame.element.remove();
+  });
+
+  it("tells the tab's own page, not the card's open file beside it, of words no living page put in the message box, and the open file while that page is not drawn yet or is gone", async () => {
+    const reads: Readonly<Record<string, BoardPageRead>> = {
+      Inbox: { html: "<p>a</p>", by: { kind: "third", name: "inbox" } },
+      "~other": { html: "<p>b</p>", by: { kind: "third", name: "inbox" }, opened: { path: "board/acct-1/other.md", name: "other.md", size: 1, modified: 1, tab: "Inbox", file: "other.md" } },
+      "~floor": { html: "<p>c</p>", by: { kind: "third", name: "inbox" }, opened: { path: "board/acct-1/floor.md", name: "floor.md", size: 1, modified: 1, tab: "Inbox", file: "floor.md" } },
+    };
+    let arrive!: () => void;
+    const late = new Promise<void>((done) => { arrive = done; });
+    const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read: async (tab) => { if (tab === "Inbox") await late; return reads[tab]!; }, say });
+    document.body.append(frame.element);
+    const frames: HTMLIFrameElement[] = [];
+    // The open files stand first, so the order they were opened in decides nothing.
+    for (const tab of ["~other", "~floor", "Inbox"]) { frame.show(tab, reads[tab]!.by); await settle(); const one = shownFrame()!; frames.push(one); from(one, { cx: "ready" }); await settle(); if (tab !== "Inbox") from(one, { cx: "shown" }); }
+    const heard = (): readonly number[] => frames.map((one) => posted(one).filter(([sent]) => (sent as { cx?: string }).cx === "sent").length);
+    // The Inbox's frame is ready, its page still being read: nobody in it would hear.
+    frame.sent("Inbox", "floor.md");
+    expect(heard()).toEqual([0, 1, 0]);
+    arrive();
+    await settle();
+    from(frames[2]!, { cx: "shown" });
+    frame.sent("Inbox", "floor.md");
+    expect(heard()).toEqual([0, 1, 1]);
+    frame.release("Inbox");
+    frame.sent("Inbox", "floor.md");
+    expect(heard().slice(0, 2)).toEqual([0, 2]);
+    frame.element.remove();
+  });
+
   it("gives a page cx wrote the reach its read named, and a viewer none", async () => {
     const cx = await asking("Notes", { by: { kind: "cx" }, reaches: ["帮手"] });
     expect(posted(cx.one).map(([sent]) => sent as { cx: string; context?: { reaches?: unknown } }).find((sent) => sent.cx === "page")?.context?.reaches).toEqual(["帮手"]);

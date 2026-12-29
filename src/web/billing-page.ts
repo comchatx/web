@@ -659,7 +659,7 @@ export class BillingView {
     const { price, payIn } = this.#planForm(money, w);
     const host = h("div", { class: "sw-card-in road-pay" });
     payIn({ kind: "card", host, pressing });
-    // Claude's order card: Pro is one thing at one price, so the total is its one line. The agreement and the press stand in it, moved
+    // Claude's order card: Pro is one thing at one price, so the total is what the card is charged, and a debt, which the credit pays as it lands, is no part of it. The agreement and the press stand in it, moved
     // out of the form the same nodes; the provider's fields stay in their box, which is never moved.
     const sum = (label: string, units: string, cls = "road-sumline"): HTMLElement => h("div", { class: cls }, h("span", {}, label), h("span", { class: "road-sum" }, units));
     const info = svg("svg", { class: "cfg-info", viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round" },
@@ -669,7 +669,7 @@ export class BillingView {
       order: h("aside", { class: "road-box cfg-order road-pay", "aria-labelledby": "cfg-order-title" },
         h("h2", { class: "cfg-order-title", id: "cfg-order-title" }, say("sw.plan.on")),
         money.debt > 0 && sum(say("sw.topUpOwed"), w.money(money.debt)),
-        sum(roadSay(w.language)("hive.order.total"), w.money(money.renewal.price + money.debt), "road-sumline road-total"),
+        sum(roadSay(w.language)("hive.order.total"), w.money(money.renewal.price), "road-sumline road-total"),
         h("div", { class: "cfg-note" }, info, h("p", {}, say("sw.plan.card", { next: w.dayName(money.next_period.renews_on), price }))),
         paying.unpaidOn("subscribe") && h("p", { class: "sw-lead answer", role: "status" }, say("sw.backUnpaid")),
         host.querySelector<HTMLElement>(".cfg-agree") ?? undefined, host.querySelector<HTMLElement>(".pl-card-acts") ?? undefined,

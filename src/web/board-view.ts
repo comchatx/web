@@ -1318,7 +1318,7 @@ export class BoardView {
   #words(body: string): HTMLElement {
     const open = this.ports.openFile;
     const names = this.ports.names?.();
-    const words = renderMarkdown(body, open === undefined || names === undefined ? undefined : { names, box: (path) => fileBox(path, this.ports.say, (pressed) => open(pressed, "card")) });
+    const words = renderMarkdown(body, open === undefined || names === undefined ? undefined : { names, box: (path, words) => fileBox(path, this.ports.say, (pressed) => open(pressed, "card"), words) });
     words.classList.add("board-words");
     words.dir = "auto";
     return words;

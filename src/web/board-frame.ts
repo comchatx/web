@@ -69,6 +69,8 @@ export type FrameAsks = {
   readonly send: (tab: string, text: string, card?: string, stay?: boolean) => "sent" | "drafted";
   /** Opens the Settings of a plugin the page's package names, or its page where it is not installed; false where there is none to open. */
   readonly settings?: (by: string, plugin: string) => boolean;
+  /** Opens the window of cx's computer, where 自动关机 is chosen beside the price of an hour. */
+  readonly computer?: () => void;
   readonly files: (tab: string) => Promise<readonly BoardFileRow[]>;
   /** A part of the tab's rows, at most `n`, after `after` (a part's `next`), with each Markdown file's whole text where the board's read holds it. */
   readonly rows?: (tab: string, after: string | undefined, n: number) => Promise<BoardRows>;
@@ -117,6 +119,8 @@ export type FramePorts = {
   readonly say: (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
   /** The files the board lists: a file a page's words name, drawn by `markdown`, is the file box only where it is one of them. */
   readonly names?: () => FileNames;
+  /** What words wait for before those names are read: a reading is due as a file comes. */
+  readonly namesWait?: () => Promise<void>;
   /** The app's own origin, which the proxy answers to; the page's unless a test names one. */
   readonly appOrigin?: string;
   /** What a page's asks reach; without them a page is drawn and asks nothing that is answered. */
@@ -144,7 +148,9 @@ export type Person = { readonly person: string; readonly name?: string; readonly
  */
 export type Who = { readonly person?: string; readonly people: readonly Person[]; readonly organization?: { readonly letter: string }; readonly board?: "own" | "organization";
   /** While cx is at work, the seller's messages in it that pages of this board sent, each by its tab and the card it answers, never its words; a page is told those of its own tab and of the tabs it reaches. */
-  readonly work?: readonly { readonly tab: string; readonly card?: string }[] };
+  readonly work?: readonly { readonly tab: string; readonly card?: string }[];
+  /** 自动关机: the minutes idle after which cx's computer goes off, null for 永不, and whether this person may change it; absent until read. */
+  readonly autoOff?: { readonly minutes: number | null; readonly mayChange: boolean } };
 
 /**
  * What a page is told of where it stands: the theme and its values, the language, the width it is given, the name the chat gives its Send,
@@ -394,11 +400,18 @@ export class BoardFrame {
   }
 
   /**
-   * The tab's pages told that words their send put in the message box went from it (`cxBoard.on("sent", { card })`), the card the send
-   * named with them. A page not drawn then hears nothing.
+   * Words a page's send put in the message box went from it (`cxBoard.on("sent", { card })`), the card the send named with them: told to
+   * the page whose press put them there, with the tab where it is not its own, so one page writes the card; once that page is gone, to
+   * the tab's own, else to the one the card is open in. A page not drawn then hears nothing.
    */
+  #put: { readonly live: Live; readonly tab: string; readonly card: string | undefined } | undefined;
   sent(tab: string, card?: string): void {
-    for (const live of this.#lives.values()) if ((live.page?.opened?.tab ?? live.tab) === tab && live.ready) this.#post(live, { cx: "sent", ...(card === undefined ? {} : { card }) });
+    const own = (live: Live): boolean => (live.page?.opened?.tab ?? live.tab) === tab, put = this.#put;
+    this.#put = undefined;
+    const pressed = put?.tab === tab && put.card === card && this.#lives.get(put.live.tab) === put.live ? put.live : undefined;
+    const rest = [...this.#lives.values()].filter((live) => live.ready && live.state === "shown" && own(live));
+    const told = pressed ?? rest.find((live) => live.page?.opened === undefined) ?? rest.find((live) => live.page?.opened?.file === card);
+    if (told?.ready === true) this.#post(told, { cx: "sent", ...(own(told) ? {} : { tab }), ...(card === undefined ? {} : { card }) });
   }
 
   /**
@@ -610,8 +623,13 @@ export class BoardFrame {
       else if (asks.quote === undefined) answer(false, undefined, "unavailable");
       else now(() => { asks.quote!(other ?? tab, { text, ...(card === undefined ? {} : { card }), ...(typeof title === "string" && title.trim() !== "" ? { title: title.trim() } : {}), whole: whole === true }); return "quoted"; });
     }
-    else if (verb === "send" && said(text) && (card === undefined || boardFilePath(card))) now(() => (data["stay"] === true ? asks.send(other ?? tab, text, card, true) : asks.send(other ?? tab, text, card)));
+    else if (verb === "send" && said(text) && (card === undefined || boardFilePath(card))) now(() => {
+      const went = data["stay"] === true ? asks.send(other ?? tab, text, card, true) : asks.send(other ?? tab, text, card);
+      if (went === "drafted") this.#put = { live, tab: other ?? tab, card };
+      return went;
+    });
     else if (verb === "settings" && typeof name === "string") { const by = live.page === undefined ? undefined : makerPackage(live.page.by); if (by !== undefined && asks.settings?.(by, name) === true) answer(true); else answer(false, undefined, "unavailable"); }
+    else if (verb === "computer") { if (asks.computer === undefined) answer(false, undefined, "unavailable"); else now(() => asks.computer!()); }
     else if (verb === "answer" && boardFilePath(card) && (text === undefined || typeof text === "string")) {
       const mine = this.#ownTab(live);
       settle(mine === undefined || asks.answer === undefined ? Promise.reject(new BoardRefused("no_question")) : asks.answer(mine, card, text));
@@ -634,8 +652,9 @@ export class BoardFrame {
     else if (verb === "markdown" && typeof text === "string") {
       if (new TextEncoder().encode(text).length > (live.page?.opened !== undefined ? BOARD_READ_MAX_BYTES : ENTRY_MAX_BYTES)) answer(false, undefined, "too_large");
       else {
-        const names = this.ports.names?.();
-        answer(true, renderMarkdown(text, names === undefined ? undefined : { names, box: (path) => pageFileBox(path, this.ports.say) }).innerHTML);
+        const drawn = (): string => { const names = this.ports.names?.(); return renderMarkdown(text, names === undefined ? undefined : { names, box: (path, words) => pageFileBox(path, this.ports.say, words) }).innerHTML; };
+        // A file and the card that names it may come together: the words wait for the reading that knows it.
+        settle((this.ports.namesWait?.() ?? Promise.resolve()).then(drawn, drawn));
       }
     }
     // A file of the page's own tab, by its path in it: opened at its path in the tree, under the board's root, with no list read for it. A

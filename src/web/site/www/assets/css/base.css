@@ -127,10 +127,9 @@ ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
 /* claude.com/pricing's FAQ (read 2026-10-25): an answer grows to its own height and shrinks back, clipped while it moves, and the
    plus's upright stroke turns flat to make a minus, both in the same time; nothing fades. Once the script has run, a closed answer
    stays in the page at no height and hidden from the keyboard and screen readers, and the script sets the height it moves to;
-   without the script the answer keeps the hidden attribute. */
+   without the script every answer stands open, and a program that reads the page finds it. */
 .plus .v { transform-origin: 8px 8px; transition: transform var(--faq-time) var(--faq-ease); }
 [aria-expanded="true"] > .plus .v { transform: rotate(90deg); }
-.faq-a[hidden] { display: none; }
 .js .faq-a {
   height: 0; overflow: hidden; visibility: hidden;
   transition: height var(--faq-time) var(--faq-ease), visibility 0s linear var(--faq-time);

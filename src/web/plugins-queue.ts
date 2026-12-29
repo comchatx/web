@@ -189,6 +189,19 @@ export function failureUnder(say: Say, language: Language, row: QueueRow, retry:
   // A member tries nothing again: the line says what failed, and the admin installs.
   return h("div", { class: "pl-failed pl-failed-chat", "data-for": rowKey(row) }, failedLine(say, language, row),
     retry !== undefined && h("span", { class: "pl-failed-acts" }, row.stands === "failed" && !retrying ? retryButton(say, language, row, retry)
-      : h("button", { type: "button", class: "pl-again pl-busy pl-hold", "aria-disabled": "true", "aria-busy": "true", "aria-label": say(update ? "pl.doing.updateName" : "pl.doing.installName", { name: nameIn(row.plugin, language) }) },
-        h("span", { class: "pl-hold-word", "aria-hidden": "true" }, say("pl.tryAgain")), spinner())));
+      : busyKey(say(update ? "pl.doing.updateName" : "pl.doing.installName", { name: nameIn(row.plugin, language) }), say("pl.tryAgain"))));
+}
+const busyKey = (doing: string, word: string): HTMLElement =>
+  h("button", { type: "button", class: "pl-again pl-busy pl-hold", "aria-disabled": "true", "aria-busy": "true", "aria-label": doing },
+    h("span", { class: "pl-hold-word", "aria-hidden": "true" }, word), spinner());
+/**
+ * The same block where pi does not start for a plugin: its name and the key that turns it off, or, where the list has none for the
+ * file pi named, the way to the Plugins page. A member turns no plugin off, so the line says it alone.
+ */
+export function unloadedUnder(say: Say, language: Language, words: string, plugin: Plugin | undefined, busy: boolean, press: (() => void) | undefined): HTMLElement {
+  const name = plugin === undefined ? "" : nameIn(plugin, language);
+  const key = say(plugin === undefined ? "pl.manage" : "pl.c.turnOff", { name });
+  return h("div", { class: "pl-failed pl-failed-chat" },
+    h("span", { class: "pl-failed-text", role: "alert" }, say(plugin === undefined ? "pl.fail.loadNone" : "pl.fail.load", { name }), " ", h("span", { class: "pl-failed-words", lang: "en" }, say("signIn.quoted", { words: piWords(words) }))),
+    press !== undefined && h("span", { class: "pl-failed-acts" }, busy ? busyKey(say("pl.doing.offName", { name }), key) : h("button", { type: "button", class: "pl-again", onclick: press }, key)));
 }

@@ -54,6 +54,8 @@ export type SceneInput = {
   readonly stream: StreamState;
   /** pi at work for the person: from a message sent until its turn ends, and while any turn runs. */
   readonly atWork: boolean;
+  /** The computer is on and cx did not start on it: cx is not said to be ready. */
+  readonly unstarted?: boolean;
   /** What the last open came to, while it was not an open. */
   readonly refusal: Blocked | undefined;
   /** `/me` says the balance is under the floor an open needs. */
@@ -221,13 +223,13 @@ export function scene(input: SceneInput): Scene {
       draft: turn === "reading" ? sent : free ? input.draft : 0, text,
     },
     out: turn !== "none" && turn !== "reading",
-    cards: input.restarting === true ? RESTARTING : cardsOf(computerCard(kind, input.asking, left, input.newer === true, input.member, input.boxWorks), kind, input.asking),
+    cards: input.restarting === true ? RESTARTING : cardsOf(computerCard(kind, input.asking, left, input.newer === true, input.member, input.boxWorks), kind, input.asking, input.unstarted),
     mark: kind === "unreachable",
-    speaks: kind === "unknown" && input.unreachable ? "unreachable" : kind,
+    speaks: kind === "unknown" && input.unreachable ? "unreachable" : kind === "on" && input.unstarted === true ? "working" : kind,
   };
 }
 
-const cardsOf = (computer: Card, kind: Kind, asking: boolean): Scene["cards"] => ({ computer, cx: cxCard(kind, asking, computer) });
+const cardsOf = (computer: Card, kind: Kind, asking: boolean, unstarted = false): Scene["cards"] => ({ computer, cx: unstarted && kind === "on" ? { title: computer.title, acts: [] } : cxCard(kind, asking, computer) });
 
 /** cx asleep at a computer that is going dark: its power light the one a start shows, as the window draws it (sheet 1, 正在关机). */
 function switchingOff(kind: Kind, input: SceneInput): Scene {

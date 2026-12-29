@@ -1,4 +1,7 @@
 {
+  "each": {
+    "cx-keepa": { "units": 12, "of": { "en": "product", "zh": "商品" } }
+  },
   "packages": [
     {
       "name": "@comchatx/cx-assistant",
@@ -934,52 +937,6 @@
       "uses": [
         "cx-sources"
       ]
-    },
-    {
-      "name": "cx-feishu",
-      "description": "Sends cx's reports and check results to your Feishu group.",
-      "kinds": [
-        "skill"
-      ],
-      "author": "ComChatX",
-      "updated": "2026-09-26T08:00:00.000Z",
-      "version": "0.1.8",
-      "repository": "https://github.com/comchatx/cx-feishu",
-      "readme": "cx sends reports, reminders and check results to your Feishu group, where you and everyone in it can read them without opening ComChatX.\n\nSome things you can ask:\n\n- Send this weekly report to the Feishu group.\n- From now on, send me every check of B0EXAMPLE1 in Feishu.\n- Send a test message to Feishu to see whether the bot gets it.\n\n## What it needs\n\nA custom bot in a Feishu group, with its webhook address pasted into the plugin's Settings. The bot's security settings can use a custom keyword, but not a signature check or an IP whitelist, which stop every message.\n",
-      "readme_cut": false,
-      "ours": true,
-      "comchatx": {
-        "name": "Feishu Connector",
-        "nameZh": "飞书连接器",
-        "about": "在飞书群里收到 cx 发来的报告和检查结果。",
-        "mark": {
-          "line": "megaphone"
-        },
-        "section": "extensions",
-        "order": 40,
-        "builds": [
-          "@amaster.ai/pi-channels"
-        ],
-        "skills": {
-          "cx-feishu": {
-            "zh": "把 cx 的报告和提醒发到你的飞书群。",
-            "en": "Sends cx's reports and alerts to Feishu."
-          }
-        }
-      },
-      "shipped": {
-        "readme": "cx sends reports, reminders and check results to your Feishu group, where you and everyone in it can read them without opening ComChatX.\n\nSome things you can ask:\n\n- Send this weekly report to the Feishu group.\n- From now on, send me every check of B0EXAMPLE1 in Feishu.\n- Send a test message to Feishu to see whether the bot gets it.\n\n## What it needs\n\nA custom bot in a Feishu group, with its webhook address pasted into the plugin's Settings. The bot's security settings can use a custom keyword, but not a signature check or an IP whitelist, which stop every message.\n",
-        "readme_zh": "cx 会把报告、提醒和检查结果发到你的飞书群，你和群里的同事不打开 ComChatX 也能看到。\n\n你可以这样问：\n\n- 把这份周报发到飞书群。\n- 以后每次检查完 B0EXAMPLE1，都把结果发到飞书。\n- 发一条测试消息到飞书，看看机器人能不能收到。\n\n## 需要\n\n一个飞书群里的自定义机器人，在插件的「设置」里填入它的 Webhook 地址。机器人的安全设置只用自定义关键词；开启签名校验或 IP 白名单后，消息发不出去。\n",
-        "skills": [
-          {
-            "name": "cx-feishu",
-            "description": "Sending a message to a Feishu (飞书) group bot from a ComChatX box - a report, an alert, a heartbeat's result - with pi-channels (`@amaster.ai/pi-channels`) and its `notify` tool; what pi-channels' own words miss here. Needs @amaster.ai/pi-channels; if no notify tool is offered, it is not installed, and the seller installs it in Plugins once it is listed there, or it is installed with `pi install -l npm:@amaster.ai/pi-channels@0.1.28` run in /tenant (without -l it is gone at the box's next start). cx-feishu itself installs the same way: Plugins once listed, or `pi install -l npm:cx-feishu` in /tenant."
-          }
-        ],
-        "prompts": [],
-        "unread": []
-      },
-      "uses": []
     },
     {
       "name": "@comchatx/cx-schedule",

@@ -22,9 +22,9 @@ import { heldForRemoval, iconAct, moreMenu, moreWaits, rowIcon, tiedRows, cardRo
 import { cancelPlace, retryPlace, type QueueRow } from "./plugins-queue.js";
 import { authored, downloadsWord, galleryPlugin, langOf, npmFacts, npmPageOf, thirdMark } from "./plugins-npm.js";
 import { UNREAD } from "../shared/shipped.js";
-import { FEISHU_HOOK_PREFIX, FEISHU_PACKAGE, readFeishuHook } from "../shared/feishu.js";
 import type { DialogAnswer } from "../shared/dialog.js";
-import type { Language, StringKey } from "./strings.js";
+import { sayAround, type Language, type StringKey } from "./strings.js";
+import { mark } from "./computer-section.js";
 
 /**
  * What record pages read of npm by name, kept by the page that holds them so a page opened anew, as each tab is, draws at once: a
@@ -197,8 +197,6 @@ export function tabsOf(plugin: Plugin): readonly Tab[] {
   if (plugin.builds.length > 0) tabs.push("deps");
   // A source's Settings are its stores or its own fields, or its key; they stay before the source is installed and after it is removed, as a vendor's do.
   if (plugin.model !== undefined || plugin.source !== undefined) tabs.push("settings");
-  // cx-feishu's Settings hold the bot it posts to, drawn before it is installed as after.
-  if (plugin.box?.package === FEISHU_PACKAGE) tabs.push("settings");
   if (plugin.page !== undefined) tabs.push("interface");
   return tabs;
 }
@@ -213,14 +211,14 @@ export const roughly = (n: number): number => { if (n < 100) return Math.floor(n
  * A source's price in the unit it sells, as a person reads it: per unit where that is a cent or more, else per thousand of them, a
  * thousand more each step with no ceiling, until it is (Keepa's per 1,000 tokens); none for a source that costs nothing.
  */
-export function unitPrice(source: Pick<Source, "unitsPerNative" | "nativeUnit">, money: Money): string {
+export function unitPrice(source: Pick<Source, "unitsPerNative" | "nativeUnit">, money: Money, supplier = "") {
   const units = source.unitsPerNative;
-  if (units === undefined) return "";
-  // A price of nothing is said as nothing per unit; any other is scaled until a cent shows, however small, so none reads as $0.
-  if (units <= 0) return `${formatShownAt(0, money)}/${source.nativeUnit.replace(/s$/, "")}`;
+  if (units === undefined) return undefined;
   let per = 1;
-  while (units * per / money.unitsPerMinor / 100 < 0.01) per *= 1_000;
-  return per === 1 ? `${formatShownAt(units, money)}/${source.nativeUnit.replace(/s$/, "")}` : `${formatShownAt(units * per, money)}/${per.toLocaleString("en")} ${source.nativeUnit}`;
+  while (units > 0 && units * per < money.unitsPerMinor) per *= 1_000;
+  const unit = per === 1 ? source.nativeUnit.replace(/s$/, "") : source.nativeUnit;
+  const many = per === 1 ? "" : `${per.toLocaleString("en")} `;
+  return { price: formatShownAt(units * per, money), unit: `${many}${supplier}${unit}` };
 }
 const formatShownAt = (units: number, money: Money): string => {
   const major = units / money.unitsPerMinor / 100;
@@ -257,28 +255,31 @@ export function ago(iso: string, now: number, language: Language, say: ItemConte
 export const spaced = (words: string, language: Language): string =>
   language === "zh" ? words.replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, "$1 $2").replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, "$1 $2") : words;
 
-/**
- * A source's prices, as its Overview and its turn-on card both draw them: who pays and at what price. Nothing where the source's read
- * did not answer.
- */
+function figure({ money, language, say }: Pick<ItemContext, "money" | "language" | "say">, plugin: Plugin, source?: Source) {
+  if (source?.unitsPerNative === undefined || money === undefined) return undefined;
+  const each = plugin.source?.each;
+  const exact = unitPrice(source, money, each === undefined ? "" : `${source.supplier} `)!;
+  // Rounded up: the words say the price is under this figure.
+  const cents = each === undefined ? 0 : Math.max(1, Math.ceil(each.units * source.unitsPerNative / money.unitsPerMinor));
+  const shown = each === undefined ? exact : { price: formatShownAt(cents * money.unitsPerMinor, money), unit: each.of[language] };
+  const key = each === undefined ? "pl.pay.exact" : "pl.pay.about";
+  const draw = (tag: "p" | "span" = "p"): HTMLElement => {
+    const [before, price, after] = sayAround(say, key, shown, "price");
+    const parts = [before !== "" && h("span", { class: "quiet" }, before), h("b", {}, price), h("span", { class: "quiet" }, after)];
+    if (each === undefined) return h(tag, { class: "pl-cost" }, ...parts);
+    const heard = say("pl.pay.said", { about: shown.price, each: shown.unit, exact: exact.price, many: exact.unit });
+    return h(tag, { class: "pl-cost" }, tip(h("span", { class: "pl-cost-more", role: "img", tabindex: "0", "data-focus": "cost", "aria-label": heard }, ...parts, mark("info")),
+      say("pl.pay.exact", exact), { says: true, at: "below" }));
+  };
+  return { draw, words: say(key, shown), heard: (name: string) => say(each === undefined ? "pl.pay.rowExact" : "pl.pay.rowAbout", { name, ...shown }) };
+}
+
 export function pricesOf(context: Pick<ItemContext, "held" | "money" | "language" | "say">, plugin: Plugin): readonly Child[] {
   const { held, money, say } = context;
   const source = held.sources.find((one) => one.name === plugin.source?.name);
-  if (source === undefined || source.unitsPerNative === undefined) return [];
-  const pays = money === undefined ? "" : payerOf(source) === "key" ? say("pl.src.key", { supplier: source.supplier }) : say("pl.src.platform", { price: unitPrice(source, money) });
-  return [pays !== "" && h("p", {}, pays)];
-}
-
-/**
- * A source's Pricing on its own page, from the record the gate answers (ruled 2026-10-14): the price in the source's own unit. Where the
- * person's own key pays, that alone; nothing where the source's read did not answer.
- */
-export function priceLines(context: Pick<ItemContext, "held" | "money" | "language" | "say">, plugin: Plugin): readonly Child[] {
-  const { held, money, say } = context;
-  const source = held.sources.find((one) => one.name === plugin.source?.name);
-  if (source === undefined || source.unitsPerNative === undefined || money === undefined) return [];
+  if (source?.unitsPerNative === undefined || money === undefined) return [];
   if (payerOf(source) === "key") return [h("p", {}, say("pl.src.key", { supplier: source.supplier }))];
-  return [h("p", {}, say("pl.src.platform", { price: unitPrice(source, money) }))];
+  return [h("section", { class: "pl-part" }, h("h3", {}, say("pl.ov.pay")), figure(context, plugin, source)!.draw())];
 }
 
 /** Who pays for a source: the person's own key where one is held, else the balance. Every surface that names the payer asks this. */
@@ -301,22 +302,11 @@ export function wakes(power: Power | undefined, item: Item): boolean {
 export function cardsFor(context: Omit<ItemContext, "row" | "back" | "ask" | "reload" | "standing" | "modelsUnread" | "sourcesUnread" | "doing" | "help">, run: CardContext["run"]): CardContext {
   const { held, money, language, say } = context;
   const source = (plugin: Plugin): Source | undefined => held.sources.find((one) => one.name === plugin.source?.name);
-  const shown = (units: number): string => (money === undefined ? "" : formatShown(units, money, MONEY_AS));
   return {
     held, backend: context.backend, language, say, list: context.list, tile: context.tile, balance: context.balance, ...(context.ruleSeen === undefined ? {} : { ruleSeen: context.ruleSeen }), ...(context.seeRule === undefined ? {} : { seeRule: context.seeRule }), ...(context.head === undefined ? {} : { head: context.head }), ended: context.ended,
     meta: (plugin) => metaOf(context, plugin),
-    payLine: (plugin) => {
-      const one = source(plugin);
-      if (one === undefined || money === undefined || one.unitsPerNative === undefined) return "";
-      return payerOf(one) === "key" ? say("pl.src.key", { supplier: one.supplier }) : say("pl.src.platform", { price: unitPrice(one, money) });
-    },
     prices: (plugin) => pricesOf(context, plugin),
     byKey: (plugin) => payerOf(source(plugin)) === "key",
-    modelPrice: (plugin) => {
-      const rate = vendorModels(plugin, held.served).flatMap((model) => held.providers?.find((one) => one.id === model.provider)?.rates.find((one) => one.model === model.id || one.model === model.name) ?? [])[0];
-      const model = vendorModels(plugin, held.served).find((one) => held.providers?.find((provider) => provider.id === one.provider)?.rates.some((r) => r.model === one.id || r.model === one.name));
-      return rate === undefined || money === undefined || model === undefined ? undefined : { model: model.name, price: `${shown(rate.input)} / ${shown(rate.output)}` };
-    },
     spent: (plugin) => {
       const units = (plugin.source !== undefined ? sourceOf(held, plugin)?.month?.spent : modelOf(held, plugin)?.month) ?? 0;
       return units > 0 && money !== undefined ? formatTotal(units, money, MONEY_AS, (amount, owed) => say(owed ? "pl.lessThanOwedMid" : "pl.lessThanMid", { amount })) : undefined;
@@ -404,11 +394,6 @@ export class ItemPage {
   /** A package of ours whose record was read in part and that npm did not answer again, `<name>@<version>`: asked again when the page opens again. */
   #ourUnread: string | undefined;
   #note: string | undefined;
-  /** The Feishu bot's address as the platform last answered it, the empty string for none; absent where it could not be read. */
-  #feishu: string | undefined;
-  /** What is typed in the Feishu field and the note under it, kept across a redraw. */
-  #feishuDraft = "";
-  #feishuNote: StringKey | undefined;
   #signIn: SignInAt | undefined;
   /** A key typed on a maker's Settings and not yet saved, by plugin and provider. */
   readonly #typed = new Map<string, string>();
@@ -460,7 +445,6 @@ export class ItemPage {
       ]);
       this.#modelReads = { ...(models === undefined ? {} : { models }), ...(providers === undefined ? {} : { providers }), ...(accounts === undefined ? {} : { accounts }) };
     };
-    const feishu = (): Promise<void> | undefined => (plugin.box?.package === FEISHU_PACKAGE && tab === "settings" ? backend.feishu().then((read) => { this.#feishu = read; }, () => { this.#feishu = undefined; }) : undefined);
     // A package from npm is drawn from what npm says of it, installed or not; what it uses, and a README of the person's own, follow from that.
     const npm = plugin.npm;
     const npmRead = (): Promise<void> | undefined => {
@@ -502,7 +486,7 @@ export class ItemPage {
       return Promise.resolve().then(() => backend.npmPackage(at.name, at.version)).then((read) => { this.#kept.ours.set(key, read); }, () => { this.#installedUnread.add(key); })
         .finally(() => { this.#installedOut.delete(key); });
     };
-    const reads = [models(), feishu(), npmRead(), ours()].filter((read) => read !== undefined);
+    const reads = [models(), npmRead(), ours()].filter((read) => read !== undefined);
     // Nothing to read, the page is drawn at once, as before any of this was asked.
     // The installed version's own read waits for nothing: begun now where the version drawn is the record's, after npm's read where npm
     // names it, and the page is drawn again with that version's date and Try it once it answers.
@@ -954,7 +938,7 @@ export class ItemPage {
   #tab(plugin: Plugin, tab: Tab): readonly Child[] {
     switch (tab) {
       case "deps": return this.#deps(plugin);
-      case "settings": return this.#ahead(plugin, plugin.model !== undefined ? this.#modelSettings(plugin) : plugin.box?.package === FEISHU_PACKAGE ? this.#feishuSettings() : this.#sourceSettings(plugin));
+      case "settings": return this.#ahead(plugin, plugin.model !== undefined ? this.#modelSettings(plugin) : this.#sourceSettings(plugin));
       case "interface": return [h("ul", { class: "pl-list" }, ...(plugin.page?.changes ?? []).map((change) => h("li", {}, h("div", { class: "pl-row" }, h("span", { class: "pl-row-text" }, h("span", {}, this.#words(change)))))))];
       default: return plugin.model !== undefined ? this.#modelOverview(plugin) : plugin.own === true || plugin.npm !== undefined ? this.#ownOverview(plugin) : this.#overview(plugin, [plugin]);
     }
@@ -964,7 +948,7 @@ export class ItemPage {
    * A plugin's Settings known not to be installed (ruled 2026-11-04): the form it draws installed, every field, choice and press disabled,
    * under one line that says installing opens them, which each disabled control is described by; the header's + Install is the way on.
    * A link stays a link, so the help on what to prepare still opens. A press marked `data-removes` takes back what the account already
-   * holds, a store, a grant, a key, a sign-in or the Feishu bot's address, and stays live: only adding and changing wait. Where the list
+   * holds, a store, a grant, a key or a sign-in, and stays live: only adding and changing wait. Where the list
    * that says what is installed was not read, nothing is known not installed, and the form is drawn as the account's read draws it.
    */
   #ahead(plugin: Plugin, drawn: readonly Child[]): readonly Child[] {
@@ -1067,33 +1051,21 @@ export class ItemPage {
           h("span", { class: "quiet", "aria-hidden": "true" }, "› "), this.#words(prompt.about))))));
   }
 
-  /** That a source can be paid with the person's own key, said by what draws the key's row in its Settings: the tab, and a key the source takes. */
-  #ownKeyToo(plugin: Plugin): string {
-    return this.#listed(plugin)?.ownKey !== undefined ? this.#words(plugin.source?.ownKey) : "";
-  }
-
   /**
    * The card at the right of an Overview (sheet 3c): how it is paid, the data sources it reads, the security note of a plugin ComChatX did
    * not make, and its links, in that order on every page, each only where it is true.
    */
   #side(item: Plugin | Bundle, plugins: readonly Plugin[], selling?: Plugin): HTMLElement | "" {
     const third = !("members" in item) && item.model === undefined && !madeByUs(item);
-    const cells = [this.#pays(item, selling), this.#sources(item, plugins), third ? this.#maker(item) : "", "members" in item ? "" : this.#links(item)].filter((one) => one !== "");
+    const cells = [this.#pays(selling), this.#sources(item, plugins), third ? this.#maker(item) : "", "members" in item ? "" : this.#links(item)].filter((one) => one !== "");
     return cells.length === 0 ? "" : h("aside", { class: "pl-side" }, ...cells);
   }
 
-  /** 计费方式: a source's price and the own-key sentence where it takes a key; a vendor's, what its models cost in the chat. */
-  #pays(item: Plugin | Bundle, selling: Plugin | undefined): HTMLElement | "" {
-    if (!("members" in item) && item.model !== undefined) {
-      const price = this.#cards().modelPrice(item)?.price;
-      return price === undefined ? "" : h("section", { class: "pl-part" }, h("h2", {}, this.#say("pl.ov.pay")), h("p", {}, this.#say("pl.c.modelPays")), h("p", {}, this.#say("pl.c.modelPrice", { price })));
-    }
-    if (selling === undefined || this.#free(selling)) return "";
-    const lines = priceLines(this.context, selling);
-    const key = this.#ownKeyToo(selling);
-    // Where the page says the installed list failed, that line is the one note: a heading over nothing would read as free.
-    if (lines.length === 0 && this.#saysList()) return "";
-    return h("section", { class: "pl-part" }, h("h2", {}, this.#say("pl.ov.pay")), ...(lines.length > 0 ? lines : [h("p", { class: "quiet" }, this.#say("pl.us.unread"))]), key !== "" && h("p", { class: "pl-own-key" }, key));
+  #pays(selling: Plugin | undefined): HTMLElement | "" {
+    if (selling === undefined || this.#free(selling) || payerOf(this.#listed(selling)) === "key") return "";
+    const price = figure(this.context, selling, this.#listed(selling));
+    if (price === undefined && this.#saysList()) return "";
+    return h("section", { class: "pl-part" }, h("h2", {}, this.#say("pl.ov.pay")), price?.draw() ?? h("p", { class: "quiet" }, this.#say("pl.us.unread")));
   }
 
   /** 数据源: the sources a plugin reads, or a bundle installs, each one link with its price; none where nothing was read or it is that source. */
@@ -1108,8 +1080,12 @@ export class ItemPage {
       // Not installed is said only where the record's own read answered so: an install waiting, or no list, says nothing of it.
       const standing = this.context.standing(plugin);
       const state = standing === "absent" || (standing === "installed" && source === undefined) ? this.#say("pl.side.notInstalled") : standing === "installed" && !readsOn(held, plugin) ? this.#say("pl.off") : undefined;
-      return h("li", {}, h("a", { class: "pl-side-row", href: href.item(plugin), "aria-current": href.item(plugin) === href.item(item) ? "page" : undefined }, this.context.tile(plugin),
-        h("span", { class: "pl-side-name" }, h("span", { class: "pl-side-word" }, this.#name(plugin)), h("span", { class: "quiet" }, [this.#payLine(source, true), state].filter((one) => one !== undefined && one !== "").join(" · ")))));
+      const key = source !== undefined && payerOf(source) === "key";
+      const cost = key ? undefined : figure(this.context, plugin, source);
+      const words = key ? this.#say("pl.src.keyShort", { supplier: source.supplier }) : cost?.words;
+      const heard = cost && [cost.heard(this.#name(plugin)), state].filter(Boolean).join(this.context.language === "zh" ? "，" : ", ");
+      return h("li", {}, h("a", { class: "pl-side-row", href: href.item(plugin), "aria-label": heard, "aria-current": href.item(plugin) === href.item(item) ? "page" : undefined }, this.context.tile(plugin),
+        h("span", { class: "pl-side-name" }, h("span", { class: "pl-side-word" }, this.#name(plugin)), h("span", { class: "quiet" }, [words, state].filter(Boolean).join(" · ")))));
     })));
   }
 
@@ -1133,12 +1109,6 @@ export class ItemPage {
     return pageLinks(this.context.say, this.#outLinks(plugin)) ?? "";
   }
 
-  /** Who pays for a source, in the one sentence every surface uses. */
-  #payLine(source: Source | undefined, short = false): string {
-    if (source === undefined || this.context.money === undefined || source.unitsPerNative === undefined) return "";
-    if (payerOf(source) === "key") return this.#say(short ? "pl.src.keyShort" : "pl.src.key", { supplier: source.supplier });
-    return short ? unitPrice(source, this.context.money) : this.#say("pl.src.platform", { price: unitPrice(source, this.context.money) });
-  }
 
   /** Its install card's list: its own row, with nothing at its end, all it needs tied under it, and under 可选 what it can use; each of those its one row (sheet 3). */
   #deps(plugin: Plugin): readonly Child[] {
@@ -1183,55 +1153,18 @@ export class ItemPage {
     if (source === undefined) return [h("p", {}, this.#say("pl.ms.install"))];
     if (source.checksFields === true && source.connections === undefined) return [this.#fieldsSettings(plugin, source)];
     const stores = source.connections === undefined || source.paired !== true ? [] : this.#paired(plugin, source, source.connections);
-    return [...stores, ...this.#keySettings(source)];
-  }
-
-  /**
-   * cx-feishu's: the Feishu bot cx posts to. The steward hands the address to pi-channels when cx's computer starts, so a saved or removed
-   * address counts from its next start, as the line under it says.
-   */
-  #feishuSettings(): readonly Child[] {
-    const saved = this.#feishu;
-    const title = h("h2", {}, this.#say("pl.fs.title"));
-    if (saved === undefined) return [h("section", { class: "pl-setting" }, title, h("p", { class: "quiet" }, this.#say("pl.us.unread")))];
-    const backend = this.context.backend;
-    if (saved !== "") {
-      const remove = (): Promise<void> => this.#act(async () => { await backend.removeFeishu(); this.#feishu = ""; }, () => { this.context.tell?.(this.#say("pl.fs.removed")); return undefined; })
-        .then((done) => placed(this.element, done ? "feishu" : "feishu-remove")?.focus());
-      return [h("section", { class: "pl-setting" }, title,
-        h("p", { class: "quiet" }, this.#say("pl.fs.label")),
-        h("div", { class: "pl-saved" }, h("span", { class: "pl-words", lang: "en", tabindex: "-1", "data-focus": "feishu-saved", "aria-describedby": "feishu-next" }, saved),
-          this.#waits.ring("feishu-remove", h("button", { type: "button", "data-focus": "feishu-remove", "data-removes": true, onclick: this.#waits.press("feishu-remove", remove) }, this.#say("pl.c.remove")))),
-        h("p", { class: "quiet pl-after", id: "feishu-next" }, this.#say("pl.fs.next")))];
-    }
-    const field = h("input", { type: "url", id: "feishu", placeholder: `${FEISHU_HOOK_PREFIX}…`, autocomplete: "off", spellcheck: "false", "data-focus": "feishu", "aria-describedby": "feishu-note feishu-help" }) as HTMLInputElement;
-    field.value = this.#feishuDraft;
-    field.addEventListener("input", () => { this.#feishuDraft = field.value; });
-    const noted = (key: StringKey): void => { this.#feishuNote = key; this.again(); placed(this.element, "feishu")?.focus(); };
-    const save = async (): Promise<void> => {
-      const value = this.#feishuDraft.trim();
-      if (value === "") { noted("pl.fs.empty"); return; }
-      const hook = readFeishuHook(value);
-      if (hook === undefined) { noted("pl.fs.wrong"); return; }
-      await this.#act(async () => { await backend.saveFeishu(hook); this.#feishu = hook; this.#feishuDraft = ""; this.#feishuNote = undefined; }, () => { this.context.tell?.(this.#say("pl.st.saved")); return undefined; })
-        .then((done) => placed(this.element, done ? "feishu-saved" : "feishu")?.focus());
-    };
-    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#waits.run("feishu-save", save, placed(this.element, "feishu-save")); } });
-    return [h("section", { class: "pl-setting" }, title,
-      h("label", { class: "pl-field pl-label", for: "feishu" }, this.#say("pl.fs.label")),
-      h("div", { class: "pl-fieldrow" }, field, this.#waits.ring("feishu-save", h("button", { type: "button", class: "primary", "data-focus": "feishu-save", onclick: this.#waits.press("feishu-save", save) }, this.#say("pl.ms.save")))),
-      h("p", { class: "quiet pl-field-note", id: "feishu-note", role: "status" }, this.#feishuNote === undefined ? "" : this.#say(this.#feishuNote)),
-      h("p", { class: "quiet", id: "feishu-help" }, this.#say("pl.fs.help")))];
+    return [...stores, ...this.#keySettings(source, plugin)];
   }
 
   /** Who pays for a source, its rows saying which pays: the key's row says a key is saved, the balance's offers itself where the key pays. */
-  #keySettings(source: Source): readonly Child[] {
+  #keySettings(source: Source, plugin: Plugin): readonly Child[] {
     const key = payerOf(source) === "key";
     const backend = this.context.backend;
     const holder = this.#say("pl.src.keyPh", { supplier: source.supplier });
     const field = h("input", { type: "password", class: "pl-key", placeholder: holder, "aria-label": holder, autocomplete: "off", "data-focus": "way-key", size: String(holdsWords(holder)) });
-    const row = (way: "platform" | "key", line: string, ...act: readonly Child[]): HTMLElement => h("li", {}, h("div", { class: "pl-row pl-way-row" },
-      h("span", { class: "pl-row-text" }, h("strong", {}, this.#say(way === "platform" ? "card.platform" : "pl.way.key")), h("span", { class: "quiet" }, line), way === "key" && !key && this.#sharedSave()),
+    const price = figure(this.context, plugin, source);
+    const row = (way: "platform" | "key", line: string | HTMLElement | undefined, ...act: readonly Child[]): HTMLElement => h("li", {}, h("div", { class: "pl-row pl-way-row" },
+      h("span", { class: "pl-row-text" }, h("strong", {}, this.#say(way === "platform" ? "card.platform" : "pl.way.key")), typeof line === "string" ? h("span", { class: "quiet" }, line) : line, way === "key" && !key && this.#sharedSave()),
       h("span", { class: "pl-way-act" }, ...act)));
     // Either press takes its own control away with the key: the keyboard goes to the key's row, where one can be saved again.
     const toBalance = (word: StringKey): HTMLElement => this.#waits.ring(`key-remove ${source.name}`, h("button", { type: "button", "data-focus": word === "pl.src.use" ? "way-platform" : "way-forget", "data-removes": word === "pl.ms.forget" ? true : undefined,
@@ -1252,10 +1185,10 @@ export class ItemPage {
     if (this.#member) return source.unitsPerNative === undefined ? [] : [h("section", { class: "pl-setting" }, h("h2", {}, this.#say("pl.st.pay")),
       h("ul", { class: "pl-list pl-way-list" }, key && source.ownKey !== undefined
         ? row("key", this.#say("pl.src.key", { supplier: source.supplier }), h("span", { class: "quiet" }, this.#say("pl.ms.keySaved")))
-        : row("platform", this.#say("pl.src.platform", { price: this.context.money === undefined ? "" : unitPrice(source, this.context.money) }))))];
+        : row("platform", price?.draw("span"))))];
     const pay = source.unitsPerNative === undefined ? "" : h("section", { class: "pl-setting" }, h("h2", {}, this.#say("pl.st.pay")),
       h("ul", { class: "pl-list pl-way-list" },
-        row("platform", this.#say("pl.src.platform", { price: this.context.money === undefined ? "" : unitPrice(source, this.context.money) }), key && toBalance("pl.src.use")),
+        row("platform", price?.draw("span"), key && toBalance("pl.src.use")),
         source.ownKey !== undefined && row("key", this.#say("pl.src.key", { supplier: source.supplier }), ...(key
           // Save's place is held by the word that the key is saved, which takes the keyboard and no press: a second press of the
           // key that saved it changes nothing, where Remove key in that place would delete the key just saved.

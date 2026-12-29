@@ -56,6 +56,8 @@ export type ToolCard = {
   readonly note: Words | undefined;
   /** How long it ran is shown: a command's alone. */
   readonly timed: boolean;
+  /** The asking a call put to the seller, whose own card or line says it: the chat draws the call where neither is drawn. */
+  readonly ask?: string;
   /** The board card a write made: the chat draws it as the card's row once the card is read. */
   readonly card?: BoardCard;
   /** The board cards the calls this one made wrote, as pi records them: each drawn as its row under the step once read. */
@@ -268,6 +270,9 @@ const commandLines = (command: string | null): readonly string[] | undefined => 
 /** A search's place: all of the person's files, or a folder or file as the call named it. */
 const place = (raw: string): Value | undefined => (ROOTS.has(raw) ? undefined : { text: raw });
 
+/** The board cards the calls a call made wrote. */
+export const cardsWritten = (call: Pick<Call, "nested">): readonly BoardCard[] => (call.nested ?? []).flatMap((one) => (one.name === "write" && one.ok === true && one.path !== undefined ? [boardCard(one.path)].filter((made) => made !== undefined) : []));
+
 /**
  * A tool call's card, built on pi's renderer for that tool; `stopped` is the reason and error of a message that ended before its calls
  * ran, which pi draws on each call it left without a result.
@@ -286,12 +291,13 @@ export function toolCard(call: Call, key: string, stopped: { readonly reason: st
   const cleaned = cleanOutput(text);
   type Extra = Partial<Pick<ToolCard, "shutName" | "settings" | "command" | "json" | "note" | "timed" | "card">>;
   // A card written by a call this one made, as pi records it once this one ended; and, while it runs, a skill the latest call it made reads.
-  const cards = (call.nested ?? []).flatMap((one) => (one.name === "write" && one.ok === true && one.path !== undefined ? [boardCard(one.path)].filter((made) => made !== undefined) : []));
+  const cards = cardsWritten(call);
   const latest = call.result === undefined ? call.nested?.at(-1) : undefined;
   const now = latest?.name === "read" && latest.path !== undefined ? compactRead({ path: latest.path }) : undefined;
   const card = (name: Name, body: Fold | undefined, extra: Extra = {}): ToolCard => ({
     key, state, name, body, failed, shutName: extra.shutName, settings: extra.settings ?? [], command: extra.command, json: extra.json, timed: extra.timed ?? false,
     ...(extra.card === undefined ? {} : { card: extra.card }),
+    ...(call.result?.ask === undefined ? {} : { ask: call.result.ask }),
     ...(cards.length === 0 ? {} : { cards }),
     ...(now !== undefined && "key" in now && now.key === "step.readSkill" ? { now } : {}),
     note: halted || (unran && stopped.reason === "aborted") ? { key: "stream.cancelled" } : unran ? (stopped.told === true ? undefined : stopped.error ? { text: stopped.error } : { key: "stream.error" }) : extra.note,

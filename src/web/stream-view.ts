@@ -1,4 +1,4 @@
-import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
+import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, cardsWritten, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
 import { boardIcon } from "./board-column.js";
 import { titleShown, type CardAnswered, type CardAsked, type CardRow, type CardState } from "../shared/board.js";
 import type { Dialog, Notice } from "../shared/dialog.js";
@@ -32,9 +32,11 @@ export type Say = (key: StringKey, values?: Readonly<Record<string, string | num
 const levelMark = (level: 1 | 2 | 3): SVGElement => svg("svg", { class: "told-level", viewBox: "0 0 16 16", "aria-hidden": "true" },
   ...([[1.5, 9.5, 5], [6.5, 6, 8.5], [11.5, 2.5, 12]] as const).map(([x, y, height], at) => svg("rect", { x: String(x), y: String(y), width: "3", height: String(height), rx: "1", ...(at < level ? { class: "lit" } : {}) })));
 /** Where a card stands, in the chat's row's words (the signed table, rows 35, 36 and 39). */
-const CARD_STATES: Readonly<Record<CardState, StringKey>> = { toRead: "board.toRead", toAnswer: "board.toAnswer", read: "board.wasRead", answered: "board.wasAnswered", dismissed: "board.dismissed" };
+const CARD_STATES: Readonly<Record<CardState, StringKey>> = { toRead: "board.toRead", toAnswer: "board.toAnswer", read: "board.wasRead", answered: "board.wasAnswered", dismissed: "board.dismissed", unanswered: "dialog.unanswered" };
+/** The asking an item is the end of: as this page answered it, or as its package's record says. */
+const askOf = (item: Item): string | undefined => (item.kind === "asked" ? item.form?.ask : item.kind === "record" && item.form === "custom_message" ? readOptionRecord(item.body["options"])?.ask : undefined);
 /** How an asking ended, as a board's card says it. */
-export type Settled = "answered" | "dismissed";
+export type Settled = "answered" | "dismissed" | "unanswered";
 /** An asking that takes no answer now, one on its way or its install under way, or that this answer is not for. */
 export type AnswerRefused = "busy" | "malformed" | "unsent";
 /** An asking pi holds without holding cx. */
@@ -96,7 +98,7 @@ export type StreamViewPorts = {
   /** Whether a take-back of a waiting message came too late, the box or pi having it: its ✕ is no longer drawn. Absent, none did. */
   readonly late?: (key: string) => boolean;
   /** What stands under a message the person sent, by when it was said, and a stamp that changes when it does: the chat's word on an install it waited for that failed. */
-  readonly beneath?: { readonly stamp: (said: string) => string; readonly draw: (said: string) => readonly HTMLElement[] };
+  readonly beneath?: { readonly stamp: (said: string) => string; readonly draw: (said: string) => readonly HTMLElement[]; /** Whether it stands under a message still waiting too. */ readonly waits?: (said: string) => boolean };
   /**
    * Retry under the answer that ended the last turn badly: whether the message box would send now — cx at rest, the box open, the page in
    * reach — and the send of the person's words again. Absent, no answer carries it.
@@ -163,6 +165,9 @@ export class StreamView {
   /** What is drawn, by item key, in the stream's order: an earlier part put first leaves every drawn item's element as it was. */
   /** The answers that became cards, by the entry pi wrote each under, as the state last drawn says. */
   #answerCards: ReadonlyMap<string, { readonly tab: string; readonly file: string }> = new Map();
+  /** The askings the chat holds, and the answers whose card already has its line: an asking's on the board, or a step's of the same run that wrote it. */
+  #asks: ReadonlySet<string> = new Set();
+  #lined: ReadonlySet<string> = new Set();
   #rendered = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep?: boolean; readonly again?: string | undefined; readonly cards?: string; readonly names?: FileNames | undefined; readonly beneath?: string; readonly under?: HTMLElement | undefined }>();
   /** The day rows drawn, by day: one whose words have not changed is the same row. */
   #days = new Map<string, DayRow>();
@@ -518,6 +523,17 @@ export class StreamView {
     const under = state.items.findLast((item) => item.kind === "user")?.key;
     if (under !== this.#roomUnder) { this.#roomPx = 0; this.#roomUnder = under; }
     this.#answerCards = new Map(state.cards.flatMap((one) => (one.card === undefined ? [] : [[one.target, one.card] as const])));
+    const asked = [...state.dialogs.filter(isOptionCard).map((one) => ({ ask: one.form.ask, on: this.#onBoard(one.form.card, one.title) })), ...state.items.map((item) => ({ ask: askOf(item), on: this.#settledOn(item) }))];
+    this.#asks = new Set(asked.flatMap((one) => one.ask ?? []));
+    const on = new Set(asked.flatMap((one) => (one.on === undefined ? [] : [`${one.on.card.tab}/${one.on.card.file}`])));
+    let wrote = new Set<string>();
+    this.#lined = new Set(state.items.flatMap((item) => {
+      if (item.kind === "user") wrote = new Set();
+      if (item.kind !== "assistant") return [];
+      for (const block of item.blocks) if (block.kind === "tool_call") for (const made of cardsWritten(block)) if (this.ports.card?.(made) !== undefined) wrote.add(`${made.tab}/${made.file}`);
+      const card = this.#answerCards.get(item.entryId ?? ""), named = card === undefined ? "" : `${card.tab}/${card.file}`;
+      return on.has(named) || wrote.has(named) ? [item.key] : [];
+    }));
     const tooLongs = tooLongAnswers(state.items);
     const onSteps = stopsOnSteps(state.items);
     const target = this.ports.again?.may() === true ? againOf(state.items, tooLongs, onSteps) : undefined;
@@ -543,7 +559,7 @@ export class StreamView {
       const cards = this.#cardsOf(item);
       const names = this.ports.names?.();
       const live = item.kind === "asking" ? this.#dialogCard(state, item.id) : undefined;
-      const beneath = item.kind === "user" && !item.pending ? this.ports.beneath?.stamp(item.echo ?? item.key) ?? "" : "";
+      const beneath = item.kind === "user" && (!item.pending || this.ports.beneath?.waits?.(item.key) === true) ? this.ports.beneath?.stamp(item.echo ?? item.key) ?? "" : "";
       // A stop its step already says is not said again by the empty message after it.
       const onStep = onSteps.has(item.key);
       // Retry stands under one answer at a time, and leaves it as soon as the box would not send.
@@ -644,7 +660,7 @@ export class StreamView {
     const asks = new Set(state.dialogs.map((one) => (isOptionCard(one) ? one.form.ask : `dialog ${one.id}`)));
     for (const ask of this.#going) if (!asks.has(ask)) this.#going.delete(ask);
     // The option cards stand under the newest output, in the order asked, and what a package said in passing after them.
-    // A plugin card is drawn with the Plugins page's own rows; without them, it is not drawn. A member's is the rows alone, and answers nothing.
+    // A plugin card is drawn with the Plugins page's own rows; without them, it is not drawn.
     const options = answer === undefined ? [] : state.dialogs.filter(isOptionCard).filter((one) => one.form.form !== PLUGINS_FORM || (this.ports.pluginRows !== undefined && this.ports.answerAgain !== undefined));
     [...options, ...state.notices].forEach((one, at) => {
       const told = (words: string): void => { this.#told.textContent = words; };
@@ -674,13 +690,13 @@ export class StreamView {
   /** An asking answered, as its fold or its package's record says: the card it stood on, and how it ended. */
   #settledOn(item: Row): { readonly card: BoardCard; readonly row: ChatCardRow } | undefined {
     if (item.kind === "asked" && item.form !== undefined) {
-      const away = !("value" in item.answer) || (item.form.form === PLUGINS_FORM && typeof readAddedValue(item.answer.value) !== "string");
-      return this.#onBoard(item.form.card, item.title, away ? "dismissed" : "answered");
+      const none = item.form.form === PLUGINS_FORM && "value" in item.answer && typeof readAddedValue(item.answer.value) !== "string";
+      return this.#onBoard(item.form.card, item.title, none ? "unanswered" : "value" in item.answer ? "answered" : "dismissed");
     }
     const record = item.kind === "record" && item.form === "custom_message" ? readOptionRecord(item.body["options"]) : undefined;
     if (record?.card === undefined) return undefined;
     const away = record.form === PLUGINS_FORM ? record.added === null : record.form === OPTION_FORM && record.answers.every((one) => one === null);
-    return this.#onBoard(record.card, record.form === OPTION_FORM ? record.questions[0]?.words ?? "" : record.title, away ? "dismissed" : "answered");
+    return this.#onBoard(record.card, record.form === OPTION_FORM ? record.questions[0]?.words ?? "" : record.title, !away ? "answered" : record.form === PLUGINS_FORM && record.shown === false ? "unanswered" : "dismissed");
   }
 
   /** A plugin card for an asking, wherever it is drawn: every drawing answers the one asking, once. `bare` is its rows alone. */
@@ -688,13 +704,18 @@ export class StreamView {
     const { pluginRows: rows, answerAgain: again, answer } = this.ports;
     const { form } = one;
     if (form.form !== PLUGINS_FORM || rows === undefined || again === undefined || answer === undefined) return undefined;
-    return pluginsCard(one.title, (heard) => rows(form.packages, heard), this.ports.member?.() === true ? undefined
-      : { id: one.id, ask: form.ask, ports: { say: this.ports.say, answer, going: this.#going, told: (words) => { this.#told.textContent = words; }, again, watching: this.#watching } }, bare);
+    return pluginsCard(one.title, (heard) => rows(form.packages, heard), { id: one.id, ask: form.ask, ports: { say: this.ports.say, answer, going: this.#going, told: (words) => { this.#told.textContent = words; }, again, watching: this.#watching } }, bare);
   }
 
-  /** Whether an asking may be declined now: not a member's, and not while its answer or an install pressed on it is under way. */
+  /** The plugins a card offers with no asking on it, wherever it is drawn: the page's rows, an Install there telling cx nothing. */
+  left(title: string, packages: readonly string[], bare = false): HTMLElement | undefined {
+    const rows = this.ports.pluginRows;
+    return rows === undefined ? undefined : pluginsCard(title, (heard) => rows(packages, heard), undefined, bare);
+  }
+
+  /** Whether an asking may be declined now: not while its answer or an install pressed on it is under way. */
   closes(one: Asking): boolean {
-    return !(one.form.form === PLUGINS_FORM && this.ports.member?.() === true) && !this.#going.has(one.form.ask) && !this.#watching.has(one.form.ask);
+    return !this.#going.has(one.form.ask) && !this.#watching.has(one.form.ask);
   }
 
   /**
@@ -770,7 +791,7 @@ export class StreamView {
   /** A path the session prints, as main's file box whose press shows the file on the board, where the board can. */
   get #link(): PathLink | undefined {
     const names = this.ports.names?.();
-    return this.ports.openFile === undefined || names === undefined ? undefined : { names, box: (path) => fileBox(path, this.ports.say) };
+    return this.ports.openFile === undefined || names === undefined ? undefined : { names, box: (path, words) => fileBox(path, this.ports.say, undefined, words) };
   }
 
   /** Between a question's answers in its row: 、 in Chinese, a comma in English. */
@@ -780,9 +801,8 @@ export class StreamView {
 
   /** A plugin card an Install answered stands as it was, with the page's rows and no ×; one put away, or answered with none, leaves nothing. */
   #leftPlugins(key: string, title: string, names: readonly string[], added: string | null | undefined): HTMLElement | undefined {
-    const cards = this.ports.pluginRows;
-    if (cards === undefined || typeof added !== "string") return undefined;
-    return h("article", { class: "item asked", "data-key": key }, pluginsCard(title, (heard) => cards(names, heard)));
+    const card = typeof added !== "string" ? undefined : this.left(title, names);
+    return card === undefined ? undefined : h("article", { class: "item asked", "data-key": key }, card);
   }
 
   /** An item's drawing, or an empty place where pi draws nothing, so every item keeps its place in the stream. */
@@ -918,7 +938,10 @@ export class StreamView {
   #answer(item: Extract<Item, { kind: "assistant" }>, tooLong: string | undefined, again?: string): HTMLElement | undefined {
     const drawn = answer(item, tooLong);
     const { became, row } = this.#became(item);
-    if (drawn.pieces.length === 0 && drawn.stop.length === 0 && drawn.tools.length === 0) return undefined;
+    // One card has one line.
+    const told = became !== undefined && this.#lined.has(item.key);
+    const tools = drawn.tools.filter((card) => card.ask === undefined || !this.#asks.has(card.ask));
+    if (drawn.stop.length === 0 && tools.length === 0 && drawn.pieces.every((piece) => told && piece.kind === "text")) return undefined;
     const article = h("article", { class: item.draft ? "item assistant draft" : "item assistant", "data-key": item.key });
     // Thinking is the model's own words, drawn whole where it came, as pi draws it by default: the page shortens none of what the model said.
     // Each run opens with its name, so what sets it apart from the answer is said in words.
@@ -935,7 +958,7 @@ export class StreamView {
     };
     let thought = 0;
     const first = drawn.pieces.findIndex((piece) => piece.kind === "text");
-    const pieces = row === undefined ? drawn.pieces : drawn.pieces.filter((piece, at) => piece.kind !== "text" || at === first);
+    const pieces = row === undefined ? drawn.pieces : drawn.pieces.filter((piece, at) => piece.kind !== "text" || (!told && at === first));
     for (const piece of pieces) article.append(piece.kind === "text" && row !== undefined ? h("div", { class: "told answer-card", "data-step": `${item.key}:card` }, this.#cardRow(became!, row)) : piece.kind === "text" ? texts[texts.push(markdown(piece.markdown)) - 1]! : h("div", { class: "thinking", "data-step": `${item.key}:thinking:${thought++}` }, h("span", { class: "thinking-label" }, this.#say({ key: "stream.thinking" })), markdown(piece.markdown)));
     if (item.draft) this.#written = written;
     const stopClass = drawn.stopped ? "stop stopped" : "stop";
@@ -950,7 +973,7 @@ export class StreamView {
       ...stop.filter((words) => !("key" in words && words.key === "stream.balanceOff")).map((words) => h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words)))));
     else if (stop.length > 0) article.append(h("div", { class: stopClass }, ...stop.map((words) => (drawn.stopped && "key" in words && words.key === "stream.cancelled" ? this.#tag("stopped", "stream.cancelled") : h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words))))));
     if (drawn.tooLong) article.append(...this.#tooLongWays(item));
-    for (const card of drawn.tools) {
+    for (const card of tools) {
       article.append(this.#card(card));
       // The cards a step's own calls wrote, each its row under the step once read: each write's own record says it was written,
       // whatever the step did after it.
@@ -1051,7 +1074,7 @@ export class StreamView {
   /** What an answered card that asked with options leaves under its row: a question a row, its answer under it, as an option card does. */
   #answeredRows(asked: CardAsked, answered: CardAnswered): HTMLElement {
     if (asked.form === CONFIRM_FORM) return optionRows([{ words: asked.title }], ["confirmed" in answered ? { chosen: [this.ports.say(answered.confirmed ? "dialog.yes" : "dialog.no")] } : null], this.ports.say, "");
-    return optionRows(asked.questions, "answers" in answered ? answered.answers : [], this.ports.say, this.#joiner());
+    return optionRows("questions" in asked ? asked.questions : [], "answers" in answered ? answered.answers : [], this.ports.say, this.#joiner());
   }
 
   /**
@@ -1086,7 +1109,9 @@ export class StreamView {
       }
     }
     const settled = this.#settledOn(item);
-    return [answered, settled === undefined ? "" : JSON.stringify(settled.row), ...named.map((card) => { const row = read(card); return row === undefined ? "" : `${card.tab}/${card.file}\u0000${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; })].join("\u0001");
+    // What the line of an asking says in place of this item's own words or calls.
+    const spoken = item.kind !== "assistant" ? "" : [became !== undefined && this.#lined.has(item.key), ...item.blocks.map((block) => block.kind === "tool_call" && block.result?.ask !== undefined && this.#asks.has(block.result.ask))].join();
+    return [answered, spoken, settled === undefined ? "" : JSON.stringify(settled.row), ...named.map((card) => { const row = read(card); return row === undefined ? "" : `${card.tab}/${card.file}\u0000${row.state}\u0000${row.title}\u0000${row.level ?? ""}`; })].join("\u0001");
   }
 
   #head(name: Name, settings: readonly Words[], tags: readonly (HTMLElement | false)[]): HTMLElement {

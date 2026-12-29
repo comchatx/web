@@ -15,15 +15,15 @@ const pages: PluginsPage[] = [];
 afterEach(() => { for (const page of pages.splice(0)) page.leave(); vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); location.hash = ""; });
 
 const SCHEDULER = "@amaster.ai/pi-task-scheduler";
-const CHANNELS = "@amaster.ai/pi-channels";
+const CHANNELS = "pi-test-channels";
 const npm = (name: string, more: Partial<NpmPackage> = {}): NpmPackage => ({ name, description: `${name} words.`, kinds: [], author: "ComChatX", updated: "2026-10-01T00:00:00.000Z", version: "1.0.0", repository: "", readme: "", readme_cut: false, ours: true,
   shipped: { skills: [], prompts: [], unread: [] }, uses: [], ...more });
 const ours = (name: string, id: string, builds: readonly (string | { readonly on: string; readonly need: "optional" })[]): NpmPackage =>
   npm(name, { comchatx: { name: id, section: "extensions", builds } });
 const PACKAGES: readonly NpmPackage[] = [
-  ours("@comchatx/cx-listing-watch", "cx-listing-watch", ["@comchatx/cx-schedule", { on: "cx-feishu", need: "optional" }, "cx-listing-playbook", "cx-amazon-sp-api", { on: "cx-keepa", need: "optional" }]),
+  ours("@comchatx/cx-listing-watch", "cx-listing-watch", ["@comchatx/cx-schedule", { on: "cx-alerts", need: "optional" }, "cx-listing-playbook", "cx-amazon-sp-api", { on: "cx-keepa", need: "optional" }]),
   ours("@comchatx/cx-schedule", "cx-schedule", [SCHEDULER]),
-  ours("cx-feishu", "cx-feishu", [CHANNELS]),
+  ours("cx-alerts", "cx-alerts", [CHANNELS]),
   ours("cx-listing-playbook", "cx-listing-playbook", ["cx-amazon-sp-api", { on: "cx-keepa", need: "optional" }]),
   ours("cx-amazon-sp-api", "cx-amazon-sp-api", ["cx-sources"]),
   ours("cx-keepa", "cx-keepa", ["cx-sources"]),
@@ -85,17 +85,17 @@ for (const language of ["en", "zh"] as const) {
     const card = await press(page);
     // The five, locked on; the two it can use under Optional, switched off, and nothing of what those use.
     const opt = say("pl.dp.optional");
-    expect(cardRows(card!)).toEqual([" cx-listing-watch -", ...[" cx-schedule", ` ${SCHEDULER}`, " cx-listing-playbook", " cx-amazon-sp-api", " cx-sources"].map((one) => `${one} true`), `${opt} cx-feishu false`, `${opt} cx-keepa false`]);
+    expect(cardRows(card!)).toEqual([" cx-listing-watch -", ...[" cx-schedule", ` ${SCHEDULER}`, " cx-listing-playbook", " cx-amazon-sp-api", " cx-sources"].map((one) => `${one} true`), `${opt} cx-alerts false`, `${opt} cx-keepa false`]);
     expect(card!.textContent).not.toContain(CHANNELS);
     // Each of the five is written once, each after what it needs, and the plugin pressed last.
     expect([...sent(box)].sort()).toEqual([...FIVE, "@comchatx/cx-listing-watch"].map((name) => `install ${name}`).sort());
     expect(sent(box).at(-1)).toBe("install @comchatx/cx-listing-watch");
-    for (const left of ["cx-feishu", CHANNELS, "cx-keepa"]) expect(sent(box).some((one) => one.endsWith(` ${left}`)), left).toBe(false);
+    for (const left of ["cx-alerts", CHANNELS, "cx-keepa"]) expect(sent(box).some((one) => one.endsWith(` ${left}`)), left).toBe(false);
     await show(page, "p", "cx-listing-watch", "deps");
     const optional = [...page.element.querySelectorAll<HTMLElement>("section.pl-need")].find((one) => one.querySelector("h2")?.textContent === say("pl.dp.optional"))!;
     const rows = [...optional.querySelectorAll<HTMLElement>("li")];
-    // As on the card: the channels package cx-feishu needs is said once cx-feishu is switched on there.
-    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["cx-feishu", "cx-keepa"]);
+    // As on the card: the channels package cx-alerts needs is said once cx-alerts is switched on there.
+    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["cx-alerts", "cx-keepa"]);
     for (const row of rows) expect(row.querySelector(".pl-row-end button.f-icon")?.getAttribute("aria-label"), row.textContent ?? "").toBe(say("pl.installName", { name: row.querySelector("strong")!.textContent! }));
     // Each group is its label and its rows: nothing is said under either.
     expect([...page.element.querySelectorAll<HTMLElement>("section.pl-need > p")]).toEqual([]);

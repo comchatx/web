@@ -65,8 +65,8 @@ export type OptionAnswers = { readonly form: typeof OPTION_FORM; readonly answer
 export type OptionRecord = OnCard & { readonly form: typeof OPTION_FORM; readonly ask: string; readonly questions: readonly { readonly words: string }[]; readonly answers: readonly OptionAnswer[] };
 /** The conversation's record of a proposal answered, as a package writes it. */
 export type ConfirmRecord = OnCard & { readonly form: typeof CONFIRM_FORM; readonly ask: string; readonly title: string; readonly confirmed: boolean };
-/** The conversation's record of a plugin card answered, as a package writes it: the input's title, the plugin pressed, or null where it was put away. */
-export type PluginsRecord = OnCard & { readonly form: typeof PLUGINS_FORM; readonly ask: string; readonly title: string; readonly packages: readonly string[]; readonly added: string | null };
+/** The conversation's record of a plugin card answered, as a package writes it: the input's title, the plugin pressed, or null where none was: `shown` is false where none of the plugins could be drawn, and absent where the seller put the card away. */
+export type PluginsRecord = OnCard & { readonly form: typeof PLUGINS_FORM; readonly ask: string; readonly title: string; readonly packages: readonly string[]; readonly added: string | null; readonly shown?: false };
 export type AskRecord = OptionRecord | ConfirmRecord | PluginsRecord;
 
 const record = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -92,7 +92,8 @@ function question(value: unknown): OptionQuestion | undefined {
 
 /** An npm package's name as npm's own rule shapes it: lower case, an optional scope, at most 214 characters. */
 const npmName = (value: unknown): value is string => typeof value === "string" && value.length <= 214 && /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/.test(value);
-const names = (value: unknown): readonly string[] | undefined =>
+/** One to three npm names, no two alike; anything else is none. */
+export const readPackages = (value: unknown): readonly string[] | undefined =>
   Array.isArray(value) && value.length >= 1 && value.length <= 3 && value.every(npmName) && new Set(value).size === value.length ? value as string[] : undefined;
 
 /**
@@ -115,7 +116,7 @@ export function readOptionForm(value: unknown): AskForm | undefined {
     return { form: CONFIRM_FORM, ask: form["ask"], title: form["title"], ...(text(form["message"]) ? { message: form["message"] } : {}), ...onCard(form) };
   }
   if (record(form) && form["form"] === PLUGINS_FORM && text(form["ask"])) {
-    const packages = names(form["packages"]);
+    const packages = readPackages(form["packages"]);
     return packages === undefined ? undefined : { form: PLUGINS_FORM, ask: form["ask"], packages, ...onCard(form) };
   }
   if (!record(form) || form["form"] !== OPTION_FORM || !text(form["ask"]) || !Array.isArray(form["questions"])) return undefined;
@@ -133,10 +134,10 @@ function answer(value: unknown): OptionAnswer | undefined {
 /** A custom message's details read as the record of an answered asking, of any form; anything else is not one. */
 export function readOptionRecord(value: unknown): AskRecord | undefined {
   if (record(value) && value["form"] === PLUGINS_FORM && text(value["ask"]) && typeof value["title"] === "string") {
-    const packages = names(value["packages"]);
+    const packages = readPackages(value["packages"]);
     const added = value["added"];
     if (packages === undefined || !(added === null || (typeof added === "string" && packages.includes(added)))) return undefined;
-    return { form: PLUGINS_FORM, ask: value["ask"], title: value["title"], packages, added, ...onCard(value) };
+    return { form: PLUGINS_FORM, ask: value["ask"], title: value["title"], packages, added, ...(added === null && value["shown"] === false ? { shown: false } : {}), ...onCard(value) };
   }
   if (record(value) && value["form"] === CONFIRM_FORM && text(value["ask"]) && typeof value["title"] === "string" && typeof value["confirmed"] === "boolean") {
     return { form: CONFIRM_FORM, ask: value["ask"], title: value["title"], confirmed: value["confirmed"], ...onCard(value) };

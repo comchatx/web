@@ -63,14 +63,13 @@
     matchMedia("(min-width: 1024px)").addEventListener("change", (event) => { if (event.matches) close(false); });
   }
 
-  // ── Questions that open: the FAQ. base.css opens and closes an answer as claude.com's do. Here an answer gives up the hidden
-  //    attribute it has without the script, moves between no height and its own, and is marked shown once it stands open. ──
+  // ── Questions that open: the FAQ. base.css opens and closes an answer as claude.com's do. Here an answer moves
+  //    between no height and its own, and is marked shown once it stands open. ──
   for (const button of $$(".faq-button")) {
     const answer = document.getElementById(button.getAttribute("aria-controls"));
     if (!answer) continue;
     const set = (open) => { answer.style.height = ""; answer.classList.toggle("is-open", open); answer.classList.toggle("is-shown", open); };
     set(button.getAttribute("aria-expanded") === "true");
-    answer.hidden = false;
     answer.addEventListener("transitionend", (event) => {
       if (event.target === answer && event.propertyName === "height" && answer.classList.contains("is-open")) set(true);
     });

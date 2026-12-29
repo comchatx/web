@@ -246,8 +246,14 @@ function withoutShells(tokens: readonly Token[]): Token[] {
   return out;
 }
 
-/** The files the board lists, and the file box a file named among them is drawn as. */
-export type PathLink = { readonly names: FileNames; readonly box: (path: string) => HTMLElement };
+/** The files the board lists, and the file box a file named among them is drawn as, with the words it shows where they are not its name. */
+export type PathLink = { readonly names: FileNames; readonly box: (path: string, words?: string) => HTMLElement };
+
+// A link's address: one with a scheme, one on another host, or a place in the page. Any other is a path, which on this site leads to no page.
+const ADDRESS = /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i;
+
+// The renderer percent-encodes a path as an address is; one cx wrote with a broken escape is read as it stands.
+const decoded = (path: string): string => { try { return decodeURIComponent(path); } catch { return path; } };
 
 const SKIPPED = new Set(["A", "PRE"]);
 
@@ -268,11 +274,21 @@ function linkPaths(root: Node, link: PathLink): void {
   }
 }
 
-/** The session's markdown as elements, each span of inline code that is one file the board lists drawn as the file box; prose, a link and a code block stay as written; no link, no box. */
+/**
+ * The session's markdown as elements, each span of inline code, and each link to a path, that is one file the board lists drawn as the
+ * file box; a link to any other path is its words. Prose, a link to an address and a code block stay as written; no `link`, no box.
+ */
 export function renderMarkdown(source: string, link: PathLink | undefined): HTMLElement {
   const holder = h("div", { class: "markdown" });
   holder.innerHTML = markdownHtml(source);
-  for (const anchor of holder.querySelectorAll("a")) { anchor.target = "_blank"; anchor.rel = "noopener noreferrer"; }
+  // Before the links are taken: a link's words name no file of their own, whatever becomes of the link.
   if (link !== undefined) linkPaths(holder, link);
+  for (const anchor of holder.querySelectorAll("a")) {
+    const to = anchor.getAttribute("href") ?? "";
+    if (ADDRESS.test(to)) { anchor.target = "_blank"; anchor.rel = "noopener noreferrer"; continue; }
+    const path = link?.names.whole(decoded(to));
+    if (link !== undefined && path !== undefined) anchor.replaceWith(link.box(path, anchor.textContent || undefined));
+    else anchor.replaceWith(...anchor.childNodes);
+  }
   return holder;
 }

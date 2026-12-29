@@ -119,13 +119,13 @@ function page(world: { member?: boolean; series?: Record<string, unknown>; catal
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const text = (root: Node) => root.textContent;
 
-it("draws a source's tabs from its parts, and its Pricing as the unit price alone, with no table", async () => {
+it("draws a source's tabs from its parts, and its Pricing as a product estimate with no table", async () => {
   const { view, root } = page();
   await view.load();
   view.show({ kind: "plugin", id: "keepa" });
   await settle();
   expect(byClass(root, "pl-tab").map((tab) => tab.textContent)).toEqual(["pl.tab.overview", "pl.tab.deps · 3", "pl.tab.settings"]);
-  expect(text(root)).toMatch(/pl\.src\.platform\{"price":"\$[\d.]+\/[\d,]+ tokens"\}/);
+  expect(byClass(root, "pl-cost-more")[0]?.props["aria-label"]).toContain("pl.pay.said");
   expect(byClass(root, "pl-prices")).toEqual([]);
   for (const gone of ["source.typical", "pl.ov.scale"]) expect(text(root)).not.toContain(gone);
   expect(nodes(root).find((node) => node.tag === "th")).toBeUndefined();
@@ -140,17 +140,18 @@ it("prints a data source's price on its package's own page, under How you pay in
   await settle(); await settle();
   const side = byClass(root, "pl-side")[0]!;
   expect(nodes(side).filter((node) => node.tag === "h2").map((node) => node.textContent)[0]).toBe("pl.ov.pay");
-  expect(text(side)).toMatch(/pl\.src\.platform\{"price":"[^"]+"\}/);
-  expect(text(byClass(root, "pl-main")[0]!)).not.toContain("pl.src.platform");
+  expect(text(side)).toContain("pl.pay.exact");
+  expect(byClass(side, "pl-cost-more")).toEqual([]);
+  expect(byClass(byClass(root, "pl-main")[0]!, "pl-cost")).toEqual([]);
 });
 
-it("names the person's own key as the payer wherever the source's price is said, and drops the balance's price", async () => {
+it("omits the pricing cell on the source's own page when the person's key pays", async () => {
   const { view, root } = page({ sources: [keepa(true, true)] });
   await view.load();
   view.show({ kind: "plugin", id: "keepa" });
   await settle();
-  expect(text(root)).toContain('pl.src.key{"supplier":"Keepa"}');
-  expect(text(root)).not.toContain("pl.src.platform");
+  expect(text(root)).not.toContain("pl.ov.pay");
+  expect(byClass(root, "pl-cost")).toEqual([]);
   expect(text(root)).not.toContain("pl.ov.scale");
 });
 
@@ -244,6 +245,7 @@ it("lists a model plugin's models with their price on its Overview, and says no 
   expect(text(root)).not.toContain("pl.order.two");
   expect(text(root)).toContain("GPT-6 Sol");
   expect(text(root)).toContain("$2.00 / $10.00");
+  expect(text(root)).not.toContain("pl.ov.pay");
   // The price's two halves, so a narrow table breaks it between them and nowhere else.
   expect(byClass(root, "pl-nobreak").map((one) => one.textContent)).toEqual(["$2.00 /", "$10.00"]);
   view.show({ kind: "plugin", id: "openai", tab: "settings" });
@@ -314,7 +316,7 @@ it("draws no Pricing and no payer for a source that costs nothing", async () => 
   expect([text(root).includes("Amazon SP-API"), byClass(root, "pl-readme").length, text(root).includes("pl.ov.pay"), text(root).includes("pl.us.unread")]).toEqual([true, 1, false, false]);
   view.show({ kind: "plugin", id: "amazon-sp-api", tab: "settings" });
   await settle();
-  expect([text(root).includes("pl.st.pay"), text(root).includes("pl.src.platform")]).toEqual([false, false]);
+  expect([text(root).includes("pl.st.pay"), text(root).includes("pl.pay.exact")]).toEqual([false, false]);
   // A source whose price is unread is not one that costs nothing.
   view.show({ kind: "plugin", id: "keepa" });
   await settle();

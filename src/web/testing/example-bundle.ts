@@ -1,7 +1,7 @@
 import type { OfficialBundle } from "../../shared/bundles.js";
 import { OFFICIAL_BUNDLES } from "../../shared/bundles.js";
 import { catalogueWith, type Catalogue } from "../catalogue.js";
-import { MAKERS, OURS, WORDS } from "../canned-catalogue.js";
+import { MAKERS, OURS_READ, WORDS } from "../canned-catalogue.js";
 
 /**
  * An official bundle beyond the code's, for the tests that play a bundle buying from a source: invented, round 28's Amazon seller with its
@@ -17,4 +17,4 @@ export const EXAMPLE_SELLER: OfficialBundle = {
 };
 
 /** The repository's catalogue as the preview draws it, with the example official bundle after the code's, standing in for the code's of its id. */
-export const WITH_SELLER: Catalogue = catalogueWith([...OURS, ...MAKERS], [...OFFICIAL_BUNDLES.filter((one) => one.id !== EXAMPLE_SELLER.id), EXAMPLE_SELLER], undefined, WORDS);
+export const WITH_SELLER: Catalogue = catalogueWith([...OURS_READ, ...MAKERS], [...OFFICIAL_BUNDLES.filter((one) => one.id !== EXAMPLE_SELLER.id), EXAMPLE_SELLER], undefined, WORDS);

@@ -712,10 +712,8 @@ export class FeatureCard {
   /** `toBox` false: the press that ends the card puts the keyboard where it goes itself, the message box or the plugin's page. */
   #leave(words: string, toBox = true): void {
     this.#mark(this.#at);
-    this.#film?.frame.stop();
     const focused = toBox && this.#card.contains(document.activeElement);
-    hideTipWithin(this.#card);
-    this.#card.remove();
+    this.#aside();
     if (words !== "") this.#told.tell(words);
     this.ports.left(focused);
   }
@@ -725,7 +723,14 @@ export class FeatureCard {
   /** Escape closes the card as its close does. */
   close(): void { if (this.open) this.#leave(""); }
 
+  #aside(): void {
+    this.#film?.frame.stop();
+    hideTipWithin(this.#card);
+    this.#card.remove();
+  }
+
   /** A sentence pressed into the message box: the message that goes next puts the card away, as its close does. */
   #tried = false;
-  sent(): void { if (this.#tried) this.close(); }
+  /** A message went: the card leaves the chat to it. With no sentence of its own pressed nothing is kept, and the next load shows it as before. */
+  sent(): void { if (this.#tried) this.close(); else this.#aside(); }
 }

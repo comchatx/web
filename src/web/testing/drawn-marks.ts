@@ -2,7 +2,7 @@ import type { DeclaredMark } from "../../shared/drawn-mark.js";
 
 /**
  * The `comchatx.mark` each package of ours will declare, as the signed sheet draws it, by npm name: the Chrome walk's and the tests' one
- * set of drawn marks. Feishu's is its App Store image, which has no path form, and is not here.
+ * set of drawn marks.
  */
 export const DECLARED: Readonly<Record<string, DeclaredMark>> = Object.freeze({
   "@comchatx/cx-assistant": {"on": "cx"},

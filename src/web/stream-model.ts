@@ -10,8 +10,8 @@ import { BOARD_TAB, boardFilePath } from "../shared/board.js";
 /** One event of `GET /stream` as the platform sends it: the event's name, its parsed data, and an entry's id, `<epoch>:<seq>`. */
 export type StreamEvent = { readonly event: string; readonly data: unknown; readonly id?: string };
 
-/** What a tool returned; `running` where its package says what it began still runs (`details["comchatx.work"].running`). */
-export type ToolResult = { readonly text: string; readonly isError: boolean; readonly running?: true };
+/** What a tool returned; `running` where its package says what it began still runs (`details["comchatx.work"].running`), and `ask` the asking it put to the seller (`details.ask`). */
+export type ToolResult = { readonly text: string; readonly isError: boolean; readonly running?: true; readonly ask?: string };
 /** A call a tool made to another tool: the tool, the path it was given where it was given one, and whether it ended well. */
 export type Nested = { readonly name: string; readonly path?: string; readonly ok?: true };
 const nestedOf = (value: unknown): Nested => {
@@ -322,7 +322,7 @@ function entry(state: StreamState, data: Record<string, unknown>, id: string | u
   }
   if (body["role"] === "tool_result") {
     const work = record(body["details"]) ? body["details"]["comchatx.work"] : undefined;
-    const result: ToolResult = { text: contentText(body["content"], "\n"), isError: body["isError"] === true, ...(record(work) && typeof work["running"] === "string" ? { running: true as const } : {}) };
+    const result: ToolResult = { text: contentText(body["content"], "\n"), isError: body["isError"] === true, ...(record(work) && typeof work["running"] === "string" ? { running: true as const } : {}), ...(record(body["details"]) && typeof body["details"]["ask"] === "string" ? { ask: body["details"]["ask"] } : {}) };
     const calls = record(body["nestedCalls"]) && Array.isArray(body["nestedCalls"]["calls"]) ? body["nestedCalls"]["calls"].map(nestedOf) : undefined;
     const attached = withToolCall(state.items, word(body["toolCallId"]), (block) => {
       const { nested: _, ...rest } = block;

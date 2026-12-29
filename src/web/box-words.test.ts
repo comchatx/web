@@ -29,9 +29,9 @@ const over = (reads: BoxReads, language: Language = "zh"): string | undefined =>
 describe("the message box's lines, in the settings window's words", () => {
   it("close a free account's box under the floor by why it stopped, the way on its link, and open one its balance passes the floor for", () => {
     const short = { available: 0, open_floor: 100_000, can_open: false };
-    expect(closed(readsOf("free"))).toBe("试用已结束，{订阅}后可继续 → #/settings/billing/subscribe");
-    expect(closed(readsOf("free-lapsed", { balance: short }))).toBe("Pro 已到期，{订阅}后可继续 → #/settings/billing/subscribe");
-    expect(closed(readsOf("free-lapsed", { balance: short }), "en")).toBe("Your Pro plan has expired. {Subscribe} to continue. → #/settings/billing/subscribe");
+    expect(closed(readsOf("free"))).toBe("试用已结束，文件和对话仍保留，{订阅}后可继续 → #/settings/billing/subscribe");
+    expect(closed(readsOf("free-lapsed", { balance: short }))).toBe("Pro 已到期，文件和对话仍保留，{订阅}后可继续 → #/settings/billing/subscribe");
+    expect(closed(readsOf("free-lapsed", { balance: short }), "en")).toBe("Your Pro plan has expired. Your files and conversations are kept. {Subscribe} to continue. → #/settings/billing/subscribe");
     expect(closed(readsOf("free-failed", { balance: short }))).toBe("扣款失败，9 月 30 日将再次尝试扣款；可先{更新银行卡}。 → #/settings/billing");
     expect(closed(readsOf("free-lapsed", { balance: short, starting: true, waiting: true }))).toBe("Pro 生效后可继续");
     // Its lots pay the box as any account's do.
@@ -45,12 +45,12 @@ describe("the message box's lines, in the settings window's words", () => {
     expect(closed({ ...floor, waiting: true })).toBe("充值到账后可继续");
     expect(closed({ ...floor, checkout: false })).toBe(text("zh", "composer.closedShort"));
     const trial = readsOf("trial-low");
-    expect(closed({ ...trial, balance: { ...trial.balance!, can_open: false } })).toBe("试用余额不足，{订阅}后可继续 → #/settings/billing/subscribe");
+    expect(closed({ ...trial, balance: { ...trial.balance!, can_open: false } })).toBe("试用余额不足，文件和对话仍保留，{订阅}后可继续 → #/settings/billing/subscribe");
     expect(closed(readsOf("member-topup"))).toBeUndefined();
   });
 
   it("say a trial ended to an account without a computer, and the floor alone where the money could not be read", () => {
-    expect(closed(readsOf("free", { box: "pending" }))).toBe("试用已结束，{订阅}后可继续 → #/settings/billing/subscribe");
+    expect(closed(readsOf("free", { box: "pending" }))).toBe("试用已结束，文件和对话仍保留，{订阅}后可继续 → #/settings/billing/subscribe");
     const unread = { ...readsOf("member-floor"), money: undefined as AccountMoney | undefined };
     expect(closed(unread)).toBe("余额不足，{充值}后可继续 → #/settings/billing/top-up");
     expect(closed({ ...unread, balance: { available: 1, open_floor: 0, can_open: true } })).toBeUndefined();
@@ -91,7 +91,7 @@ describe("the message box out of reach", () => {
 describe("an account without a computer", () => {
   it("reads that its trial ended, with the way to 订阅, whether or not the page takes payments, for it reaches the page only by 跳过", () => {
     const pending = (checkout: boolean): string | undefined => closed({ ...readsOf("trial"), box: "pending", checkout }, "en");
-    expect([pending(true), pending(false)]).toEqual(["Your trial has ended. {Subscribe} to continue. → #/settings/billing/subscribe", "Your trial has ended. {Subscribe} to continue. → #/settings/billing/subscribe"]);
+    expect([pending(true), pending(false)]).toEqual(["Your trial has ended. Your files and conversations are kept. {Subscribe} to continue. → #/settings/billing/subscribe", "Your trial has ended. Your files and conversations are kept. {Subscribe} to continue. → #/settings/billing/subscribe"]);
   });
 });
 

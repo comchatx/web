@@ -644,6 +644,74 @@ describe("an answer a package said became a card", () => {
     view.element.remove();
   });
 
+  // cx speaks and asks in one message: its words are in the card the question stands on, and the call's result names the asking.
+  const PLUGINS = { form: "comchatx.plugins/1", ask: "q1", title: "Install one?", packages: ["lens"], card: "/tenant/board/p/inbox/ask.md" };
+  const asking = [entry(1, { form: "message", role: "user", content: "Ads?", timestamp: 1 }),
+    ided(2, "a2", { form: "message", role: "assistant", content: [{ form: "text", text: "A plugin can read them." }, { form: "tool_call", id: "c1", name: "suggest_plugins", arguments: { packages: ["lens"] } }], stopReason: "toolUse" }),
+    entry(3, { form: "message", role: "tool_result", toolCallId: "c1", toolName: "suggest_plugins", content: [{ form: "text", text: "Asked." }], details: { ask: "q1" }, isError: false })];
+  const record = (added: string | null, more: object = {}): StreamEvent => entry(5, { form: "custom_message", customType: "asked", display: true, content: "Answered.", details: { ...PLUGINS, added, ...more } });
+  const chatOf = (drawable: boolean): StreamView => new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", card: () => undefined, openCard: () => undefined,
+    pluginRows: () => h("div", {}), answer: async () => true, answerAgain: async () => true,
+    answerCard: () => (drawable ? { title: "Install one?", state: "toAnswer" } : undefined),
+    askedCard: (_path, title, settled) => (drawable ? { card: { tab: "inbox", file: "ask.md" }, row: { title, state: settled ?? "toAnswer" } } : undefined) });
+  const lines = (view: StreamView): readonly unknown[] => [...view.element.querySelectorAll(".told-card")].map((one) => one.querySelector(".told-state")!.textContent);
+
+  it("draws one line for a question on a card, the words said before it kept, and no block of the call that asked", () => {
+    const view = chatOf(true);
+    const waiting = reduce(state(...asking), { event: "ui_request", data: { kind: "ui_request", id: "d1", body: { form: "ui_request", id: "d1", method: "input", title: PLUGINS.title, placeholder: JSON.stringify(PLUGINS) } } });
+    view.update(waiting);
+    expect([lines(view), view.element.querySelectorAll(".head").length, view.element.textContent!.includes("A plugin can read them.")]).toEqual([["To answer"], 0, true]);
+    // Where the board can draw no such card, the words stand; the question's own card says what was asked.
+    const plain = chatOf(false);
+    plain.update(waiting);
+    expect([lines(plain), plain.element.querySelectorAll(".head").length, plain.element.textContent!.includes("A plugin can read them."), plain.element.querySelectorAll("form.pc").length]).toEqual([[], 0, true, 1]);
+    // A call whose asking the chat holds nowhere keeps its block.
+    const lost = chatOf(false);
+    lost.update(state(...asking));
+    expect(lost.element.querySelectorAll(".head").length).toBe(1);
+  });
+
+  it("draws one line for the card a step wrote and the closing words said on it, in one run, and a later run's own line", () => {
+    const asked = (seq: number, id: string): readonly StreamEvent[] => [entry(seq, { form: "message", role: "user", content: "Which?", timestamp: seq }),
+      ided(seq + 1, `${id}-asks`, { form: "message", role: "assistant", content: [{ form: "tool_call", id, name: "ask_user_question", arguments: {} }], stopReason: "toolUse" }),
+      entry(seq + 2, { form: "message", role: "tool_result", toolCallId: id, toolName: "ask_user_question", content: [{ form: "text", text: "Asked." }], isError: false, nestedCalls: { calls: [{ id: `${id}/1`, name: "write", status: "ok", arguments: { path: "/tenant/board/p/inbox/ask.md" } }], complete: true } })];
+    const closing = (seq: number, id: string): readonly StreamEvent[] => [ided(seq, id, { form: "message", role: "assistant", content: [{ form: "text", text: "It is in your Inbox." }], stopReason: "stop" }), label(seq + 1, id, "card:inbox/ask.md")];
+    const chat = (read: boolean): StreamView => new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", card: () => (read ? { title: "Which?", state: "toAnswer" } : undefined), answerCard: () => ({ title: "Which?", state: "toAnswer" }), openCard: () => undefined });
+    const view = chat(true);
+    view.update(state(...asked(1, "c1"), ...closing(4, "a4")));
+    expect([lines(view), view.element.querySelectorAll(".told:not(.answer-card) .told-card").length, view.element.textContent!.includes("It is in your Inbox.")]).toEqual([["To answer"], 1, false]);
+    view.update(state(...asked(1, "c1"), ...closing(4, "a4"), entry(6, { form: "message", role: "user", content: "Again?", timestamp: 6 }), ...closing(7, "a7")));
+    expect(lines(view)).toEqual(["To answer", "To answer"]);
+    // While the step's own line cannot be drawn, the words' line stands.
+    const early = chat(false);
+    early.update(state(...asked(1, "c1"), ...closing(4, "a4")));
+    expect([lines(early), early.element.querySelectorAll(".answer-card").length]).toEqual([["To answer"], 1]);
+  });
+
+  it("draws one line for the asking of an install and the closing words said on its card", () => {
+    const view = chatOf(true);
+    const closed = [ided(5, "a5", { form: "message", role: "assistant", content: [{ form: "text", text: "Pick one in your Inbox." }], stopReason: "stop" }), label(6, "a5", "card:inbox/ask.md")];
+    // The asking's line is the one that stays: under the newest message while it waits, and once answered right above what cx did next.
+    const kept = (): readonly unknown[] => [lines(view), view.element.querySelectorAll(".answer-card").length, view.element.textContent!.includes("Pick one in your Inbox.")];
+    const newer = [...asking, ...closed, entry(7, { form: "message", role: "user", content: "One more thing", timestamp: 7 })];
+    view.update(reduce(state(...newer), { event: "ui_request", data: { kind: "ui_request", id: "d1", body: { form: "ui_request", id: "d1", method: "input", title: PLUGINS.title, placeholder: JSON.stringify(PLUGINS) } } }));
+    expect(kept()).toEqual([["To answer"], 0, false]);
+    expect(view.element.textContent!.indexOf("One more thing")).toBeLessThan(view.element.textContent!.indexOf("To answer"));
+    view.update(state(...newer,
+      entry(8, { form: "custom_message", customType: "asked", display: true, content: "Answered.", details: { ...PLUGINS, added: "lens" } }), ided(9, "a9", { form: "message", role: "assistant", content: [{ form: "text", text: "Reading them now." }], stopReason: "stop" })));
+    expect(kept()).toEqual([["Answered"], 0, false]);
+    expect(view.element.textContent!.indexOf("One more thing")).toBeLessThan(view.element.textContent!.indexOf("Answered"));
+    expect(view.element.textContent!.indexOf("Answered")).toBeLessThan(view.element.textContent!.indexOf("Reading them now."));
+  });
+
+  it("says of a question on a card what became of it: answered, put away, or closed with none of its plugins shown", () => {
+    for (const [added, more, word] of [["lens", {}, "Answered"], [null, {}, "Dismissed"], [null, { shown: false }, "Not answered"]] as const) {
+      const view = chatOf(true);
+      view.update(state(...asking, record(added, more)));
+      expect([added, lines(view)]).toEqual([added, [word]]);
+    }
+  });
+
   it("opens the card the latest label names, though two cards' rows read the same", () => {
     const { view, opened } = page(() => ({ title: "Report", state: "toRead" }));
     const first = state(...run, label(5, "a4", "card:inbox/a.md"));

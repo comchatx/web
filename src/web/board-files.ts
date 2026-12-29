@@ -41,12 +41,11 @@ const mark = (paths: readonly string[], extra?: string): SVGElement =>
 export const kindMark = (path: string): SVGElement => mark(MARKS[loggedKind(path)]);
 
 /**
- * A file cx named, as main's file box: its kind's mark, which gives way to the board's under the pointer or the keyboard, and its name; a
+ * A file cx named, as main's file box: its kind's mark, which gives way to the board's under the pointer or the keyboard, and its name, or a link's words for it; a
  * press shows it on a tab of the board. On a base card the press is `pressed`; in the chat the stream hears it by `data-cx-file`, a
  * draft's words being copies with no listener of their own, as a page's own script does in a page's words.
  */
-export function fileBox(path: string, say: Say, pressed?: (path: string) => void): HTMLButtonElement {
-  const name = fileName(path);
+export function fileBox(path: string, say: Say, pressed?: (path: string) => void, name = fileName(path)): HTMLButtonElement {
   return h("button", { type: "button", class: "file-ref file-open", dir: "auto", "data-cx-file": path, "aria-label": say("board.fileOpen", { name }), ...(pressed === undefined ? {} : { onclick: () => pressed(path) }) },
     h("span", { class: "mark" }, mark(MARKS[loggedKind(path)], "of-kind"), mark(BOARD, "to-board")), h("span", { class: "file-ref-name" }, name)) as HTMLButtonElement;
 }
@@ -55,8 +54,8 @@ export function fileBox(path: string, say: Say, pressed?: (path: string) => void
  * A file named in a page's words, as the kit draws one (`Kit.file`): its one mark and its name, `data-cx-file` for the page's own script
  * to take the press.
  */
-export const pageFileBox = (path: string, say: Say): HTMLButtonElement =>
-  h("button", { type: "button", class: "file-ref", dir: "auto", "data-cx-file": path, "aria-label": say("board.fileOpen", { name: fileName(path) }) }, mark(SHEET), h("span", { class: "file-ref-name" }, fileName(path))) as HTMLButtonElement;
+export const pageFileBox = (path: string, say: Say, name = fileName(path)): HTMLButtonElement =>
+  h("button", { type: "button", class: "file-ref", dir: "auto", "data-cx-file": path, "aria-label": say("board.fileOpen", { name }) }, mark(SHEET), h("span", { class: "file-ref-name" }, name)) as HTMLButtonElement;
 
 /**
  * The files open as tabs of the board, by tree path in the order they were opened, for the account signed in:

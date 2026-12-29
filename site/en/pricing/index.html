@@ -151,7 +151,7 @@
   </div>
   <p class="footnote reveal">Prices are in US dollars. Models, data sources and cx's computer are paid from your balance, and every charge shows in Usage.</p>
 </div>
-<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" hidden>
+<div class="tabpanel" role="tabpanel" id="panel-billing" aria-labelledby="tab-billing" tabindex="0" data-away>
   <div class="meters">
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><path d="M7 11.5A3.5 3.5 0 0 1 10.5 8h23A3.5 3.5 0 0 1 37 11.5v14a3.5 3.5 0 0 1-3.5 3.5H20l-7 6v-6h-2.5A3.5 3.5 0 0 1 7 25.5v-14Z"/><path d="M14 16h16M14 21h10"/></g></svg>
@@ -168,8 +168,13 @@
     <article class="meter">
       <svg class="plan-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="8" width="32" height="22" rx="3"/><path d="M16 37h12M22 30v7M12 15l4 3-4 3M19 21h7"/></g></svg>
       <h3>cx's computer</h3>
-      <p>One per account, in the cloud, used by your cx alone. Billed for its time on, its storage and its data transfer. It shuts down <span class="nowrap">when idle.</span></p>
-      <p class="meter-cost">By time on, storage and data transfer</p>
+      <p>One per account, in the cloud, used by your cx alone. It shuts down <span class="nowrap">when idle.</span></p>
+      <dl class="meter-prices">
+        <div><dt>Time on, personal default, dedicated <span class="nowrap">1-core, 2 GB</span></dt><dd><b>$0.116</b> per hour</dd></div>
+        <div><dt>Time on, organisation default, dedicated <span class="nowrap">2-core, 8 GB</span></dt><dd><b>$0.317</b> per hour</dd></div>
+        <div><dt>Storage</dt><dd><b>$0.30</b> per GB per month</dd></div>
+        <div><dt>Data transfer</dt><dd><b>$0.08</b> per GB</dd></div>
+      </dl>
     </article>
   </div>
   <p class="meters-foot">Every charge shows in Usage, by plugin or by type, and you can download the details.</p>
@@ -267,57 +272,57 @@
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q11-q" aria-expanded="false" aria-controls="q11"><span>How long does the trial last?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q11" role="region" aria-labelledby="q11-q" hidden><div class="faq-a-inner"><p>Signing up directly gives you $1.00 of trial balance, and signing up through an invitation link gives you up to $5.00, good for 7&nbsp;days and given once per account. It pays for every model, data sources and cx's computer.</p></div></div>
+            <div class="faq-a" id="q11" role="region" aria-labelledby="q11-q"><div class="faq-a-inner"><p>Signing up directly gives you $1.00 of trial balance, and signing up through an invitation link gives you up to $5.00, good for 7&nbsp;days and given once per account. It pays for every model, data sources and cx's computer.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q12-q" aria-expanded="false" aria-controls="q12"><span>What comes with Pro?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q12" role="region" aria-labelledby="q12-q" hidden><div class="faq-a-inner"><p>Pro is $10.00 a month and brings $10.00 of included credit each month, which expires when the period ends and can't pay for Pro itself. Once you subscribe you can top up and invite friends.</p></div></div>
+            <div class="faq-a" id="q12" role="region" aria-labelledby="q12-q"><div class="faq-a-inner"><p>Pro is $10.00 a month and brings $10.00 of included credit each month, which expires when the period ends and can't pay for Pro itself. Once you subscribe you can top up and invite friends.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q13-q" aria-expanded="false" aria-controls="q13"><span>How is usage billed?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q13" role="region" aria-labelledby="q13-q" hidden><div class="faq-a-inner"><p>The models, data sources and cx's computer that cx uses are paid from your balance as they're used. cx's computer data transfer is $0.08 per GB sent. Every charge shows in Usage, where you can view it by plugin or by type and download the details.</p></div></div>
+            <div class="faq-a" id="q13" role="region" aria-labelledby="q13-q"><div class="faq-a-inner"><p>The models, data sources and cx's computer that cx uses are paid from your balance as they're used. cx's computer data transfer is billed by the data it sends. Every charge shows in Usage, where you can view it by plugin or by type and download the details.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q14-q" aria-expanded="false" aria-controls="q14"><span>What happens when my balance runs out?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q14" role="region" aria-labelledby="q14-q" hidden><div class="faq-a-inner"><p>A turn that has started runs to its end. When your balance runs out, cx stops and tells you; subscribe or top up to carry on.</p></div></div>
+            <div class="faq-a" id="q14" role="region" aria-labelledby="q14-q"><div class="faq-a-inner"><p>A turn that has started runs to its end. When your balance runs out, cx stops and tells you; subscribe or top up to carry on.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q15-q" aria-expanded="false" aria-controls="q15"><span>And when the trial ends?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q15" role="region" aria-labelledby="q15-q" hidden><div class="faq-a-inner"><p>Once the trial balance is used up or expires, you can still log in, and subscribing lets you carry on.</p></div></div>
+            <div class="faq-a" id="q15" role="region" aria-labelledby="q15-q"><div class="faq-a-inner"><p>Once the trial balance is used up or expires, you can still log in, and subscribing lets you carry on.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q16-q" aria-expanded="false" aria-controls="q16"><span>How much does Enterprise cost?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q16" role="region" aria-labelledby="q16-q" hidden><div class="faq-a-inner"><p>Enterprise is built around your company's needs and priced on its own. Tell us what you need on the <a href="../../en/contact/">contact sales</a> page.</p></div></div>
+            <div class="faq-a" id="q16" role="region" aria-labelledby="q16-q"><div class="faq-a-inner"><p>Enterprise is built around your company's needs and priced on its own. Tell us what you need on the <a href="../../en/contact/">contact sales</a> page.</p></div></div>
           </li>
         </ul>
       </div>
 
-      <div class="tabpanel" role="tabpanel" id="fp-2" aria-labelledby="ft-2" tabindex="0" hidden>
+      <div class="tabpanel" role="tabpanel" id="fp-2" aria-labelledby="ft-2" tabindex="0" data-away>
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q21-q" aria-expanded="false" aria-controls="q21"><span>How can I pay?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q21" role="region" aria-labelledby="q21-q" hidden><div class="faq-a-inner"><p>Pro is a monthly card subscription, renewed on the same date each month. Top-ups can be paid with Alipay or a card.</p></div></div>
+            <div class="faq-a" id="q21" role="region" aria-labelledby="q21-q"><div class="faq-a-inner"><p>Pro is a monthly card subscription, renewed on the same date each month. Top-ups can be paid with Alipay or a card.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q22-q" aria-expanded="false" aria-controls="q22"><span>What are the top-up terms?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q22" role="region" aria-labelledby="q22-q" hidden><div class="faq-a-inner"><p>You can top up once you subscribe to Pro or create an organisation. Each top-up is at least $10.00, carries no fee and lasts 12 months.</p></div></div>
+            <div class="faq-a" id="q22" role="region" aria-labelledby="q22-q"><div class="faq-a-inner"><p>You can top up once you subscribe to Pro or create an organisation. Each top-up is at least $10.00, carries no fee and lasts 12 months.</p></div></div>
           </li>
         </ul>
       </div>
 
-      <div class="tabpanel" role="tabpanel" id="fp-3" aria-labelledby="ft-3" tabindex="0" hidden>
+      <div class="tabpanel" role="tabpanel" id="fp-3" aria-labelledby="ft-3" tabindex="0" data-away>
         <ul class="faq-list" role="list">
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q31-q" aria-expanded="false" aria-controls="q31"><span>How do I cancel auto-renewal?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q31" role="region" aria-labelledby="q31-q" hidden><div class="faq-a-inner"><p>Whenever you like. Nothing is then charged on its own, and Pro runs to the end of its period.</p></div></div>
+            <div class="faq-a" id="q31" role="region" aria-labelledby="q31-q"><div class="faq-a-inner"><p>Whenever you like. Nothing is then charged on its own, and Pro runs to the end of its period.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q33-q" aria-expanded="false" aria-controls="q33"><span>What do I get for inviting a friend?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q33" role="region" aria-labelledby="q33-q" hidden><div class="faq-a-inner"><p>A Pro account can invite any number of friends. The first 3 friends who sign up with your invitation link get $5.00 of trial balance, and friends after them get $1.00, each good for 7&nbsp;days. If a friend first subscribes within 30 days of signing up, you get $5.00 of reward balance, valid for 12 months. The same card or Alipay account earns a reward only once.</p></div></div>
+            <div class="faq-a" id="q33" role="region" aria-labelledby="q33-q"><div class="faq-a-inner"><p>A Pro account can invite any number of friends. The first 3 friends who sign up with your invitation link get $5.00 of trial balance, and friends after them get $1.00, each good for 7&nbsp;days. If a friend first subscribes within 30 days of signing up, you get $5.00 of reward balance, valid for 12 months. The same card or Alipay account earns a reward only once.</p></div></div>
           </li>
           <li class="faq-item">
             <h3 class="faq-q"><button class="faq-button" type="button" id="q34-q" aria-expanded="false" aria-controls="q34"><span>Do I pay to use my own model API key or subscription?</span><svg class="plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/><path class="v" d="M8 2.5v11" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg><svg class="chev-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.25 4.5 9.75 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h3>
-            <div class="faq-a" id="q34" role="region" aria-labelledby="q34-q" hidden><div class="faq-a-inner"><p>The provider bills you for the model, so that usage does not come from your balance. Data sources and cx's computer still do. You don't need Pro to connect your own subscription or key.</p></div></div>
+            <div class="faq-a" id="q34" role="region" aria-labelledby="q34-q"><div class="faq-a-inner"><p>The provider bills you for the model, so that usage does not come from your balance. Data sources and cx's computer still do. You don't need Pro to connect your own subscription or key.</p></div></div>
           </li>
         </ul>
       </div>

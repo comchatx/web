@@ -131,6 +131,27 @@ it("leaves as written a fenced block, a link's words, and every word that names 
   expect(drawn.querySelectorAll("code").length).toBe(6);
 });
 
+it("draws a link to a file the board lists as its file box with the link's words, a link to any other path as words, and keeps a link to an address", () => {
+  const pressed: string[] = [];
+  const written = [
+    "[利润表](文档/商品利润表.xlsx)、[清单](/tenant/board/user_2abc/文档/坏文件.pdf)、[`坏文件.pdf`](坏文件.pdf)",
+    "[hello.txt](/hello.txt)、[**下载**](path)、[报告](./文档/没有.pdf)、[坏码](100%zz.pdf)、[`坏文件.pdf`](/旧/坏文件.pdf)",
+    "[官网](https://example.com/坏文件.pdf)、[写信](mailto:a@example.com)、[上面](#top)、[别处](//example.com/x)",
+  ].join("\n\n");
+  const drawn = renderMarkdown(written, { names: made, box: (path, words) => fileBox(path, say, (one) => pressed.push(one), words) });
+  expect(boxesOf(drawn)).toEqual([
+    ["board/user_2abc/文档/商品利润表.xlsx", "利润表"],
+    ["board/user_2abc/文档/坏文件.pdf", "清单"],
+    ["board/user_2abc/文档/坏文件.pdf", "坏文件.pdf"],
+  ]);
+  drawn.querySelector<HTMLButtonElement>("button.file-open")!.click();
+  expect(pressed).toEqual(["board/user_2abc/文档/商品利润表.xlsx"]);
+  const linked = (root: HTMLElement): readonly (string | null)[] => [...root.querySelectorAll("a")].map((one) => one.textContent);
+  expect([drawn.querySelectorAll("p")[1]!.textContent, linked(drawn)]).toEqual(["hello.txt、下载、报告、坏码、坏文件.pdf", ["官网", "写信", "上面", "别处"]]);
+  const unknown = renderMarkdown(written, undefined);
+  expect([unknown.querySelectorAll("button").length, linked(unknown)]).toEqual([0, ["官网", "写信", "上面", "别处"]]);
+});
+
 it("draws no file box where the board's files are not known", () => {
   expect(renderMarkdown("**坏文件.pdf**", undefined).querySelector("button")).toBeNull();
 });

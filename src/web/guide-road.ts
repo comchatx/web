@@ -52,18 +52,15 @@ export function begins(seen: Seen): boolean {
  * The step a load takes for an account whose tutorial is due, read from what the page shows, as every draw reads it; no step is kept.
  * Where 1.1 stands it begins there; with nothing held, the step the computer or the Plugins page is at; on the Plugins page with cx Core
  * Bundle held or waiting and nothing of part two's, 1.9 in the chat; in the chat, part two's step short of its last press, which holds
- * unseen until the Plugins page; with something of part two's, part two's step or the last scene; else the first question (`spoke`: the
- * conversation already holds a message of the seller's, so it is past the first question and W10 stands), cx's card, or 1.9.
+ * unseen until the Plugins page; with something of part two's, part two's step or the last scene; else the first question, cx's card, or 1.9.
  */
-export function loadStep(seen: Seen, spoke: boolean): Step {
+export function loadStep(seen: Seen): Step {
   const chat = seen.page === "chat";
   if (seen.some && !heldOfPartTwo(seen) && !chat) return "1.9";
-  // A conversation that holds a message of the seller's has begun: cx does not greet again under it.
-  if ((spoke || !begins(seen)) && !seen.some) return settled("1.4", seen);
+  if (!begins(seen) && !seen.some) return settled("1.4", seen);
   if (begins(seen)) return "1.1";
   // The store's 设置 comes after the bundle, so the bundle pressed is part two's end only once a store is connected.
   if (heldOfPartTwo(seen)) return chat && seen.seller && seen.store ? "2.8" : partTwo(seen);
-  if (spoke) return "1.11′";
   if (seen.opened === "cx") return "1.10";
   return seen.power === "on" ? "1.11" : "1.9";
 }
@@ -188,8 +185,7 @@ export function forMember(step: Step, seen: Seen): Step | "closed" {
 /** A member's road after the first answer: the last scene where the organisation's store is connected (Q1), else its end. */
 export const memberEnd = (seen: Pick<Seen, "keepa" | "seller" | "store">): "2.8" | "closed" => (questionFor(seen) === "Q1" ? "2.8" : "closed");
 
-/** The step a load takes for a member: the opening, cx's card where the Plugins page is open, or past the first question once they have spoken. */
-export function memberLoad(seen: Seen, spoke: boolean): Step | "closed" {
-  if (spoke) return memberEnd(seen);
+/** The step a load takes for a member: the opening, or cx's card where the Plugins page is open. */
+export function memberLoad(seen: Seen): Step {
   return seen.page === "chat" ? "1.1" : "1.9";
 }

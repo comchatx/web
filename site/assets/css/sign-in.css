@@ -19,7 +19,7 @@
 .hero-title { font-size: var(--hero-title); font-weight: var(--weight-regular); line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
 :lang(zh) .hero-title { letter-spacing: .02em; line-height: 1.25; word-break: keep-all; }
 /* cx stands beside its name as the product draws it, ready (cx.js), so the name reads as the assistant's and not the product's. */
-.hero-cx { white-space: nowrap; }
+.hero-cx { display: inline-block; white-space: nowrap; }
 .hero-cx-figure { display: inline-block; width: 1.77em; height: .92em; margin-left: .1em; vertical-align: -.1em; overflow: visible; }
 .hero-sub { margin-top: -16px; font-size: 1.125rem; line-height: 1.375; color: var(--ink); max-width: 28rem; text-wrap: pretty; }
 :lang(zh) .hero-sub { font-size: 1rem; line-height: 1.75; color: var(--quiet); max-width: 25rem; }

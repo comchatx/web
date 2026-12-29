@@ -6,6 +6,48 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>定时任务按当地时间运行</title>
+    <link>https://www.comchatx.com/changelog/#tasks-local-time</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#tasks-local-time</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx 的电脑下次开机后，在固定时刻运行的任务都按你当地的时间，组织的按 cx 的电脑的时区；此前有些账户按 UTC 时间。请在看板的「后台任务」页看一下以前设的任务下次何时运行，不对就告诉 cx 你要的当地时间。</description>
+  </item>
+  <item>
+    <title>移除插件时，它的标签页也会移除</title>
+    <link>https://www.comchatx.com/changelog/#plugin-tab-goes-and-comes-back</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugin-tab-goes-and-comes-back</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx 的电脑下次开机后，移除插件时，它在看板上的标签页也会移除；重新安装后，标签页和里面的内容会恢复。</description>
+  </item>
+  <item>
+    <title>cx 做好的文件会放在看板上</title>
+    <link>https://www.comchatx.com/changelog/#files-made-on-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#files-made-on-board</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>请 cx 把结果存成文件，例如 Excel 表格，做好后会放进看板的标签页，在那里打开和下载。在「插件 › 我的」更新「灵动看板」即可。</description>
+  </item>
+  <item>
+    <title>定时任务会写明哪次没有运行</title>
+    <link>https://www.comchatx.com/changelog/#missed-run-shown</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#missed-run-shown</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>到点时 cx 的电脑关着，那一次就不会运行，也不补做；「后台任务」页现在会写明是哪个时间。在「插件 › 我的」更新「定时任务」即可。</description>
+  </item>
+  <item>
+    <title>收件箱里的提问都在一张卡片上</title>
+    <link>https://www.comchatx.com/changelog/#inbox-question-one-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#inbox-question-one-card</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx 在收件箱里提问时，你问的话、cx 的说明和选项都在同一张卡片上；选项放不下时，可以就地展开。在「插件 › 我的」更新「看板收件箱」即可。</description>
+  </item>
+  <item>
+    <title>可以问 cx ComChatX 的价格和条款</title>
+    <link>https://www.comchatx.com/changelog/#cx-knows-our-pages</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#cx-knows-our-pages</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>问到价格、退款或隐私时，cx 会先打开 ComChatX 的价格页、服务条款或隐私政策，再回答。在「插件 › 我的」更新「cx 基础功能」即可。</description>
+  </item>
+  <item>
     <title>插件需要的插件列在它下面</title>
     <link>https://www.comchatx.com/changelog/#plugin-needs-under-it</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugin-needs-under-it</guid>

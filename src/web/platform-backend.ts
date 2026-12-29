@@ -1,7 +1,8 @@
+import { STEWARD_EXTENSION } from "../shared/reload-command.js";
 import { installWays, RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { BeingMade, type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused } from "./backend.js";
+import { BeingMade, type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused, Unanswered } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { readBoxRates, type BoxRates } from "../shared/box-price.js";
 import { makerOf } from "../shared/model-makers.js";
@@ -76,7 +77,7 @@ export type PlatformPorts = {
 /** A checkout is offered where the platform says money can be paid in. */
 const PAYING: Features = Object.freeze({ ...FIRST_RELEASE, checkout: true });
 /** The events of `GET /stream` the page reads; `end` is read apart, since it closes the connection. */
-const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "dialog_ended", "sleep", "turn", "queue", "compaction", "helpers", "work", "charge", "charges", "board", "machine"] as const;
+const FRAMES = ["life", "entry", "entries", "delta", "ui_request", "dialogs", "dialog_ended", "sleep", "turn", "queue", "compaction", "helpers", "work", "packages", "charge", "charges", "board", "machine"] as const;
 /** The platform's own test source; production's gate does not serve it, and a person is never shown it. */
 const TEST_SOURCE = "cx-fixture";
 /** How long an answer of ours that is not whole, or that failed, is kept before a page's own load reads it again: npm's first whole read takes about 40 s. */
@@ -842,15 +843,16 @@ export class PlatformBackend implements Backend {
   /** A pi command and pi's own answer to it. */
   async #ask(command: Readonly<Record<string, unknown>>, hold?: string): Promise<unknown> {
     // A message may be what starts a computer that never had a zone.
-    const answer = await this.#post({ command, ...(hold === undefined ? {} : { hold_id: hold }), ...(command["type"] === "prompt" ? { tz: zoneOrNone(this.ports.zone ?? browserZone) } : {}) });
+    const answer = await this.#post({ command, ...(hold === undefined ? {} : { hold_id: hold }), ...(command["type"] === "prompt" ? { tz: zoneOrNone(this.ports.zone ?? browserZone) } : {}) }).catch((error: unknown) => { throw new Unanswered(String(error)); });
     if (!answer.ok) {
       const body = await answerBody(answer);
       if (body["unopened"] === true) throw new Unopened(unopened(answer.status, body));
       // Read so on an upload alone, which waits for the box and goes again: every other command keeps its answer as it was.
       if (command["type"] === UPLOAD_VERB && notRunning(answer.status, body)) throw new NotRunning();
+      if (answer.status === 502 || answer.status === 504) throw new Unanswered(`command answered ${answer.status}`);
       throw new Error(`command answered ${answer.status}`);
     }
-    const body = await answer.json() as unknown;
+    const body = await answer.json().catch((error: unknown) => { throw new Unanswered(String(error)); }) as unknown;
     if (record(body) && body["success"] === false) throw new Refused(typeof body["error"] === "string" && body["error"].trim() !== "" ? body["error"] : undefined);
     return body;
   }
@@ -919,7 +921,9 @@ export class PlatformBackend implements Backend {
     // being opened is not open yet.
     if (session.status === 500 && error !== undefined && /already opening$/.test(error)) return { kind: "opening" };
     if (session.status === 500 && error !== undefined && /already open$/.test(error)) return open;
-    return { kind: "failed", step: "session", status: session.status, reason: error };
+    // pi names the file it refused first; of two plugins with a tool of one name, that is the one loaded second. The steward's own is no plugin.
+    const [, path, words] = /Failed to load extension "([^"\n]+)": ([^\n]+)/.exec(word(body["detail"]) ?? "") ?? [];
+    return { kind: "failed", step: "session", status: session.status, reason: error, ...(path !== undefined && words !== undefined && path !== STEWARD_EXTENSION ? { unloaded: { path, words } } : {}) };
   }
 
   async takeBack(id: string): Promise<"back" | "taken"> {
@@ -1696,14 +1700,6 @@ export class PlatformBackend implements Backend {
   async removePair(name: string, pair: string): Promise<void> {
     await this.#own(`/sources/${encodeURIComponent(name)}/pairs/${encodeURIComponent(pair)}`, "DELETE");
   }
-  async feishu(): Promise<string> {
-    const answer = await this.#call("/account/feishu");
-    const body = await answer.json().catch(() => undefined) as unknown;
-    if (!answer.ok || !record(body) || typeof body["hook"] !== "string") throw new Error(`feishu answered ${answer.status}`);
-    return body["hook"];
-  }
-  saveFeishu(hook: string): Promise<void> { return this.#own("/account/feishu", "PUT", { hook }); }
-  removeFeishu(): Promise<void> { return this.#own("/account/feishu", "DELETE"); }
   /** A write of the person's own, at a source or on the account: answered with nothing, or refused with the platform's word as the message. */
   async #own(path: string, method: "PUT" | "DELETE", body?: Readonly<Record<string, string>>): Promise<void> {
     const answer = await this.#call(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -1776,7 +1772,7 @@ export class PlatformBackend implements Backend {
   terms(): Promise<Terms> { return this.#read("/terms", readTerms); }
   invitations(): Promise<Invitations> { return this.#read("/invitations", readInvitations); }
   async setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined> {
-    const answer = await this.#call("/account/awake", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(minutes === undefined ? { on } : { on, minutes }) });
+    const answer = await this.#call("/account/awake", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(minutes === undefined ? { on } : { on, minutes }) }).finally(() => this.#moved());
     if (answer.status !== 200) { await drop(answer); throw new Error(`/account/awake answered ${answer.status}`); }
     const body: unknown = await answer.json().catch(() => undefined);
     const kept = record(body) ? idleMinutes(body["minutes"]) : undefined;

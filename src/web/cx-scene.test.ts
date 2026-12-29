@@ -171,6 +171,9 @@ describe("the two cards", () => {
     expect([title(60 * MINUTE_MS + 1)[0], title(90.5 * MINUTE_MS)[0], title(480 * MINUTE_MS, "en")[0], title(59.9 * MINUTE_MS)[0]])
       .toEqual(["cx 的电脑已开机，1 小时后关机", "cx 的电脑已开机，1 小时 30 分钟后关机", "cx's computer is on. Switches off in 8 hr", "cx 的电脑已开机，59 分钟后关机"]);
     expect(cards(awake).cx).toEqual(["cx 已就绪", "整理上下文"]);
+    // On, with a pi that did not start: cx is not said to be ready, on its card or by a word of its own.
+    expect(cards({ ...awake, unstarted: true })).toEqual({ ...cards(awake), cx: ["cx 的电脑已开机"] });
+    expect(scene({ ...awake, unstarted: true }).speaks).toBe("working");
   });
 
   it("name a computer kept on with a new version waiting as on with it, and only one that is on", () => {

@@ -6,6 +6,48 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Scheduled tasks run on local time</title>
+    <link>https://www.comchatx.com/en/changelog/#tasks-local-time</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#tasks-local-time</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, tasks set for an hour of the day run on your local time, or in an organisation on the time zone of cx's computer; on some accounts they ran on UTC. On the board's Background tasks page, check when your existing tasks next run. If one is wrong, tell cx the local time you want.</description>
+  </item>
+  <item>
+    <title>A removed plugin's tab goes too</title>
+    <link>https://www.comchatx.com/en/changelog/#plugin-tab-goes-and-comes-back</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-tab-goes-and-comes-back</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>After cx's computer next switches on, removing a plugin removes its tab from the board too; install it again and the tab comes back with everything in it.</description>
+  </item>
+  <item>
+    <title>Files cx makes go on your board</title>
+    <link>https://www.comchatx.com/en/changelog/#files-made-on-board</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#files-made-on-board</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Ask cx to save its work as a file, such as an Excel sheet, and the finished file goes in a tab on the board, where you can open and download it. Update Flex Board in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Scheduled tasks show missed runs</title>
+    <link>https://www.comchatx.com/en/changelog/#missed-run-shown</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#missed-run-shown</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>If cx's computer is off when a task is due, that run is missed and is not made up; the Background tasks page now shows when it was due. Update Scheduled Tasks in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Questions in the Inbox are on one card</title>
+    <link>https://www.comchatx.com/en/changelog/#inbox-question-one-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#inbox-question-one-card</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>When cx asks you something in the Inbox, what you asked, what cx says and the options are all on one card; options that don't fit open in place. Update Board Inbox in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Ask cx about ComChatX's prices and terms</title>
+    <link>https://www.comchatx.com/en/changelog/#cx-knows-our-pages</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#cx-knows-our-pages</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Asked about prices, refunds or privacy, cx opens ComChatX's pricing page, terms or privacy policy before it answers. Update cx Core in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Plugins show what they need</title>
     <link>https://www.comchatx.com/en/changelog/#plugin-needs-under-it</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-needs-under-it</guid>

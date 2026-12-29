@@ -28,7 +28,7 @@
         other.setAttribute("aria-selected", String(isChosen));
         other.tabIndex = isChosen ? 0 : -1;
         const panel = document.getElementById(other.getAttribute("aria-controls"));
-        if (panel) panel.hidden = !isChosen;
+        if (panel) panel.toggleAttribute("data-away", !isChosen);
       }
       if (thumb && from && from !== tab) {
         place(tab);
