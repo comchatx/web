@@ -1,0 +1,110 @@
+{"t":0,"scene":"guard-asked","prompt":"晚上帮我盯着 12 个主推款的 Buy Box，每两小时查一次，告诉我有没有被抢走。"}
+{"t":0,"frame":{"kind":"life","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"}}
+{"t":0,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":1,"entryId":"fee00001","body":{"form":"model_change","provider":"fixture","modelId":"fixture-a"}}}
+{"t":1,"frame":{"kind":"turn","running":true}}
+{"t":2,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":2,"entryId":"fee00002","body":{"form":"message","role":"user","content":[{"form":"text","text":"晚上帮我盯着 12 个主推款的 Buy Box，每两小时查一次，告诉我有没有被抢走。"}],"timestamp":1790517840000}}}
+{"t":2,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":3,"entryId":"fee00003","body":{"form":"other","entryType":"label","fields":{"targetId":"fee00002","label":"夜里盯 Buy Box"}}}}
+{"t":300,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":340,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"好，从零点起每两小时查一"}}}
+{"t":380,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"次这 12 个商品，查完"}}}
+{"t":420,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"告诉你。\n\n查的时候电脑"}}}
+{"t":460,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"要开着，开机时长照常计费"}}}
+{"t":500,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"。"}}}
+{"t":500,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"好，从零点起每两小时查一次这 12 个商品，查完告诉你。\n\n查的时候电脑要开着，开机时长照常计费。"}}}
+{"t":501,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":4,"entryId":"fee00004","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"好，从零点起每两小时查一次这 12 个商品，查完告诉你。\n\n查的时候电脑要开着，开机时长照常计费。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790517900000}}}
+{"t":502,"frame":{"kind":"turn","running":false}}
+{"t":1501,"scene":"guard-night","prompt":""}
+{"t":1501,"frame":{"kind":"turn","running":true}}
+{"t":1701,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":1741,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"00:00 查过了：12"}}}
+{"t":1781,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 个商品的 Buy Bo"}}}
+{"t":1821,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"x 都在你手里。"}}}
+{"t":1821,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"00:00 查过了：12 个商品的 Buy Box 都在你手里。"}}}
+{"t":1822,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":5,"entryId":"fee00005","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"00:00 查过了：12 个商品的 Buy Box 都在你手里。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790524800000}}}
+{"t":1823,"frame":{"kind":"turn","running":false}}
+{"t":2222,"frame":{"kind":"turn","running":true}}
+{"t":2422,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":2462,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"02:00 查过了：12"}}}
+{"t":2502,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 个商品的 Buy Bo"}}}
+{"t":2542,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"x 都在你手里。"}}}
+{"t":2542,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"02:00 查过了：12 个商品的 Buy Box 都在你手里。"}}}
+{"t":2543,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":6,"entryId":"fee00006","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"02:00 查过了：12 个商品的 Buy Box 都在你手里。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790532000000}}}
+{"t":2544,"frame":{"kind":"turn","running":false}}
+{"t":3943,"scene":"guard-morning","prompt":""}
+{"t":3943,"frame":{"kind":"turn","running":true}}
+{"t":4143,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":4183,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"04:00 查过了：12"}}}
+{"t":4223,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 个商品的 Buy Bo"}}}
+{"t":4263,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"x 都在你手里。"}}}
+{"t":4263,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"04:00 查过了：12 个商品的 Buy Box 都在你手里。"}}}
+{"t":4264,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":7,"entryId":"fee00007","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"04:00 查过了：12 个商品的 Buy Box 都在你手里。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790539200000}}}
+{"t":4265,"frame":{"kind":"turn","running":false}}
+{"t":4664,"frame":{"kind":"turn","running":true}}
+{"t":4864,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":4904,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"06:00 查过了：12"}}}
+{"t":4944,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 个商品的 Buy Bo"}}}
+{"t":4984,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"x 都在你手里。"}}}
+{"t":4984,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"06:00 查过了：12 个商品的 Buy Box 都在你手里。"}}}
+{"t":4985,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":8,"entryId":"fee00008","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"06:00 查过了：12 个商品的 Buy Box 都在你手里。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790546400000}}}
+{"t":4986,"frame":{"kind":"turn","running":false}}
+{"t":5385,"frame":{"kind":"turn","running":true}}
+{"t":5585,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":5625,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"08:00 查过了：12"}}}
+{"t":5665,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 个商品的 Buy Bo"}}}
+{"t":5705,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"x 都在你手里。"}}}
+{"t":5705,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"08:00 查过了：12 个商品的 Buy Box 都在你手里。"}}}
+{"t":5706,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":9,"entryId":"fee00009","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"08:00 查过了：12 个商品的 Buy Box 都在你手里。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790553600000}}}
+{"t":5707,"frame":{"kind":"turn","running":false}}
+{"t":7106,"scene":"ad-report","prompt":"看一下上周的广告报表，哪些词该加价、哪些该停？"}
+{"t":7106,"frame":{"kind":"turn","running":true}}
+{"t":7107,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":10,"entryId":"fee0000a","body":{"form":"message","role":"user","content":[{"form":"text","text":"看一下上周的广告报表，哪些词该加价、哪些该停？"}],"timestamp":1790557920000}}}
+{"t":7107,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":11,"entryId":"fee0000b","body":{"form":"other","entryType":"label","fields":{"targetId":"fee0000a","label":"上周的广告报表"}}}}
+{"t":7306,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_start","contentIndex":0,"id":"read_1","toolName":"read"}}}
+{"t":7306,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_delta","contentIndex":0,"delta":"{\"path\": \"ads-last-week.csv\"}"}}}
+{"t":7306,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"read_1","name":"read","arguments":{"path":"ads-last-week.csv"}}}}}
+{"t":7326,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":12,"entryId":"fee0000c","body":{"form":"message","role":"assistant","content":[{"form":"tool_call","id":"read_1","name":"read","arguments":{"path":"ads-last-week.csv"}}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":1790557920000}}}
+{"t":7476,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"read_1","toolName":"read","partial":{"content":[]}}}}
+{"t":7626,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"read_1","toolName":"read","partial":{"content":[]}}}}
+{"t":7776,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"read_1","toolName":"read","partial":{"content":[]}}}}
+{"t":7926,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"read_1","toolName":"read","partial":{"content":[]}}}}
+{"t":8076,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"read_1","toolName":"read","partial":{"content":[]}}}}
+{"t":8206,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":13,"entryId":"fee0000d","body":{"form":"message","role":"tool_result","toolCallId":"read_1","toolName":"read","content":[{"form":"text","text":"term,spend,orders\nyoga mat thick,41.30,9\n"}],"isError":false,"timestamp":1790557920000}}}
+{"t":8406,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_start","contentIndex":0,"id":"bash_2","toolName":"bash"}}}
+{"t":8406,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_delta","contentIndex":0,"delta":"{\"command\": \"python3 - <<'PY'\\nimport csv\\nrows = list(csv.DictReader(open('ads-last-week.csv')))\\nprint(sum(float(r['spend']) for r in rows))\\nPY\"}"}}}
+{"t":8406,"frame":{"kind":"delta","body":{"form":"message_delta","event":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"bash_2","name":"bash","arguments":{"command":"python3 - <<'PY'\nimport csv\nrows = list(csv.DictReader(open('ads-last-week.csv')))\nprint(sum(float(r['spend']) for r in rows))\nPY"}}}}}
+{"t":8426,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":14,"entryId":"fee0000e","body":{"form":"message","role":"assistant","content":[{"form":"tool_call","id":"bash_2","name":"bash","arguments":{"command":"python3 - <<'PY'\nimport csv\nrows = list(csv.DictReader(open('ads-last-week.csv')))\nprint(sum(float(r['spend']) for r in rows))\nPY"}}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":1790557920000}}}
+{"t":8826,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"bash_2","toolName":"bash","partial":{"content":[]}}}}
+{"t":9226,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"bash_2","toolName":"bash","partial":{"content":[]}}}}
+{"t":9626,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"bash_2","toolName":"bash","partial":{"content":[]}}}}
+{"t":10026,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"bash_2","toolName":"bash","partial":{"content":[]}}}}
+{"t":10426,"frame":{"kind":"delta","body":{"form":"tool_delta","toolCallId":"bash_2","toolName":"bash","partial":{"content":[]}}}}
+{"t":10806,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":15,"entryId":"fee0000f","body":{"form":"message","role":"tool_result","toolCallId":"bash_2","toolName":"bash","content":[{"form":"text","text":"186.2\n"}],"isError":false,"timestamp":1790557920000}}}
+{"t":11006,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_start","contentIndex":0}}}
+{"t":11046,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"上周花了 $186.20"}}}
+{"t":11086,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"，广告带来的销售额 $1"}}}
+{"t":11126,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":",012.40。\n\n| "}}}
+{"t":11166,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"搜索词 | 花费 | 订"}}}
+{"t":11206,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"单 | 建议 |\n|--"}}}
+{"t":11246,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"-|---|---|--"}}}
+{"t":11286,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"-|\n| yoga ma"}}}
+{"t":11326,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"t thick | $4"}}}
+{"t":11366,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"1.30 | 9 | 出"}}}
+{"t":11406,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"价 $0.92 加到 $"}}}
+{"t":11446,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"1.05 |\n| non"}}}
+{"t":11486,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" slip yoga m"}}}
+{"t":11526,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"at | $38.75 "}}}
+{"t":11566,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"| 7 | 出价 $0."}}}
+{"t":11606,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"88 加到 $0.98 "}}}
+{"t":11646,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"|\n| exercise"}}}
+{"t":11686,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" mat for kid"}}}
+{"t":11726,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"s | $22.60 |"}}}
+{"t":11766,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" 0 | 停 |\n| g"}}}
+{"t":11806,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"ym floor mat"}}}
+{"t":11846,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":" | $17.45 | "}}}
+{"t":11886,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"0 | 停 |\n\n数据来"}}}
+{"t":11926,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"自你的文件 `ads-l"}}}
+{"t":11966,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"ast-week.csv"}}}
+{"t":12006,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_delta","contentIndex":0,"delta":"`。"}}}
+{"t":12006,"frame":{"kind":"delta","body":{"form":"message_delta","event":"text_end","contentIndex":0,"content":"上周花了 $186.20，广告带来的销售额 $1,012.40。\n\n| 搜索词 | 花费 | 订单 | 建议 |\n|---|---|---|---|\n| yoga mat thick | $41.30 | 9 | 出价 $0.92 加到 $1.05 |\n| non slip yoga mat | $38.75 | 7 | 出价 $0.88 加到 $0.98 |\n| exercise mat for kids | $22.60 | 0 | 停 |\n| gym floor mat | $17.45 | 0 | 停 |\n\n数据来自你的文件 `ads-last-week.csv`。"}}}
+{"t":12007,"frame":{"kind":"entry","epoch":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","seq":16,"entryId":"fee00010","body":{"form":"message","role":"assistant","content":[{"form":"text","text":"上周花了 $186.20，广告带来的销售额 $1,012.40。\n\n| 搜索词 | 花费 | 订单 | 建议 |\n|---|---|---|---|\n| yoga mat thick | $41.30 | 9 | 出价 $0.92 加到 $1.05 |\n| non slip yoga mat | $38.75 | 7 | 出价 $0.88 加到 $0.98 |\n| exercise mat for kids | $22.60 | 0 | 停 |\n| gym floor mat | $17.45 | 0 | 停 |\n\n数据来自你的文件 `ads-last-week.csv`。"}],"api":"openai-completions","provider":"fixture","model":"fixture-a","usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":2,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1790557980000}}}
+{"t":12008,"frame":{"kind":"turn","running":false}}

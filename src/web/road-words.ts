@@ -34,7 +34,7 @@ export const ROAD_WORDS = Object.freeze({
   "plan.l.history": { zh: "历史消息可搜索和引用", en: "Search and quote past messages" },
   "plan.l.plugins": { zh: "一键安装 pi 开源插件", en: "One-click open-source pi plugins" },
   "plan.l.models": { zh: "支持主流模型", en: "Leading models" },
-  "plan.l.topUp": { zh: "按需充值", en: "Top up as you need" },
+  "plan.l.topUp": { zh: "额外用量按量付费，可设每月限额", en: "Pay-as-you-go extra usage, with a monthly limit you set" },
   "plan.l.invite": { zh: "邀请好友，前 3 位可得 $5.00 试用余额", en: "Invite friends; your first 3 each get $5.00 of trial balance" },
   "plan.any": { zh: "所有账户都可以：", en: "Any account can:" },
   "plan.l.store": { zh: "连接店铺", en: "Connect your store" },
@@ -98,6 +98,7 @@ export const ROAD_WORDS = Object.freeze({
   "hive.seats.noRefund": { zh: "席位费用不退款。", en: "Seat fees are not refunded." },
   "hive.order.seats": { zh: "{count} 个席位", en: "{count} seats" },
   "hive.order.total": { zh: "今日应付总额", en: "Total due today" },
+  "hive.order.pro": { zh: "个人账户的 Pro 仍每月续费 {price}，可在个人账户的「账单」中取消。", en: "Your personal account's Pro plan still renews at {price} a month. You can cancel it in Billing on your personal account." },
   "created.title": { zh: "邀请成员加入 {org}", en: "Invite members to {org}" },
   "created.later": { zh: "现在添加成员，或稍后在「组织设置」中邀请。", en: "Add members now or invite them later from Organisation settings." },
   "created.ownStays": { zh: "个人账户保持不变，可随时与 {org} 相互切换。", en: "Your personal account stays as-is. You can switch between it and {org} anytime." },
@@ -105,6 +106,7 @@ export const ROAD_WORDS = Object.freeze({
   "work.lead": { zh: "输入工作邮箱即可开始。", en: "Enter your work email to get started." },
   "work.email": { zh: "工作邮箱", en: "Work email" },
   "work.note": { zh: "组织使用工作邮箱下的独立账户。对话、文件、插件和余额仍留在个人邮箱的账户里。", en: "Your organisation uses a separate account under your work email. Your conversations, files, plugins and balance stay under your personal email." },
+  "work.notePro": { zh: "组织使用工作邮箱下的独立账户。对话、文件、插件和余额仍留在个人邮箱的账户里，Pro 仍每月续费 {price}，可用个人邮箱登录后在「账单」中取消。", en: "Your organisation uses a separate account under your work email. Your conversations, files, plugins and balance stay under your personal email. Pro still renews there at {price} a month. To cancel it, log in with that email and go to Billing." },
   "work.public": { zh: "创建组织需要工作邮箱。", en: "Organisations require a work email." },
   "door.continue": { zh: "继续", en: "Continue" },
   "door.emailMissed": { zh: "请输入邮箱。", en: "Enter your email." },
@@ -141,7 +143,7 @@ export const heldParts = (said: string): readonly [string, string, string] | und
 export type RoadSay = (key: RoadKey | DoorKey | BuildKey, values?: Readonly<Record<string, string | number>>) => string;
 
 // Words a Chinese line must not turn inside, as the door holds 「使用 ComChatX」 whole.
-const WHOLE = ["使用 ComChatX", "邀请你", "其他邮箱", "创建", "账户", "确认", "事项", "阅读", "同意", "可随时退订", "接收", "不定期", "推广", "邮件", "通知", "退订", "怎么称呼你", "选择", "身份", "让我更好地帮你", "到期", "服务条款", "隐私政策"];
+const WHOLE = ["使用 ComChatX", "邀请你", "其他邮箱", "创建", "账户", "确认", "事项", "阅读", "同意", "可随时退订", "接收", "不定期", "推广", "邮件", "通知", "退订", "怎么称呼你", "选择", "身份", "让我更好地帮你", "到期", "续费", "账单", "取消", "服务条款", "隐私政策"];
 
 /**
  * A line of the road in one language. A line written for a Latin value takes no space where the value is Chinese (「王伟邀请你…」); the

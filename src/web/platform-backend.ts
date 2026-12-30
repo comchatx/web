@@ -2,7 +2,7 @@ import { STEWARD_EXTENSION } from "../shared/reload-command.js";
 import { installWays, RULE_SEEN, readCardChoices, wayAt, waysOn, type CardChoices, type PendingPick, type WayOn } from "../shared/card-choices.js";
 import type { SurveyAnswers } from "../shared/survey.js";
 import { balanceRefusal, ownRefusal } from "../shared/model-offer.js";
-import { BeingMade, type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused, Unanswered } from "./backend.js";
+import { BeingMade, type ExtraUsage, type UnpaidExtra, type OrganizationBoard, type People, type Spaces, type SeatsBuy, type InvitedTo, type Member, type MemberRole, type Members, type WaitingInvitation, type InviteAnswer, InvitationsLimited, KeyRefused, type Size, type Offered, type Usage, type UsageBar, type UsageSpan, USAGE_SPANS, ComputerOff, ComputerPending, FIRST_RELEASE, HELP, IDLE_MINUTES, readCatalogued, readMachine, readModels, Refused, SignInEnded, type SignInPorts, type Words, type HeldBundle, type BundleState, type ConnectionCheck, type FieldsCheck, type GrantAccount, type Account, type Backend, type BoardViewer, type OpenedFrom, type OpenRead, type Balance, type Handed, type CheckoutAsk, type Coupon, type Invitations, type EarlierPart, type FoundRow, type HistoryRow, type ListPart, type Stretch, type Features, type Left, type Me, type Model, type Models, type OnImage, type Opened, type Parts, type StorageSet, type Package, type PackageList, type Awake, type AwakeRow, type Click, type ClickEnd, type Written, type Provider, type Readme, type Source, type SourceMonth, type Spending, type MenuRow, type ModelPlugin, type AccountMoney, type ByKind, type LotKind, type MoneyLot, type RecordEntry, type SpanAsk, type SpendBy, type SpanSpending, type Subscription, type SavedCard, type Payment, type Payments, type Terms, type PayForm, type PaymentHandle, type Cover, type PayWay, SPANS_CALENDAR, SPANS_NOW, type Returned, NPM_KINDS, type NpmKind, type NpmOrder, type NpmList, type NpmListed, type NpmPackage, type NpmSection, NotRunning, Unopened, type HeldMessage, type BoardRead, type BoardPageRead, type BoardTabAsk, BoardRefused, type Device, type Organization, type Seats, SEATS_STATES, type SeatsPrice, type SeatsSet, SeatsRefused, Unanswered } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { readBoxRates, type BoxRates } from "../shared/box-price.js";
 import { makerOf } from "../shared/model-makers.js";
@@ -207,9 +207,11 @@ async function answerBody(answer: Response): Promise<Record<string, unknown>> {
   return record(value) ? value : {};
 }
 
+const EXTRA_STOPS = ["limit", "failed", "confirm"] as const;
 function readBalance(value: unknown): Balance | undefined {
   if (!record(value) || (value["available"] !== undefined && !count(value["available"])) || !count(value["open_floor"]) || typeof value["can_open"] !== "boolean") return undefined;
-  return { ...(count(value["available"]) ? { available: value["available"] } : {}), open_floor: value["open_floor"], can_open: value["can_open"] };
+  const stop = EXTRA_STOPS.find((one) => one === value["stop"]);
+  return { ...(count(value["available"]) ? { available: value["available"] } : {}), open_floor: value["open_floor"], can_open: value["can_open"], ...(stop === undefined ? {} : { stop }), ...(count(value["stopped_at"]) ? { stopped_at: value["stopped_at"] } : {}) };
 }
 
 /** A message the platform keeps for the box, as `/me` lists it; one that breaks the shape is left out. */
@@ -302,6 +304,14 @@ export function readDevices(value: unknown): readonly Device[] {
   });
 }
 
+/** Extra usage and its open bill as `/account/money` has them, each whole, left out where the account has none, or the answer refused. */
+function readExtra({ extra, unpaid }: Record<string, unknown>, fail: Error): Pick<AccountMoney, "extra" | "unpaid"> {
+  const stop = EXTRA_STOPS.find((one) => record(extra) && one === extra["stop"]);
+  const optional = (one: unknown): boolean => one === undefined || count(one);
+  if (extra !== undefined && (!record(extra) || typeof extra["on"] !== "boolean" || !optional(extra["limit"]) || ![extra["spent"], extra["due"], extra["step"], extra["charged"], extra["counted"], extra["least"]].every(count) || !day(extra["since"]) || (extra["stop"] !== undefined && stop === undefined) || !optional(extra["began"]))) throw fail;
+  if (unpaid !== undefined && (!record(unpaid) || !count(unpaid["amount"]) || (unpaid["why"] !== "failed" && unpaid["why"] !== "confirm") || !optional(unpaid["with_fee"]))) throw fail;
+  return { ...(extra === undefined ? {} : { extra: extra as ExtraUsage }), ...(unpaid === undefined ? {} : { unpaid: unpaid as UnpaidExtra }) };
+}
 /** `/account/money`, every field the page draws read as served, and the answer refused where one is not. */
 export function readAccountMoney(value: unknown): AccountMoney {
   const fail = unreadable("/account/money");
@@ -321,7 +331,7 @@ export function readAccountMoney(value: unknown): AccountMoney {
     ...(record(free) ? { free: { ...(why === undefined ? {} : { why }), ...(day(free["ended_on"]) ? { ended_on: free["ended_on"] } : {}) } } : {}),
     warning: { below: warning["below"], low: warning["low"], model_low: warning["model_low"] },
     renewal: count(renewal["price"]) ? { price: renewal["price"] } : {},
-    next_period: { last_day: next["last_day"], renews_on: next["renews_on"] },
+    next_period: { last_day: next["last_day"], renews_on: next["renews_on"] }, ...readExtra(value, fail),
   };
 }
 
@@ -356,7 +366,7 @@ export function readSubscription(value: unknown): Subscription {
   const retry = (value as Record<string, unknown>)["retry"];
   if (retry === undefined) return { status };
   if (!record(retry) || !day(retry["on"]) || !count(retry["amount"]) || !day(retry["first_day"]) || !day(retry["last_day"])) throw unreadable("/billing/subscription");
-  return { status, retry: { on: retry["on"], amount: retry["amount"], first_day: retry["first_day"], last_day: retry["last_day"] } };
+  return { status, retry: { on: retry["on"], amount: retry["amount"], first_day: retry["first_day"], last_day: retry["last_day"], ...(retry["confirm"] === true ? { confirm: true as const } : {}) } };
 }
 export function readCards(value: unknown): readonly SavedCard[] {
   const cards = record(value) && Array.isArray(value["cards"]) ? value["cards"] as unknown[] : undefined;
@@ -367,7 +377,7 @@ export function readCards(value: unknown): readonly SavedCard[] {
 }
 export function readPayments(value: unknown): Payments {
   const rows = record(value) && Array.isArray(value["payments"]) && typeof value["more"] === "boolean" ? value["payments"] as unknown[] : undefined;
-  const read = rows?.map((one): Payment | undefined => (record(one) && day(one["on"]) && (one["kind"] === "membership" || one["kind"] === "top_up" || one["kind"] === "seats") && count(one["amount"]) && count(one["debt_repaid"])
+  const read = rows?.map((one): Payment | undefined => (record(one) && day(one["on"]) && (one["kind"] === "membership" || one["kind"] === "top_up" || one["kind"] === "seats" || one["kind"] === "extra") && count(one["amount"]) && count(one["debt_repaid"])
     ? { on: one["on"], kind: one["kind"], amount: one["amount"], debt_repaid: one["debt_repaid"], ...(word(one["way"]) === undefined ? {} : { way: one["way"] as string }), ...(word(one["receipt"]) === undefined ? {} : { receipt: one["receipt"] as string }), ...(word(one["pdf"]) === undefined ? {} : { pdf: one["pdf"] as string }) } : undefined));
   if (read === undefined || read.some((one) => one === undefined)) throw unreadable("/billing/payments");
   const { more, total, next } = value as Record<string, unknown>;
@@ -1805,10 +1815,12 @@ export class PlatformBackend implements Backend {
     const kept = record(body) ? idleMinutes(body["minutes"]) : undefined;
     return record(body) && typeof body["awake"] === "boolean" ? { on: body["awake"], ...(kept === undefined ? {} : { minutes: kept }) } : undefined;
   }
-  async deleteAccount(): Promise<void> {
-    const answer = await this.#call("/account/delete", { method: "POST" });
-    await drop(answer);
+  async deleteAccount(owed: number): Promise<number | undefined> {
+    const answer = await this.#call("/account/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ extra: owed }) });
+    const body: unknown = answer.status === 409 ? await answer.json().catch(() => undefined) : await drop(answer);
+    if (record(body) && body["error"] === "changed" && typeof body["extra"] === "number" && body["extra"] >= 0) return body["extra"];
     if (!answer.ok) throw new Error(`/account/delete answered ${answer.status}`);
+    return undefined;
   }
   async renameOrganization(name: string): Promise<string> {
     const answer = await this.#call("/organization/name", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
@@ -1913,7 +1925,30 @@ export class PlatformBackend implements Backend {
     return this.#read(after === undefined ? "/billing/payments" : `/billing/payments?after=${encodeURIComponent(after)}`, readPayments);
   }
   async payIn(ask: CheckoutAsk, way: PayWay): Promise<string> { return this.#secret("/billing/checkout", { ...ask, way }); }
-  async saveCard(replace: boolean): Promise<string> { return this.#secret("/billing/card", { replace }); }
+  async saveCard(replace: boolean, pays = false): Promise<string> {
+    if (pays) this.#taken = (await this.payments()).total;
+    return this.#secret("/billing/card", { replace, ...(pays ? { pay: true } : {}) });
+  }
+  /** How many payments the account had as the last press set out to pay what is open: a payment is only one the platform lists. */
+  #taken = 0;
+  async cardPaid(charges: number): Promise<boolean> { return this.#paid(charges, 10); }
+  /** Read every two seconds, `times` at most, until `charges` more payments are listed, and then until the platform says how cx stands with them. */
+  async #paid(charges: number, times: number): Promise<boolean> {
+    const later = (): Promise<void> => new Promise((done) => { setTimeout(done, 2_000); });
+    for (let time = 0; time < times; time += 1) {
+      if (((await this.payments().catch(() => undefined))?.total ?? 0) >= this.#taken + charges) {
+        // The gate hears of the payment a moment after the list has it.
+        for (let more = 0; more < 3; more += 1) {
+          const me = await this.me().catch(() => undefined), balance = me?.kind === "signed_in" ? me.balance : undefined;
+          if (balance?.can_open === true || balance?.stop !== undefined) break;
+          await later();
+        }
+        return true;
+      }
+      await later();
+    }
+    return false;
+  }
   async payForm(secret: string): Promise<PayForm> {
     const handle = this.#payment();
     if (handle === undefined) throw new Error("payment form unavailable");
@@ -1946,6 +1981,23 @@ export class PlatformBackend implements Backend {
   async returned(session: string): Promise<Returned> { return this.#read(`/billing/return?session=${encodeURIComponent(session)}`, readReturned); }
   cancelRenewal(): Promise<void> { return this.#move("/billing/cancel", "POST", {}); }
   resumeRenewal(): Promise<void> { return this.#move("/billing/resume", "POST", {}); }
+  extraUsage(set: { readonly on?: boolean; readonly limit?: number }): Promise<void> { return this.#move("/billing/extra", "PUT", set); }
+  async confirmCharge(): Promise<number | false> {
+    this.#taken = (await this.payments()).total;
+    const answer = await this.#call("/billing/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const read = await answerBody(answer), secret = word(read["secret"]), sum = read["amount"];
+    // Refused by the card outright, or nothing left to confirm: the account read again says which.
+    if (answer.status === 409) return false;
+    if (!answer.ok || !count(sum) || (secret === undefined && read["paid"] !== true)) throw new Error(word(read["error"]) ?? `/billing/confirm answered ${answer.status}`);
+    if (secret !== undefined) {
+      const handle = this.#payment();
+      if (handle === undefined) throw new Error("payment form unavailable");
+      if ((await handle.next(secret)).state !== "paid") return false;
+    }
+    // The bank's yes is a payment, whenever the platform lists it.
+    await this.#paid(1, 30);
+    return sum;
+  }
   cancelReason(why: Why, more: string | undefined): Promise<void> { return this.#move("/billing/cancel/reason", "POST", more === undefined ? { why } : { why, more }); }
   /** A move of the account's billing: refused here where the platform names none, and with the platform's own word where it refuses. */
   async #move(path: string, method: string, body: object): Promise<void> {

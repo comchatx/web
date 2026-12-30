@@ -250,6 +250,8 @@
 .cfg-order .road-fine { text-wrap: pretty; }
 .cfg-order .sw-lead { margin: 0; color: var(--bad); font-size: var(--size-small); }
 :lang(zh) .cfg { word-break: keep-all; overflow-wrap: anywhere; }
+/* The note on the person's own Pro has a clause wider than a phone's box: kept whole, it would be cut inside its sum. */
+:lang(zh) .road-step .cfg-note p { word-break: normal; }
 /* The seats as faces beside the count: the admin's mark first, each open seat a dashed ring of the same size, laid over the
    one before as a stack of faces is; past the stepper's line they wrap under it. Every face, the first too, is laid back by the overlap
    and the row gives it back at its start, so each line of faces begins at the same edge. */

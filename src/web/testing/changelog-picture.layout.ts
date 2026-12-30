@@ -20,11 +20,11 @@ const PLACED = `(document.querySelectorAll(".cl-day, .cl-post").forEach((one) =>
 })))`;
 
 for (const [path, language] of PAGES) for (const theme of ["light", "dark"] as const) {
-  it(`draws each of the 38 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
+  it(`draws each of the 39 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
     for (const width of [320, 390, 768, 1280]) {
       await chrome.open(join(process.cwd(), path), width, 900);
       await chrome.evaluate(`(document.documentElement.dataset.theme = ${JSON.stringify(theme)}, true)`);
-      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(38).fill([0, 0, 0, 0, 178, false]));
+      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(39).fill([0, 0, 0, 0, 178, false]));
     }
   });
 }
@@ -49,7 +49,7 @@ const drawn = (png: string): string => `(async () => {
 it("holds each file on one of Claude's flat grounds, 16:9, its piece whole and centred, with a soft shadow under it", async () => {
   await chrome.open(join(process.cwd(), PAGES[0][0]), 390, 900);
   const files = readdirSync(join(process.cwd(), "site/assets/changelog")).filter((file) => file.endsWith(".png"));
-  expect(files.length).toBe(76);
+  expect(files.length).toBe(78);
   for (const file of files) {
     const one = await chrome.evaluate<{ shape: boolean; corners: string[]; left: number; right: number; top: number; foot: number; under: number; far: number }>(drawn(readFileSync(join(process.cwd(), "site/assets/changelog", file)).toString("base64")));
     expect([one.shape, one.corners.length, GROUNDS.includes(one.corners[0]!)], file).toEqual([true, 1, true]);

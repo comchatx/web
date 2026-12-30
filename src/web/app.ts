@@ -6,7 +6,8 @@ import { HELPERS_PACKAGE, holdsAnswer, readCard, type BoardChange, type BoardFil
 import { fileName, isFileKey, tabAddress } from "./board-files.js";
 import { FileNames, type BoardName } from "./paths.js";
 import { lineTone } from "./box-state.js";
-import { balanceLine, closedLine, linked, type BoxLine } from "./box-words.js";
+import { balanceLine, cause, closedLine, linked, stoppedSince, unlinked, type BoxLine } from "./box-words.js";
+import { extraStep } from "./extra-usage.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
 import "./cx.js";
 import type { CxScene } from "./cx.js";
@@ -570,6 +571,10 @@ export class App {
   readonly #seenFailed = new Set<string>();
   /** The rows whose 重试 under a message was pressed and has not been answered: each turns where its 重试 stood. */
   readonly #retrying = new Set<string>();
+  /** What the bank's step has just paid of what cx waited on, and whether cx may go on: the line's words until the next message. */
+  #paid: { readonly units: number; readonly goesOn: boolean } | undefined;
+  /** The message box was shut for the money and takes messages again: what the last answer ended on is past, until the next message. */
+  #reopened = false;
   /** Why the message box takes no message, first on the line beside cx in the box's ink; the box below it stays one to write in. */
   readonly #closed = h("p", { class: "status-reason", hidden: true });
   readonly #statusWords = h("div", { class: "status-words" }, this.#closed, this.#statusText, this.#lineButton, this.#lineText);
@@ -607,7 +612,8 @@ export class App {
   readonly #uploads = new FileUploads({
     command: (command) => this.backend.command(command),
     wake: () => this.#visit.wake(),
-    why: () => this.#offWhy(),
+    // Stopped by more than the balance, the line beside cx says why, and the file only that it did not go up.
+    why: () => { const why = this.#offWhy(); return why === "cx.say.balance" && this.#shortLine() !== undefined ? undefined : why; },
     found: () => this.#visit.found,
     notThere: (found) => this.#visit.notThere(found),
     changed: () => { this.#quoteBox.draw(); this.#streamView.resized(); this.#placeSoon(); this.#drawControl(); },
@@ -727,6 +733,10 @@ export class App {
           this.#updateStream();
           void this.#catalogue.retry(row, (words) => { this.#chatToast().tell(words, true); }).finally(() => { this.#retrying.delete(rowKey(row)); this.#updateStream(); });
         }, this.#retrying.has(rowKey(row)))),
+      },
+      short: () => {
+        this.#cut = balanceRefused(this.#visit.stream.items) !== undefined ? this.#cut ?? this.#shortLine() : undefined;
+        return this.#cut === undefined ? undefined : cause(this.#say(this.#cut.key, this.#cut.values));
       },
       modelName: ({ provider, id, name }) => droppedName(`${provider}/${id}`, this.#glance?.models.available ?? [], name),
       headings: () => this.#headings,
@@ -862,8 +872,10 @@ export class App {
         if (why === "cx.say.balance") {
           const line = this.#boxLine();
           const word = line === undefined ? undefined : /\{([^}]+)\}/.exec(this.#say(line.key, line.values))?.[1];
-          const to = line?.href;
-          return { key: why, ...(word === undefined || to === undefined ? {} : { act: { word, press: () => { location.hash = to; } } }) };
+          const to = line?.href, step = line?.step;
+          const press = step !== undefined ? (): void => this.#takeStep(step) : to === undefined ? undefined : (): void => { location.hash = to; };
+          const short = this.#shortLine(), said = short === undefined ? undefined : this.#say(short.key, short.values);
+          return { key: why, ...(word === undefined || press === undefined ? { said: said && unlinked(said) } : { said: said && cause(said), act: { word, press } }) };
         }
         return { key: why === "cx.say.failed" ? "cx.computer.failed" : "pl.why.unreached" };
       },
@@ -898,7 +910,7 @@ export class App {
       plugin: (kind, id) => { const at = this.#catalogue.hrefFor(kind, id), name = this.#catalogue.nameFor(kind, id); return at === undefined || name === undefined ? undefined : { href: at, name }; },
       name: (kind, id) => (kind === "source" ? this.#bar.nameOf(id) : undefined),
       // A credit can open the message box: the account is read again as sending reads it, not only as the page draws it.
-      credited: () => void this.refresh(false),
+      credited: () => void this.refresh(false), settled: () => void this.#goOn(),
       returnTo: () => (this.#sidebarOpen ? this.#foot.querySelector<HTMLElement>(".account-button") ?? undefined : this.#opener),
     };
     this.#window = new SettingsWindow({ ...windowPorts, ...(road?.plans === undefined ? {} : { plans: () => road.plans?.() }) });
@@ -1289,6 +1301,7 @@ export class App {
       if (me.kind === "signed_in" && ((this.#person ??= me.account) !== me.account || (this.#address ??= me.email) !== (me.email ?? this.#address))) { this.backend.again(); return await new Promise<never>(() => {}); }
       // The account the page draws from here on is the one every later request names; a later read changes it only by the start above.
       if (first && me.kind === "signed_in") this.backend.draw?.(me.organization?.id ?? null);
+      if (this.#me?.kind === "signed_in" && this.#me.balance?.can_open === false && me.kind === "signed_in" && me.balance?.can_open !== false) this.#reopened = true;
       this.#me = me;
       // A removal the read gives is said once, by the same line as a deletion.
       if (me.kind === "signed_in" && me.removedFrom !== undefined && !this.#toldRemoved) { this.#toldRemoved = true; this.#tell(this.#say("orgs.removed", { org: me.removedFrom })); }
@@ -3595,6 +3608,8 @@ export class App {
     if (sentWith(quotes, words) === "" && cards === 0) return;
     // A box that takes no message keeps what it holds: Enter sends nothing, and the line beside cx says why.
     if (this.#boxLine() !== undefined) return;
+    this.#paid = undefined;
+    this.#reopened = false;
     this.#hush();
     this.#shutCard(false);
     // A sample that cannot go now waits in an empty box, as a message of the person's own would; a box with their words keeps them.
@@ -4658,6 +4673,7 @@ export class App {
       fill(this.#statusText, say(said), this.language === "zh" ? "" : " ", h("span", { class: "pi-words" }, before, h("span", { lang: "en" }, words), after));
     }
     else if (said !== undefined) fill(this.#statusText, say(said));
+    else if (this.#paid !== undefined) fill(this.#statusText, say(this.#paid.goesOn ? "xu.paid" : "xu.paidOnly", { amount: w.money(this.#paid.units) }));
     else { const over = this.#lineNow === undefined ? balanceLine(reads, w) : undefined; fill(this.#statusText, ...(over === undefined ? [] : this.#linked(over))); }
     this.#status.className = lineTone(said === "try.replaced" ? undefined : said);
     // Why the box takes no message stands first on the line, save behind a conversation that stopped updating: its 重试 is what mends the page.
@@ -4666,11 +4682,14 @@ export class App {
     // The floor and a box not set up keep the person from sending, never from writing: the box takes words and files, and Send stays off.
     this.#draft.setAttribute("aria-label", say("composer.placeholder"));
     this.#closed.hidden = closed === undefined;
-    fill(this.#closed, ...(line === undefined ? [] : this.#linked(line)));
+    // The computer off with it, the line first says since when: whoever left cx a night's work reads what was not done.
+    const since = line === undefined || line.key === "status.unreachable" || visit.computer !== "off" ? undefined : me.balance?.stopped_at;
+    fill(this.#closed, ...(since === undefined ? [] : [say("box.stopped", { time: stoppedSince(since, this.backend.now(), w) }), this.language === "zh" ? "" : " "]), ...(line === undefined ? [] : this.#linked(line)));
     // A box that closes under a person on the page, or closes for another reason, says its line once; a page that opens closed is
     // read where the line stands.
     if (this.#closedSaid !== undefined && closed !== undefined && closed !== this.#closedSaid) this.#hear(this.#closed.textContent ?? "");
-    this.#closedSaid = closed ?? "";
+    // On a page that opens closed the line may find its way on once the money is read: that is no other reason.
+    if (closed === undefined || this.#closedSaid !== undefined || this.#money !== undefined) this.#closedSaid = closed ?? "";
     if (visit.awake !== this.#slashAwake) { this.#slashAwake = visit.awake; this.#slash.again(); }
     this.#drawModel();
     this.#quoteBox.draw();
@@ -4689,8 +4708,8 @@ export class App {
   #boxReads(me: Extract<Me, { kind: "signed_in" }>): { readonly reads: Parameters<typeof closedLine>[0]; readonly w: Writer } {
     const w = writer({ language: this.language, say: this.#say, money: me.money, year: new Date(this.backend.now()).getFullYear() });
     const reads = { box: me.box, balance: me.balance, checkout: this.backend.features.checkout, money: this.#money, subscription: this.#subscription,
-      waiting: this.#window.paying.waiting, starting: this.#window.paying.starting, own: this.#glance !== undefined && ownModel({ models: this.#glance.models }) !== undefined,
-      unreachable: this.#visit.unreachable, ...(me.organization === undefined ? {} : { organization: me.organization }) };
+      waiting: this.#window.paying.waiting, starting: this.#window.paying.starting, bank: this.#window.paying.bank, own: this.#glance !== undefined && ownModel({ models: this.#glance.models }) !== undefined,
+      unreachable: this.#visit.unreachable, atWork: this.#visit.atWork, saidAt: this.#visit.stream.items.findLast((item) => item.kind === "user")?.at, ...(me.organization === undefined ? {} : { organization: me.organization }) };
     return { reads, w };
   }
 
@@ -4704,13 +4723,24 @@ export class App {
 
   /**
    * After a call of the default model the balance could not cover, with the box still open: the sentence the closed box draws for this reader,
-   * until the person sends again, whose answer is the test of a top-up. A dearer model's says nothing of the balance: the default may go on.
+   * until the person sends again or what shut the box is settled. A dearer model's says nothing of the balance: the default may go on, though
+   * the reason inside the answer cut off (`inside`) is that call's own, whichever model made it. Extra usage carries what the balance cannot,
+   * and says why where it is stopped itself.
    */
-  #stoppedLine(): BoxLine | undefined {
-    const me = this.#me;
-    if (me?.kind !== "signed_in" || me.balance?.can_open === false || !balanceStopped(this.#visit.stream.items, this.#glance?.models.default)) return undefined;
+  #stoppedLine(inside = false): BoxLine | undefined {
+    const me = this.#me, extra = this.#money?.extra?.on === true ? this.#money.extra : undefined;
+    if (me?.kind !== "signed_in" || me.balance?.can_open === false || this.#reopened || (extra !== undefined && extra.stop === undefined) || (!inside && !isDefault(balanceRefused(this.#visit.stream.items)?.model, this.#glance?.models.default))) return undefined;
     const { reads, w } = this.#boxReads(me);
-    return closedLine({ ...reads, balance: { available: 0, open_floor: 0, ...me.balance, can_open: false } }, w);
+    return closedLine({ ...reads, balance: { available: 0, open_floor: 0, ...me.balance, can_open: false, ...(extra?.stop === undefined ? {} : { stop: extra.stop }) } }, w);
+  }
+
+  /** Why the last answer was cut off, as first said: what is paid or raised later is no other reason. */
+  #cut: BoxLine | undefined;
+
+  /** The line by the message box, where more than the balance stands in the way of new work: a limit, or a charge not paid. */
+  #shortLine(): BoxLine | undefined {
+    const stop = this.#me?.kind === "signed_in" ? this.#me.balance?.stop ?? this.#money?.extra?.stop : undefined;
+    return stop === undefined ? undefined : this.#boxLine() ?? this.#stoppedLine(true);
   }
 
   /** Says words once to a screen reader and takes them away again, so a reader that walks the page meets the line where it stands and not a second time. */
@@ -4720,7 +4750,58 @@ export class App {
   }
 
   /** A line by the message box as drawn: its braced words, where it has a way on, are the link there, inside the one sentence. */
-  #linked(line: BoxLine): readonly (string | HTMLElement)[] { return linked(this.#say(line.key, line.values), line.href); }
+  #linked(line: BoxLine): readonly (string | HTMLElement)[] {
+    const step = line.step;
+    return linked(this.#say(line.key, line.values), line.href, step === undefined ? undefined : () => this.#takeStep(step));
+  }
+
+  /** The step a line by the message box opens over the conversation: 额外用量's, or the bank's own. */
+  #takeStep(step: NonNullable<BoxLine["step"]>): void { if (step === "confirm") void this.#confirm(); else void this.#askExtra(); }
+
+  /**
+   * The bank's own step for the charge cx waits on: paid, cx goes on and the line says what was paid; else the account is read again, since
+   * a card refused after the bank's yes leaves a failed charge, the line says what stands, and the keyboard is back on its way on.
+   */
+  async #confirm(): Promise<void> {
+    const { paying } = this.#window;
+    if (paying.bank === "open") return;
+    const asked = paying.confirm(this.backend).catch(() => false as const);
+    this.draw();
+    const paid = await asked;
+    if (paid !== false) {
+      await this.#goOn();
+      this.#paid = { units: paid, goesOn: this.#boxLine() === undefined };
+    } else await this.refresh(false);
+    this.draw();
+    if (document.activeElement !== document.body) return;
+    if (paid !== false) this.#toBox(); else this.#closed.querySelector<HTMLElement>("a")?.focus();
+  }
+
+  /**
+   * 额外用量's step over the conversation, so that the work it stopped goes on where the seller stands: turned on, or its limit raised, the
+   * account is read again, which opens the message box. The money is read at the press: where it cannot be, or a charge is unpaid by now,
+   * 用量 says what stands.
+   */
+  async #askExtra(): Promise<void> {
+    const [money, held] = await Promise.all([this.backend.accountMoney().catch(() => undefined), this.backend.subscription().catch(() => undefined)]), me = this.#me, extra = money?.extra;
+    if (me?.kind !== "signed_in" || this.root.querySelector(".xu-step") !== null) return;
+    if (money === undefined || extra === undefined || money.unpaid !== undefined) { location.hash = me.organization === undefined ? "#/settings/usage" : "#/organization/usage"; return; }
+    // The line that opened the step goes once it is settled, and the keyboard with it: what comes next is written to cx.
+    const done = (): void => { if (document.activeElement === document.body) this.#toBox(); };
+    extraStep(this.root, this.#say, this.#boxReads(me).w, { why: extra.on ? "limit" : "on", money: { ...money, extra }, backend: this.backend, seats: me.organization !== undefined, ends: held?.status === "cancelling", taken: () => this.#goOn(), done, back: done });
+  }
+
+  /**
+   * A press that settles what stopped cx, its limit raised, say, or its card replaced: the account is read again, and where it may go on
+   * cx's computer is turned on with the same press, since a check asked for on a schedule runs only while it is on: one the platform
+   * closed for the money and none other, so a computer the seller switched off stays off.
+   */
+  async #goOn(): Promise<void> {
+    const balance = () => (this.#me?.kind === "signed_in" ? this.#me.balance : undefined);
+    const stopped = balance()?.stopped_at !== undefined;
+    await this.refresh(false);
+    if (stopped && balance()?.can_open === true && this.#visit.computer === "off") void this.#visit.wake();
+  }
 
   /**
    * The one control: with something to send it is Send, whether cx works or rests; with nothing to send it is Stop while cx works and
@@ -4917,10 +4998,10 @@ export function current(entry: string, hash: string): "page" | undefined {
   return page === entry || page.startsWith(`${entry}/`) ? "page" : undefined;
 }
 
-/** The conversation's last word is an answer that ended on a call of the default model the balance could not cover, as the page words it. */
-function balanceStopped(items: readonly Item[], fallback: Models["default"]): boolean {
+/** The conversation's last word, where it is an answer that ended on a call the balance could not cover, as the page words it. */
+function balanceRefused(items: readonly Item[]): Extract<Item, { kind: "assistant" }> | undefined {
   const last = items.findLast((item) => item.kind === "assistant" || item.kind === "user");
-  return last?.kind === "assistant" && last.stopReason === "error" && isDefault(last.model, fallback) && failureWords(last.errorMessage, last.model?.provider) === "cx.say.balance";
+  return last?.kind === "assistant" && last.stopReason === "error" && failureWords(last.errorMessage, last.model?.provider) === "cx.say.balance" ? last : undefined;
 }
 
 /** Where a page's quote was, as its card draws it: a file's tab by the file's name, a board's by `boardSource`'s rule. */

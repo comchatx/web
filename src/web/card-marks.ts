@@ -1,4 +1,6 @@
+import type { SavedCard } from "./backend.js";
 import { h, svg } from "./dom.js";
+import type { Say } from "./stream-view.js";
 
 /**
  * A saved card's network, as Claude's 付款方式 draws it: the network's own coloured card filling a tile at the row's start. The seven
@@ -53,6 +55,10 @@ export function cardMark(brand: string): HTMLElement {
   drawn.innerHTML = (known ?? PLAIN).body;
   return h("span", { class: `sw-card-mark${known === undefined ? " plain" : ""}`, "aria-hidden": "true", "data-brand": known === undefined ? "plain" : brand }, drawn);
 }
+
+const BRANDS: Readonly<Record<string, string>> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", jcb: "JCB", unionpay: "UnionPay", diners: "Diners Club" };
+/** A saved card in words, `Visa 尾号 4242`. */
+export const cardWords = (say: Say, card: SavedCard): string => say("sw.methodCard", { brand: BRANDS[card.brand] ?? card.brand, last: card.last4 });
 
 /**
  * A saved card's number as Claude writes it, beside its mark: four dots and the last digits, no word. A screen reader hears `name`, the

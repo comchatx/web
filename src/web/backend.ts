@@ -37,7 +37,11 @@ export type Usage = { readonly span: UsageSpan; readonly stepS: number; readonly
 export type { PendingPick };
 
 /** `GET /me`'s balance as the platform answers it, in platform units; an organization's member is given no `available`. */
-export type Balance = { readonly available?: number; readonly open_floor: number; readonly can_open: boolean };
+export type Balance = { readonly available?: number; readonly open_floor: number; readonly can_open: boolean;
+  /** Why an account that pays for extra usage takes no new work, for each of its people: a member is told whom to ask. */
+  readonly stop?: ExtraStop;
+  /** When the platform switched cx's computer off for the money, in milliseconds; none where the computer was off already. */
+  readonly stopped_at?: number };
 
 /**
  * `GET /me` read once: the box, the balance, how units read as money and the month's spending. Settings and the sidebar draw from this one
@@ -239,18 +243,46 @@ export type AccountMoney = {
   /** What the next period costs: an organisation's is its seats' next invoice, left out where the vendor gave none. */
   readonly renewal: { readonly price?: number };
   readonly next_period: { readonly last_day: Day; readonly renews_on: Day };
+  /** A member's with a card, and an organization's with seats; none on a trial or a free account. */
+  readonly extra?: ExtraUsage;
+  /** The bill for extra usage the card has not paid: no part of `debt`, and it stands whatever becomes of the membership. */
+  readonly unpaid?: UnpaidExtra;
+};
+/** Why extra usage goes no further: the limit is reached, a charge the card did not pay, or one its bank wants the person to confirm. */
+export type ExtraStop = "limit" | "failed" | "confirm";
+/** The bill for extra usage still open and why. `with_fee`, where the period's fee is not paid either, is what one card pays for both: the fee first, then this, a charge each. */
+export type UnpaidExtra = { readonly amount: number; readonly why: Exclude<ExtraStop, "limit">; readonly with_fee?: number };
+/**
+ * Extra usage: what an account uses past its balance, charged to the saved card, off until the person turns it on. `spent` is this
+ * period's. The card is charged each time `step` has gathered, and as the period ends for `due`, the rest, by itself and not with the fee: none
+ * where the rest is too small for a charge of its own, which the next period's credit pays.
+ */
+export type ExtraUsage = {
+  readonly on: boolean;
+  /** The most a period may reach, in units, the plan's fee not counted: the person's own number, none until they first turn it on. */
+  readonly limit?: number;
+  readonly spent: number; readonly due: number; readonly step: number;
+  /** What of it the card pays, never past the limit; what a limit must be above, a debt that counts once it is on with it; and the least one taken. */
+  readonly charged: number; readonly counted: number; readonly least: number;
+  /** The first day of the period `spent` counts. */
+  readonly since: Day;
+  readonly stop?: ExtraStop;
+  /** When the period first went past the balance, in milliseconds: said until the person's next message after it, so that one who was away while it began reads it too. */
+  readonly began?: number;
 };
 /** An account's money whose renewal is priced: a person's always is; an organisation's is where the vendor gave its seats' price. */
 export type Priced = AccountMoney & { readonly renewal: AccountMoney["renewal"] & { readonly price: number } };
 export const priced = (money: AccountMoney): money is Priced => money.renewal.price !== undefined;
 /**
  * The membership as the payment provider holds it; `none` too where the platform names no billing. A charge being tried again says the
- * day of its next try, its sum and the first and last days of the period it pays for.
+ * day of its next try, its sum and the first and last days of the period it pays for. One the bank wants confirmed is not tried again by
+ * itself: `on` is then the day the bill was made.
  */
 export type Subscription = {
   readonly status: "none" | "active" | "cancelling" | "retrying";
-  readonly retry?: { readonly on: Day; readonly amount: number; readonly first_day: Day; readonly last_day: Day };
+  readonly retry?: Retry;
 };
+export type Retry = { readonly on: Day; readonly amount: number; readonly first_day: Day; readonly last_day: Day; readonly confirm?: true };
 /**
  * A device the account is signed in on: one of its sessions at the identity provider, with the day it signed in and its last activity
  * in milliseconds, `current` the one this browser holds; its kind, browser and place absent where the provider holds none.
@@ -262,13 +294,13 @@ export type Device = {
 /** A card the payment provider keeps for the account, the one that pays first marked. */
 export type SavedCard = { readonly id: string; readonly brand: string; readonly last4: string; readonly exp_month: number; readonly exp_year: number; readonly default: boolean };
 /** A payment the ledger was credited for, newest first: how it was paid, its receipt and a period's invoice PDF, where the provider could say. */
-export type Payment = { readonly on: Day; readonly kind: "membership" | "top_up" | "seats"; readonly amount: number; readonly debt_repaid: number; readonly way?: string; readonly receipt?: string; readonly pdf?: string };
+export type Payment = { readonly on: Day; readonly kind: "membership" | "top_up" | "seats" | "extra"; readonly amount: number; readonly debt_repaid: number; readonly way?: string; readonly receipt?: string; readonly pdf?: string };
 /** A page of payments: `total` counts them all, and `next`, where there are more, is where the next page goes on from. */
 export type Payments = { readonly payments: readonly Payment[]; readonly more: boolean; readonly total: number; readonly next?: string };
 /** The platform's word on a session come back to: paid or not, and, once the ledger holds this payment's own credit, what it brought. */
 /** A payment session's answer; one that makes an organisation names it once made, `pending` until then. */
 /** The platform's word on a payment's session; once the ledger holds its credit, what it brought, and the money as that same read of the ledger has it. */
-export type Returned = { readonly state: "paid" | "unpaid"; readonly organization?: string; readonly credited?: { readonly kind: "membership" | "top_up" | "seats"; readonly amount: number; readonly debt_repaid: number }; readonly money?: AccountMoney };
+export type Returned = { readonly state: "paid" | "unpaid"; readonly organization?: string; readonly credited?: { readonly kind: Payment["kind"]; readonly amount: number; readonly debt_repaid: number }; readonly money?: AccountMoney };
 /** The figures 条款 prints, served to anyone: what a membership costs, the least top-up, and what a sign-up and an invitation bring. */
 export type Terms = {
   readonly units_per_dollar: number; readonly price: number; readonly top_up_from: number; readonly paid_months: number;
@@ -990,9 +1022,10 @@ export interface Backend {
   setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined>;
   /**
    * Asks for the account's deletion, which the platform carries out after; rejects where it was not asked. The session stays to be signed
-   * out.
+   * out. `owed` is the extra usage the step named, which the card is charged as the account goes; where that sum is another by now,
+   * nothing is charged or deleted, and the answer is the new one.
    */
-  deleteAccount(): Promise<void>;
+  deleteAccount(owed: number): Promise<number | undefined>;
   /** Renames the organization the session has active, as its admin; the name kept, or a rejection where it was not. */
   renameOrganization(name: string): Promise<string>;
   /** The organization's members and its invitations not yet answered; rejects where they could not be read. */
@@ -1019,7 +1052,7 @@ export interface Backend {
   acceptInvitation(id: string): Promise<"accepted" | "full" | "gone">;
   /** The invited person's 拒绝邀请: the invitation is taken off, and its seat is free; rejects where it was not. */
   declineInvitation(id: string): Promise<void>;
-  /** What a change to `seats` costs before it is made; rejects with `SeatsRefused` where the seats' state refuses one. */
+  /** What a change to `seats` costs before it is made; for an organization that holds none, its seats and the bill it left open together. Rejects with `SeatsRefused` where the seats' state refuses one. */
   seatsPrice(seats: number): Promise<SeatsPrice>;
   /**
    * Sets the organization's count: a raise is paid now, at `at` where a price read gave one; a cut takes the renewal. Rejects with
@@ -1048,13 +1081,22 @@ export interface Backend {
   /** A payment session for the provider's form in the page, paid the way asked: its secret. Rejects with the platform's refusal. */
   payIn(ask: CheckoutAsk, way: PayWay): Promise<string>;
   /** A session that saves a card, in place of the one that pays now where `replace` asks: its secret. */
-  saveCard(replace: boolean): Promise<string>;
+  saveCard(replace: boolean, pays?: boolean): Promise<string>;
+  /** Whether the card just saved to pay what is open has paid `charges` of them, asked until the platform holds the payments, and not for long: the bank may have refused. */
+  cardPaid(charges: number): Promise<boolean>;
   /** The provider's form for a session's secret. */
   payForm(secret: string): Promise<PayForm>;
   /** Whether a session the account made was paid, by the provider's word, and what the ledger credited for it once it has. */
   returned(session: string): Promise<Returned>;
   /** Ends the card's renewal at the period's end, or a charge being tried again now. */
   cancelRenewal(): Promise<void>;
+  /** Extra usage turned on with a limit, its limit changed alone, or turned off. */
+  extraUsage(set: { readonly on?: boolean; readonly limit?: number }): Promise<void>;
+  /**
+   * The bank's own step for a charge it wants confirmed, opened over the page at the press: the sum then paid, as the platform names
+   * it, answered once it holds the payment. Closed, left or refused there, none was.
+   */
+  confirmCharge(): Promise<number | false>;
   /** Undoes a cancellation at the period's end. */
   resumeRenewal(): Promise<void>;
   /** Why the seller cancelled, and their words, kept by the provider alone. */

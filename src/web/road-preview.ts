@@ -56,6 +56,12 @@ const trial = { state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { g
 const member = (state.startsWith("name") && state !== "name-paid") || state === "from-billing" || creating;
 const money = (state === "from-billing-lapsed" ? { ...trial, state: "free", lots: [], free: { why: "membership_ended", ended_on: "2026-11-20" } } : state === "plans-ended" ? { ...trial, state: "free", lots: [], free: { why: "trial_ended", ended_on: "2026-11-20" } } : member ? { ...trial, state: "member" } : trial) as unknown as AccountMoney;
 
+// ?owes=13.40: one whose membership ended, the last period's extra usage never paid. ?debt=0.18: one whose trial ran over, ?debt=1.00: whose computer was stored on after it. What lands pays it.
+const owes = Math.round(Number(query.get("owes") ?? "0") * 100) * (UNITS / 100);
+const debt = Math.round(Number(query.get("debt") ?? "0") * 100) * (UNITS / 100);
+const account = debt > 0 ? { ...money, state: "free", lots: [], figure: -debt, model_figure: -debt, debt, free: { why: "trial_ended", ended_on: "2026-09-20" }, next_period: { last_day: "2026-10-27", renews_on: "2026-10-28" } } as unknown as AccountMoney
+  : owes > 0 ? { ...money, state: "free", lots: [], free: { why: "membership_ended", ended_on: "2026-09-25" }, unpaid: { amount: owes, why: "failed", with_fee: 10 * UNITS + owes }, next_period: { last_day: "2026-10-27", renews_on: "2026-10-28" } } as unknown as AccountMoney : money;
+
 const never = new Promise<never>(() => undefined);
 const later = <T>(answer: () => T): Promise<T> => new Promise((settle, refuse) => setTimeout(() => { try { settle(answer()); } catch (error) { refuse(error); } }, 500));
 const refused = (why: string) => (): never => { throw new Error(why); };
@@ -79,7 +85,9 @@ const backend = {
     location.assign(`./index.html?lang=${language}&orgs=${orgs}&in=${organization}&own=road`);
   },
   me: async () => { if (state === "open-unread" || (state === "open-back" && reads++ === 0)) throw new Error("/me unreachable"); return me; },
-  accountMoney: async () => money,
+  accountMoney: async () => account,
+  // ?pro=renews: the pages that make an organisation for one whose own Pro renews; ?pro=cancelled, for one who has cancelled it.
+  subscription: async () => ({ status: query.get("pro") === "renews" ? "active" : query.get("pro") === "cancelled" ? "cancelling" : "none" }),
   acceptTerms: () => later(state === "terms-fail" ? refused("refused") : () => undefined),
   // ?name=hold: the name's write unanswered, so the ↑ stands turning.
   setName: () => (query.get("name") === "hold" ? new Promise<never>(() => undefined) : later(state === "name-fail" ? refused("refused") : () => undefined)),

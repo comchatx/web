@@ -333,7 +333,7 @@ it("draws no store section on a card opened for another reason, since what a sou
     const dialog = document.querySelector("dialog.pl-card-dialog")!;
     // A row's own line is its plugin's sentence, whatever it names; the card says nothing of stores in its own words.
     const own = words(dialog, ".pl-card-headtext, .pl-card-label, .pl-card-warn").join(" ");
-    expect([words(dialog, ".pl-card-label").some((one) => /store/i.test(one)), /store|店铺/.test(own), dialog.textContent?.includes("Paid from your balance")], id).toEqual([false, false, false]);
+    expect([words(dialog, ".pl-card-label").some((one) => /store/i.test(one)), /store|店铺/.test(own), dialog.textContent?.includes("Usually under")], id).toEqual([false, false, false]);
     document.body.replaceChildren();
   }
   document.body.replaceChildren();

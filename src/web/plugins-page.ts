@@ -84,7 +84,7 @@ export type PluginsPagePorts = {
   /** Switches cx's computer on for a press, by 开机's own road. */
   readonly wake?: () => Promise<boolean>;
   /** Why it did not come on, in 开机's own words, with the way on where it has one; nothing where a switch-off ended the start. */
-  readonly offWhy?: () => { readonly key: StringKey; readonly act?: ToastAct } | undefined;
+  readonly offWhy?: () => { readonly key: StringKey; readonly said?: string | undefined; readonly act?: ToastAct } | undefined;
   /** A list was read: what the line above the message box names may have changed. */
   readonly listRead?: () => void;
   /** A press was written down: the queue holds what it asked from now, before any list read after it, which a busy computer answers late. */
@@ -1382,7 +1382,7 @@ export class PluginsPage {
   #open(): Promise<boolean> {
     return this.#opening ??= (this.ports.wake?.() ?? Promise.resolve(false)).then((on) => {
       const why = on ? undefined : this.ports.offWhy?.();
-      if (why !== undefined) this.#tell(this.#say(why.key), true, why.act);
+      if (why !== undefined) this.#tell(why.said ?? this.#say(why.key), true, why.act);
       return on;
     }).finally(() => { this.#opening = undefined; });
   }

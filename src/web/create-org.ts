@@ -1,7 +1,7 @@
 import { BeingMade, type Backend, type Me, type SeatBounds } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
 import { NAME_MOST } from "./org-page.js";
-import { cardForm } from "./pay-step.js";
+import { cardForm, orderNote } from "./pay-step.js";
 import { termsLink } from "./usage-page.js";
 import { sessionOf } from "./paying.js";
 import { heldParts, ORG_LIST, type RoadSay } from "./road-words.js";
@@ -24,6 +24,8 @@ export type CreatePorts = {
   /** A seat's monthly price, from `/terms`; the lines that print it are left out where it was not read. */
   readonly price: () => number | undefined;
   readonly me: Extract<Me, { kind: "signed_in" }>;
+  /** What the person's own Pro costs a month, where it renews: an organisation is an account of its own and ends nothing of it, which is said before the payment. */
+  readonly pro: Promise<number | undefined>;
   /** The product's own words, for the provider's form. */
   readonly words: Say;
   /** The page around a step: its main, and its head with ← at its start. */
@@ -79,7 +81,7 @@ export class CreateOrg {
 
   /** The step for a public mailbox: a work address, refused where it is one too; the code is the door's, under the address given. */
   work(): void {
-    const { say } = this.ports;
+    const { say, write } = this.ports;
     const field = h("input", { class: "cl-formFieldInput", id: "work-email", type: "text", inputmode: "email", autocomplete: "email", spellcheck: "false" });
     const bad = h("p", { class: "road-bad is-alone", id: "work-bad", role: "alert", hidden: true });
     const failed = h("p", { class: "road-bad is-alone", role: "alert", hidden: true }, say("pl.toastNotDone"));
@@ -103,10 +105,12 @@ export class CreateOrg {
     } }, say("door.continue"));
     field.addEventListener("input", () => tell(undefined));
     field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); go.click(); } });
+    const note = h("p", { class: "road-words is-quiet" }, say("work.note"));
+    void this.ports.pro.then((price) => { if (price !== undefined) note.textContent = say("work.notePro", { price: write.money(price) }); });
     this.ports.card([this.ports.cardBox(
       h("div", { class: "cl-header" }, h("h1", { class: "cl-headerTitle" }, say("pay.org.title")), h("p", { class: "cl-headerSubtitle" }, say("work.lead"))),
       h("div", { class: "cl-formField" }, h("label", { class: "cl-formFieldLabel", for: "work-email" }, say("work.email")), field, bad),
-      h("p", { class: "road-words is-quiet" }, say("work.note")),
+      note,
       failed, go,
       h("div", { class: "cl-backRow" }, h("button", { type: "button", class: "cl-backLink road-link", onclick: () => this.ports.plans() }, say("back"))))]);
   }
@@ -236,6 +240,8 @@ export class CreateOrg {
       notes.replaceChildren(...(refused === "most" ? [h("p", { class: "road-words is-quiet" }, say("seats.most", { n: most }))] : []));
     };
     paint();
+    const total = h("div", { class: "road-sumline road-total" }, h("span", {}, say("hive.order.total")), totalSum);
+    void this.ports.pro.then((own) => { if (own !== undefined) total.after(orderNote(say("hive.order.pro", { price: write.money(own) }))); });
     this.ports.page([h("div", { class: "cfg road-step" },
       h("div", { class: "cfg-head road-step-head" }, h("h1", { class: "cl-headerTitle" }, say("hive.seats.title"))),
       h("div", { class: "cfg-left" }, stepper,
@@ -244,7 +250,7 @@ export class CreateOrg {
         h("h2", { class: "cfg-order-title", id: "order-title" }, say("fork.org.name")),
         h("div", { class: "road-sumline" }, lineCount, lineSum),
         h("hr", { class: "road-rule" }),
-        h("div", { class: "road-sumline road-total" }, h("span", {}, say("hive.order.total")), totalSum),
+        total,
         agreeBox, press,
         h("p", { class: "road-fine" }, say("hive.seats.noRefund"))))], this.#head(back));
     form();

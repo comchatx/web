@@ -61,7 +61,7 @@
 <div class="container">
 <div class="legal-column">
 <h1 id="page-title">Terms of service</h1>
-<p class="legal-date">In effect from 27 December 2026</p>
+<p class="legal-date">In effect from 30 December 2026</p>
 <nav class="legal-toc" aria-label="Contents">
 <ol role="list">
 <li><a href="#service">What ComChatX is</a></li>
@@ -71,7 +71,8 @@
 <li><a href="#trial">Trial</a></li>
 <li><a href="#pro">Pro</a></li>
 <li><a href="#organisations">Organisations</a></li>
-<li><a href="#top-ups">Top-ups</a></li>
+<li><a href="#extra-usage">Extra usage</a></li>
+<li><a href="#top-ups">Earlier top-ups and reward balance</a></li>
 <li><a href="#invitations">Invitations</a></li>
 <li><a href="#refunds">Refunds</a></li>
 <li><a href="#computer">cx's computer</a></li>
@@ -105,9 +106,9 @@
 </section>
 <section class="legal-section" id="s3" aria-labelledby="balance">
   <h2 id="balance">Balance and charges</h2>
-  <p><strong>Charges</strong>: The platform's models, data sources and cx's computer are charged from your balance as you use them, and every charge is listed under Usage in the app; a model you call on your own API key is billed to you by its provider, not from your balance. Prices are on the <a href="/en/pricing/">Pricing page</a>. Your balance is in US dollars, kept charge by charge, and a part of the smallest unit is rounded up.</p>
+  <p><strong>Charges</strong>: The platform's models, data sources and cx's computer are charged from your balance first as you use them, and as Extra usage sets out once it runs out, and every charge is listed under Usage in the app; a model you call on your own API key is billed to you by its provider, and ComChatX charges nothing for that model call. Prices are on the <a href="/en/pricing/">Pricing page</a>. Your balance is in US dollars, kept charge by charge, and a part of the smallest unit is rounded up.</p>
   <p><strong>Credits and end dates</strong>: Your balance is made of credits, each with its own end date. A charge takes the credit that ends first among those allowed to pay for it. What is left of a credit when it ends is gone.</p>
-  <p><strong>Owing</strong>: If a purchase costs more than your balance holds, the difference is owed, and the next money to arrive pays it off first.</p>
+  <p><strong>Owing</strong>: If a purchase costs more than your balance holds and the difference is not extra usage, the difference is owed, and the next money to arrive pays it off first.</p>
   <p><strong>Transfers and withdrawals</strong>: Your balance pays only for what ComChatX charges. It is not money, cannot be moved to another account and cannot be withdrawn, except as <a href="#refunds">Refunds</a> sets out.</p>
 </section>
 <section class="legal-section" id="s4" aria-labelledby="trial">
@@ -119,29 +120,40 @@
   <p><strong>Price and included credit</strong>: Pro is $10 a month and comes with $10 of credit each period, for every model the platform offers, Jev, data sources and cx's computer. Each period runs from the day it starts to the day before the same date next month. The included credit lasts the period and is gone at its end; it does not pay for Pro.</p>
   <p><strong>Paying and renewing</strong>: Pro is a monthly subscription, paid by card only; your card is charged for the next period when each period ends. If a charge fails, Pro expires at the end of the period and the card is tried again; Pro comes back once a charge succeeds.</p>
   <p>One month bought before 4 December 2026, or Pro renewed from balance before then, runs to the end of its period and does not renew.</p>
-  <p><strong>Cancelling</strong>: Auto-renewal can be cancelled at any time. Pro then expires at the end of its period and does not renew.</p>
+  <p><strong>Cancelling</strong>: Auto-renewal can be cancelled at any time. Pro then expires at the end of its period and does not renew. Extra usage says what happens when you cancel after a failed renewal, and how extra usage is charged.</p>
 </section>
 <section class="legal-section" aria-labelledby="organisations">
   <h2 id="organisations">Organisations</h2>
   <p><strong>Seats and credit</strong>: An organisation pays by the seat: $20 a seat a month, 2 to 20 seats, renewed monthly by card only. Each period's seat fees all go into the organisation's balance for that period; what is left is gone at its end.</p>
-  <p><strong>Changing seats</strong>: The admin can add seats at any time, and the rest of the period is charged at once; fewer seats start from the next period, and nothing is refunded. Seats cannot be fewer than members and pending invitations.</p>
+  <p><strong>Changing seats</strong>: The admin can add seats at any time, and the rest of the period is charged at once; fewer seats start from the next period, and nothing is refunded. Once auto-renewal is cancelled, seats cannot be changed. Resume your subscription first. Seats cannot be fewer than members and pending invitations.</p>
   <p><strong>A failed charge</strong>: If a seat renewal fails, the card is tried again; while it is being tried, seats cannot be changed and the organisation cannot be deleted.</p>
-  <p><strong>Who pays and who sees</strong>: Models and data sources a member uses are charged to the organisation's balance, each charge naming the member, and no member has a limit of their own; cx's computer is charged to the organisation. Only the admin sees the organisation's usage and billing, tops up and manages the card, and a member sees their own usage; the admin sets connections, model keys and plugins on the pages, and members use them.</p>
+  <p><strong>Who pays and who sees</strong>: The platform's models and data sources a member uses are charged to the organisation's balance first, and as Extra usage sets out once it runs out, each charge naming the member, and no member has a limit of their own; cx's computer is charged to the organisation. Only the admin sees the organisation's usage and billing, sets extra usage and manages the card, and a member sees their own usage; the admin sets connections, model keys and plugins on the pages, and members use them.</p>
+</section>
+<section class="legal-section" aria-labelledby="extra-usage">
+  <h2 id="extra-usage">Extra usage</h2>
+  <p><strong>What extra usage is</strong>: A Pro account or an organisation can turn on extra usage. With it on, use can go on when the balance runs out, and use beyond the balance is charged to the saved card at the same prices. With it off, cx starts no new turn once the balance runs out. Trial accounts have no extra usage.</p>
+  <p><strong>On and off</strong>: Extra usage is off until you turn it on and set a monthly spend limit. You can turn it off or change the limit at any time; a new limit must be more than the extra usage already used in the period. What you already owe for use when you turn it on counts as extra usage, except what went past the limit. If your subscription has ended and you subscribe again, you need to turn it on again.</p>
+  <p><strong>Monthly spend limit</strong>: The limit counts the extra usage of each period, not Pro or seat fees. A charge can come later than the use it pays for, so your card may be charged more than the limit within one month. At the limit cx starts no new turn; a turn already running is held to about $1 past it, and a call whose cost can't be known beforehand may go further. Storage on cx's computer is still charged each day. What goes past the limit is owed and comes out of the next credit to your balance.</p>
+  <p><strong>Charges</strong>: Once extra usage not yet charged reaches $20, all of it is charged to your card in one payment. When you renew, what has been counted and is under $20 is charged in a payment of its own, apart from the Pro or seat fees. Less than $2 is not charged to your card; it comes out of the next credit to your balance. What was counted before you turn extra usage off is still charged this way; what is counted after that comes out of your balance first, and the rest is owed.</p>
+  <p><strong>After you cancel</strong>: After you cancel auto-renewal, extra usage that is on can still be used within the limit until your plan ends, and is turned off when it ends. What has been counted by then and not yet charged is charged to your card about two hours later; less than $2 is owed. What is counted after extra usage is turned off comes out of any balance still valid first, and the rest is owed. If you cancel while a failed renewal is being tried again, the subscription ends at once and the renewal fee is not tried again.</p>
+  <p><strong>If a charge fails</strong>: If a charge for extra usage fails, or your bank asks you to confirm it, extra usage stops; once it is paid, extra usage that is still on can be used again. When you update your card and agree to it, we try again to charge what is unpaid, to the new card. A failed charge for extra usage does not stop a renewal or a new subscription; when you subscribe again, we try again to charge what is unpaid to your card. Extra usage that is off can't be turned on again until what is unpaid has been paid.</p>
+  <p><strong>Deleting an account or organisation</strong>: When you delete, we try to charge your card for the unpaid extra usage shown on the deletion page.</p>
+  <p><strong>Organisations</strong>: An organisation has one limit, shared by all its members, and only the admin can turn extra usage on or off or change the limit.</p>
 </section>
 <section class="legal-section" id="s6" aria-labelledby="top-ups">
-  <h2 id="top-ups">Top-ups</h2>
-  <p><strong>Amounts</strong>: Only Pro and organisations can top up. A top-up is a whole-dollar amount from $10, with no fee.</p>
+  <h2 id="top-ups">Earlier top-ups and reward balance</h2>
+  <p><strong>No new top-ups</strong>: Top-ups are no longer offered from the day these terms take effect. Before then, only Pro and organisations could top up, in whole-dollar amounts from $10, with no fee.</p>
   <p><strong>Use and expiry</strong>: Top-up and reward balance pay for models, Jev, data sources and cx's computer. Top-up and reward balance can be spent for 12 months from the day each arrives.</p>
-  <p><strong>Payment</strong>: Payments are handled by Stripe, by card or Alipay.</p>
+  <p><strong>Payment</strong>: Earlier top-ups were handled by Stripe, by card or Alipay.</p>
 </section>
 <section class="legal-section" id="s7" aria-labelledby="invitations">
   <h2 id="invitations">Invitations</h2>
-  <p><strong>Friends and rewards</strong>: A Pro account can invite any number of friends to sign up with its invitation link. The first 3 friends who sign up with your link get $5 of trial balance, and friends after them get $1. If a friend first subscribes within 30 days of signing up, you get $5 of reward balance. The same card or Alipay account earns a reward only once.</p>
+  <p><strong>Friends and rewards</strong>: A Pro account can invite any number of friends to sign up with its invitation link. The first 3 friends who sign up with your link get $5 of trial balance, and friends after them get $1. If a friend first subscribes within 30 days of signing up, you get $5 of reward balance. The same card earns a reward only once.</p>
   <p><strong>If Pro lapses</strong>: Your invitation link cannot be used once your Pro plan expires, and works again when you subscribe. If a friend who has already signed up first subscribes within 30 days of signing up, the reward still arrives.</p>
 </section>
 <section class="legal-section" id="s8" aria-labelledby="refunds">
   <h2 id="refunds">Refunds</h2>
-  <p><strong>Payments made</strong>: Pro fees, seat fees and top-ups that have been paid are not refunded.</p>
+  <p><strong>Payments made</strong>: Pro fees, seat fees, extra usage and top-ups that have been paid are not refunded.</p>
   <p><strong>Balance left over</strong>: If we close your account when you have not broken these terms, we refund what is left of your top-up balance and of the current period's included credit; trial and reward balance are not refunded.</p>
   <p><strong>A wrong charge</strong>: If you think a charge is wrong, for example a double charge, write to <!--email_off--><a href="mailto:support@comchatx.com">support@comchatx.com</a><!--/email_off--> with the payment's details and we will correct it once checked.</p>
   <p><strong>Bank refunds and disputes</strong>: When your bank or payment provider refunds a payment, or a payment dispute is decided against us, the credit it bought is taken back from your account; what cannot be taken back is owed, and paid features are unavailable until it is paid.</p>
@@ -172,7 +184,7 @@
   <p><strong>Improvements and interruptions</strong>: We keep improving ComChatX, and features, models and data sources may be added, changed or withdrawn. We do not promise the service is never interrupted.</p>
   <p><strong>Breach</strong>: If you break these terms or the <a href="/en/usage-policy/">Usage policy</a>, we may limit or close your account.</p>
   <p><strong>If we stop the service</strong>: Otherwise, we close an account only when we stop providing ComChatX, and we tell you in advance, in the app or by email; what we refund then is under <a href="#refunds">Refunds</a>.</p>
-  <p><strong>Deleting your account</strong>: You can delete your account at any time, as the <a href="/en/privacy/">Privacy policy</a> describes.</p>
+  <p><strong>Deleting your account</strong>: You can delete your account at any time when no subscription is running, as the <a href="/en/privacy/">Privacy policy</a> describes.</p>
   <p><strong>Deleting an organisation</strong>: Only the owner can delete an organisation, after cancelling its seat renewal; deleting it deletes its computer, files and conversations, and members' own accounts are untouched.</p>
 </section>
 <section class="legal-section" id="s12" aria-labelledby="liability">

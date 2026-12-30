@@ -45,7 +45,7 @@ it("covers a step while its payment is processed with the ring and 正在处理�
   for (const [language, words] of [["zh", "正在处理付款"], ["en", "Processing payment"]] as const) {
     const home = h("div", {});
     document.body.append(home);
-    const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), {}, language);
+    const at = await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }), {}, language);
     const rest = at.yes.textContent;
     at.yes.click();
     await flush();
@@ -66,7 +66,7 @@ it("writes the paying button's amount one way before the provider's form is read
     const home = h("div", {});
     document.body.append(home);
     let give: (secret: string) => void = () => undefined;
-    const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { secret: new Promise((done) => { give = done; }) }, language);
+    const at = await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }), { secret: new Promise((done) => { give = done; }) }, language);
     const before = at.yes.textContent;
     give("s");
     await flush();
@@ -78,7 +78,7 @@ it("writes the paying button's amount one way before the provider's form is read
 it("takes the cover away on a refusal and gives back the form, the reason under the fields and the keyboard in the box", async () => {
   const home = h("div", {});
   document.body.append(home);
-  const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }));
+  const at = await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }));
   at.yes.click();
   await flush();
   at.answer({ state: "refused", code: "card_declined" });
@@ -111,7 +111,7 @@ const saved = { id: "card-2", brand: "mastercard", last4: "4444", exp_month: 1, 
 it("draws the saved card as one row: its network's mark, four dots and the last digits heard as the card's words, and a pencil named for it, with no choice of cards", async () => {
   const home = h("div", {});
   document.body.append(home);
-  await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+  await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
   const row = home.querySelector<HTMLElement>(".sw-card-saved")!;
   const shown = row.querySelector(".sw-card-number")!;
   const pencil = row.querySelector<HTMLButtonElement>("[data-key='card-edit']")!;
@@ -128,7 +128,7 @@ it("pays with the saved card from its row, and the pencil swaps the row for the 
   for (const edit of [false, true]) {
     const home = h("div", {});
     document.body.append(home);
-    const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+    const at = await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
     (at.form as { pay: PayForm["pay"] }).pay = async (card) => { paid.push(card); return { state: "paid" }; };
     if (edit) {
       home.querySelector<HTMLButtonElement>("[data-key='card-edit']")!.click();
@@ -145,7 +145,7 @@ it("pays with the saved card from its row, and the pencil swaps the row for the 
 it("says a declined saved card on its pencil, which takes the keyboard back", async () => {
   const home = h("div", {});
   document.body.append(home);
-  const at = await open((say) => ({ kind: "step", home, title: say("sw.topUp"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
+  const at = await open((say) => ({ kind: "step", home, title: say("sw.subscribe"), back: () => undefined }), { saved, savedName: "Mastercard 尾号 4444" });
   at.yes.click();
   await flush();
   at.answer({ state: "refused", code: "card_declined" });

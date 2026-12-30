@@ -6,6 +6,20 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>cx 的工作过程默认收起</title>
+    <link>https://comchatx.com/changelog/#work-folded</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#work-folded</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx 的思考、运行的命令和读取的文件合成一行，例如「已运行 4 个命令，读取了 3 个文件」。点一下可以看到每一步，再点一下收起。以前的对话也一样，cx 问你的问题不会收起来。</description>
+  </item>
+  <item>
+    <title>网速慢时，看板上的插件页面更容易打开</title>
+    <link>https://comchatx.com/changelog/#board-pages-lighter</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#board-pages-lighter</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>插件的页面现在会先压缩再传输，需要下载的数据更少。以前网速慢时，页面还没下载完，就可能显示「页面没有加载出来」。</description>
+  </item>
+  <item>
     <title>可以请 cx 更新插件</title>
     <link>https://comchatx.com/changelog/#ask-cx-to-update</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#ask-cx-to-update</guid>

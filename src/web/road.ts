@@ -26,7 +26,7 @@ import { planMark } from "./plan-marks.js";
  * time the page loads, never kept: a computer set up is the chat page; without one, terms not agreed to are the terms page, a member goes
  * on to the name, and anyone else meets the plans, then the name and the questions. Inside one page load the presses move the person on.
  */
-export type RoadBackend = Pick<PlatformBackend, "me" | "accountMoney" | "acceptTerms" | "setName" | "startBox" | "leave" | "spaces" | "use" | "acceptInvitation" | "declineInvitation"> & BillingBackend & Pick<Backend, "returned" | "features" | "terms" | "invite" | "seatsPrice" | "draw">;
+export type RoadBackend = Pick<PlatformBackend, "me" | "accountMoney" | "acceptTerms" | "setName" | "startBox" | "leave" | "spaces" | "use" | "acceptInvitation" | "declineInvitation"> & BillingBackend & Pick<Backend, "returned" | "features" | "terms" | "invite" | "seatsPrice" | "draw" | "subscription">;
 export type RoadPorts = {
   readonly backend: RoadBackend;
   readonly language: DoorLanguage;
@@ -233,6 +233,8 @@ class Road {
     this.#create = new CreateOrg({
       backend: ports.backend, say: this.#say, words: sayApp, write: this.#write, me, work: ports.create === true,
       price: () => this.#termsRead?.seat_price,
+      // Asked for a member alone: one who has cancelled is still a member, until the period's last day.
+      pro: me.organization === undefined && money?.state === "member" ? ports.backend.subscription().then((held) => (held.status === "active" ? money.renewal.price : undefined), () => undefined) : Promise.resolve(undefined),
       page: (main, head) => this.#page(main, { head, back: true }),
       card: (main) => this.#page(main, { card: true }),
       cardBox: (...inside) => this.#cardBox(...inside),
@@ -516,7 +518,7 @@ class Road {
     const go = billing === undefined ? h("button", { type: "button", class: "btn btn-primary btn-block", onclick: subscribe }, say("plan.pro.go"))
       : holds ? h("button", { type: "button", class: "btn btn-block", "aria-disabled": "true" }, sw("plan.current"))
       : h("button", { type: "button", class: "btn btn-primary btn-block", onclick: subscribe }, lapsed ? sw("sw.subscribe") : say("plan.pro.go"));
-    // 组织 stands beside Pro where the page takes payments, as Pro's own 订阅 and 账单's 充值 do: without it nothing can make one. It waits on
+    // 组织 stands beside Pro where the page takes payments, as Pro's own 订阅 does: without it nothing can make one. It waits on
     // the list of the person's organisations and on `/terms`, as the work sign-in's step that names one does; either refused leaves it undrawn.
     const org = (): HTMLElement | false => {
       const read = this.#termsRead;

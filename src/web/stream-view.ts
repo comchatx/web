@@ -63,6 +63,8 @@ export type StreamViewPorts = {
   readonly askedCard?: (path: string, title: string, settled?: Settled) => { readonly card: BoardCard; readonly row: ChatCardRow } | undefined;
   /** Shows the board at a card. */
   readonly openCard?: (card: BoardCard) => void;
+  /** Why the last answer could not be paid for, where more than the balance stands in the way; absent, that the balance is too low. */
+  readonly short?: () => string | undefined;
   /** A model's name as the page says it; absent, its id. */
   /** `name` is the one pi's registry held for a model its line names, where the line carries one. */
   readonly modelName?: (model: { readonly provider: string; readonly id: string; readonly name?: string }) => string;
@@ -565,7 +567,7 @@ export class StreamView {
     const onSteps = stopsOnSteps(state.items);
     const target = this.ports.again?.may() === true ? againOf(state.items, tooLongs, onSteps) : undefined;
     const drawn = new Map<string, { readonly item: Row; readonly element: HTMLElement; readonly waits: boolean; readonly now: boolean; readonly cancel: boolean; readonly tooLong: string | undefined; readonly onStep: boolean; readonly again: string | undefined; readonly cards: string; readonly names: FileNames | undefined; readonly beneath: string; readonly under?: HTMLElement | undefined }>();
-    const turn = working(state);
+    const turn = working(state), lastAnswer = state.items.findLast((item) => item.kind === "assistant")?.key;
     let drafting = false;
     const reach = this.ports.reachable?.() !== false;
     let parent: HTMLElement = this.#before;
@@ -583,7 +585,8 @@ export class StreamView {
       // The model's name is drawn as the page knows it, which a list read later may change.
       const tooLong = item.kind === "assistant" && item.model !== undefined && tooLongs.has(item.key) ? this.ports.modelName?.(item.model) ?? item.model.id : undefined;
       // A board card's row is drawn again as the card is read, or changes where it stands.
-      const cards = this.#cardsOf(item);
+      const short = item.key === lastAnswer ? this.ports.short?.() : undefined;
+      const cards = `${this.#cardsOf(item)}${short ?? ""}`;
       const names = this.ports.names?.();
       const live = item.kind === "asking" ? this.#dialogCard(state, item.id) : undefined;
       const beneath = item.kind === "user" && (!item.pending || this.ports.beneath?.waits?.(item.key) === true) ? this.ports.beneath?.stamp(item.echo ?? item.key) ?? "" : "";
@@ -592,7 +595,7 @@ export class StreamView {
       // Retry stands under one answer at a time, and leaves it as soon as the box would not send.
       const again = target?.key === item.key ? target.words : undefined;
       const element = live ?? (held?.item === item && held.waits === marked && held.now === now && held.cancel === cancel && held.tooLong === tooLong && held.onStep === onStep && held.again === again && held.cards === cards && held.names === names ? held.element
-        : item.kind === "day" ? h("p", { class: "day-line" }, item.words) : onStep ? h("div", { class: "item", hidden: true }) : this.#draw(item, marked, now, cancel, tooLong, again));
+        : item.kind === "day" ? h("p", { class: "day-line" }, item.words) : onStep ? h("div", { class: "item", hidden: true }) : this.#draw(item, marked, now, cancel, tooLong, again, short));
       // An answer the page watched being written that becomes its card's row keeps its height as room below the last item, so nothing
       // a reader away from the bottom reads moves, and the row is lit. One the page caught up on, at a load or a late read of the board, only takes its row.
       if (item.kind === "assistant" && item.draft) drafting = true;
@@ -888,15 +891,15 @@ export class StreamView {
   }
 
   /** An item's drawing, or an empty place where pi draws nothing, so every item keeps its place in the stream. */
-  #draw(item: Item, waits = false, now = false, cancel = true, tooLong?: string, resent?: string): HTMLElement { return this.#item(item, waits, now, cancel, tooLong, resent) ?? h("div", { class: "item", hidden: true }); }
+  #draw(item: Item, waits = false, now = false, cancel = true, tooLong?: string, resent?: string, short?: string): HTMLElement { return this.#item(item, waits, now, cancel, tooLong, resent, short) ?? h("div", { class: "item", hidden: true }); }
 
-  #item(item: Item, waits: boolean, now: boolean, cancel: boolean, tooLong: string | undefined, resent?: string): HTMLElement | undefined {
+  #item(item: Item, waits: boolean, now: boolean, cancel: boolean, tooLong: string | undefined, resent?: string, short?: string): HTMLElement | undefined {
     const settled = this.#settledOn(item);
     if (settled !== undefined) return h("article", { class: "item", "data-key": item.key }, h("div", { class: "told", "data-step": `asked:${item.key}` }, this.#cardRow(settled.card, settled.row)));
     if (item.kind === "user") return this.#user(item, waits, now, cancel);
     // pi draws a tool's result on its call's card, and one whose call is not held is drawn by nobody.
     if (item.kind === "tool_result") return undefined;
-    if (item.kind === "assistant") return this.#answer(item, tooLong, resent);
+    if (item.kind === "assistant") return this.#answer(item, tooLong, resent, short);
     if (item.kind === "guide") return this.#guide(item);
     if (item.kind === "asked" && item.form !== undefined) return item.form.form === PLUGINS_FORM ? this.#leftPlugins(item.key, item.title, item.form.packages, "value" in item.answer ? readAddedValue(item.answer.value) : undefined) : h("article", { class: "item asked", "data-key": item.key }, formRows(item.form, item.answer, this.ports.say, this.#joiner()));
     if (item.kind === "asked" && item.method === "confirm") return h("article", { class: "item asked", "data-key": item.key }, confirmRows(item.title, item.answer, this.ports.say));
@@ -1043,7 +1046,7 @@ export class StreamView {
   #flip(key: string): void { if (this.#open.has(key)) this.#open.delete(key); else this.#open.add(key); }
 
   /** One message as pi draws it: its text and thinking in order, where it stopped (a stop the person made apart from an error), then its steps' cards. */
-  #answer(item: Extract<Item, { kind: "assistant" }>, tooLong: string | undefined, again?: string): HTMLElement | undefined {
+  #answer(item: Extract<Item, { kind: "assistant" }>, tooLong: string | undefined, again?: string, short?: string): HTMLElement | undefined {
     const drawn = answer(item, tooLong);
     const { became, row } = this.#became(item);
     // One card has one line.
@@ -1072,7 +1075,8 @@ export class StreamView {
     const stopClass = drawn.stopped ? "stop stopped" : "stop";
     // A stop the person made is the step's stop tag, standing alone on its line; a failure is said in words.
     // A model the admin has not set to answer from the balance is the admin's to set: a member reads whom to ask after the stop's words.
-    const stop = this.ports.member?.() === true && drawn.stop.some((words) => "key" in words && words.key === "stream.balanceOff") ? [...drawn.stop, { key: "stream.balanceOffMember" } as const] : drawn.stop;
+    const stop = this.ports.member?.() === true && drawn.stop.some((words) => "key" in words && words.key === "stream.balanceOff") ? [...drawn.stop, { key: "stream.balanceOffMember" } as const]
+      : drawn.stop.map((words) => (short !== undefined && "key" in words && words.key === "cx.say.balance" ? { text: short } : words));
     // The balance refused: its mark ahead of the sentence, and for a seller who can mend it, the one press on.
     const balanceOff = stop.some((words) => "key" in words && words.key === "stream.balanceOff");
     const way = balanceOff && this.ports.member?.() !== true && item.model !== undefined ? this.ports.balanceOff?.(item.model) : undefined;

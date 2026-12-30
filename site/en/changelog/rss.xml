@@ -6,6 +6,20 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>cx's work is folded by default</title>
+    <link>https://comchatx.com/en/changelog/#work-folded</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#work-folded</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx's thinking, the commands it ran and the files it read now stand in one line, such as "Ran 4 commands, read 3 files". Press it to see each step, and press again to fold it. Earlier conversations fold too; questions cx asks you never do.</description>
+  </item>
+  <item>
+    <title>Plugin pages on the board open more easily on a slow connection</title>
+    <link>https://comchatx.com/en/changelog/#board-pages-lighter</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board-pages-lighter</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Plugin pages are now compressed before they are sent, so there is less to download. Before, on a slow connection, a page that was still downloading could say "This page did not load."</description>
+  </item>
+  <item>
     <title>Ask cx to update a plugin</title>
     <link>https://comchatx.com/en/changelog/#ask-cx-to-update</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#ask-cx-to-update</guid>

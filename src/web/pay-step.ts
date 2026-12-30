@@ -6,6 +6,11 @@ import type { Say } from "./stream-view.js";
 import { UNITS_PER_DOLLAR } from "../shared/unit.js";
 import { ringed, skeleton } from "./waiting.js";
 
+/** An order card's note under its total, what the card goes on being charged for, beside the mark of a notice. */
+export const orderNote = (words: string): HTMLElement => h("div", { class: "cfg-note" },
+  svg("svg", { class: "cfg-info", viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round" },
+    ...["M8 1.75a6.25 6.25 0 1 0 0 12.5 6.25 6.25 0 0 0 0-12.5Z", "M8 7.25v4", "M8 4.9v.1"].map((d) => svg("path", { d }))), h("p", {}, words));
+
 /** The ×, in a 16-unit box. */
 export const closeMark = (): SVGSVGElement => svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, svg("path", { d: "M4 4l8 8M12 4l-8 8" }));
 
@@ -153,7 +158,7 @@ export type FormAsk = {
   readonly asking?: (secret: string) => void;
   /** The provider's answer: paid; a card saved; a payment it has not confirmed yet, `checking`; or the form left open. */
   readonly done: (answer: "paid" | "saved" | "checking" | "open") => void;
-  /** The paying button's words at rest, where the payment is named by the sheet's own; otherwise 支付 and the total. */
+  /** The button's words at rest, where the payment is named by the sheet's own, or a card saved pays what is open; otherwise 支付 and the total, or 保存. */
   readonly payWord?: string;
   /** What stands over the card's choice, drawn again once the provider's own total is read. */
   readonly head?: (total: PayForm["total"] | undefined) => readonly Child[];
@@ -218,7 +223,7 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     // The button is at rest while the form opens. A press that saves a card says it is being processed; one that pays stands under the
     // cover that says it.
     const amount = ask.amount === undefined ? "" : ask.amount.money(form === undefined ? ask.amount.units : unitsOf(form.total));
-    yes.textContent = pressed && !ask.pays ? say("sw.cardWait") : !ask.pays ? say("sw.cardSave") : ask.payWord ?? say("sw.cardPay", { amount });
+    yes.textContent = pressed && !ask.pays ? say("sw.cardWait") : ask.payWord ?? (ask.pays ? say("sw.cardPay", { amount }) : say("sw.cardSave"));
     if (focus !== undefined) body.querySelector<HTMLElement>(`[data-key='${focus}']`)?.focus();
   };
   const submit = async (): Promise<void> => {

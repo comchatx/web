@@ -7,6 +7,9 @@
 /* Words for a screen reader alone, as a terms link's 「（在新标签页打开）」: here, so the app and `/start`, which loads no app.css, both hide them. */
 .sw-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* The terms link in the sentence ticked before a payment: a Chinese word after it stands off its arrow, an English full stop against it. */
+:lang(zh) .cfg-agree a { margin-inline-end: var(--space-2); }
+
 /* One row grammar: a name and one quiet line at the left, the control at the right, a hairline between rows. */
 .sw-group + .sw-group, .sw-foot + .sw-group { margin-top: var(--space-8); }
 .sw-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); min-height: var(--space-8); margin-bottom: var(--space-2); }

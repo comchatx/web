@@ -122,7 +122,7 @@ Each state of the signed prototype (`spikes/chat-status/README.md`), held where 
 | `starting-alone` | `?state=asleep&do=on` | the same, from 开机 in the computer's window |
 | `typing` | `?recording=conversation&scene=1&at=0.48&draft=And+the+strap%3F` | as `tool`; the control is Send |
 | `steer` | `?recording=waiting&scene=1&at=0.3&do=say` | Answering (this recording writes, it runs no command), a message waiting in its quiet bubble, with no line of its own above the composer |
-| `low` | `?money=member-low&recording=conversation&scene=1&at=0.48&draft=` | as `tool`, under "Balance under $1.00 See balance" |
+| `low` | `?money=member-low&recording=conversation&scene=1&at=0.48&draft=` | as `tool`, under "Balance under $3.00 See balance" |
 | `stopped` | `?recording=stops&scene=2&at=end` | none; the card stopped |
 | `scrolled` | `?recording=conversation&scene=1&at=0.48&do=up` | as `tool`, read from higher up |
 | `revealed` | `?recording=conversation&scene=1&at=0.48&do=up,line` | as `tool`; the card marked for 1.6 s, the focus on it |

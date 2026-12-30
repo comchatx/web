@@ -1,6 +1,7 @@
 import { AccountPages, inviting, type ReadyPort } from "./account-pages.js";
 import type { Appearance } from "./appearance.js";
 import { type Backend, type Features, type Me } from "./backend.js";
+import { owedAtEnd } from "./extra-usage.js";
 import { fill, h } from "./dom.js";
 import { CROSS, icon } from "./spend-chart.js";
 import { scrimCloses, tip } from "./forms.js";
@@ -9,7 +10,6 @@ import type { Language } from "./strings.js";
 import type { Say } from "./stream-view.js";
 import { BILLING_PAGES, BillingView, type BillingPage } from "./billing-page.js";
 import { Paying } from "./paying.js";
-import { ORGANIZATION_TOP_UP, TOP_UP } from "./box-words.js";
 import { UsagePage, type UsageRead } from "./usage-page.js";
 import { OrgPage } from "./org-page.js";
 import { MembersPage } from "./members-page.js";
@@ -33,10 +33,10 @@ export type Place = Section | "org" | "members" | "invite";
 const PREFIX: Readonly<Record<WindowKind, string>> = { person: "#/settings", organization: "#/organization" };
 /** The addresses of the sections a section took the place of: the old settings page's parts and the window's old sections keep reaching the window. */
 const SECTION_OF: Readonly<Record<string, Section>> = {
-  account: "account", general: "general", language: "general", appearance: "general", notifications: "general", billing: "billing", balance: "billing", usage: "usage", spending: "usage", computer: "computer",
+  account: "account", general: "general", language: "general", appearance: "general", notifications: "general", billing: "billing", balance: "usage", usage: "usage", spending: "usage", computer: "computer",
 };
 /** The old 条款's parts, at the page of 账单 whose rules each held; a part no page of 账单 linked to, and 条款 itself, reach 通用. */
-const TERMS_FROM: Readonly<Record<string, BillingPage | "billing">> = { lots: "top-up", plan: "subscribe", cancel: "billing" };
+const TERMS_FROM: Readonly<Record<string, BillingPage | "billing">> = { plan: "subscribe", cancel: "billing" };
 const SHEET = "#/invite";
 
 /**
@@ -68,7 +68,7 @@ export function sectionOf(hash: string, kind: WindowKind = "person"): Place | un
   if (got[1] === "terms") return got[2] !== undefined && Object.hasOwn(TERMS_FROM, got[2]) ? "billing" : "general";
   return got[1] === undefined ? SECTIONS[0] : SECTION_OF[got[1]] ?? SECTIONS[0];
 }
-/** The page inside 账单 an address names, 充值 or 订阅; none for the section itself. */
+/** The page inside 账单 an address names, 订阅; none for the section itself. */
 function pageOf(hash: string, kind: WindowKind = "person"): BillingPage | undefined {
   const got = ADDRESS[kind].exec(hash);
   if (got === null || sectionOf(hash, kind) !== "billing") return undefined;
@@ -136,6 +136,8 @@ export type WindowPorts = {
   readonly paying?: Paying;
   /** A payment the ledger has: the page behind the window reads the account again and draws what it holds. */
   readonly credited?: () => void;
+  /** Whether cx may go on changed here, its limit raised, say, or its card replaced: the page reads the account again. */
+  readonly settled?: () => void;
 };
 /** A card or Alipay payment lands within seconds of its answer: the window reads again at this pace until the ledger has it. */
 export const PAYING_READ_MS = 5_000;
@@ -170,7 +172,7 @@ function paneShape(section: Place, page: BillingPage | undefined, word: string):
       return skeleton(word, h("div", { class: "u-top" }, bar("word")), h("div", { class: "u-tools" }, bar("word")), h("div", { class: "u-tiles" }, tile(3), tile(4)),
         h("section", { class: "f-card u-card" }, h("div", { class: "pc-chart" }, h("span", { class: "pc-y" }), block(h("div", { class: "pc-plot" })))));
     }
-    case "billing": return page === "top-up" || page === "subscribe"
+    case "billing": return page === "subscribe"
       ? skeleton(word, h("div", { class: "sw-title-line" }, h("div", { class: "sw-title" }, bar("word", "title"))), groupShape([[4, 7], [4, 7], [4, 7]]))
       : skeleton(word, topShape(), groupShape([[4, 8], [3, undefined]]), groupShape([[4, 6], [5, undefined]]), listShape("payments"));
     case "org": return skeleton(word, groupShape([[4, undefined]]), groupShape([[3, 6]]), groupShape([[8, undefined]]));
@@ -198,7 +200,7 @@ const NEEDS: Readonly<Record<Place, readonly Read[]>> = {
   account: ["money", "subscription", "devices"],
   general: [],
   // 组织 draws the organization from the opening's own read of `/me`, names the balance its deletion takes, and a seat's price in its step.
-  org: ["me", "money", "terms"],
+  org: ["me", "money", "terms", "subscription"],
   // 成员 draws the provider's members and invitations; 添加成员's seats are priced with the period's last day and a seat's price.
   members: ["me", "money", "terms", "members"],
   usage: ["money", "me", "subscription", "record", "spending", "models", "terms", "kept", "settle", "invitations"],
@@ -267,7 +269,8 @@ export class SettingsWindow {
     this.#nav.setAttribute("aria-labelledby", this.#id("name"));
     this.paying = ports.paying ?? new Paying(globalThis.sessionStorage, ports.credited, () => ports.me()?.account);
     const redraw = (key?: string, reveal?: boolean): void => this.#redraw(key, reveal);
-    this.#usage = new UsagePage({ backend: ports.backend, say: this.#say, features: ports.features, plugin: ports.plugin, ...(ports.name === undefined ? {} : { name: ports.name }), paying: this.paying, redraw, topUp: this.#kind === "organization" ? ORGANIZATION_TOP_UP : TOP_UP, shown: () => this.element.open && this.#section === "usage",
+    this.#usage = new UsagePage({ backend: ports.backend, say: this.#say, features: ports.features, plugin: ports.plugin, ...(ports.name === undefined ? {} : { name: ports.name }), paying: this.paying, redraw, shown: () => this.element.open && this.#section === "usage",
+      home: () => this.element, base: this.#base, settled: () => ports.settled?.(), updateCard: (from, w) => this.#billing.updateCard(from, w, "extra"), confirm: (from) => { void this.#billing.confirm(from, "extra"); },
       // 组织设置 › 用量 names the members 成员 read.
       ...(this.#kind === "organization" ? { members: () => this.#members.list } : {}) });
     this.#computer = new ComputerSection({ backend: ports.backend, say: this.#say, me: () => this.#watched ?? ports.me(), account: ports.me, power: ports.power, restart: ports.restart,
@@ -276,10 +279,10 @@ export class SettingsWindow {
       ...(this.#kind === "organization" ? { organization: () => ({ seats: this.#usage.reads?.me?.organization?.seats, name: this.#usage.reads?.me?.organization?.name }),
         seats: { ask: (w, at) => this.#org.askSeats(w, at), lead: (w) => this.#org.paidLead(w) } } : ports.plans === undefined ? {} : { plans: ports.plans }),
       reread: async () => { if (await this.#reread()) this.#readWhilePaying(); },
-      go: (hash) => this.#go(hash, "pane") });
+      settled: () => ports.settled?.(), go: (hash) => this.#go(hash, "pane") });
     this.#account = new AccountPages({ backend: ports.backend, say: this.#say, language: ports.language, appearance: ports.appearance, ready: ports.ready, paying: this.paying, redraw,
       email: () => ports.me()?.email, organization: () => ports.me()?.organization !== undefined, reads: () => this.#usage.reads,
-      money: () => this.#need("money").then(() => this.#usage.reads?.money), signOutEverywhere: ports.signOutEverywhere, signOutHere: ports.signOutHere,
+      reread: async () => { await this.#reread(); }, money: () => this.#need("money").then(() => this.#usage.reads?.money), signOutEverywhere: ports.signOutEverywhere, signOutHere: ports.signOutHere,
       deleted: ports.deleted, home: () => this.element, history: () => this.#history,
       name: () => this.#named ?? ports.me()?.name,
       changed: (name) => { if (name !== undefined) this.#named = name; ports.changed(name); },
@@ -293,7 +296,8 @@ export class SettingsWindow {
       setAppearance: (appearance) => { ports.setAppearance(appearance); this.#redraw(`look:${appearance}`); } });
     this.#org = new OrgPage({ backend: ports.backend, say: this.#say, redraw, home: () => this.element, base: this.#base,
       organization: () => this.#usage.reads?.me?.organization, figure: () => this.#usage.reads?.money?.figure,
-      updateCard: (from) => this.#billing.updateCard(from), cardSaid: (at) => this.#billing.cardSaid(at),
+      owed: () => owedAtEnd(this.#usage.reads?.money), lead: (w) => this.paying.lead(w, this.#say),
+      updateCard: (from, w) => this.#billing.updateCard(from, w, "seats"), cardSaid: (at) => this.#billing.cardSaid(at),
       seatPrice: () => this.#usage.reads?.terms?.seat_price, lastDay: () => this.#usage.reads?.money?.member?.last_day,
       buy: (n, w, back, paid) => this.#billing.buySeats(n, w, { price: this.#usage.reads?.terms?.seat_price, back, paid }),
       reread: async () => { await this.#reread(); }, go: (hash) => this.#go(hash, "pane"), deleted: (name) => ports.organizationDeleted?.(name),
@@ -666,6 +670,13 @@ export class SettingsWindow {
     }[section]();
     fill(this.#pane, ...drawn);
     this.#side.classList.toggle("scrolled", this.#pane.scrollTop > 0);
+    // `#/settings/usage/limit`, the chat's line opened in another tab, opens 用量 with 额外用量's step over it. While a bill is open nothing
+    // opens by itself: the page names what was not paid, and its key settles it.
+    if (section === "usage" && location.hash === `${this.#base}/usage/limit`) {
+      this.#history.replaceState(this.#history.state, "", `${this.#base}/usage`);
+      const money = this.#usage.reads?.money;
+      if (!member && money?.unpaid === undefined) this.#usage.askExtra(w, money?.extra?.on === true ? "limit" : "on");
+    }
     // `#/organization/org/seats`, the chat's way to 购买席位, opens 组织 with the seats' step over it where the pane offers one.
     if (section === "org" && location.hash === `${this.#base}/org/seats`) {
       this.#history.replaceState(this.#history.state, "", `${this.#base}/org`);

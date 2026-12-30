@@ -1,6 +1,7 @@
 import type { Appearance } from "./appearance.js";
 import { firstLetter } from "./account-switch.js";
 import type { Backend, Coupon, Device, Invitations } from "./backend.js";
+import { deleteAt, owedAtEnd } from "./extra-usage.js";
 import { h, svg, type Child } from "./dom.js";
 import { choice, giveBack, menu, menuRow, switchButton, tip } from "./forms.js";
 import { localDay } from "./settings-words.js";
@@ -42,6 +43,8 @@ export type AccountPorts = {
   readonly organization?: () => boolean;
   readonly reads: () => UsageReads | undefined;
   /** The balance as this opening read it, read once whichever pane or question asks first. */
+  /** The window's reads taken anew: 账单 and 用量 hold the sum the question asks about. */
+  readonly reread: () => Promise<void>;
   readonly money: () => Promise<UsageReads["money"]>;
   readonly paying: Paying;
   readonly signOutEverywhere: () => Promise<unknown>;
@@ -401,27 +404,31 @@ export class AccountPages {
   readonly #waits = new Waits(() => this.ports.home());
   /**
    * The step before the account goes: it names the account by its email and the balance in figures where there is money to lose, whatever
-   * the account's state; where the balance is nothing, owed or unread, the word alone. It says nothing of a membership.
+   * the account's state; where the balance is nothing, owed or unread, the word alone. It says nothing of a membership. The sum the card
+   * is still charged is asked again where it is another by the press.
    */
-  async #askDelete(w: Writer): Promise<void> {
+  async #askDelete(w: Writer, changed?: number): Promise<void> {
     const { say, backend } = this.ports;
     this.#deleteFailed = false;
     // The balance the step names is the opening's, read when the step is asked for where no pane has read it yet: 通用 draws nothing else of it.
-    let figure: number | undefined;
-    await this.#waits.run("delete", async () => { figure = (await this.ports.money())?.figure; },
+    let money: Awaited<ReturnType<AccountPorts["money"]>>;
+    await this.#waits.run("delete", async () => { money = await this.ports.money(); },
       this.ports.home().querySelector<HTMLElement>("[data-key='delete']") ?? undefined, "money");
     // A question whose window closed while it read opens nothing: the step would stand over the page, or within a window no one sees.
     const home = this.ports.home();
     if (!home.isConnected || (home instanceof HTMLDialogElement && !home.open)) return;
-    const email = this.ports.email() ?? "";
+    const email = this.ports.email() ?? "", figure = money?.figure ?? 0, sum = changed ?? owedAtEnd(money);
+    const owed = sum === 0 ? [] : [h("br"), say(changed === undefined ? "sw.deleteOwed" : "sw.deleteOwedNow", { amount: w.money(sum) })];
     confirmStep(this.ports.home(), say, {
       ask: say("sw.deleteAsk"),
-      what: figure !== undefined && figure > 0 ? around(say, "sw.deleteWhat", "amount", amount(figure, w), { email }) : [say("sw.deleteWhatPlain", { email })],
+      what: [...(figure > 0 ? around(say, "sw.deleteWhat", "amount", amount(figure, w), { email }) : [say("sw.deleteWhatPlain", { email })]), ...owed],
       yes: say("sw.deleteAccount"), back: () => this.ports.redraw("delete"), history: this.ports.history(),
       // The step closes on the press, and 删除账号 turns until the platform answers.
       then: () => {
-        void this.#waits.run("delete", () => backend.deleteAccount().then(() => this.ports.deleted(), () => { this.#deleteFailed = true; this.ports.redraw("delete"); }),
-          this.ports.home().querySelector<HTMLElement>("[data-key='delete']") ?? undefined);
+        let again: number | undefined;
+        void this.#waits.run("delete", () => deleteAt(backend, sum).then((other) => { if (other === undefined) this.ports.deleted(); else { again = other; return this.ports.reread(); } }, () => { this.#deleteFailed = true; this.ports.redraw("delete"); }),
+          this.ports.home().querySelector<HTMLElement>("[data-key='delete']") ?? undefined)
+          .then(() => { if (again !== undefined) void this.#askDelete(w, again); });
       },
     });
   }

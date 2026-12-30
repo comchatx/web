@@ -49,6 +49,10 @@ export class Paying {
   #unread = false;
   /** The payment's answers in the order they set out: one that set out before the answer standing is dropped as it lands. */
   readonly #answers = new Latest<"answer">();
+  /** The bank's own step, open over the page or left unpaid: one word for the chat, 用量 and 账单, until the next press or the charge is paid. */
+  #bank: "open" | "left" | undefined;
+  /** What a new card or the bank's step has just paid of what was open, and whether cx, stopped until then, may go on. */
+  #cleared: { readonly units: number; readonly goesOn: boolean } | undefined;
   /** What the browser kept is read once the signed-in account is known, at the first opening. */
   #restored = false;
   /** The session the provider sent the seller back from, still to be weighed against what the browser kept. */
@@ -138,9 +142,21 @@ export class Paying {
     return undefined;
   }
 
+  get bank(): "open" | "left" | undefined { return this.#bank; }
+  /** The bank's own step for the charge it wants confirmed: the sum paid, as the platform names it. One that could not be asked says nothing of the payment. */
+  async confirm(backend: Pick<Backend, "confirmCharge">): Promise<number | false> {
+    this.#bank = "open";
+    this.#cleared = undefined;
+    let paid: number | false | undefined;
+    try { paid = await backend.confirmCharge(); return paid; } finally { this.#bank = paid === false ? "left" : undefined; }
+  }
+  /** What was open is paid: said at the head of the page it was paid from, until the next move. */
+  cleared(units: number, goesOn: boolean): void { this.#bank = undefined; this.#cleared = { units, goesOn }; }
+
   /** A window opens: a payment credited at an earlier opening is no longer said. */
   opened(): void {
     this.#restore();
+    this.#cleared = undefined;
     if (this.#held?.how === "credited" && this.#held.amount !== undefined) this.#keep(undefined);
   }
 
@@ -159,11 +175,12 @@ export class Paying {
   /** The seller picked again: the word on the last payment goes. */
   clearUnpaid(): void { this.#unpaid = undefined; this.#unpaidDrawn = false; }
   /** A move inside the window, or an opening: an unpaid word already drawn goes, and one still to be drawn on the page it is going to stays. */
-  moved(): void { if (this.#unpaidDrawn) this.clearUnpaid(); }
+  moved(): void { this.#cleared = undefined; if (this.#unpaidDrawn) this.clearUnpaid(); }
 
   /** The answer that leads the pane, in the record's words where the payment paid off what was owed. */
   lead(w: Writer, say: Say): readonly HTMLElement[] {
-    const held = this.#held;
+    const held = this.#held, cleared = this.#cleared;
+    if (cleared !== undefined) return [h("p", { class: "sw-lead answer", role: "status" }, ...around(say, cleared.goesOn ? "xu.paid" : "xu.paidOnly", "amount", amount(cleared.units, w)))];
     // An answer that could not be read is a wait as any other: the page asks for no more money, and says why.
     if (held !== undefined && this.#unread) return [h("p", { class: "sw-lead answer", role: "status" }, say("road.payUnread")), h("p", { class: "quiet" }, say("road.payOnce"))];
     if (held === undefined && this.#unpaid === "billing") { this.#unpaidDrawn = true; return [h("p", { class: "sw-lead answer", role: "status" }, say("sw.backUnpaid"))]; }

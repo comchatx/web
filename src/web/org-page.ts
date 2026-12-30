@@ -1,3 +1,4 @@
+import { deleteAt } from "./extra-usage.js";
 import type { Backend, Day, Organization, Seats } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { dialog } from "./forms.js";
@@ -12,12 +13,16 @@ export type OrgPorts = {
   readonly backend: OrgBackend; readonly say: Say;
   /** The organization as this opening's read of `/me` holds it, and the balance its 账单 reads. */
   readonly organization: () => Organization | undefined; readonly figure: () => number | undefined;
+  /** Extra usage the card is charged once more for as the organization is deleted, nothing where there is none. */
+  readonly owed: () => number;
+  /** What a payment made in the window has answered, at the head of the page it was made from. */
+  readonly lead: (w: Writer) => readonly HTMLElement[];
   /** Draws the pane again, the keyboard back on the control `key` names. */
   readonly redraw: (key?: string) => void;
   /** Where the window's addresses start: 账单 is linked from the line that holds 删除组织. */
   readonly base: string;
   /** 更新银行卡, while a failed charge is tried again: 账单's card form. */
-  readonly updateCard: (from: string) => void;
+  readonly updateCard: (from: string, w: Writer) => void;
   /** 账单's 已更新 for a card replaced from the control `at` names. */
   readonly cardSaid: (at: string) => HTMLElement | undefined;
   /** The organization was deleted. */
@@ -114,8 +119,9 @@ export class OrgPage {
     const say = this.ports.say;
     const seats = this.ports.organization()?.seats;
     const held = seats?.state !== undefined && seats.state !== "none" ? this.#answered ?? seats.thisPeriod : undefined;
+    const lead = this.ports.lead(w);
     return [
-      ...this.paidLead(w),
+      ...this.paidLead(w), lead.length > 0 && h("div", { class: "sw-leads" }, ...lead),
       this.#group("name", say("orgs.nameLabel"), [this.#nameRow()]),
       this.#group("seats", held === undefined ? say("seats.g") : `${say("seats.g")} ${say("seats.held", { n: String(held) })}`, [this.#seatsRow(seats, w)]),
       // 删除组织 is the owner's alone; an admin who is not the owner has no such group, as Claude shows none.
@@ -182,7 +188,7 @@ export class OrgPage {
       case "cut_pending": return this.#row(used, seats.nextPeriod === undefined ? [] : [say("seats.pending", { day: day(seats.nextPeriod.from) })], manage());
       case "cancelling": return this.#row(used, seats.on === undefined ? [] : [say("sw.plan.cancelled", { day: day(seats.on) })], [], { under: true });
       case "retrying": return this.#row(used, seats.on === undefined ? [] : [say("sw.retryLine", { day: day(seats.on) })],
-        [this.ports.cardSaid("card"), h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "card", onclick: () => this.ports.updateCard("card") }, say("sw.updateCard"))], { under: true });
+        [this.ports.cardSaid("card"), h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "card", onclick: () => this.ports.updateCard("card", w) }, say("sw.updateCard"))], { under: true });
       case "seats": return this.#row(used, [], manage());
       default: return this.#row(used, [], []);
     }
@@ -208,8 +214,8 @@ export class OrgPage {
       this.#waits.ring("delete", h("button", { type: "button", class: "f-btn sw-btn", "data-key": "org-delete", onclick: () => this.#askDelete(seats, w) }, say("orgs.delete")))], { roomy: true });
   }
 
-  /** The question that deletes: what goes and for whom, the time left on seats still paid for, and the name typed before 删除组织 can be pressed. */
-  #askDelete(seats: Seats | undefined, w: Writer): void {
+  /** The question that deletes: what goes and for whom, the time left on seats still paid for, what the card is still charged, and the name typed before 删除组织 can be pressed. */
+  #askDelete(seats: Seats | undefined, w: Writer, changed?: number): void {
     const say = this.ports.say;
     const name = this.#name;
     if (name === undefined || this.#waits.has("delete")) return;
@@ -218,10 +224,12 @@ export class OrgPage {
     // A balance not read is not written as nothing: the loss is said without a sum, as it is where there is none to lose.
     const lines: string[] = [figure !== undefined && figure > 0 ? say("orgs.deleteWhat", { name, amount: w.money(figure) }) : say("orgs.deleteWhatPlain", { name })];
     if (seats?.state === "cancelling" && seats.thisPeriod !== undefined && seats.on !== undefined) lines.push(say("orgs.deleteLose", { n: String(seats.thisPeriod), day: w.dayName(seats.on) }));
-    const field = h("input", { type: "text", class: "sw-name-field", "data-key": "delete-name", "aria-labelledby": "sw-delete-type", autocomplete: "off" });
+    const owed = changed ?? this.ports.owed();
+    if (owed > 0) lines.push(say(changed === undefined ? "orgs.deleteOwed" : "orgs.deleteOwedNow", { amount: w.money(owed) }));
+    const field = h("input", { type: "text", class: "sw-name-field", "data-key": "delete-name", "aria-labelledby": "sw-delete-type", autocomplete: "off", value: changed === undefined ? "" : name });
     const no = h("button", { type: "button", class: "f-btn", "data-key": "step-no", onclick: () => box.close() }, say("sw.notNow"));
-    const yes = h("button", { type: "button", class: "f-btn", "data-key": "step-yes", "aria-disabled": "true",
-      onclick: () => { if (yes.getAttribute("aria-disabled") === "true") return; box.close(); void this.#delete(name); } }, say("orgs.delete"));
+    const yes = h("button", { type: "button", class: "f-btn", "data-key": "step-yes", "aria-disabled": String(changed === undefined),
+      onclick: () => { if (yes.getAttribute("aria-disabled") === "true") return; box.close(); void this.#delete(name, owed, (other) => this.#askDelete(seats, w, other)); } }, say("orgs.delete"));
     field.addEventListener("input", () => { yes.setAttribute("aria-disabled", String(field.value.trim() !== name)); });
     const box = h("dialog", { class: "f-dialog", "aria-labelledby": "sw-step-ask", "aria-describedby": "sw-step-what" },
       h("h2", { id: "sw-step-ask" }, say("orgs.deleteAsk", { name })),
@@ -233,10 +241,12 @@ export class OrgPage {
     const opener = this.ports.home().querySelector<HTMLElement>("[data-key='org-delete']");
     dialog(box, field)(opener ?? no);
   }
-  async #delete(name: string): Promise<void> {
-    await this.#waits.run("delete", () => this.ports.backend.deleteAccount().then(() => this.ports.deleted(name), () => {
+  async #delete(name: string, owed: number, ask: (owed: number) => void): Promise<void> {
+    let again: number | undefined;
+    await this.#waits.run("delete", () => deleteAt(this.ports.backend, owed).then((other) => { if (other === undefined) this.ports.deleted(name); else { again = other; return this.ports.reread(); } }, () => {
       this.#said = { what: "failed", at: "org-delete" };
       this.ports.redraw("org-delete");
     }), this.ports.home().querySelector<HTMLElement>("[data-key='org-delete']") ?? undefined);
+    if (again !== undefined) ask(again);
   }
 }

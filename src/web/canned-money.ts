@@ -1,12 +1,13 @@
-import type { AccountMoney, ByKind, Coupon, Day, Invitations, LotKind, MoneyLot, Payment, PayWay, RecordEntry, SavedCard, People, SpanAsk, SpanSpending, SpendBy, SpendKind, Step, Subscription, Terms } from "./backend.js";
+import type { AccountMoney, ByKind, Coupon, Day, ExtraStop, ExtraUsage, Invitations, LotKind, MoneyLot, Payment, PayWay, RecordEntry, SavedCard, People, SpanAsk, SpanSpending, SpendBy, SpendKind, Step, Subscription, Terms } from "./backend.js";
 import { addDays, daysFrom, localDay } from "./settings-words.js";
 
 /**
  * The preview's accounts for the settings window: the prototype's example states, each answered as the platform's reads would answer it
  * (the money's warning by the platform's own rule, which a test holds against it), dated from the canned clock. Example values live here and in no product code.
  */
-export const MONEY_WORLDS = ["member-topup", "member", "member-once", "member-short", "member-cancelled", "member-lots", "member-low", "member-floor", "member-debt", "trial", "trial-new", "trial-low", "free",
-  "free-lapsed", "free-failed", "balance-unread", "spending-unread", "worst-many"] as const;
+export const MONEY_WORLDS = ["member-topup", "member", "member-once", "member-short", "member-cancelled", "member-lots", "member-low", "member-floor", "member-debt", "trial", "trial-new", "trial-low", "free", "free-over",
+  "free-lapsed", "free-failed", "balance-unread", "spending-unread", "worst-many",
+  "fee", "fee-credit", "fee-low", "fee-low-on", "fee-began", "fee-near", "fee-limit", "fee-raised", "fee-off", "fee-out", "fee-failed", "fee-confirm", "fee-cancelled", "fee-topup", "fee-small", "fee-behind", "fee-behind-confirm", "fee-out-behind", "fee-renewal-failed", "fee-renewal-confirm", "fee-owed", "fee-back", "fee-back-half", "fee-org", "fee-org-off", "fee-org-out", "fee-org-limit", "fee-org-confirm", "fee-org-renewal-failed", "fee-org-owed"] as const;
 export type MoneyWorld = (typeof MONEY_WORLDS)[number];
 
 const DOLLAR = 1_000_000;
@@ -24,19 +25,88 @@ export const monthsOn = (day: Day, n: number): Day => {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 };
 
+/**
+ * A month of a seller on the fee with extra usage, as one of the `fee` worlds has it today: the dollars spent in this period and in the
+ * one before it, the limit, the charges the card has paid this period, by the days since, and the one it has not. What the credit does
+ * not hold is extra usage, so every figure the pages draw follows from these.
+ */
+type Fee = {
+  readonly spent: number; readonly past: number; readonly on: boolean;
+  /** The person's own number, none until they first turn it on. */
+  readonly limit?: number;
+  readonly charged?: readonly (readonly [ago: number, dollars: number])[];
+  /** The bill the card has not paid: its dollars, why, and whether it is the period before's. */
+  readonly unpaid?: readonly [dollars: number, why: Exclude<ExtraStop, "limit">, before?: true];
+  readonly began?: true; readonly cancelling?: true;
+  /** The period is over and its renewal is not paid: the card did not, two days ago, or the bank wants it confirmed today; or the seller has since cancelled. */
+  readonly renewal?: "failed" | "confirm" | "given-up";
+  /** What each period's fee brings: a person's ten dollars, an organization's twenty a seat. */
+  readonly fee?: number; readonly more?: readonly ("top_up" | "reward")[];
+};
+type FeeWorld = Extract<MoneyWorld, "fee" | `fee-${string}`>;
+const FEES: Readonly<Record<FeeWorld, Fee>> = {
+  fee: { spent: 23.4, past: 17.85, on: true, limit: 20 },
+  "fee-credit": { spent: 6.72, past: 17.85, on: true, limit: 20 },
+  "fee-low": { spent: 9.36, past: 8.14, on: false },
+  "fee-low-on": { spent: 9.36, past: 17.85, on: true, limit: 20 },
+  "fee-began": { spent: 10.36, past: 17.85, on: true, limit: 20, began: true },
+  "fee-near": { spent: 25.2, past: 17.85, on: true, limit: 20 },
+  "fee-limit": { spent: 30.36, past: 17.85, on: true, limit: 20, charged: [[0, 20]] },
+  "fee-raised": { spent: 43.4, past: 17.85, on: true, limit: 60, charged: [[3, 20]] },
+  "fee-off": { spent: 6.72, past: 8.14, on: false },
+  // The turn that used the credit up went a little past it.
+  "fee-out": { spent: 10.36, past: 8.14, on: false },
+  "fee-failed": { spent: 30.37, past: 17.85, on: true, limit: 60, unpaid: [20.37, "failed"] },
+  "fee-confirm": { spent: 30.37, past: 17.85, on: true, limit: 60, unpaid: [20.37, "confirm"] },
+  // The same two a period on, the bill still open: Pro renewed, and cx works on the new credit.
+  "fee-behind": { spent: 3.28, past: 30.37, on: true, limit: 60, unpaid: [20.37, "failed", true] },
+  "fee-behind-confirm": { spent: 3.28, past: 30.37, on: true, limit: 60, unpaid: [20.37, "confirm", true] },
+  // The same, extra usage since turned off, and the new credit used up too.
+  "fee-out-behind": { spent: 10.36, past: 23.4, on: false, unpaid: [13.4, "failed", true] },
+  // The period before went past its credit by too little to charge.
+  "fee-small": { spent: 3.28, past: 11.3, on: true, limit: 20 },
+  "fee-cancelled": { spent: 23.4, past: 17.85, on: true, limit: 20, cancelling: true },
+  "fee-topup": { spent: 4.29, past: 8.14, on: false, more: ["top_up"] },
+  "fee-org": { spent: 52.8, past: 46.35, on: true, limit: 40, fee: 40 },
+  "fee-org-limit": { spent: 80.41, past: 46.35, on: true, limit: 40, fee: 40, charged: [[4, 20.28]] },
+  "fee-org-confirm": { spent: 60.28, past: 46.35, on: true, limit: 60, fee: 40, unpaid: [20.28, "confirm"] },
+  "fee-org-off": { spent: 31.6, past: 36.2, on: false, fee: 40 },
+  "fee-org-out": { spent: 40.36, past: 36.2, on: false, fee: 40 },
+  // The card paid neither the last period's extra usage nor the fee; and one that paid the first, whose bank wants the second confirmed.
+  "fee-renewal-failed": { spent: 23.4, past: 17.85, on: true, limit: 20, renewal: "failed", unpaid: [13.4, "failed"] },
+  "fee-renewal-confirm": { spent: 23.4, past: 17.85, on: true, limit: 20, renewal: "confirm" },
+  "fee-owed": { spent: 23.4, past: 17.85, on: true, limit: 20, renewal: "given-up", unpaid: [13.4, "failed"] },
+  // The same person come back today with one press: the month and the bill both paid; and the month alone, the bill refused.
+  "fee-back": { spent: 23.4, past: 17.85, on: true, limit: 20, renewal: "given-up", unpaid: [13.4, "failed"] },
+  "fee-back-half": { spent: 23.4, past: 17.85, on: true, limit: 20, renewal: "given-up", unpaid: [13.4, "failed"] },
+  "fee-org-renewal-failed": { spent: 52.8, past: 46.35, on: true, limit: 40, fee: 40, renewal: "failed", unpaid: [12.8, "failed"] },
+  "fee-org-owed": { spent: 52.8, past: 46.35, on: true, limit: 40, fee: 40, renewal: "given-up", unpaid: [12.8, "failed"] },
+};
+export const isFee = (world: MoneyWorld): world is FeeWorld => Object.hasOwn(FEES, world);
+/** What a period's dollars went over its fee's credit, to the cent. */
+const overOf = (fee: Fee, spent: number): number => Math.max(0, Math.round((spent - (fee.fee ?? 10)) * 100) / 100);
+/** The card is charged each time this much extra usage has gathered; on the day a period begins, for the rest of the one before, down to the least. */
+const EXTRA_STEP = cents(20), EXTRA_LEAST = 2;
+/** A charge for extra usage the card paid, an invoice of its own. */
+const extraPaid = (on: Day, dollars: number): Payment => ({ on, kind: "extra", amount: cents(dollars), debt_repaid: 0, way: "card", pdf: `https://pay.example/invoice/extra-${on}.pdf` });
+/** Extra usage as any other member with a saved card has it, never turned on. */
+const NEVER: Fee = { spent: 0, past: 0, on: false };
+
 /** A credit as a world's ledger holds it: its kind, the day it landed and its dollars; a period its fee the balance paid; a lot's own last day where it is not its kind's. */
-type Credit = { readonly kind: LotKind; readonly landed: Day; readonly dollars: number; readonly fromBalance?: true; readonly ends?: Day };
+type Credit = { readonly kind: LotKind; readonly landed: Day; readonly dollars: number; readonly fromBalance?: true; readonly ends?: Day;
+  /** The rest of the period before, too small for the card: this one's credit pays it as it lands. */
+  readonly owed?: number };
 /** A charge: the day it was spent and its dollars, taken as the gate takes it. */
 type Charge = { readonly day: Day; readonly dollars: number };
 type Shape = {
   readonly state: AccountMoney["state"]; readonly credits: readonly Credit[]; readonly charges: readonly Charge[];
   readonly why?: "trial_ended" | "membership_ended";
   readonly subscription?: Subscription["status"]; readonly cards?: readonly SavedCard[]; readonly payments?: readonly Payment[]; readonly spends?: number;
-  readonly unread?: "balance" | "spending"; readonly many?: true;
+  readonly unread?: "balance" | "spending"; readonly many?: true; readonly fee?: Fee;
 };
 /** A lot as the ledger leaves it: what it holds, the last day it pays, and, once it is gone, how and on which day. */
 export type Held = {
-  readonly kind: LotKind; readonly landed: Day; readonly units: number; remainder: number; readonly ends: Day; readonly fromBalance: boolean;
+  readonly kind: LotKind; readonly landed: Day; readonly units: number; readonly owed: number; remainder: number; readonly ends: Day; readonly fromBalance: boolean;
   done?: { readonly how: "used_up" | "ended"; readonly on: Day; readonly left: number };
 };
 
@@ -63,6 +133,15 @@ function before(first: Day): { readonly credits: readonly Credit[]; readonly cha
   };
 }
 
+/** A period's dollars spread over its days, more on a working day, little on a Sunday, to the cent. */
+function daily(from: Day, days: number, dollars: number): readonly Charge[] {
+  const all = Array.from({ length: days }, (_, n) => addDays(from, n));
+  const weights = all.map((day) => { const weekday = new Date(`${day}T00:00Z`).getUTCDay(); return (weekday === 0 ? 0.25 : weekday === 6 ? 0.6 : 1) * (0.6 + 0.8 * seeded(`${day} fee`)); });
+  const whole = weights.reduce((a, b) => a + b, 0), total = Math.round(dollars * 100);
+  let before = 0, sum = 0;
+  return all.map((day, n) => { sum += weights[n]!; const upTo = Math.round((total * sum) / whole), part = upTo - before; before = upTo; return { day, dollars: part / 100 }; });
+}
+
 const VISA: SavedCard = { id: "card-1", brand: "visa", last4: "4242", exp_month: 8, exp_year: 2028, default: true };
 /** A card of each network 付款方式 draws a mark for, and one of a network it has none for (`eftpos_au`, a brand the provider names). */
 const EVERY_CARD: readonly SavedCard[] = [VISA, ...([["mastercard", "4444"], ["amex", "8431"], ["discover", "9424"], ["jcb", "0505"], ["unionpay", "0005"], ["diners", "5904"], ["eftpos_au", "1001"]] as const)
@@ -71,7 +150,8 @@ const EVERY_CARD: readonly SavedCard[] = [VISA, ...([["mastercard", "4444"], ["a
 /** Each world's ledger: the credits as they landed and the charges as they were spent, the way the prototype's states read today. */
 function shapeOf(world: MoneyWorld, today: Day): Shape {
   // A member's period landed thirteen days ago; a lapsed or failed membership's ended on the day its free reason names.
-  const now = addDays(today, -13);
+  const late = isFee(world) ? FEES[world].renewal : undefined;
+  const now = late === undefined ? addDays(today, -13) : monthsOn(addDays(today, late === "confirm" ? 0 : -2), -1);
   const period = (landed: Day, ...more: readonly Credit[]): readonly Credit[] => [{ kind: "included", landed, dollars: 10 }, ...more];
   // A period a card paid is a subscription's invoice, which carries its PDF; a payment made once is a checkout's, with a receipt alone.
   const paid = (kind: Payment["kind"], on: Day, dollars: number, way: string): Payment => ({ on, kind, amount: cents(dollars), debt_repaid: 0, way, receipt: `https://pay.example/receipt/${kind}-${on}`,
@@ -87,6 +167,21 @@ function shapeOf(world: MoneyWorld, today: Day): Shape {
   const topUp: Credit = { kind: "top_up", landed: addDays(today, -4), dollars: 30 };
   const thisPeriod = spend(addDays(today, -3), 4.29);
   const signUp = (ago: number, ...charges: readonly Charge[]): { credits: readonly Credit[]; charges: readonly Charge[] } => ({ credits: [{ kind: "sign_up", landed: addDays(today, -ago), dollars: 1 }], charges });
+  if (isFee(world)) {
+    const fee = FEES[world];
+    const [p1, p2, p3] = [1, 2, 3].map((n) => periodOf(now, n)) as [Day, Day, Day], each = fee.fee ?? 10;
+    const more = (fee.more ?? []).map((kind) => (kind === "top_up" ? topUp : reward));
+    // The day a period begins the card pays the fee, and by itself what the period before went over and had not been charged for.
+    const past = fee.unpaid?.[2] === true ? 0 : overOf(fee, fee.past), small = past < EXTRA_LEAST ? past : 0;
+    return {
+      ...(late === undefined ? { state: "member" as const } : { state: "free" as const, why: "membership_ended" as const }), subscription: late === "given-up" ? "none" : late !== undefined ? "retrying" : fee.cancelling === true ? "cancelling" : "active", cards: card, fee,
+      credits: [...[p3, p2, p1].map((landed): Credit => ({ kind: "included", landed, dollars: each })), { kind: "included", landed: now, dollars: each, ...(small > 0 ? { owed: small } : {}) }, ...more],
+      charges: [...daily(p3, daysFrom(p3, p2), each * 0.848), ...daily(p2, daysFrom(p2, p1), each * 0.912), ...daily(p1, daysFrom(p1, now), fee.past), ...daily(now, late === undefined ? daysFrom(now, today) + 1 : daysFrom(now, monthsOn(now, 1)), fee.spent)],
+      payments: [...(late === "confirm" ? [extraPaid(today, overOf(fee, fee.spent))] : []), ...(fee.charged ?? []).map(([ago, dollars]) => extraPaid(addDays(today, -ago), dollars)),
+        ...more.filter((one) => one.kind === "top_up").map((one) => paid("top_up", one.landed, one.dollars, "alipay")), ...(past > small ? [extraPaid(now, past)] : []), { ...paid("membership", now, each, "card"), debt_repaid: cents(small) },
+        ...[p1, p2, p3].map((on) => paid("membership", on, each, "card"))],
+    };
+  }
   switch (world) {
     case "member-topup": return member([reward, topUp], thisPeriod, { subscription: "active", cards: card, payments: [paid("top_up", topUp.landed, 30, "alipay"), ...memberPaid] });
     case "member-once": return member([topUp], thisPeriod, { payments: [paid("top_up", topUp.landed, 30, "alipay"), paid("membership", now, 10, "alipay")] });
@@ -116,6 +211,8 @@ function shapeOf(world: MoneyWorld, today: Day): Shape {
     case "trial-new": return { state: "trial", spends: 0, ...signUp(0) };
     case "trial-low": return { state: "trial", ...signUp(3, ...spend(addDays(today, -2), 0.5), ...spend(addDays(today, -1), 0.38)) };
     case "free": return { state: "free", why: "trial_ended", ...signUp(10, ...spend(addDays(today, -8), 0.6), ...spend(addDays(today, -5), 0.4)) };
+    // The trial's last turn went a little past what it was given.
+    case "free-over": return { state: "free", why: "trial_ended", ...signUp(5, ...spend(addDays(today, -3), 0.6), ...spend(addDays(today, -1), 0.58)) };
     case "free-lapsed": {
       // The last period ended eight days ago, its credit used up; a top-up bought in the period before, part spent after it.
       const last = monthsOn(addDays(today, -7), -1), past = before(last), bought: Credit = { kind: "top_up", landed: addDays(today, -43), dollars: 50 };
@@ -183,26 +280,60 @@ export function invitationsOf(world: MoneyWorld, now: number, moved: Moved = {})
 /** What the preview's account was moved to in the window: its renewal and its cards. */
 export type Moved = {
   readonly status?: Subscription["status"]; readonly cards?: readonly SavedCard[];
-  /** Payments the provider took in the preview, newest first, each in the ledger as soon as it is paid. */
-  readonly landed?: readonly { readonly kind: Payment["kind"]; readonly dollars: number; readonly way: PayWay }[];
+  /** Payments the provider took in the preview, newest first, each in the ledger as soon as it is paid; `half` where the card paid the fee and not the bill beside it. */
+  readonly landed?: readonly { readonly kind: Payment["kind"]; readonly dollars: number; readonly way: PayWay; readonly half?: true }[];
+  /** Extra usage as the person last set it; what had failed or waited on the bank, since paid; the period's first use said. */
+  readonly extra?: { readonly on: boolean; readonly limit?: number }; readonly settled?: true; readonly said?: true;
 };
+
+/**
+ * What waited on the card, once it is paid, each a payment of its own today: a renewal, which makes its person a member again from the
+ * day it was due, and then the bill for extra usage, which is all there is to pay once the renewal is given up.
+ */
+function paidUp(shape: Shape, today: Day, moved: Moved): Shape {
+  const late = shape.subscription === "retrying";
+  if (moved.settled !== true || (shape.fee === undefined && !late)) return shape;
+  const { unpaid, renewal = late ? "failed" : undefined, ...kept } = shape.fee ?? NEVER;
+  const bill = unpaid === undefined ? [] : [extraPaid(today, unpaid[0])];
+  if (renewal === undefined) {
+    // One of the period in hand counts in what the card has paid for it.
+    const charged = unpaid === undefined || unpaid[2] === true ? kept.charged ?? [] : [...(kept.charged ?? []), [0, unpaid[0]] as const];
+    return { ...shape, fee: { ...kept, charged }, payments: [...bill, ...(shape.payments ?? [])] };
+  }
+  if (renewal === "given-up" || moved.status === "none") return { ...shape, fee: { ...kept, renewal }, payments: [...bill, ...(shape.payments ?? [])] };
+  const { why: _why, ...rest } = shape;
+  const each = kept.fee ?? 10, last = shape.credits.filter((one) => one.kind === "included").at(-1)!.landed;
+  return { ...rest, state: "member", subscription: "active", fee: kept, credits: [...shape.credits, { kind: "included", landed: monthsOn(last, 1), dollars: each }],
+    payments: [...bill, { on: today, kind: "membership", amount: cents(each), debt_repaid: 0, way: "card", pdf: "https://pay.example/invoice/renewal.pdf" }, ...(shape.payments ?? [])] };
+}
 
 /**
  * The world as the window moved it, today: each payment landed, the oldest first. A membership
  * makes the account a member on a period of its own; a top-up pays what is owed as it lands.
  */
 function movedShape(world: MoneyWorld, today: Day, moved: Moved): Shape {
-  let shape = shapeOf(world, today);
+  if (world === "fee-back" || world === "fee-back-half") {
+    // Come back this morning; what was paid since is paid after it.
+    const { settled: _settled, ...earlier } = moved;
+    const back = { kind: "membership", dollars: 10, way: "card", ...(world === "fee-back" ? {} : { half: true as const }) } as const;
+    return paidUp(movedShape("fee-owed", today, { ...earlier, landed: [...(moved.landed ?? []), back] }), today, moved);
+  }
+  let shape = paidUp(shapeOf(world, today), today, moved);
   // An organisation's seats land as its included credit, the sum paid for them.
-  const member = (dollars: number): Shape => {
-    const { why: _why, ...rest } = shape;
-    return { ...rest, state: "member", credits: [...shape.credits, { kind: "included", landed: today, dollars }] };
+  // It begins with extra usage off, whatever the last one had; a bill the card did not pay beside it stands.
+  const member = (dollars: number, half: boolean): Shape => {
+    const { why: _why, fee, ...rest } = shape;
+    const bill = half ? fee?.unpaid : undefined;
+    return { ...rest, state: "member", fee: { spent: 0, past: 0, on: false, ...(fee?.limit === undefined ? {} : { limit: fee.limit }), fee: dollars, ...(bill === undefined ? {} : { unpaid: [bill[0], bill[1], true] }) },
+      credits: [...shape.credits, { kind: "included", landed: today, dollars }] };
   };
   for (const one of [...(moved.landed ?? [])].reverse()) {
     const owed = replay(shape, today).debt;
-    const repaid = one.kind === "top_up" ? Math.min(cents(one.dollars), owed) : 0;
-    shape = one.kind === "top_up" ? { ...shape, credits: [...shape.credits, { kind: "top_up", landed: today, dollars: one.dollars }] } : member(one.kind === "seats" ? one.dollars : 10);
-    shape = { ...shape, payments: [{ on: today, kind: one.kind, amount: cents(one.dollars), debt_repaid: repaid, way: one.way, receipt: "https://pay.example/receipt" }, ...(shape.payments ?? [])] };
+    const repaid = Math.min(cents(one.dollars), owed);
+    // One who comes back pays the bill they left with the same card, a charge of its own after the fee's.
+    const bill = one.kind === "top_up" || one.half === true || shape.state === "member" ? undefined : shape.fee?.unpaid?.[0];
+    shape = one.kind === "top_up" ? { ...shape, credits: [...shape.credits, { kind: "top_up", landed: today, dollars: one.dollars }] } : member(one.kind === "seats" ? one.dollars : 10, one.half === true);
+    shape = { ...shape, payments: [...(bill === undefined ? [] : [extraPaid(today, bill)]), { on: today, kind: one.kind, amount: cents(one.dollars), debt_repaid: repaid, way: one.way, receipt: "https://pay.example/receipt", ...(one.kind !== "top_up" && one.way === "card" ? { pdf: "https://pay.example/invoice/first.pdf" } : {}) }, ...(shape.payments ?? [])] };
   }
   return shape;
 }
@@ -212,10 +343,11 @@ function movedShape(world: MoneyWorld, today: Day, moved: Moved): Shape {
  * as it lands; a period whose fee the balance paid takes the price from the top-ups and rewards that end first as it lands; a charge
  * takes the lot that ends first, then the next, and what none holds is owed. A lot emptied is used up on that day.
  */
-function replay(shape: Shape, today: Day): { readonly lots: readonly Held[]; readonly debt: number } {
+function replay(shape: Shape, today: Day): { readonly lots: readonly Held[]; readonly debt: number; readonly over: readonly { readonly on: Day; readonly units: number }[] } {
   const credits = [...shape.credits].sort((a, b) => a.landed.localeCompare(b.landed));
   const lots: Held[] = [];
   let debt = 0;
+  const over: { on: Day; units: number }[] = [];
   const draw = (day: Day, units: number, pays: (lot: Held) => boolean): number => {
     let left = units;
     for (const lot of lots.filter((one) => one.done === undefined && one.remainder > 0 && pays(one)).sort((a, b) => a.ends.localeCompare(b.ends) || a.landed.localeCompare(b.landed))) {
@@ -228,17 +360,25 @@ function replay(shape: Shape, today: Day): { readonly lots: readonly Held[]; rea
     return left;
   };
   const first = credits[0]?.landed ?? today;
+  // With extra usage on, what no lot holds is the card's; it was on in every period before this one that went past its credit.
+  const periods = credits.filter((one) => one.kind === "included").map((one) => one.landed);
+  const charged = (day: Day): boolean => shape.fee !== undefined && (shape.fee.on || (day >= (periods[0] ?? today) && day < (periods.at(-1) ?? today)));
   for (let day = first; day <= today; day = addDays(day, 1)) {
     for (const lot of lots) if (lot.done === undefined && lot.ends < day) lot.done = { how: "ended", on: lot.ends, left: lot.remainder };
     for (const one of credits.filter((credit) => credit.landed === day)) {
       if (one.fromBalance === true) draw(day, PRICE, (lot) => lot.kind === "top_up" || lot.kind === "reward");
-      const repaid = one.kind === "top_up" ? Math.min(cents(one.dollars), debt) : 0;
-      debt -= repaid;
-      lots.push({ kind: one.kind, landed: one.landed, units: cents(one.dollars) - repaid, remainder: cents(one.dollars) - repaid, ends: endsOf(one), fromBalance: one.fromBalance === true });
+      // A top-up lands as what is left of it; a period's credit is whole, and what it paid is written beside it.
+      const paid = one.kind === "top_up" || one.kind === "included" ? Math.min(cents(one.dollars), debt) : 0;
+      const holds = cents(one.dollars) - (one.kind === "top_up" ? paid : 0), owed = cents(one.owed ?? 0) + (one.kind === "included" ? paid : 0);
+      debt -= paid;
+      lots.push({ kind: one.kind, landed: one.landed, units: holds, owed, remainder: holds - owed, ends: endsOf(one), fromBalance: one.fromBalance === true });
     }
-    for (const charge of shape.charges.filter((one) => one.day === day)) debt += draw(day, cents(charge.dollars), () => true);
+    for (const charge of shape.charges.filter((one) => one.day === day)) {
+      const past = draw(day, cents(charge.dollars), () => true);
+      if (past > 0 && charged(day)) over.push({ on: day, units: past }); else debt += past;
+    }
   }
-  return { lots, debt };
+  return { lots, debt, over };
 }
 
 /** Every lot a world's ledger has held, as the replay leaves it: the lots the balance and the record are both cut from. */
@@ -257,33 +397,61 @@ export function moneyOf(world: MoneyWorld, now: number, moved: Moved = {}): Acco
     kind: one.kind, landed_on: one.landed, units: one.units, remainder: one.remainder, used: one.units - one.remainder, ends_on: one.ends, days_left: daysFrom(today, one.ends),
   })).sort((a, b) => a.ends_on.localeCompare(b.ends_on));
   const sum = (kinds: readonly LotKind[]): number => lots.filter((lot) => kinds.includes(lot.kind)).reduce((total, lot) => total + lot.remainder, 0);
-  const debt = replayed.debt;
+  // Turned on by a member whose last turn went a little past the balance, extra usage takes what is owed into the period in hand.
+  const member = shape.state === "member", taken = member && shape.fee !== undefined && moved.extra !== undefined ? replayed.debt : 0;
+  const debt = replayed.debt - taken, bill = shape.fee?.unpaid;
+  const price = shape.fee?.fee === undefined ? PRICE : cents(shape.fee.fee);
+  // The fee not paid either, one card pays both; an organization without seats says how many first, so its sum is its quote's.
+  const both = bill !== undefined && !member && (shape.fee?.fee === undefined || (moved.status ?? shape.subscription) === "retrying");
   // What the account owes is taken from the figure, which then reads below nothing.
   const figure = sum(["included", "reward", "sign_up", "top_up"]) - debt;
-  const below = shape.state === "trial" ? SIGN_UP / 5 : DOLLAR;
+  const below = shape.state === "trial" ? SIGN_UP / 5 : 3 * DOLLAR;
   // A member's period renews a month on from the day it landed, one bought today included; an account with none would start one today.
   const renews = monthsOn(replayed.lots.filter((lot) => lot.kind === "included").at(-1)?.landed ?? today, 1);
   const since = shape.state === "member" ? renews : today;
   const ended = endedOn(replayed.lots, shape.why);
+  const fee = shape.fee ?? ((moved.cards ?? shape.cards ?? []).length > 0 ? NEVER : undefined);
+  const extra = fee === undefined || !member ? undefined : extraOf(fee, debt, replayed.over, renews, moved, taken, now);
+  // With extra usage on, a low balance stops nothing and is no warning, unless extra usage itself is stopped.
+  const low = figure < below && !(extra?.on === true && extra.stop === undefined);
   // Every lot pays a model (decision D221), so the figure a model draws on is the whole figure, as the platform serves it.
   return {
     state: shape.state, figure, model_figure: figure, debt, blocks: { given: sum(["included", "reward", "sign_up"]), paid: sum(["top_up"]) }, lots,
     ...(shape.state === "member" ? { member: { last_day: addDays(renews, -1), renews_on: renews } } : {}),
     ...(shape.why === undefined ? {} : { free: { why: shape.why, ...(ended === undefined ? {} : { ended_on: ended }) } }),
     // The platform's one rule for the warning (`warningFor`): each figure served is low under the same line.
-    warning: { below, low: figure < below, model_low: figure < below },
-    renewal: { price: PRICE },
+    warning: { below, low, model_low: low },
+    renewal: { price },
     next_period: { last_day: addDays(monthsOn(since, 1), -1), renews_on: monthsOn(since, 1) },
+    ...(extra === undefined ? {} : { extra }),
+    ...(bill === undefined ? {} : { unpaid: { amount: cents(bill[0]), why: bill[1], ...(both ? { with_fee: price + cents(bill[0]) } : {}) } }),
   };
+}
+
+/** Extra usage of the period in hand. The card has paid what `charged` says. New work begins while less than the limit is spent, and the turn in hand may pass it by under a dollar, which the card never pays. */
+function extraOf(fee: Fee, owes: number, over: readonly { readonly on: Day; readonly units: number }[], renews: Day, moved: Moved, taken: number, now: number): ExtraUsage {
+  const on = moved.extra?.on ?? fee.on, limit = moved.extra?.limit ?? (fee.limit === undefined ? undefined : cents(fee.limit));
+  const since = monthsOn(renews, -1);
+  const spent = over.filter((one) => one.on >= since).reduce((sum, one) => sum + one.units, taken);
+  // A bill made is no longer to be charged, paid or not.
+  const billed = (fee.charged ?? []).reduce((sum, [, dollars]) => sum + cents(dollars), fee.unpaid === undefined || fee.unpaid[2] === true ? 0 : cents(fee.unpaid[0]));
+  const rest = Math.min(spent, limit ?? spent) - billed;
+  const stop = on ? fee.unpaid?.[1] ?? (spent >= (limit ?? 0) ? "limit" as const : undefined) : undefined;
+  const counted = spent + (on ? 0 : owes);
+  return { on, ...(limit === undefined ? {} : { limit }), spent, charged: Math.min(spent, limit ?? spent), counted, least: (Math.floor(counted / cents(1)) + 1) * cents(1), due: rest < cents(EXTRA_LEAST) ? 0 : rest, step: EXTRA_STEP, since, ...(stop === undefined ? {} : { stop }),
+    ...(fee.began === true && moved.said !== true ? { began: now } : {}) };
 }
 
 export function subscriptionOf(world: MoneyWorld, now: number, moved: Moved = {}): Subscription {
   const today = localDay(now);
-  const shape = shapeOf(world, today);
-  const status = moved.status ?? shape.subscription ?? "none";
-  // A charge tried again is tried in two days, for the month after the one that ended.
+  const shape = paidUp(shapeOf(world, today), today, moved);
+  const status = moved.status ?? (world === "fee-back" || world === "fee-back-half" ? "active" : shape.subscription ?? "none");
+  // A charge tried again is tried in two days, an organisation's in four, for the month after the one that ended.
   const ended = endedOn(replay(shape, today).lots, shape.why);
-  return status === "retrying" && ended !== undefined ? { status, retry: { on: addDays(today, 2), amount: PRICE, first_day: addDays(ended, 1), last_day: addDays(monthsOn(addDays(ended, 1), 1), -1) } } : { status };
+  if (status !== "retrying" || ended === undefined) return { status };
+  const fee = shape.fee, confirm = fee?.renewal === "confirm";
+  return { status, retry: { on: confirm ? today : addDays(today, fee?.fee === undefined ? 2 : 4), amount: cents(fee?.fee ?? 10), first_day: addDays(ended, 1), last_day: addDays(monthsOn(addDays(ended, 1), 1), -1),
+    ...(confirm ? { confirm: true as const } : {}) } };
 }
 export const cardsOf = (world: MoneyWorld, now: number, moved: Moved = {}): readonly SavedCard[] => moved.cards ?? shapeOf(world, localDay(now)).cards ?? [];
 /** The payments newest first, as the platform lists them. */
@@ -297,14 +465,14 @@ export const recordOf = (world: MoneyWorld, now: number, moved: Moved = {}): rea
   const latest = (one: Held): Day => one.done?.on ?? one.landed;
   return lotsOf(world, now, moved).filter((one) => one.kind !== "top_up" || one.done !== undefined)
     .sort((a, b) => latest(b).localeCompare(latest(a)) || b.landed.localeCompare(a.landed)).map((one) => ({
-      kind: one.kind, landed_on: one.landed, units: one.units, debt_repaid: 0, paid_from_balance: one.fromBalance,
+      kind: one.kind, landed_on: one.landed, units: one.units, debt_repaid: one.owed, paid_from_balance: one.fromBalance,
       ...(one.done === undefined ? {} : { done: one.done }),
     }));
 };
 /** The least a box opens on, one floor for every account, as the platform's `minimumBalance` is. */
 export const OPEN_FLOOR = cents(0.1);
 /** `/me`'s `can_open`, as the platform works it: no free account and no debt, and the floor in what the lots may pay box time with. */
-export const canOpen = (money: AccountMoney): boolean => money.debt === 0 && money.figure >= OPEN_FLOOR;
+export const canOpen = (money: AccountMoney): boolean => (money.debt === 0 && money.figure >= OPEN_FLOOR) || (money.extra?.on === true && money.extra.stop === undefined);
 
 // ---- What a span spent: a seller's working week and day, the same at every opening ----
 const WORKDAY: readonly number[] = [0.03, 0.02, 0, 0, 0, 0, 0, 0.1, 0.4, 0.8, 1, 1, 0.6, 0.7, 1, 1, 0.9, 0.8, 0.6, 0.5, 0.7, 0.8, 0.5, 0.2];
@@ -376,7 +544,7 @@ export function spendingOf(world: MoneyWorld, span: SpanAsk, now: number, own = 
   const shape = shapeOf(world, localDay(now));
   if (shape.unread === "spending" && span !== "lastMonth") return undefined;
   const today = localDay(now);
-  const replayed = replay(shape, today).lots;
+  const { lots: replayed, debt } = replay(shape, today);
   const signUp = replayed.find((lot) => lot.kind === "sign_up");
   const makers = shape.many ? MANY : shape.state === "trial" || shape.why === "trial_ended" ? THIN : LINES;
   // By model each maker's line is its models' lines, each bar's part split by the models' shares, so every total stays the same.
@@ -388,10 +556,12 @@ export function spendingOf(world: MoneyWorld, span: SpanAsk, now: number, own = 
   const from = signUp?.landed, to = endedOn(replayed, shape.why);
   const days: number[] = [];
   for (let day = from ?? first; from !== undefined && day <= (to ?? today); day = addDays(day, 1)) days.push(dayUnits(day));
-  const used = signUp === undefined ? undefined : signUp.units - signUp.remainder;
+  const used = signUp === undefined ? undefined : signUp.units - signUp.remainder + debt;
   const whole = days.reduce((a, b) => a + b, 0);
   const dayOf = (day: Day): number => {
     if ((from !== undefined && day < from) || (to !== undefined && day > to)) return 0;
+    // A month on the fee is spent as its ledger has it, so the page's total is the period's.
+    if (shape.fee !== undefined) return shape.charges.filter((one) => one.day === day).reduce((sum, one) => sum + cents(one.dollars), 0);
     if (used === undefined || from === undefined || whole === 0) return dayUnits(day);
     const at = daysFrom(from, day), before = days.slice(0, at).reduce((a, b) => a + b, 0);
     return Math.round(((before + days[at]!) * used) / whole) - Math.round((before * used) / whole);
