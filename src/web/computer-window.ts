@@ -4,9 +4,10 @@ import { cutsWork, MINUTE_MS, stopsWork, type Kind } from "./cx-scene.js";
 import { fill, h, type Child } from "./dom.js";
 import { bar, block, skeleton } from "./waiting.js";
 import { CROSS, icon } from "./spend-chart.js";
-import { choice, tip } from "./forms.js";
+import { choice, hideTipWithin, tip } from "./forms.js";
 import { coresName, growsByHand, levelOf } from "./computer-section.js";
 import { twice } from "./press.js";
+import { rowIcon } from "./plugins-row.js";
 import type { StringKey } from "./strings.js";
 
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
@@ -49,6 +50,8 @@ export type WindowView = {
    * whichever stands, so one cx's turn ended under the press is born turning in its place.
    */
   readonly shutting?: boolean;
+  /** What was asked and did not happen: its key carries the mark, and its sentence is read aloud and shown on hover. */
+  readonly failed?: "off" | "restart" | undefined;
   /** The scene's drawing, for the picture of the computer. */
   readonly state: CxState;
   readonly dot: CxDot;
@@ -62,6 +65,11 @@ export type WindowPorts = {
   /** Writes 永不 or a time for the account; rejects where it was not written down. */
   readonly setAwake: (on: boolean, minutes: number) => Promise<void>;
   readonly close: (back: boolean) => void;
+  /** 自动关机 as the account holds it now; nothing where it could not be read. */
+  readonly readAwake: () => Promise<Awake | undefined>;
+  readonly hear: (words: string) => void;
+  /** A choice not saved whose window was shut meanwhile: the computer carries the mark until the window has been seen. */
+  readonly unsaved: (now: boolean) => void;
   /** A part's way into 「cx 的电脑」 in Settings: the window shuts, and stands again once Settings closes. */
   readonly toSettings: () => void;
   /** `size` and `storage` are 「cx 的电脑」 in Settings at the row a part's name leads to. */
@@ -129,6 +137,8 @@ export function typedMinutes(raw: string): number | undefined {
 }
 
 type Choice = "never" | "custom" | number;
+/** How long the window waits before each try, after the first, to save a choice of 自动关机. */
+const AGAIN_MS = [1_000, 2_000, 5_000] as const;
 
 /**
  * The window of cx's computer: a title bar, rows as wide as the window — the three parts, 开机时间, the money row, 插件 and 自动关机 — and
@@ -157,7 +167,8 @@ export class ComputerWindow {
   #choosing: { readonly on: boolean; readonly minutes: number } | undefined;
   #custom = false;
   #typed: string | undefined;
-  #failed = false;
+  #trying = false;
+  #missed = false;
 
   constructor(readonly ports: WindowPorts) {
     this.element.append(h("div", { class: "cw-bar" }, this.#name, this.#close), this.#body, this.#foot);
@@ -181,7 +192,7 @@ export class ComputerWindow {
     this.#newer.textContent = "";
     this.#custom = false;
     this.#typed = undefined;
-    this.#failed = false;
+    this.ports.unsaved(false);
     this.#picture?.destroy();
     this.#picture = undefined;
   }
@@ -257,10 +268,11 @@ export class ComputerWindow {
   #drawActs(view: WindowView): void {
     const acts = windowActs(view.kind, view.asking, view.member, view.boxWorks);
     const held = heldActs(view.kind);
-    const offered = acts.map((act) => (held.has(act) ? `${act}:held` : view.shutting === true && SHUTS.has(act) ? `${act}:busy` : act)).join();
+    const offered = acts.map((act) => (held.has(act) ? `${act}:held` : view.shutting === true && SHUTS.has(act) ? `${act}:busy` : this.#marked(view, act) ? `${act}:failed` : act)).join();
     if (offered !== this.#offered) {
       const focused = document.activeElement instanceof HTMLElement && this.#acts.contains(document.activeElement) ? document.activeElement.getAttribute("data-act") : null;
       this.#offered = offered;
+      hideTipWithin(this.#acts);
       fill(this.#acts, ...acts.map((act) => act === "help"
         ? h("a", { class: "f-btn", href: this.ports.links.help, "data-act": act, onclick: () => this.ports.close(true) })
         // A held press keeps its place and the focus, says it is not available now, and does nothing.
@@ -269,6 +281,15 @@ export class ComputerWindow {
           h("span", { class: "f-word" }, this.ports.say(ACT_WORDS[act])), h("span", { class: "f-spin", "aria-hidden": "true" }))
         // 开机 and 关机 stand in one place: the second press of a double press on one would do the other.
         : h("button", { type: "button", class: act === "on" ? "f-btn primary" : "f-btn", "data-act": act, onclick: (event: Event) => { if (!twice(event)) this.ports.does(act); } })));
+      for (const one of this.#acts.querySelectorAll<HTMLElement>("[data-act]")) {
+        const act = one.getAttribute("data-act") as WindowAct;
+        if (!this.#marked(view, act)) continue;
+        const said = (): string => this.ports.say("cx.failed", { action: this.ports.say(act === "restart" || act === "stopRestart" ? "sw.restart" : "cx.off") });
+        one.classList.add("cw-failed");
+        one.setAttribute("aria-description", said());
+        fill(one, rowIcon("alert"), h("span", { class: "f-word" }));
+        tip(one, () => [said()]);
+      }
       // The focus stays on a press drawn again in its place — 开机 taking its press once the computer is off — and else goes to the window.
       const again = focused === null ? null : this.#acts.querySelector<HTMLElement>(`[data-act="${focused}"]`);
       if (again !== null) again.focus({ preventScroll: true });
@@ -276,8 +297,13 @@ export class ComputerWindow {
     }
     for (const one of this.#acts.querySelectorAll<HTMLElement>("[data-act]:not(.busy)")) {
       const words = this.ports.say(ACT_WORDS[one.getAttribute("data-act") as WindowAct]);
-      if (one.textContent !== words) one.textContent = words;
+      const word = one.querySelector(".f-word") ?? one;
+      if (word.textContent !== words) word.textContent = words;
     }
+  }
+
+  #marked(view: WindowView, act: WindowAct): boolean {
+    return view.failed === "off" ? SHUTS.has(act) : view.failed === "restart" && (act === "restart" || act === "stopRestart");
   }
 
   /** The computer drawn as on the chat box, cx left out: the scene's own drawing, scaled so the computer's box fills the frame. */
@@ -316,7 +342,6 @@ export class ComputerWindow {
     const refused = this.#typed !== undefined;
     const help: readonly Child[] = [
       refused ? h("span", { role: "alert" }, say("cw.range", { least: IDLE_MINUTES.least, most: IDLE_MINUTES.most })) : undefined,
-      this.#failed && !refused ? h("span", { role: "status" }, say("sw.moveFailed")) : undefined,
     ].filter((one) => one !== undefined).flatMap((one, at) => (at === 0 ? [one] : [" ", one]));
     // 自定义, once chosen, holds its typed time inside its pill, the unit after it; a press goes on into the field, the arrows pass by it.
     const values: readonly Choice[] = ["never", ...IDLE_MINUTES.offered, "custom"];
@@ -360,9 +385,9 @@ export class ComputerWindow {
       view.member === true
         ? h("li", { class: "cw-row cw-auto" }, h("span", { class: "cw-text", id: "cw-auto" }, say("cw.auto")),
           h("span", { class: "cw-value", "data-key": "auto-held" }, held.on ? say("cw.never") : span(held.minutes, say)))
-        : h("li", { class: "cw-row cw-auto" }, h("p", { class: "cw-text", id: "cw-auto" }, say("cw.auto")),
+        : h("li", { class: "cw-row cw-auto" }, h("p", { class: "cw-text", id: "cw-auto" }, say("cw.auto"), this.#trying && h("span", { class: "f-spin cw-trying", "aria-hidden": "true" }), this.#missed && tip(h("button", { type: "button", class: "f-icon pl-failed-mark cw-missed", "aria-label": say("sw.moveFailed") }, rowIcon("alert")), say("sw.moveFailed"), { says: true })),
           auto.element,
-          help.length > 0 && h("p", { class: refused || this.#failed ? "cw-help bad" : "cw-help", id: "cw-auto-help" }, ...help)),
+          help.length > 0 && h("p", { class: refused ? "cw-help bad" : "cw-help", id: "cw-auto-help" }, ...help)),
     ];
   }
 
@@ -414,14 +439,33 @@ export class ComputerWindow {
 
   async #write(choice: { readonly on: boolean; readonly minutes: number }): Promise<void> {
     this.#choosing = choice;
-    this.#failed = false;
+    this.#trying = false;
+    if (this.#missed) { this.#missed = false; this.ports.unsaved(false); }
     this.#draw();
-    const written = await this.ports.setAwake(choice.on, choice.minutes).then(() => true, () => false);
+    let written = false;
+    for (const wait of [0, ...AGAIN_MS]) {
+      if (wait > 0) await new Promise((done) => { setTimeout(done, wait); });
+      if (this.#choosing !== choice) return;
+      written = await this.ports.setAwake(choice.on, choice.minutes).then(() => true, () => false);
+      if (written || this.#choosing !== choice) break;
+      this.#trying = true;
+      if (this.opened) this.#draw();
+    }
     // An older choice's answer leaves a newer one shown: the next press builds on what the seller last chose.
     if (this.#choosing !== choice) return;
+    // An answer that was lost may have been a write: the account says which of the two holds, before the setting springs back.
+    if (!written) {
+      const awake = await this.ports.readAwake();
+      if (this.#choosing !== choice) return;
+      written = awake !== undefined && (awake.on ?? awake.waiting ?? false) === choice.on && (choice.on || awake.minutes === choice.minutes);
+    }
     this.#choosing = undefined;
-    this.#failed = !written;
+    this.#trying = false;
+    this.#missed = !written;
     if (!written) this.#custom = false;
     if (this.opened) this.#draw();
+    // The option springs back to the one that holds: seen by its move, and heard, since a move is not.
+    if (!written && !this.opened) this.ports.unsaved(true);
+    if (!written && this.opened) { this.#rows.querySelector(".cw-auto .f-seg")?.classList.add("cw-back"); this.ports.hear(this.ports.say("sw.moveFailed")); }
   }
 }

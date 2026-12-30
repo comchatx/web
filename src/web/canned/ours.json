@@ -99,11 +99,12 @@
       "name": "@comchatx/cx-board",
       "description": "Keeps cx's reports and drafts on a board beside the chat.",
       "kinds": [
-        "skill"
+        "skill",
+        "prompt"
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.6.0",
+      "version": "0.9.1",
       "repository": "https://github.com/comchatx/cx-board",
       "readme": "Reports, findings and drafts cx leaves for later go on a board beside the chat. Have cx add tabs, such as one per store.\n\nSome things you can ask:\n\n- Put this competitor analysis on the board.\n- Add a tab called \"Amazon US\" to the board, and put US reports there from now on.\n- Turn last week's report on the board into a table.\n\n## Files the board opens\n\nA file named in cx's answer opens on a tab of the board. A Word file shows its headings, text, tables and pictures in the type of cx's answers. An Excel file shows each of its sheets as Excel shows its cells, under a switch of their names, with the values the file saved; its hidden sheets are left out. A PDF shows its pages one under another at the tab's width; pictures stored as JBIG2 or JPEG 2000, and Japanese or Korean text in a font the file doesn't carry, don't show. Links in these files show as text and can't be pressed. A Word, Excel or PDF file that is locked or damaged shows “This file can't be read.”\n",
       "readme_cut": false,
@@ -123,6 +124,9 @@
         },
         "section": "extensions",
         "order": 110,
+        "film": {
+          "page": "film/index.html"
+        },
         "skills": {
           "cx-board": {
             "about": {
@@ -178,7 +182,18 @@
             "page": "viewers/pdf.html",
             "bytes": true
           }
-        ]
+        ],
+        "prompts": {
+          "competitor-board": {
+            "zh": "分析【ASIN】的主要竞品，把分析放到看板上"
+          },
+          "tab-per-market": {
+            "zh": "按我开店的每个站点在看板上各加一页，以后各站的报告放到对应页里"
+          },
+          "weekly-table": {
+            "zh": "把我店铺这周的销售和库存做成一张表放到看板上"
+          }
+        }
       },
       "shipped": {
         "readme": "Reports, findings and drafts cx leaves for later go on a board beside the chat. Have cx add tabs, such as one per store.\n\nSome things you can ask:\n\n- Put this competitor analysis on the board.\n- Add a tab called \"Amazon US\" to the board, and put US reports there from now on.\n- Turn last week's report on the board into a table.\n\n## Files the board opens\n\nA file named in cx's answer opens on a tab of the board. A Word file shows its headings, text, tables and pictures in the type of cx's answers. An Excel file shows each of its sheets as Excel shows its cells, under a switch of their names, with the values the file saved; its hidden sheets are left out. A PDF shows its pages one under another at the tab's width; pictures stored as JBIG2 or JPEG 2000, and Japanese or Korean text in a font the file doesn't carry, don't show. Links in these files show as text and can't be pressed. A Word, Excel or PDF file that is locked or damaged shows “This file can't be read.”\n",
@@ -186,10 +201,24 @@
         "skills": [
           {
             "name": "cx-board",
-            "description": "The seller's board, a column beside the chat that shows Markdown files as cards, or a board's page in their place. Use when the seller asks for something to be put, changed or found on the board, or when another plugin's skill names the board."
+            "description": "The seller's board, a column beside the chat that shows Markdown files as cards, or a board's page in their place. Use when you make a file for the seller, when the seller asks for something to be put, changed or found on the board, or when another plugin's skill names the board."
           }
         ],
-        "prompts": [],
+        "prompts": [
+          {
+            "name": "competitor-board",
+            "description": "Analyse [ASIN]'s main competitors and put the analysis on the board",
+            "hint": "<asin>"
+          },
+          {
+            "name": "tab-per-market",
+            "description": "Add a board tab for each marketplace I sell in, and file each marketplace's reports there from now on"
+          },
+          {
+            "name": "weekly-table",
+            "description": "Put my store's sales and stock for this week on the board as one table"
+          }
+        ],
         "unread": []
       },
       "uses": []

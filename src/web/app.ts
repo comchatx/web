@@ -21,6 +21,8 @@ import { ACT_WORDS, begins, kindOf, MINUTE_MS, scene, type Act, type Kind, type 
 import { fill, h, keep, keepAttribute, svg, type Child } from "./dom.js";
 import { MODEL_GONE } from "../shared/model-gone.js";
 import { SITE_PAGES } from "./site-pages.js";
+import { markedRetry } from "./marked.js";
+import { readAgain } from "./reconnect.js";
 import { chevron, giveBack, hideTipWithin, menu, menuPages, tip, tipWouldStand, toast } from "./forms.js";
 import { Waits } from "./waiting.js";
 import { accountGroup, firstLetter, inUseName, switchable } from "./account-switch.js";
@@ -150,6 +152,7 @@ const SWIPE_PX = 12;
 const typesIn = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 /** Whether the keyboard brought the focus: a pointer's press, or a card that closed, leaves one that says nothing. */
 const byKeyboard = (target: Element): boolean => { try { return target.matches(":focus-visible"); } catch { return false; } };
+const failedMark = (): SVGElement => svg("svg", { class: "cx-failed-mark", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.4", "stroke-linecap": "round" }, svg("path", { d: "M12 6v7M12 17.5v.01" }));
 const noSignal = (): SVGElement => svg("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round" },
   svg("path", { d: "M3 7.2a7 7 0 0 1 10 0M5.2 9.6a4 4 0 0 1 5.6 0" }), svg("circle", { cx: "8", cy: "12", r: "0.9", fill: "currentColor", stroke: "none" }), svg("path", { class: "cx-nosignal-cross", d: "M3 3l10 10" }));
 
@@ -339,6 +342,8 @@ export class App {
   #currentDrawn = false;
   /** Which read of the far stretch is on its way: what follows it, or what comes before it. */
   #awayReading: "later" | "earlier" | undefined;
+  /** The part of the far stretch that every try failed to read: only its key asks for it again. */
+  #awayFailed: "later" | "earlier" | undefined;
   /** Each jump's turn: an answer for a jump since replaced, or left for the latest, is dropped. */
   #jumps = 0;
   readonly #wide = window.matchMedia(WIDE);
@@ -409,6 +414,9 @@ export class App {
   readonly #cxBubble = h("span", { class: "cx-bubble quiet", role: "status" });
   readonly #cxTip = h("div", { class: "cx-tip", hidden: true });
   readonly #cxMark = h("span", { class: "cx-nosignal", "aria-hidden": "true", hidden: true }, noSignal());
+  /** A choice of 自动关机 that was not saved, heard of after its window was shut. */
+  #unsaved = false;
+  #undone: "awake" | "close" | "restart" | undefined;
   readonly #cxPlace = h("div", { class: "cx-place" }, this.#cxSlot, this.#cxBubble, this.#cxMark, this.#cxTip);
   readonly #cx = CxCharacter.mount(this.#cxSlot, { size: CX_SIZE, state: "sleeping", scene: true });
   /** The window of cx's computer, which a press on the computer opens, and what it reads as it opens. */
@@ -984,7 +992,8 @@ export class App {
     });
     backend.hold((message) => { this.#refused.add(message); this.#keepDraft(); });
     this.#computer = new ComputerWindow({
-      say: this.#say, does: (act) => this.#computerDoes(act), setAwake: (on, minutes) => this.#setAwake(on, minutes), close: (back) => this.#shutCard(back),
+      say: this.#say, does: (act) => this.#computerDoes(act), setAwake: (on, minutes) => this.#setAwake(on, minutes), close: (back) => this.#shutCard(back), 
+      readAwake: () => this.#readAwake(), hear: (words) => this.#hear(words), unsaved: (now) => { if (this.#unsaved === now) return; this.#unsaved = now; this.draw(); },
       // The keyboard goes back to the computer, so Settings takes it as its opener and gives it back there as it closes, where the window
       // opened again keeps it.
       toSettings: () => { this.#shutCard(true); this.#backToComputer = true; },
@@ -1237,7 +1246,7 @@ export class App {
     void this.#readModels();
     // The sources bar and the sidebar's Plugins dot draw their own reads as they answer: the card and the composer row wait for neither.
     void this.#sourcesReads.refresh();
-    this.#readAwake();
+    void this.#readAwake();
     void this.#catalogue.glance().then(() => { this.#drawSidebar(); this.#toldPages = ""; this.#tellPages(); }, () => undefined);
     try {
       const [providers, accounts, menu] = await Promise.all([
@@ -1596,7 +1605,7 @@ export class App {
     const money = (units: number | undefined): string | undefined => (w === undefined || units === undefined ? undefined : w.money(units));
     const due = this.#visit.sleepDueAt;
     return {
-      kind: this.#restarting ? "restarting" : drawn.kind, left: due === undefined ? undefined : due - Date.now(), asking: this.#visit.asked !== undefined, shutting: this.#turning,
+      kind: this.#restarting ? "restarting" : drawn.kind, left: due === undefined ? undefined : due - Date.now(), asking: this.#visit.asked !== undefined, failed: this.#visit.failed === "close" ? "off" : this.#visit.failed === "restart" ? "restart" : undefined, shutting: this.#turning,
       awake: this.#computerRead.awake, newer: me?.newer === true, hour: me === undefined || this.#computerRead.rate?.units === undefined ? undefined : hourPrice(this.#computerRead.rate.units, me.money),
       // A member's month is never drawn, though the card still holds one read while the account was its admin.
       month: me?.organization?.role === "member" ? undefined : money(this.#computerRead.month), member: isMember(me), boxWorks: this.#visit.boxWorks,
@@ -1639,14 +1648,14 @@ export class App {
   }
 
   /** 永不 and the idle minutes, for the board's pages and a waiting version's line; one the window read or the seller set meanwhile is newer than this answer. */
-  #readAwake(): void {
+  async #readAwake(): Promise<Awake | undefined> {
     const was = this.#computerRead.awake;
-    void this.backend.keptAwake().then((awake) => {
-      if (awake === undefined || this.#computerRead.awake !== was) return;
-      this.#computerRead = { ...this.#computerRead, awake };
-      this.#drawCx();
-      this.#tellPages();
-    }, () => undefined);
+    const awake = await this.backend.keptAwake().catch(() => undefined);
+    if (awake === undefined || this.#computerRead.awake !== was) return undefined;
+    this.#computerRead = { ...this.#computerRead, awake };
+    this.#drawCx();
+    this.#tellPages();
+    return awake;
   }
 
   /** 永不 or a time, written for the account; the page then holds what the platform answered to the newest choice, its window shut or not. */
@@ -1774,6 +1783,8 @@ export class App {
   }
 
   #words(said: Word): string { return this.#say(said.key, said.values); }
+  /** A target's title, with what was asked of it and did not happen after it. */
+  #title(card: Scene["cards"]["computer"]): string { return card.undone === undefined ? this.#words(card.title) : `${this.#words(card.title)}${this.language === "zh" ? "。" : ". "}${card.undone}`; }
 
   /** Why cx's computer is off as the corner reads it, in the words the page prints for each cause; nothing where it has none. */
   #offWhy(): UploadWhy | undefined {
@@ -1805,7 +1816,15 @@ export class App {
     // While the tutorial's answer plays, cx writes beside it as beside an answer being written; the computer is free, so nothing is
     // offered to stop.
     const played = this.#played && read.kind === "on" ? { ...read, state: "writing" as const, out: true, signals: { ...read.signals, dot: "working" as const } } : read;
-    const drawn = this.#writing !== undefined ? { ...played, out: true } : played;
+    const asleepOr = this.#writing !== undefined ? { ...played, out: true } : played;
+    // A switch-off or a restart that did not happen: the computer carries the mark until the account says otherwise, or the next press.
+    const undone = (asleepOr.kind === "on" || asleepOr.kind === "working") && (visit.failed === "close" || visit.failed === "restart") ? visit.failed : this.#unsaved && (asleepOr.kind === "on" || asleepOr.kind === "working") ? "awake" as const : undefined;
+    const drawn = undone === undefined ? asleepOr : { ...asleepOr, cards: { ...asleepOr.cards, computer: { ...asleepOr.cards.computer, undone: undone === "awake" ? this.#say("sw.moveFailed") : this.#say("cx.failed", { action: this.#say(ASKED_WORDS[undone]) }) } } };
+    if (undone !== this.#undone) {
+      this.#undone = undone;
+      fill(this.#cxMark, undone === undefined ? noSignal() : failedMark());
+      if (undone !== undefined) this.#hear(drawn.cards.computer.undone ?? "");
+    }
     this.#scene = drawn;
     this.#boardFollows();
     if (was?.speaks !== drawn.speaks) {
@@ -1848,11 +1867,11 @@ export class App {
       this.#cxBubble.classList.toggle("go", newer);
       this.#cxBubble.classList.toggle("quiet", !newer && (said === undefined || drawn.out));
     }
-    keep(this.#cxMark, "hidden", !drawn.mark);
+    keep(this.#cxMark, "hidden", !drawn.mark && undone === undefined);
     for (const name of CX_TARGETS) {
       const target = this.#cxTarget(name);
       keepAttribute(target, "aria-controls", this.#surface(name).id);
-      keepAttribute(target, "aria-label", this.#words(drawn.cards[name].title));
+      keepAttribute(target, "aria-label", this.#title(drawn.cards[name]));
       keepAttribute(target, "aria-expanded", this.#opened === name ? "true" : "false");
     }
     this.#drawCard();
@@ -1989,7 +2008,7 @@ export class App {
     const said = shown && this.#said?.stays === "act" ? this.#said : undefined;
     // The bubble is the status a screen reader hears: under a label that carries its word it leaves the eye and stays for the ear.
     this.#cxPlace.classList.toggle("said", said !== undefined);
-    if (shown) this.#cxTip.textContent = said !== undefined ? this.#say(said.key) : this.#words(this.#scene!.cards[name].title);
+    if (shown) this.#cxTip.textContent = said !== undefined ? this.#say(said.key) : this.#scene!.cards[name].undone ?? this.#words(this.#scene!.cards[name].title);
   }
 
   /**
@@ -3309,7 +3328,7 @@ export class App {
     if (this.route !== "stream") { this.#catalogue.leave(); history.pushState(null, "", "#/"); }
     this.#reading = place;
     // A read of the stretch the reader leaves is no longer waited on, whichever way they go.
-    this.#awayReading = undefined;
+    this.#awayReading = this.#awayFailed = undefined;
     this.#jumpFailed = undefined;
     const holds = (state: StreamState): boolean => state.items.some((item) => item.key === place);
     if (this.#away !== undefined && holds(this.#away.state)) { this.draw(); this.#landed(place); return; }
@@ -3317,7 +3336,7 @@ export class App {
     this.#away = undefined;
     this.#jumping = place;
     this.draw();
-    const answer = await this.backend.historyAt(place).catch(() => undefined);
+    const answer = await readAgain(() => this.backend.historyAt(place), () => token === this.#jumps);
     if (token !== this.#jumps) return;
     this.#jumping = undefined;
     // A stretch that could not be read is said where it would stand, with the same Try again History's own failed read offers.
@@ -3328,9 +3347,11 @@ export class App {
     if (met !== this.stream) this.#visit.stream = met;
     else this.#away = { state: away, later: answer.later };
     this.draw();
-    await this.#fillBelow(place, token);
+    const filled = await this.#fillBelow(place, token);
     if (token !== this.#jumps) return;
     this.#landed(place);
+    // A part below that failed is asked again once the place is shown, so the reader does not wait on it.
+    if (!filled) void this.#readOn(true);
   }
 
   /** A stored message or answer the page holds, by its place: in the stretch it shows, or in the live view behind it. */
@@ -3391,11 +3412,12 @@ export class App {
     if (markWords(landed, quote.words, (ms, then) => { setTimeout(then, ms); })) this.#streamView.unmark(quote.at);
   }
 
-  /** A far stretch reaches at least a screen below the place gone to, so the place can open the view: the parts after it come with it. */
-  async #fillBelow(place: string, token: number): Promise<void> {
+  /** A far stretch reaches at least a screen below the place gone to, so the place can open the view: the parts after it come with it. False where one could not be read. */
+  async #fillBelow(place: string, token: number): Promise<boolean> {
     for (let away = this.#away; away !== undefined && away.later && away.state.epoch !== undefined && this.#streamView.below(place) < this.#scroller.clientHeight + FILL_MARGIN; away = this.#away) {
       const answer = await this.backend.historyAt(`${away.state.epoch}:${lastSeq(away.state) + 1}`).catch(() => undefined);
-      if (token !== this.#jumps || this.#away !== away || answer === undefined) return;
+      if (token !== this.#jumps || this.#away !== away) return true;
+      if (answer === undefined) return false;
       const on = later(away.state, answer);
       const met = joined(this.stream, on);
       this.#streamView.loaded();
@@ -3403,6 +3425,7 @@ export class App {
       else this.#away = { state: on, later: answer.later };
       this.draw();
     }
+    return true;
   }
 
   /** The conversation shown at the place a jump went to, and what stands beside it drawn for where the reader now is. */
@@ -3468,23 +3491,25 @@ export class App {
     this.#away = undefined;
     this.#jumping = undefined;
     this.#jumpFailed = undefined;
-    this.#awayReading = undefined;
+    this.#awayReading = this.#awayFailed = undefined;
   }
 
   /** The page scrolled the conversation itself: the scroll event that follows is not the reader reaching an edge. */
   #pageMoved(): void { this.#pageTop = this.#scroller.scrollTop; }
 
   /** The reader at the end of a far stretch with more stored after it: what follows is read, and a stretch that meets the latest joins it. */
-  async #readOn(): Promise<void> {
+  async #readOn(failed = false): Promise<void> {
     const away = this.#away;
     if (away === undefined || !away.later || this.#awayReading !== undefined || away.state.epoch === undefined) return;
     this.#awayReading = "later";
+    if (this.#awayFailed === "later") this.#awayFailed = undefined;
     // The line saying what follows is on its way comes into view under the place the reader is at; the place itself does not move.
     this.#streamView.hold();
     this.#drawStream();
-    const answer = await this.backend.historyAt(`${away.state.epoch}:${lastSeq(away.state) + 1}`).catch(() => undefined);
+    const answer = await readAgain(() => this.backend.historyAt(`${away.state.epoch}:${lastSeq(away.state) + 1}`), () => this.#away === away, undefined, failed);
     if (this.#away !== away) { this.#settleRead("later"); return; }
     this.#awayReading = undefined;
+    if (answer === undefined) { this.#awayFailed = "later"; this.#streamView.hold(); }
     if (answer !== undefined) {
       const on = later(away.state, answer);
       const met = joined(this.stream, on);
@@ -3501,11 +3526,14 @@ export class App {
     const away = this.#away;
     if (away === undefined || !away.state.earlier || this.#awayReading !== undefined || away.state.epoch === undefined || away.state.from === undefined) return;
     this.#awayReading = "earlier";
+    if (this.#awayFailed === "earlier") this.#awayFailed = undefined;
     this.#drawStream();
-    const answer = await this.backend.history(away.state.epoch, away.state.from).catch(() => undefined);
+    const { epoch, from } = away.state;
+    const answer = await readAgain(() => this.backend.history(epoch, from), () => this.#away === away);
     if (this.#away !== away) { this.#settleRead("earlier"); return; }
     this.#awayReading = undefined;
-    if (answer !== undefined) this.#away = { ...away, state: earlier(away.state, answer) };
+    if (answer === undefined) this.#awayFailed = "earlier";
+    else this.#away = { ...away, state: earlier(away.state, answer) };
     this.#drawStream();
   }
 
@@ -3732,12 +3760,17 @@ export class App {
     this.#drawBar();
   }
 
-  #updateStream(): void {
+  /** The part of the conversation every try failed to read — a stretch jumped to, else the far stretch's next, else the one before the live view's — and what asks for it again. */
+  #unread(): (() => void) | undefined {
     const failed = this.#jumpFailed;
+    if (failed !== undefined) return () => { void this.#jump(failed); };
+    if (this.#away !== undefined) return this.#awayFailed === undefined ? undefined : this.#awayFailed === "later" ? () => { void this.#readOn(); } : () => { void this.#readUp(); };
+    return this.#visit.earlierFailed ? () => { void this.#visit.loadEarlier(); } : undefined;
+  }
+
+  #updateStream(): void {
     const held = document.activeElement?.closest(".wait-actions, .dialog") != null;
-    // A stretch jumped to that did not load, else the part before the live view's, is said where it would stand, with a way to ask again.
-    const retry = failed !== undefined ? () => { void this.#jump(failed); } : this.#away === undefined && this.#visit.earlierFailed ? () => { void this.#visit.loadEarlier(); } : undefined;
-    this.#streamView.update(this.#shown, this.#waiting(), this.#awayReading === "later", retry);
+    this.#streamView.update(this.#shown, this.#waiting(), this.#awayReading === "later", this.#unread(), this.#awayFailed === "later");
     // A waiting message's controls go when pi records it or it is taken back, and a dialog's card when it is answered: the focus they
     // held goes to the message box, not to nothing.
     if (held && (document.activeElement === null || document.activeElement === document.body)) this.#toBox();
@@ -3795,14 +3828,14 @@ export class App {
 
   /** The person at the top of the stream, with more stored before it: the part before is asked for; a far stretch's only by the reader's scroll. */
   #atTop(byReader = true): void {
-    if (this.#away !== undefined) { if (byReader && this.route === "stream" && this.#scroller.scrollTop < 40) void this.#readUp(); return; }
-    if (this.#jumping === undefined && this.#reachedTop()) void this.#visit.loadEarlier();
+    if (this.#away !== undefined) { if (byReader && this.route === "stream" && this.#scroller.scrollTop < 40 && this.#awayFailed !== "earlier") void this.#readUp(); return; }
+    if (this.#jumping === undefined && !this.#visit.earlierFailed && this.#reachedTop()) void this.#visit.loadEarlier();
   }
 
   /** The reader at the bottom: a far stretch reads on, and a reader back at the latest message is no longer reading from History. */
   #atBottom(byReader: boolean): void {
     if (this.route !== "stream" || !this.#streamView.edges().bottom) return;
-    if (this.#away !== undefined) { if (byReader) void this.#readOn(); return; }
+    if (this.#away !== undefined) { if (byReader && this.#awayFailed !== "later") void this.#readOn(); return; }
     if (this.#reading !== undefined && this.#jumping === undefined) { this.#reading = undefined; this.#drawLatest(); this.#history.draw(); }
   }
 
@@ -4220,6 +4253,7 @@ export class App {
       this.#names = new FileNames([...this.#namesBy.values()].flatMap((one) => one ?? []));
       this.#drawStream();
       this.#board.draw();
+      this.#ownBoard.whoChanged(); this.#orgBoard?.whoChanged();
       return now.again ? this.#readNames() : undefined;
     });
   }
@@ -4607,10 +4641,15 @@ export class App {
     // Why a start did not happen is cx's bubble and the cards'.
     const replaced = this.#replaced !== undefined && this.#draft.value === this.#replaced;
     const said: StringKey | undefined = visit.connection === "held" ? "status.conflict" : replaced ? "try.replaced" : this.#unsent ? this.#unanswered ? "status.unreachable" : "status.unsent"
-      : failed === undefined ? undefined : visit.failedWhy === MODEL_GONE ? "pl.c.chatNone" : "cx.failed";
+      : failed === undefined ? undefined : visit.failedWhy === MODEL_GONE ? "pl.c.chatNone" : failed === "compact" ? "cx.failed" : undefined;
     // cx's line is drawn first: the balance's words give way to it while cx works, and come back when its turn ends.
     this.#drawCx();
-    if (said === "status.conflict") fill(this.#statusText, say(said), " ", h("button", { type: "button", onclick: () => this.#visit.retry() }, say("status.retry")), replaced && ` ${say("try.replaced")}`);
+    if (said === "status.conflict") {
+      // Drawn once, so a redraw keeps the key and the focus on it.
+      const words = [say(said), say("status.reconnect"), ...(replaced ? [` ${say("try.replaced")}`] : [])];
+      if (this.#statusText.querySelector(".cw-failed") === null || this.#statusText.dataset["held"] !== words.join()) fill(this.#statusText, markedRetry(words[0]!, words[1]!, () => this.#visit.retry()), words[2]);
+      this.#statusText.dataset["held"] = words.join();
+    }
     else if (said === "cx.failed" && failed !== undefined) fill(this.#statusText, say(said, { action: say(ASKED_WORDS[failed]) }));
     else if (said === "status.unsent" && this.#unsentWhy === MODEL_GONE) fill(this.#statusText, say(said), this.language === "zh" ? "" : " ", say("pl.c.chatNone"));
     else if (said === "status.unsent" && this.#unsentWhy !== undefined) {

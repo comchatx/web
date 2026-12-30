@@ -948,7 +948,7 @@ export class BoardView {
       if (open.kind !== "file" || open.text === undefined) return notShown(from, open);
       const title = titleShown(readEntry(card, card.startsWith("done/") ? "done" : "todo", open.text, open.modified).title);
       const opened = { path, name, size: open.size, modified: open.modified, text: open.text, tab: module, file: card };
-      return { from, state: "page", size: open.size, modified: open.modified, title, page: { html: page.html, by: page.by, ...(page.kit === undefined ? {} : { kit: page.kit }), opened } };
+      return { from, state: "page", size: open.size, modified: open.modified, title, page: { html: page.html, by: page.by, ...(page.kit === undefined ? {} : { kit: page.kit }), ...(page.parts === undefined ? {} : { parts: page.parts }), opened } };
     }
     if (kind !== undefined && PAGE_KINDS.includes(kind)) {
       const open = await backend.boardOpen(path, from, false);

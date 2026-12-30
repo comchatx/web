@@ -18,6 +18,6 @@ describe("the door's words", () => {
   });
   it("say a wrong code in Claude's line at the same place, its apostrophe as Claude writes it, without the count of tries it ends with", () => {
     expect([VENDOR_WORDS.zh.unstable__errors.form_code_incorrect, VENDOR_WORDS.en.unstable__errors.form_code_incorrect])
-      .toEqual(["验证码不匹配。请使用我们最新发送的验证码。", "That code didn’t match. Use the newest code we sent."]);
+      .toEqual(["验证码不正确，请使用最新收到的验证码。", "That code didn’t match. Use the newest code we sent."]);
   });
 });

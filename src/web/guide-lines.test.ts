@@ -7,7 +7,7 @@ import { route } from "./plugins-model.js";
 const SIGNED: Readonly<Record<GuideLine, { readonly zh: string; readonly en: string }>> = {
   T1: { zh: "{name}，你好，我是 cx，你的亚马逊运营助手。", en: "Hey {name}, I'm cx, your Amazon store assistant." },
   T1n: { zh: "{name}，你好，我是 cx，你的运营助手。", en: "Hey {name}, I'm cx, your store assistant." },
-  T2: { zh: "很高兴认识你。我很想进一步了解你经营店铺的方式。我们先把我的电脑和要用的插件准备好，每一步点哪里，我都会指给你看。", en: "Nice to meet you. I’d love to learn more about the way you run your store. Let’s get my computer and the plugins I work with ready first, and I’ll show you where to click at each step." },
+  T2: { zh: "很高兴认识你，我想多了解一下你的店铺。我们先把我的电脑和要用的插件准备好，每一步点哪里，我都会指给你看。", en: "Nice to meet you. I’d love to learn more about the way you run your store. Let’s get my computer and the plugins I work with ready first, and I’ll show you where to click at each step." },
   T6: { zh: "电脑开好了。发送下面这条消息即可开始。", en: "My computer is on. Send the message below to get started." },
   S1: { zh: "我的 20000 毫安充电宝在亚马逊美国站如何改进和优化？", en: "How can I improve my 20,000 mAh power bank on Amazon US?" },
   A1: { zh: "先说几点不看数据也成立的：\n1. 标题开头写清容量和输出功率，例如「20000mAh，22.5W 快充」，买家搜的就是这些词。\n2. 加一张标出接口和尺寸的图。\n3. 差评里最常提的问题，比如重量和充电时长，放在五点描述的前面回答。", en: "A few points hold without any data:\n1. Start the title with the capacity and output, such as \"20,000 mAh, 22.5 W fast charging\": those are the words buyers search for.\n2. Add an image that marks the ports and the size.\n3. Answer what reviews complain about most, such as weight or charging time, in your first bullet points." },

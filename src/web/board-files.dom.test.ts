@@ -402,7 +402,7 @@ describe("a file of the computer on its own tab of the board", () => {
     } finally { restore(); }
   });
 
-  it("draws a card of 待办 whole by 待办's own page, its tab named by the card's title, the page asking for 待办 as its own tab does", async () => {
+  it("draws a card of 待办 whole by 待办's own page, with the parts that page places, its tab named by the card's title, the page asking for 待办 as its own tab does", async () => {
     const TASKS_BY = { kind: "ours", name: "cx-board-tasks", package: "@comchatx/cx-board-tasks" } as const;
     const CARD = `board/user_2abc/${TASKS_TAB}/todo/restock.md`;
     const text = "---\nkind: question\ntitle: 补货 YM-10-BLU：\nat: 2026-11-25T10:00:00.000Z\n---\n要补多少？";
@@ -411,7 +411,8 @@ describe("a file of the computer on its own tab of the board", () => {
       boardOpen: vi.fn(async (): Promise<OpenRead> => ({ kind: "file", size: 40, modified: 5, text })),
       boardViewer: vi.fn(async (): Promise<BoardViewer | undefined> => MARKDOWN),
     };
-    const page = vi.fn(async () => ({ html: "<p>inbox</p>", by: TASKS_BY }));
+    const parts = [{ owner: "@comchatx/cx-board-tasks", name: "cx-board-tasks-card", js: "// the card" }];
+    const page = vi.fn(async () => ({ html: "<p>inbox</p>", by: TASKS_BY, parts }));
     const asks = { draft: vi.fn(), send: vi.fn(() => "sent" as const), files: vi.fn(async () => [{ file: "todo/restock.md", modified: 5, size: 40, tree: CARD }, { file: "todo/other.md", modified: 4, size: 9, tree: `board/user_2abc/${TASKS_TAB}/todo/other.md` }]), read: vi.fn(async () => text), write: vi.fn(), count: vi.fn(), show: vi.fn(), save: vi.fn(), pressed: vi.fn(), open: vi.fn() };
     const names = new FileNames([{ path: `${TASKS_TAB}/todo/restock.md`, tree: CARD, modified: 5 }, { path: "Reports/w46.md", tree: "board/user_2abc/Reports/w46.md", modified: 1 }]);
     const view = new BoardView({ backend, say, now: () => 1, time: (time) => `t${time}`, clock: String, day: String, changed: () => {}, frame: { origin: PAGES, appOrigin: APP, read: page, asks }, store: memory(), account: () => "a", inSight: () => true, openFile: () => {}, names: () => names }, () => "en");
@@ -424,7 +425,7 @@ describe("a file of the computer on its own tab of the board", () => {
     expect(one?.title).toBe("补货 YM-10-BLU");
     ready(one);
     expect(handed(one)).toEqual([
-      { cx: "page", html: "<p>inbox</p>", context: expect.anything() },
+      { cx: "page", html: "<p>inbox</p>", parts, context: expect.anything() },
       { cx: "file", file: { path: CARD, name: "restock.md", size: 40, modified: 5, text, tab: TASKS_TAB, file: "todo/restock.md" } },
     ]);
     const ask = async (id: number, data: Record<string, unknown>): Promise<unknown> => {

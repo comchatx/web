@@ -94,6 +94,8 @@ export type Item =
       readonly errorMessage: string | undefined;
       /** The model that wrote it, as pi recorded it, once the entry has landed. */
       readonly model?: { readonly provider: string; readonly id: string };
+      /** The key it was written under, where the page heard all of it: its parts keep the names they had then (`partOf`). */
+      readonly drafted?: string;
       /** A draft kept across a reconnect: it goes once no turn runs and its message has not come. */
       readonly kept?: true;
     }
@@ -337,8 +339,9 @@ function entry(state: StreamState, data: Record<string, unknown>, id: string | u
   // which keeps what the page heard of it.
   const died = draft === -1 && blocks.length === 0 && item.stopReason === "error" && !plainStop(item.errorMessage)
     ? state.items.findLastIndex((other) => other.kind === "assistant" && other.draft) : -1;
-  const items = died !== -1 ? state.items.map((other, at) => (at === died && other.kind === "assistant" ? { ...item, blocks: other.blocks } : other))
-    : draft === -1 ? landed(state.items, item) : state.items.map((other, at) => (at === draft ? item : other));
+  const from = (other: Item): { readonly drafted?: string } => (other.kind !== "assistant" || other.blocks.some((block) => "cut" in block) ? {} : { drafted: other.key });
+  const items = died !== -1 ? state.items.map((other, at) => (at === died && other.kind === "assistant" ? { ...item, ...from(other), blocks: other.blocks } : other))
+    : draft === -1 ? landed(state.items, item) : state.items.map((other, at) => (at === draft ? { ...item, ...from(other) } : other));
   return { ...next, items: blocks.length === 0 && item.stopReason === "error" && plainStop(item.errorMessage) ? afterStoppedStep(items, key) : items };
 }
 
@@ -379,7 +382,7 @@ export const lastSaid = (items: readonly Item[]): Item | undefined => messages(i
 /** A draft's key, never one an item holds: a withdrawn echo or a draft kept across a reconnect leaves the count behind a key in use. */
 const freshKey = (items: readonly Item[]): string => {
   let count = items.length;
-  while (items.some((item) => item.key === `draft-${count}`)) count++;
+  while (items.some((item) => item.key === `draft-${count}` || (item.kind === "assistant" && item.drafted === `draft-${count}`))) count++;
   return `draft-${count}`;
 };
 

@@ -84,6 +84,8 @@ const TEST_SOURCE = "cx-fixture";
 export const OURS_SHORT_MS = 30_000;
 /** How long a read of the account or its balance waits, the tab's token with it: the page's next look waits on this one, so one never answered would be its last. */
 const ACCOUNT_BOUND_MS = 15_000;
+/** A tab's list never answered would hold every later read of that list behind it. A page or a file has no bound: either may be long on its way over a slow line. */
+const LIST_BOUND_MS = 15_000;
 /** A provider as the platform lists it; for one the person holds a key at, the models the platform's catalogue lists there. */
 type ProviderPresence = { readonly id: string; readonly name: string; readonly own_key: boolean; readonly tail?: string; readonly signed_in: boolean; readonly models: readonly Model[] };
 /** `GET /model-providers` as read: the providers a key is held for, and the ones pi signs in to. */
@@ -1273,7 +1275,7 @@ export class PlatformBackend implements Backend {
   boardFiles(tab: string): Promise<readonly BoardFileRow[]> { return this.#boardFiles(ON_OWN, tab); }
 
   async #boardFiles(on: BoardOn, tab: string): Promise<readonly BoardFileRow[]> {
-    const body = await this.#boardAsk(await this.#call(`/board/files?${new URLSearchParams({ ...on, tab })}`));
+    const body = await this.#boardAsk(await this.#call(`/board/files?${new URLSearchParams({ ...on, tab })}`, { signal: AbortSignal.timeout(LIST_BOUND_MS) }));
     const files = readBoardFiles(body);
     if (files === undefined) throw new BoardRefused("unreadable");
     return files;
@@ -1545,7 +1547,7 @@ export class PlatformBackend implements Backend {
     return this.#recordReading = reading;
   }
   async #readRecord(): Promise<ChoicesRecord> {
-    const answer = await this.#call("/card-choices");
+    const answer = await this.#call("/card-choices", { signal: AbortSignal.timeout(ACCOUNT_BOUND_MS) });
     if (!answer.ok) { await drop(answer); throw new Error(`card choices answered ${answer.status}`); }
     const body = await answer.json().catch(() => undefined) as unknown;
     if (!record(body) || !("choices" in body)) throw new Error("card choices unreadable");
@@ -1797,7 +1799,7 @@ export class PlatformBackend implements Backend {
   terms(): Promise<Terms> { return this.#read("/terms", readTerms); }
   invitations(): Promise<Invitations> { return this.#read("/invitations", readInvitations); }
   async setAwake(on: boolean, minutes?: number): Promise<AwakeRow | undefined> {
-    const answer = await this.#call("/account/awake", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(minutes === undefined ? { on } : { on, minutes }) }).finally(() => this.#moved());
+    const answer = await this.#call("/account/awake", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(minutes === undefined ? { on } : { on, minutes }), signal: AbortSignal.timeout(ACCOUNT_BOUND_MS) }).finally(() => this.#moved());
     if (answer.status !== 200) { await drop(answer); throw new Error(`/account/awake answered ${answer.status}`); }
     const body: unknown = await answer.json().catch(() => undefined);
     const kept = record(body) ? idleMinutes(body["minutes"]) : undefined;

@@ -23,3 +23,18 @@ export function afterEnd(reason: string | undefined, failures: number, status?: 
   if (reason === "box_unavailable" && status === BOX_NOT_THERE) return { kind: "read", ms: wait(failures) };
   return { kind: "later", ms: wait(failures) };
 }
+
+/** How long a read of the conversation that failed waits before each try by itself: a damaged part never comes, so the page then leaves it to a press. The tests alone shorten them. */
+export const reading = { waits: [1_000, 2_000, 5_000, 10_000] as readonly number[] };
+const pause = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
+
+/** A read of the conversation, asked again after each wait for as long as it is wanted; nothing where every try failed. `failed`: the first try was made, and failed, before this. */
+export async function readAgain<T>(read: () => Promise<T>, wanted: () => boolean, rest: (ms: number) => Promise<unknown> = pause, failed = false): Promise<T | undefined> {
+  for (let tries = 0; ; tries++) {
+    const answer = failed && tries === 0 ? undefined : await read().catch(() => undefined);
+    const ms = reading.waits[tries];
+    if (answer !== undefined || ms === undefined) return answer;
+    await rest(ms);
+    if (!wanted()) return undefined;
+  }
+}

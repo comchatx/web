@@ -73,7 +73,7 @@ export const VENDOR_WORDS = Object.freeze({
       form_param_nil__identifier: "请输入邮箱。",
       form_param_format_invalid__identifier: "请输入正确的邮箱地址。",
       form_param_format_invalid__email_address: "请输入正确的邮箱地址。",
-      form_code_incorrect: "验证码不匹配。请使用我们最新发送的验证码。",
+      form_code_incorrect: "验证码不正确，请使用最新收到的验证码。",
       verification_expired: "验证码已过期，请重新发送。",
       verification_failed: "错误次数过多，请重新发送验证码。",
       too_many_requests: "操作过于频繁，请稍后再试。",

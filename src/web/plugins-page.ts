@@ -947,7 +947,7 @@ export class PluginsPage {
 
   /**
    * A plugin card's rows in the chat, after Claude's: for each name the page can draw, a row of a chevron, its mark, its name and one grey
-   * line of its description, and at its end the page's own control for it, Install, its ring or ✓; a name it cannot draw is left out. The
+   * line of its description, and at its end the page's own control for it, Install, Turn on where it is off, its ring or ✓; a name it cannot draw is left out. The
    * chevron opens the row to the description whole, the facts Discover's card prints and the way to its page. The first Install pressed
    * is `heard.pressed`'s, before the page's own install; with every name read and none drawn, `heard.none` is told.
    */
@@ -1916,6 +1916,9 @@ export class PluginsPage {
     const add = (): HTMLElement => h("button", { type: "button", class: pill ? "pc-add" : "pl-act", "aria-label": name, "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "install", item), onclick: () => void this.#add(item, pressed?.()) }, pill ? this.#say("pl.install") : "+");
     // The pill says its own word; + is named by its tip.
     const key = (): HTMLElement => (pill ? add() : tip(add(), name));
+    // In the chat an installed plugin that is off holds the act that turns it on, as its switch in 我的 would: ✓ there would say it is ready.
+    if (pill && whole === true && shown === undefined && !isBundle(item) && item.model === undefined && this.#held.member !== true && !(this.#doing.asked(item) ?? readsOn(this.#held, item)))
+      return [h("button", { type: "button", class: "pc-add", "aria-label": this.#say("pl.need.turnOn", { name: this.#name(item) }), "data-focus": `act ${href.item(item)}`, "data-card": cardFor(this.#held, "on", item), onclick: () => void turnOn(this.#cards(item), item) }, this.#say("pl.c.turnOn"))];
     return queued !== undefined ? [queued] : shown !== undefined ? [busyMark(this.ports.say, this.ports.language(), item, shown, "card")] : whole === true ? this.#done(item, false, `act ${href.item(item)}`) : whole === false && this.#held.member !== true ? [key()] : waiting;
   }
   /**

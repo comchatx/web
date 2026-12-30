@@ -306,7 +306,7 @@ export class FeatureCard {
 
   /**
    * The last page where its plugin has a film and the card can draw one: the film in the cover's place at the card's width and the frame's
-   * ratio, the plugin's name and its sentences under it, as the stack's page draws them; drawn again round the film, which plays on.
+   * ratio, the plugin's name under it, as the stack's page draws it, and no sentences; drawn again round the film, which plays on.
    */
   #filmPage(): { readonly n: number; readonly page: HTMLElement } | undefined {
     const n = this.#pages.findIndex((page) => page.kind === "try");
@@ -327,6 +327,7 @@ export class FeatureCard {
     shell.inert = !current;
     if (current) shell.removeAttribute("aria-hidden"); else shell.setAttribute("aria-hidden", "true");
     const drawn = this.#page(page, n);
+    drawn.querySelector(".ir-box")!.remove();
     // The reel stays where it stands: a frame taken out of the document, even for a moment, loads its film again from the start.
     for (const child of [...shell.children]) if (child !== this.#film.reel) child.remove();
     shell.append(...[...drawn.children].filter((child) => !child.classList.contains("fd-cover")));
@@ -379,12 +380,10 @@ export class FeatureCard {
         ...(page.dropped.length === 0 ? [] : [h("span", { class: "fd-plus" }, rowIcon("minus")), ...page.dropped.slice(0, page.gained.length === 0 ? MOST - 1 : 1).map((plugin) => this.#world.tile(plugin))])]
       : page.plugins.slice(0, MOST).map((plugin) => this.#world.tile(plugin));
     const rows = tiedRows(page.kind === "gain" ? [...this.#gainRows(page, n), ...this.#dropRows(page, n).map((row) => [row] as const)] : (page.kind === "try" ? this.#tryRows(page, current) : this.#updateRows(page, n)).map((row) => [row] as const), " ir-rows");
-    // A plugin with a film and no sentence has no box under its film.
-    const box = page.kind === "try" && (page.plugin.box?.prompts ?? []).length === 0 ? undefined : h("div", { class: "ir-box" }, rows);
     return h("section", { class: "fd-page", inert: !current, "aria-hidden": current ? undefined : "true" },
       h("div", { class: "fd-cover", "aria-hidden": "true" }, ...cover),
       h("div", { class: "fd-phead" }, title),
-      h("div", { class: "fd-body" }, box));
+      h("div", { class: "fd-body" }, h("div", { class: "ir-box" }, rows)));
   }
 
   #offOf(n: number): Set<string> {

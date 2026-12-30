@@ -2235,6 +2235,7 @@ describe("how a stream ends", () => {
     await page.pass(1_000);
     expect(page.asked.at(-1)).toBe(`stream ${EPOCH}:80`);
     await page.end("life_conflict");
+    await page.end("life_conflict");
     expect(page.visit.connection).toBe("held");
     await page.pass(60_000);
     page.visit.retry();
@@ -2362,18 +2363,20 @@ describe("the part of the life before the one the page holds", () => {
     expect(page.asked.filter((one) => one.startsWith("history"))).toHaveLength(1);
   });
 
-  it("says a failed read as failed, its loading line gone, asks nothing again by itself, and reads at Try again or the person's next arrival at the top", async () => {
+  it("asks a failed read four times more by itself, after 1, 2, 5 and 10 seconds, then says it failed and asks nothing until Try again", async () => {
     let fails = true;
     const page = world({ history: async (epoch) => { if (fails) throw new Error("/history answered 503"); return { epoch, entries: stored.slice(0, 40), from: 1, earlier: false }; } });
     const reads = (): number => page.asked.filter((one) => one.startsWith("history")).length;
     await page.visit.look();
     await page.hear("entries", newest);
-    await page.visit.loadEarlier();
-    await page.pass(60_000);
-    expect([reads(), page.visit.loadingEarlier, page.visit.earlierFailed, page.visit.stream.items.length]).toEqual([1, false, true, 40]);
+    void page.visit.loadEarlier();
+    await page.settle();
+    const after: (readonly [number, boolean, boolean])[] = [[reads(), page.visit.loadingEarlier, page.visit.earlierFailed]];
+    for (const ms of [1_000, 2_000, 5_000, 10_000, 60_000]) { await page.pass(ms); after.push([reads(), page.visit.loadingEarlier, page.visit.earlierFailed]); }
+    expect(after).toEqual([[1, true, false], [2, true, false], [3, true, false], [4, true, false], [5, false, true], [5, false, true]]);
     fails = false;
     await page.visit.loadEarlier();
-    expect([reads(), page.visit.loadingEarlier, page.visit.earlierFailed, page.visit.stream.items.length]).toEqual([2, false, false, 80]);
+    expect([reads(), page.visit.loadingEarlier, page.visit.earlierFailed, page.visit.stream.items.length]).toEqual([6, false, false, 80]);
   });
 
   it("lets go of a failed read when a new life comes, which holds nothing earlier, and asks nothing more", async () => {
@@ -2381,11 +2384,13 @@ describe("the part of the life before the one the page holds", () => {
     const page = world({ history: async () => { throw new Error("/history answered 503"); } });
     await page.visit.look();
     await page.hear("entries", newest);
-    await page.visit.loadEarlier();
+    void page.visit.loadEarlier();
+    await page.settle();
+    for (const ms of [1_000, 2_000, 5_000, 10_000]) await page.pass(ms);
     expect(page.visit.earlierFailed).toBe(true);
     await page.hear("entries", { kind: "entries", epoch: NEXT, entries: stored.slice(0, 3), from: 1, earlier: false });
     await page.visit.loadEarlier();
-    expect([page.visit.stream.epoch, page.visit.loadingEarlier, page.visit.earlierFailed, page.asked.filter((one) => one.startsWith("history")).length]).toEqual([NEXT, false, false, 1]);
+    expect([page.visit.stream.epoch, page.visit.loadingEarlier, page.visit.earlierFailed, page.asked.filter((one) => one.startsWith("history")).length]).toEqual([NEXT, false, false, 5]);
   });
 
   it("is not asked by a page that holds the life from its start", async () => {
@@ -2901,6 +2906,15 @@ describe("Stop keeps what the person sent", () => {
       shared.failCommands(["cx_stop", "abort"]);
       expect(await shared.visit.restart()).toBe(false);
       expect([shared.asked.includes("restart"), shared.visit.failed]).toEqual([false, "restart"]);
+    });
+
+    it.each([["came on since", 2_000, undefined], ["has been on since before the press", 1_000, "restart"]] as const)("reads a restart whose answer was lost from the account: one that %s", async (_, onSince, failed) => {
+      const page = await openedAwake({ restartAnswer: "fails", me: { ...ME, machine: "on", onSince: 1_000 } as Me });
+      page.setMe({ ...ME, machine: "on", onSince } as Me);
+      void page.visit.restart();
+      await page.settle();
+      await page.settle();
+      expect([page.asked.filter((one) => one === "restart").length, page.visit.failed]).toEqual([1, failed]);
     });
   });
 
@@ -4192,8 +4206,23 @@ describe("the page draws the account's last answer about the computer and keeps 
     expect([await first, await second, drawn(page)]).toEqual([true, true, "on"]);
   });
 
+  it("connects again once by itself at a life conflict, saying nothing, and waits for the seller at one that comes back within a minute", async () => {
+    const page = await openedAwake();
+    const streams = (): number => page.asked.filter((one) => one.startsWith("stream")).length;
+    const before = streams();
+    await page.end("life_conflict");
+    const once = [page.visit.connection, streams() - before];
+    await page.pass(60_001);
+    await page.end("life_conflict");
+    const later = [page.visit.connection, streams() - before];
+    await page.pass(59_000);
+    await page.end("life_conflict");
+    expect([once, later, [page.visit.connection, streams() - before]]).toEqual([["reconnecting", 1], ["reconnecting", 2], ["held", 2]]);
+  });
+
   it("reads the account once at a life conflict held for the seller, and asks no stream", async () => {
     const page = await openedAwake();
+    await page.end("life_conflict");
     const before = page.asked.length;
     await page.end("life_conflict");
     await page.pass(60_000);
@@ -4214,6 +4243,7 @@ describe("the page draws the account's last answer about the computer and keeps 
   it("reads the account as it sends a close from a page with no stream, where no word is pushed, and draws closing before the close answers", async () => {
     let answer = (): void => {};
     const page = await openedAwake({ silent: true, closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    await page.end("life_conflict");
     await page.end("life_conflict");
     await page.pass(60_000);
     const before = page.asked.length;

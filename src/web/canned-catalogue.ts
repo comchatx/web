@@ -1,6 +1,5 @@
 import makers from "./canned/makers.json" with { type: "json" };
 import ours from "./canned/ours.json" with { type: "json" };
-import films from "./canned/films.json" with { type: "json" };
 import s3 from "./canned/s3-storage.json" with { type: "json" };
 import type { NpmPackage } from "./backend.js";
 import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
@@ -13,14 +12,12 @@ import { cardWords, type CardWords } from "../shared/maker-words.js";
  */
 export const OURS: readonly NpmPackage[] = ours.packages as readonly NpmPackage[];
 /**
- * The preview adds films and per-item estimates ahead of the pinned releases, leaving their recorded fields intact.
+ * The preview adds per-item estimates ahead of the pinned releases, leaving their recorded fields intact.
  */
-const FILMS: Readonly<Record<string, { readonly page: string }>> = films;
 const EACH: Readonly<Record<string, unknown>> = ours.each;
 export const OURS_READ: readonly NpmPackage[] = OURS.map((pkg) => {
-  const film = FILMS[pkg.name], each = EACH[pkg.name];
-  if (film === undefined && each === undefined) return pkg;
-  return { ...pkg, comchatx: { ...pkg.comchatx, ...(film === undefined ? {} : { film }), ...(each === undefined ? {} : { source: { ...pkg.comchatx?.["source"] as object, each } }) } };
+  const each = EACH[pkg.name];
+  return each === undefined ? pkg : { ...pkg, comchatx: { ...pkg.comchatx, source: { ...pkg.comchatx?.["source"] as object, each } } };
 });
 /**
  * cx-s3-storage as npm holds the version the root pins (`canned/s3-storage.json`, its entry in `canned/ours.json` with its own date):

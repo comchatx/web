@@ -368,7 +368,7 @@ it("prints the fine print under the first screen once the card stands, linked to
   await door.mount();
   const legal = document.querySelector(".door-legal")!;
   expect(legal.textContent).toBe("继续即表示你同意《服务条款》（在新标签页打开）和《隐私政策》（在新标签页打开）。");
-  expect([...legal.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://www.comchatx.com/terms/", "https://www.comchatx.com/privacy/"]);
+  expect([...legal.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://comchatx.com/terms/", "https://comchatx.com/privacy/"]);
   // Both leave the door standing, and say so only to a screen reader.
   expect([...legal.querySelectorAll("a")].map((a) => [a.target, a.rel, a.querySelector(".door-unseen")?.textContent])).toEqual([["_blank", "noopener", "（在新标签页打开）"], ["_blank", "noopener", "（在新标签页打开）"]]);
   hashTo(location, "#/create/verify-email-address");
@@ -380,7 +380,7 @@ it("prints the fine print under the first screen once the card stands, linked to
   await english.mount();
   const englishLine = document.querySelector(".door-legal")!;
   expect(englishLine.textContent).toBe("By continuing, you agree to the Terms of Service (Opens in a new tab) and the Privacy Policy (Opens in a new tab).");
-  expect([...englishLine.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://www.comchatx.com/en/terms/", "https://www.comchatx.com/en/privacy/"]);
+  expect([...englishLine.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://comchatx.com/en/terms/", "https://comchatx.com/en/privacy/"]);
   freshPage();
   const off = openDoor(doorWindow().win, {});
   await off.read;

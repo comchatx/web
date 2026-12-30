@@ -7,6 +7,7 @@
  */
 import { askedHere, failureWords, messages, plainStop, stepStopped, STOP_TEXTS, type Block, type Item } from "./stream-model.js";
 import type { StringKey } from "./strings.js";
+import type { Step } from "./work-line.js";
 import { fileName } from "./board-files.js";
 import { BOARD_ROOT, BOARD_TAB, boardFilePath, PERSON } from "../shared/board.js";
 import { markdownText } from "../shared/markdown.js";
@@ -38,6 +39,10 @@ export type Name = { readonly key: StringKey; readonly values: Readonly<Record<s
 export type ToolCard = {
   /** The card's place in the view's memory: the call's id once it has one. */
   readonly key: string;
+  /** What the step counts as in its stretch's line: one a call, so that calls drawn as one step each keep how they ended. */
+  readonly did: readonly Step[];
+  /** The one name it has from its first letter on, whatever its call and its message are named later: `partOf`. */
+  readonly part?: string;
   /** `stopped`: the person stopped the message before this step ran, which is not a failure. */
   readonly state: "pending" | "success" | "error" | "stopped";
   readonly name: Name;
@@ -294,8 +299,11 @@ export function toolCard(call: Call, key: string, stopped: { readonly reason: st
   const cards = cardsWritten(call);
   const latest = call.result === undefined ? call.nested?.at(-1) : undefined;
   const now = latest?.name === "read" && latest.path !== undefined ? compactRead({ path: latest.path }) : undefined;
+  const path = str(args["file_path"] ?? args["path"]) ?? "";
+  const kind = call.name === "bash" ? "run" : call.name === "read" ? "read" : call.name === "write" || call.name === "edit" ? "save" : "use";
+  const did: readonly Step[] = [{ kind, state, ran: call.result !== undefined, ...(path === "" ? {} : { file: underTenant(path) }) }];
   const card = (name: Name, body: Fold | undefined, extra: Extra = {}): ToolCard => ({
-    key, state, name, body, failed, shutName: extra.shutName, settings: extra.settings ?? [], command: extra.command, json: extra.json, timed: extra.timed ?? false,
+    key, state, name, body, failed, did, shutName: extra.shutName, settings: extra.settings ?? [], command: extra.command, json: extra.json, timed: extra.timed ?? false,
     ...(extra.card === undefined ? {} : { card: extra.card }),
     ...(call.result?.ask === undefined ? {} : { ask: call.result.ask }),
     ...(cards.length === 0 ? {} : { cards }),
@@ -419,10 +427,13 @@ function readTogether(card: ToolCard, next: ToolCard): ToolCard {
   const lines = [...(card.body?.lines ?? []), ...(next.body?.lines ?? [])];
   const body = card.body ?? next.body;
   return {
-    ...card, name: named("step.readQuotedMany", { count: number(quotedCount(card) + 1) }), failed: card.failed || next.failed, note: card.note ?? next.note,
+    ...card, name: named("step.readQuotedMany", { count: number(quotedCount(card) + 1) }), failed: card.failed || next.failed, note: card.note ?? next.note, did: [...card.did, ...next.did],
     state: WORST[Math.max(WORST.indexOf(card.state), WORST.indexOf(next.state))]!, body: body === undefined ? undefined : { ...body, lines, keep: Math.max(card.body?.keep ?? 0, next.body?.keep ?? 0) },
   };
 }
+
+/** A part of an answer, named by the key the answer was first drawn under and its place there: neither changes while the page stands. */
+export const partOf = (item: Extract<Item, { kind: "assistant" }>, place: number | string): string => `${item.drafted ?? item.key}:${place}`;
 
 export function answer(item: Extract<Item, { kind: "assistant" }>, tooLong?: string): Answer {
   const stopped = { reason: item.stopReason, error: item.errorMessage };
@@ -431,7 +442,7 @@ export function answer(item: Extract<Item, { kind: "assistant" }>, tooLong?: str
   const tools = item.blocks.reduce<readonly ToolCard[]>((cards, block, at) => {
     if (block.kind !== "tool_call" || UNDRAWN.has(block.name)) return cards;
     const unrun = block.result === undefined && item.stopReason === "error" && !item.draft;
-    const card = toolCard(block, block.id === "" ? `${item.key}:${at}` : `tool:${block.id}`, unrun && told ? { ...stopped, told: true } : stopped);
+    const card = { ...toolCard(block, block.id === "" ? `${item.key}:${at}` : `tool:${block.id}`, unrun && told ? { ...stopped, told: true } : stopped), part: partOf(item, at) };
     told ||= unrun;
     const before = cards.at(-1);
     return block.name === "quoted" && before !== undefined && quotedCount(before) > 0 ? [...cards.slice(0, -1), readTogether(before, card)] : [...cards, card];

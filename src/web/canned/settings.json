@@ -280,7 +280,7 @@
     },
     {
       "name": "@comchatx/cx-board",
-      "version": "0.6.0",
+      "version": "0.9.1",
       "source": "npm:@comchatx/cx-board",
       "about": {
         "en": "Tells cx where the board is and what an entry holds.",
@@ -554,7 +554,7 @@
     {
       "name": "@comchatx/cx-board",
       "source": "npm:@comchatx/cx-board",
-      "version": "0.6.0"
+      "version": "0.9.1"
     },
     {
       "name": "@comchatx/cx-board-tasks",

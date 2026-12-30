@@ -141,7 +141,7 @@ it("draws the row of a card a script wrote even where the script failed after th
   document.body.append(page.element);
   page.update(state(...events));
   // The script's one step stands as failed, and the card it wrote has its row under it.
-  expect([[...page.element.querySelectorAll(".told-card .told-title")].map((one) => one.textContent), page.element.querySelector(".tool")?.className]).toEqual([["Restock?"], "tool error"]);
+  expect([[...page.element.querySelectorAll(".told-card .told-title")].map((one) => one.textContent), page.element.querySelector(".tool")?.classList.contains("error")]).toEqual([["Restock?"], true]);
   page.element.remove();
 });
 
@@ -688,6 +688,20 @@ describe("an answer a package said became a card", () => {
     expect([lines(early), early.element.querySelectorAll(".answer-card").length]).toEqual([["To answer"], 1]);
   });
 
+  it("draws a question put on a card as its line alone, waiting and answered, and keeps the block of a step that asked nothing or whose line cannot be drawn", () => {
+    const wrote = (name: string, details: object): StreamState => state(entry(1, { form: "message", role: "user", content: "Which?", timestamp: 1 }),
+      ided(2, "a2", { form: "message", role: "assistant", content: [{ form: "tool_call", id: "c1", name, arguments: {} }], stopReason: "toolUse" }),
+      entry(3, { form: "message", role: "tool_result", toolCallId: "c1", toolName: name, content: [{ form: "text", text: "Done." }], details, isError: false, nestedCalls: { calls: [{ id: "c1/1", name: "write", status: "ok", arguments: { path: "/tenant/board/p/inbox/ask.md" } }], complete: true } }));
+    const drawn = (held: StreamState, row: "toAnswer" | "answered" | undefined): readonly unknown[] => {
+      const view = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today", card: () => (row === undefined ? undefined : { title: "Which?", state: row }), openCard: () => undefined });
+      view.update(held);
+      return [view.element.querySelectorAll(".tool").length, lines(view)];
+    };
+    const asked = wrote("ask_user_question", { ask: "q1", file: "/tenant/board/p/inbox/ask.md" });
+    expect([drawn(asked, "toAnswer"), drawn(asked, "answered"), drawn(asked, undefined), drawn(wrote("codemode", {}), "toAnswer")])
+      .toEqual([[0, ["To answer"]], [0, ["Answered"]], [1, []], [1, ["To answer"]]]);
+  });
+
   it("draws one line for the asking of an install and the closing words said on its card", () => {
     const view = chatOf(true);
     const closed = [ided(5, "a5", { form: "message", role: "assistant", content: [{ form: "text", text: "Pick one in your Inbox." }], stopReason: "stop" }), label(6, "a5", "card:inbox/ask.md")];
@@ -759,4 +773,23 @@ describe("an answer a package said became a card", () => {
     // An entry has one label: the answer's clears any title it had, and the message's any card.
     expect([read.titles, read.cards]).toEqual([[{ target: "a4", title: undefined }, { target: "u1", title: "Price question" }], [{ target: "a4", card: { tab: "inbox", file: "price.md" } }, { target: "u1", card: undefined }]]);
   });
+});
+
+it("draws the summary of the older conversation as one line with a mark, which a press opens and a second shuts, the focus kept on it", () => {
+  const page = new StreamView({ say: (key, values) => text("en", key, values), now: () => 0, day: () => "Today" });
+  const scroller = document.createElement("div");
+  scroller.append(page.element);
+  document.body.append(scroller);
+  page.update(state(entry(1, { form: "compaction", summary: "Sales plan kept.", systemMessage: "PRIVATE_PROMPT" })));
+  const mark = (): HTMLButtonElement => page.element.querySelector<HTMLButtonElement>(".summed-mark")!;
+  const seen = (): readonly unknown[] => [mark().getAttribute("aria-label"), mark().getAttribute("aria-expanded"), page.element.querySelector(".summed .note")?.textContent?.trim(), document.activeElement === mark()];
+  mark().focus();
+  const said = text("en", "stream.compacted");
+  expect([page.element.textContent, seen()]).toEqual(["", [said, "false", undefined, true]]);
+  mark().click();
+  expect(seen()).toEqual([said, "true", "Sales plan kept.", true]);
+  expect(page.element.textContent).not.toContain("PRIVATE_PROMPT");
+  mark().click();
+  expect(seen()).toEqual([said, "false", undefined, true]);
+  scroller.remove();
 });

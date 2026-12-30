@@ -1,29 +1,31 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./cx.js";
 import { ComputerWindow, countdown, span, typedMinutes, windowActs, type WindowAct, type WindowView } from "./computer-window.js";
 import { text, type Language } from "./strings.js";
+import type { Awake } from "./backend.js";
 
 const VIEW: WindowView = {
   kind: "on", left: 9.5 * 60_000, asking: false, awake: { on: false, minutes: 10 }, newer: false, hour: "$0.02", month: "$1.86", since: "Today, 14:02", plugins: 12, parts: undefined, size: { kind: "shared", cpus: 1, memoryMb: 1024 },
   state: "ready", dot: "ready", reason: undefined, lang: "en",
 };
 
-type Made = { readonly window: ComputerWindow; readonly does: string[]; readonly written: (readonly [boolean, number])[]; readonly closed: boolean[]; readonly settings: string[]; answer: (ok: boolean) => void };
+type Made = { readonly window: ComputerWindow; readonly does: string[]; readonly written: (readonly [boolean, number])[]; readonly closed: boolean[]; readonly settings: string[]; readonly heard: string[]; readonly unsaved: boolean[]; answer: (ok: boolean) => void };
 
 /** The window over a page of its own, open on a view; `held` keeps each write waiting until the test answers it. */
-function made(view: Partial<WindowView> = {}, language: Language = "en", held = false): Made {
-  const does: string[] = [], written: (readonly [boolean, number])[] = [], closed: boolean[] = [], settings: string[] = [];
+function made(view: Partial<WindowView> = {}, language: Language = "en", held = false, kept?: Awake): Made {
+  const does: string[] = [], written: (readonly [boolean, number])[] = [], closed: boolean[] = [], settings: string[] = [], heard: string[] = [], unsaved: boolean[] = [];
   const waiting: ((ok: boolean) => void)[] = [];
   const window = new ComputerWindow({
     say: (key, values) => text(language, key, values), does: (act) => does.push(act), close: (back) => closed.push(back), toSettings: () => settings.push("settings"),
     setAwake: (on, minutes) => { written.push([on, minutes]); return held ? new Promise<void>((done, refused) => waiting.push((ok) => (ok ? done() : refused(new Error("503"))))) : Promise.resolve(); },
+    readAwake: async () => kept, hear: (words) => heard.push(words), unsaved: (now) => unsaved.push(now),
     links: { usage: "#/settings/usage/month", plugins: "#/plugins", help: "mailto:support@comchatx.com", size: "#/settings/computer/size", storage: "#/settings/computer/storage" },
   });
   document.body.append(window.element);
   window.update({ ...VIEW, lang: language, ...view });
   window.open();
-  return { window, does, written, closed, settings, answer: (ok) => waiting.shift()?.(ok) };
+  return { window, does, written, closed, settings, heard, unsaved, answer: (ok) => waiting.shift()?.(ok) };
 }
 const at = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
 const option = (what: string): HTMLElement => at(`[data-key='auto-${what}']`);
@@ -323,12 +325,58 @@ describe("the window of cx's computer", () => {
     expect([one.written.at(-1), chosen(), help()]).toEqual([[false, 30], "30", undefined]);
   });
 
-  it("goes back to the time in force and says so where the platform did not write a choice down", async () => {
-    const one = made({}, "en", true);
-    option("60").click();
-    one.answer(false);
-    await settle();
-    expect([chosen(), help()]).toEqual(["10", text("en", "sw.moveFailed")]);
+  describe("a choice the platform did not write down", () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+    const mark = (): string | null | undefined => document.querySelector(".cw-missed")?.getAttribute("aria-label");
+    const refuse = async (one: Made): Promise<void> => { for (const ms of [0, 1_000, 2_000, 5_000]) { await pass(ms); one.answer(false); await pass(0); } };
+
+    it("is asked three times more, after 1, 2 and 5 seconds, then goes back to the time in force with a mark whose name says so, till the next choice", async () => {
+      const one = made({}, "en", true);
+      option("60").click();
+      const seen: unknown[] = [];
+      for (const ms of [0, 1_000, 2_000, 5_000]) { await pass(ms); one.answer(false); await pass(0); seen.push([one.written.length, chosen(), document.querySelector(".cw-trying") !== null, mark()]); }
+      expect(seen).toEqual([[1, "60", true, undefined], [2, "60", true, undefined], [3, "60", true, undefined], [4, "10", false, text("en", "sw.moveFailed")]]);
+      await pass(60_000);
+      expect([one.written.length, one.heard, help()]).toEqual([4, [text("en", "sw.moveFailed")], undefined]);
+      option("30").click();
+      expect([chosen(), mark()]).toEqual(["30", undefined]);
+    });
+
+    it("is asked no more once a newer choice is made", async () => {
+      const one = made({}, "en", true);
+      option("60").click();
+      one.answer(false);
+      await pass(0);
+      option("30").click();
+      one.answer(true);
+      await pass(60_000);
+      expect([one.written, mark(), one.heard]).toEqual([[[false, 60], [false, 30]], undefined, []]);
+    });
+
+    it("stands where the account says it holds though every answer was lost", async () => {
+      const one = made({}, "en", true, { on: false, minutes: 60 });
+      option("60").click();
+      await refuse(one);
+      expect([one.written.length, mark(), one.heard]).toEqual([4, undefined, []]);
+    });
+
+    it("is told on the computer where its window was shut meanwhile", async () => {
+      const one = made({}, "en", true);
+      option("60").click();
+      one.window.close();
+      one.unsaved.length = 0;
+      await refuse(one);
+      expect([one.unsaved, one.heard]).toEqual([[true], []]);
+    });
+  });
+
+  it.each([["off", ["off"]], ["restart", ["restart"]]] as const)("marks the key of a %s that did not happen, which says so on hover and to a screen reader", (failed, marked) => {
+    made({ failed });
+    const keys = [...document.querySelectorAll<HTMLElement>("[data-act]")].filter((one) => one.classList.contains("cw-failed"));
+    expect(keys.map((one) => one.dataset["act"])).toEqual(marked);
+    expect([keys[0]!.textContent, keys[0]!.getAttribute("aria-description")]).toEqual([text("en", failed === "off" ? "cx.off" : "sw.restart"), text("en", "cx.failed", { action: text("en", failed === "off" ? "cx.off" : "sw.restart") })]);
   });
 
   it("opens 自定义 on the time in force, takes a typed time on Enter, and refuses one outside 5 to 480 in words, the time in force kept", async () => {

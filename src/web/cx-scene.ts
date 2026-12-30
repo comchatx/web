@@ -39,7 +39,7 @@ export const ACT_WORDS = { on: "cx.on", off: "cx.off", stopOff: "cx.stopOff", re
 
 export type Said = { readonly key: StringKey; readonly values?: Readonly<Record<string, string | number>> };
 /** What a click on one of the two opens: one line saying what that one is doing now, and what can be done now. */
-export type Card = { readonly title: Said; readonly acts: readonly Act[] };
+export type Card = { readonly title: Said; readonly acts: readonly Act[]; /** What was asked and did not happen, in its sentence. */ readonly undone?: string };
 
 /** The box's last minute before its sleep, when cx yawns and the card's title says so in its own words. The page holds no other threshold. */
 export const MINUTE_MS = 60_000;

@@ -1,4 +1,4 @@
-import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, cardsWritten, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words } from "./chat-model.js";
+import { againOf, heldForNext, stopsOnSteps, tooLongAnswers, answer, note, said, shown, stepTime, boardCard, cardsWritten, type BoardCard, type Fold, type Line, type Name, type Span, type ToolCard, type Words, partOf } from "./chat-model.js";
 import { boardIcon } from "./board-column.js";
 import { titleShown, type CardAnswered, type CardAsked, type CardRow, type CardState } from "../shared/board.js";
 import type { Dialog, Notice } from "../shared/dialog.js";
@@ -7,7 +7,9 @@ import { confirmCard, confirmRows, formRows, holdAsking, optionCard, optionRows,
 import { isOptionCard } from "../shared/dialog.js";
 import { CONFIRM_FORM, OPTION_FORM, PLUGINS_FORM, readAddedValue, readAnswersValue, readConfirmedValue, readOptionRecord, type AskForm } from "../shared/option-form.js";
 import { carried, fill, h, svg } from "./dom.js";
-import { hideTipWithin, wayMark } from "./forms.js";
+import { markedRetry } from "./marked.js";
+import { chevron, hideTipWithin, tip, wayMark } from "./forms.js";
+import { sum, type Step } from "./work-line.js";
 import { bar, block, skeleton, Waits } from "./waiting.js";
 import { renderMarkdown, type PathLink } from "./markdown.js";
 import { GUIDE_LINES, GUIDE_VALUE, guideMarkdown, guidePieces, SELLERS } from "./guide-lines.js";
@@ -110,12 +112,14 @@ export type StreamViewPorts = {
 /** The day the person's messages under it were sent: once per day the view holds, over the first of them. */
 type DayRow = { readonly kind: "day"; readonly key: string; readonly words: string };
 type Row = Item | DayRow;
+/** Everything cx did between two things the seller reads: the one line it stands as, and whether the seller opened it. */
+type Stretch = { readonly line: HTMLElement; open: boolean };
 
 const lastTextLine = (element: Element): DOMRect | undefined => {
   // From the end backwards: the walk stops at the last text with anything in it, however long the answer is.
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   let node = walker.lastChild();
-  while (node !== null && (node.textContent ?? "").trim() === "") node = walker.previousNode();
+  while (node !== null && ((node.textContent ?? "").trim() === "" || node.parentElement?.getClientRects().length === 0)) node = walker.previousNode();
   if (node === null) return undefined;
   const last = node as Text;
   const range = document.createRange();
@@ -173,6 +177,10 @@ export class StreamView {
   #days = new Map<string, DayRow>();
   /** The next update keeps the reader where they are, wherever that is: a far stretch the reader read on through has met the latest. */
   #holding = false;
+  /** Each step's and each run of thinking's stretch, by its `data-part`, which it keeps for life: one that gains steps, from either end, is the same one. */
+  #stretches = new Map<string, Stretch>();
+  /** What each step's card says it did, for its stretch's line. */
+  readonly #did = new WeakMap<HTMLElement, readonly Step[]>();
   /** Cards and lines the person opened, by key. */
   readonly #open = new Set<string>();
   /** When each timed call was seen to start, and to end, on the page's clock; one running across a break in the connection is lost. */
@@ -210,6 +218,11 @@ export class StreamView {
   readonly #waits = new Waits(() => this.element);
   /** Above the first item: what the page says while it waits for the stream, or for the part before the one it holds. */
   readonly #top = h("div", { class: "stream-top" });
+  /** What the key of a part that could not be read asks. */
+  #retry: (() => void) | undefined;
+  /** What stands above the first item and under the last, as last drawn. */
+  #above: string | undefined;
+  #foot = "";
   /** Items put before the ones drawn: their loading line announced them, so their arrival is not read out as new messages. */
   readonly #before = h("div", { class: "stream-earlier", "aria-live": "off" });
   /** The view stays at the bottom as the stream's box changes height, until the person scrolls away from it. */
@@ -298,6 +311,9 @@ export class StreamView {
     const element = held !== undefined && !held.element.hidden ? held.element
       : [...this.element.querySelectorAll<HTMLElement>("[data-step]")].find((one) => one.dataset["step"] === step);
     if (element === undefined) return false;
+    // A step folded into its line is opened with the rest of its stretch, and landed on.
+    const stretch = this.#stretches.get(element.dataset["part"] ?? "");
+    if (stretch?.open === false) { stretch.open = true; this.#foldWork(); }
     this.#land(element.getBoundingClientRect().top);
     this.#following = false;
     this.#markFor(element);
@@ -361,6 +377,7 @@ export class StreamView {
     for (const drawn of [...this.#rendered.values()].reverse()) {
       if (drawn.element.hidden || drawn.item.kind === "day" || !message(drawn.item)) continue;
       const box = drawn.element.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+      if (box.height === 0) continue;
       return box.bottom > view.top && box.top < view.top + scroller.clientHeight;
     }
     return true;
@@ -375,6 +392,7 @@ export class StreamView {
     for (const drawn of [...this.#rendered.values()].reverse()) {
       if (drawn.element.hidden || drawn.item.kind === "day" || !message(drawn.item) || (drawn.item.kind === "user" && drawn.item.pending && drawn.item.queued === true)) continue;
       const box = drawn.element.getBoundingClientRect();
+      if (box.height === 0) continue;
       if (drawn.item.kind === "user") {
         const line = lastTextLine(drawn.element) ?? box;
         return { y: box.bottom + (line.bottom - line.top), top: box.bottom, start: this.element.getBoundingClientRect().left };
@@ -485,7 +503,7 @@ export class StreamView {
    * the shape of an exchange, or the part before the one it holds, said above the first item. What arrives before the first item keeps the person's place. `retry`
    * is a stretch that could not be read: said where it would stand, with a way to ask again.
    */
-  update(state: StreamState, waiting?: "stream" | "earlier", later = false, retry?: () => void): void {
+  update(state: StreamState, waiting?: "stream" | "earlier", later = false, retry?: () => void, below = false): void {
     const scroller = this.element.parentElement;
     // A width changed since the last frame is held before the drawing moves anything: an answer arriving mid-drag does not end the hold.
     if (scroller !== null) this.#keep(scroller);
@@ -493,15 +511,24 @@ export class StreamView {
     const pinned = scroller === null || this.#following || atBottom(scroller);
     // The place is held by the first message drawn, never a day line: a day line moves up to an earlier message of its day when one arrives.
     const first = [...this.#rendered.values()].find((one) => one.item.kind !== "day")?.element;
-    const firstTop = first?.isConnected === true ? first.getBoundingClientRect().top : undefined;
+    // What an older part joins to the first answer may leave it nothing to show: the place is measured at the first thing that is no answer.
+    const still = [...this.#rendered.values()].find((one) => one.item.kind !== "day" && one.item.kind !== "assistant" && !one.element.hidden)?.element ?? first;
+    const stillTop = still?.isConnected === true ? still.getBoundingClientRect().top : undefined;
+    const focused = [...this.#stretches.values()].find((one) => one.line === this.element.ownerDocument.activeElement);
     // A message the person just sent is shown wherever the view was; an answer arriving leaves them where they read.
     const latest = this.#latest || state.sent > this.#sent;
     this.#latest = false;
     this.#sent = state.sent;
     this.clock(state);
-    fill(this.#top, retry !== undefined ? h("p", { class: "quiet stream-failed", role: "status" }, this.ports.say("stream.stretchFailed"), " ", h("button", { type: "button", class: "link", onclick: retry }, this.ports.say("status.retry")))
-      : waiting === "stream" ? streamShape(this.ports.say("stream.loading"))
-      : waiting !== undefined && h("p", { class: "quiet stream-waiting", role: "status" }, this.ports.say("stream.loadingEarlier")));
+    this.#retry = retry;
+    const failed = (): HTMLElement => h("p", { class: "quiet stream-failed" }, h("span", { class: "unseen", role: "status" }, this.ports.say("stream.stretchFailed")), markedRetry(this.ports.say("stream.stretchFailed"), this.ports.say("status.retry"), () => this.#retry?.()));
+    const ring = (name: string, words: string): HTMLElement => h("p", { class: `quiet ${name}`, role: "status" }, h("span", { class: "f-spin", "aria-hidden": "true" }), h("span", { class: "unseen" }, words));
+    // Drawn as it changes, not at each piece of an answer: the key keeps the focus and its hover, and the ring its turn.
+    const above = retry !== undefined && !below ? "failed" : waiting;
+    if (this.#above !== `${above} ${this.ports.say("status.retry")}`) fill(this.#top, above === "failed" ? failed()
+      : above === "stream" ? streamShape(this.ports.say("stream.loading"))
+      : above !== undefined && ring("stream-waiting", this.ports.say("stream.loadingEarlier")));
+    this.#above = `${above} ${this.ports.say("status.retry")}`;
     if (this.element.firstChild !== this.#top) this.element.insertBefore(this.#top, this.element.firstChild);
     if (this.#top.nextSibling !== this.#before) this.element.insertBefore(this.#before, this.#top.nextSibling);
     // Keys are the stream's own; one that came twice is still drawn twice.
@@ -604,7 +631,9 @@ export class StreamView {
     this.#rendered = drawn;
     this.#drafting = drafting;
     // pi writing the summary is said on the line beside cx's desk alone: the conversation draws no line of its own for it.
-    fill(this.#tail, later ? h("p", { class: "quiet stream-later", role: "status" }, this.ports.say("stream.loadingLater")) : undefined);
+    const foot = later ? "later" : retry !== undefined && below ? "failed" : "";
+    if (this.#foot !== foot) fill(this.#tail, later ? ring("stream-later", this.ports.say("stream.loadingLater")) : foot === "failed" && failed());
+    this.#foot = foot;
     this.element.append(this.#tail);
     // A view that follows the newest line has no room under it: the room would stand where the row should.
     if (pinned || latest) this.#roomPx = 0;
@@ -612,16 +641,18 @@ export class StreamView {
     this.#room.hidden = this.#roomPx === 0;
     this.element.append(this.#room);
     this.#drawAsked(state);
+    this.#foldWork();
+    if (focused?.line.isConnected === true) focused.line.focus({ preventScroll: true });
     this.#tick();
     const holding = this.#holding;
     this.#holding = false;
     // A held place is the reader's own, in the middle of the conversation: the view no longer follows the bottom, so nothing that resizes
     // it later carries them to the latest message.
-    if (holding && !latest && scroller !== null && first !== undefined && firstTop !== undefined && first.isConnected) { scroller.scrollTop += first.getBoundingClientRect().top - firstTop; this.#following = false; }
+    if (holding && !latest && scroller !== null && still !== undefined && stillTop !== undefined && still.isConnected) { scroller.scrollTop += still.getBoundingClientRect().top - stillTop; this.#following = false; }
     else if ((pinned || latest) && scroller !== null) { scroller.scrollTop = scroller.scrollHeight; this.#following = true; }
     // The part before arrived above what the person was reading: that stays where it was on the screen. The line saying it is on its way
     // moves what is below it down instead.
-    else if (scroller !== null && first !== undefined && firstTop !== undefined && first.isConnected && [...drawn.values()].find((one) => one.item.kind !== "day")?.element !== first) scroller.scrollTop += first.getBoundingClientRect().top - firstTop;
+    else if (scroller !== null && still !== undefined && stillTop !== undefined && still.isConnected && [...drawn.values()].find((one) => one.item.kind !== "day")?.element !== first) scroller.scrollTop += still.getBoundingClientRect().top - stillTop;
     // The line that says what follows is on its way is wholly in view as it appears.
     if (later && scroller !== null) this.#tail.scrollIntoView({ block: "nearest" });
     // The line that says the part before is on its way is in view as it appears, however the person reached the top: a key's scroll
@@ -633,6 +664,56 @@ export class StreamView {
     this.#waiting = waiting;
     // Where this drawing left the view is the place kept from now on.
     if (scroller !== null) this.#mark(scroller);
+  }
+
+  /**
+   * Everything cx did between two things the seller reads, its thinking and its steps, stands as one line, whose press opens all of it where
+   * it stood. What the seller reads or answers ends a stretch and is never in one: cx's words, a board card's row, a question, a notice, a stop.
+   */
+  #foldWork(): void {
+    const runs: { readonly parts: HTMLElement[]; held?: Stretch }[] = [];
+    let run: (typeof runs)[number] | undefined;
+    const was = this.#stretches, now = new Map<string, Stretch>(), taken = new Set<Stretch>();
+    for (const { item, element } of this.#rendered.values()) {
+      if (element.hidden) continue;
+      if (item.kind !== "assistant") { run = undefined; continue; }
+      for (const part of [...element.children] as HTMLElement[]) {
+        if (part.matches(".work-line, .actions")) continue;
+        if (!part.matches(".thinking, .tool")) { run = undefined; continue; }
+        if (run === undefined) runs.push(run = { parts: [] });
+        run.parts.push(part);
+        const one = was.get(part.dataset["part"]!);
+        if (run.held === undefined && one !== undefined && !taken.has(one)) taken.add(run.held = one);
+      }
+    }
+    for (const { parts, held } of runs) {
+      const one: Stretch = held ?? { open: false, line: h("button", { type: "button", class: "work-line", onclick: () => this.#press(one) }) };
+      const steps = parts.flatMap((part) => this.#did.get(part) ?? []);
+      const words = sum(steps, parts.some((part) => part.matches(".thinking")), this.ports.language?.() ?? "zh");
+      const stopped = steps.some((each) => each.state === "stopped"), said = JSON.stringify([words, stopped]);
+      if (one.line.dataset["said"] !== said) {
+        one.line.dataset["said"] = said;
+        fill(one.line, ...words.map((each, at) => h("span", { class: "work-part" }, each, at === words.length - 1 && chevron())), stopped && this.#tag("stopped", "stream.cancelled"));
+      }
+      one.line.setAttribute("aria-expanded", String(one.open));
+      if (parts[0]!.previousElementSibling !== one.line) parts[0]!.before(one.line);
+      // One run of thinking and nothing else: the line is its name, not said again under it.
+      parts[0]!.classList.toggle("work-alone", parts.length === 1);
+      for (const part of parts) { part.classList.toggle("work-in", !one.open); now.set(part.dataset["part"]!, one); }
+    }
+    for (const one of was.values()) if (!taken.has(one)) one.line.remove();
+    this.#stretches = now;
+  }
+
+  /** Opens or shuts a stretch; its line stays where it is under the pointer. */
+  #press(one: Stretch): void {
+    const scroller = this.element.parentElement, from = one.line.getBoundingClientRect().top;
+    one.open = !one.open;
+    this.#foldWork();
+    if (scroller === null) return;
+    scroller.scrollTop += one.line.getBoundingClientRect().top - from;
+    this.#read(scroller);
+    this.#following &&= !one.open;
   }
 
   /** The card of a dialog pi waits on, the one already drawn if there is one; none on a page that could not answer it. */
@@ -768,7 +849,7 @@ export class StreamView {
     }
   }
 
-  #forget(): void { this.#open.clear(); this.#timed.clear(); this.#arriving.clear(); this.#written.clear(); }
+  #forget(): void { this.#open.clear(); this.#stretches.clear(); this.#timed.clear(); this.#arriving.clear(); this.#written.clear(); }
 
   #time(ms: number, done: boolean): string {
     const { line, time } = stepTime(ms, done);
@@ -828,7 +909,7 @@ export class StreamView {
     if (options !== undefined) return h("article", { class: "item asked", "data-key": item.key }, recordRows(options, this.ports.say, this.#joiner()));
     const drawn = note(item.form, item.body);
     if (drawn === undefined) return undefined;
-    if (drawn.kind === "summary") return h("article", { class: "item" }, this.#marker(item.key, this.ports.say(drawn.title), drawn.markdown));
+    if (drawn.kind === "summary") return h("article", { class: "item" }, drawn.title === "stream.compacted" ? this.#folded(item.key, this.ports.say(drawn.title), drawn.markdown) : this.#marker(item.key, this.ports.say(drawn.title), drawn.markdown));
     if (drawn.kind === "message") {
       const type = typeof item.body["customType"] === "string" ? item.body["customType"] : undefined;
       return h("article", { class: "item" }, this.#marker(item.key, this.#heading(type) ?? drawn.head, drawn.markdown, type));
@@ -905,6 +986,32 @@ export class StreamView {
       waits && h("p", { class: "quiet held-next" }, this.ports.say("stream.readsWithNext")));
   }
 
+  /** The line stays where it was pressed; opened too low for its first words to be seen, it rises until they are. */
+  #showSummary(card: HTMLElement, opened: boolean): void {
+    const scroller = this.element.parentElement;
+    if (scroller === null || !opened) return;
+    const view = scroller.getBoundingClientRect(), at = card.getBoundingClientRect();
+    const over = at.top + Math.min(at.height, view.height * 0.6) - (view.bottom - parseFloat(getComputedStyle(scroller).scrollPaddingBottom || "0"));
+    if (over > 0) scroller.scrollTop += Math.min(over, at.top - view.top - 8);
+    this.#read(scroller);
+  }
+
+  /** Where cx summarised what stands above: a line across with the fold's mark on it, which opens the summary. */
+  #folded(key: string, title: string, markdown: string): HTMLElement {
+    const open = this.#open.has(key);
+    const head = h("button", { type: "button", class: "f-icon summed-mark", "aria-label": title, "aria-expanded": String(open), onclick: () => {
+      const held = head.ownerDocument.activeElement === head;
+      this.#flip(key);
+      const next = this.#folded(key, title, markdown);
+      card.replaceWith(next);
+      if (held) next.querySelector<HTMLElement>(".summed-mark")!.focus({ preventScroll: true });
+      this.#showSummary(next, !open);
+    } }, svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 11.5h6M9 14.5h6M9 17.5h3.5" })));
+    tip(head, () => [title]);
+    const card: HTMLElement = h("div", { class: "summed" }, h("div", { class: "summed-line" }, head), open && h("div", { class: "note" }, renderMarkdown(markdown, this.#link)));
+    return card;
+  }
+
   /** A marker for a record pi draws — a summary, a skill read in, a package's notice — whose words open what it holds; a head that held the focus keeps it across the press. */
   #marker(key: string, title: string, markdown: string, type?: string): HTMLElement {
     const open = this.#open.has(key);
@@ -960,7 +1067,7 @@ export class StreamView {
     let thought = 0;
     const first = drawn.pieces.findIndex((piece) => piece.kind === "text");
     const pieces = row === undefined ? drawn.pieces : drawn.pieces.filter((piece, at) => piece.kind !== "text" || (!told && at === first));
-    for (const piece of pieces) article.append(piece.kind === "text" && row !== undefined ? h("div", { class: "told answer-card", "data-step": `${item.key}:card` }, this.#cardRow(became!, row)) : piece.kind === "text" ? texts[texts.push(markdown(piece.markdown)) - 1]! : h("div", { class: "thinking", "data-step": `${item.key}:thinking:${thought++}` }, h("span", { class: "thinking-label" }, this.#say({ key: "stream.thinking" })), markdown(piece.markdown)));
+    for (const piece of pieces) article.append(piece.kind === "text" && row !== undefined ? h("div", { class: "told answer-card", "data-step": `${item.key}:card` }, this.#cardRow(became!, row)) : piece.kind === "text" ? texts[texts.push(markdown(piece.markdown)) - 1]! : h("div", { class: "thinking", "data-part": partOf(item, `thinking:${thought}`), "data-step": `${item.key}:thinking:${thought++}` }, h("span", { class: "thinking-label" }, this.#say({ key: "stream.thinking" })), markdown(piece.markdown)));
     if (item.draft) this.#written = written;
     const stopClass = drawn.stopped ? "stop stopped" : "stop";
     // A stop the person made is the step's stop tag, standing alone on its line; a failure is said in words.
@@ -975,7 +1082,8 @@ export class StreamView {
     else if (stop.length > 0) article.append(h("div", { class: stopClass }, ...stop.map((words) => (drawn.stopped && "key" in words && words.key === "stream.cancelled" ? this.#tag("stopped", "stream.cancelled") : h("p", "quiet" in words ? { class: "quiet" } : {}, this.#say(words))))));
     if (drawn.tooLong) article.append(...this.#tooLongWays(item));
     for (const card of tools) {
-      article.append(this.#card(card));
+      // A question on a board card has its own line below: the block of the call that asked would say it again, in the tool's code name.
+      if (card.ask === undefined || !(card.cards ?? []).some((made) => this.ports.card?.(made) !== undefined)) article.append(this.#card(card));
       // The cards a step's own calls wrote, each its row under the step once read: each write's own record says it was written,
       // whatever the step did after it.
       for (const made of card.cards ?? []) {
@@ -1041,12 +1149,13 @@ export class StreamView {
     const row = card.card === undefined || card.state !== "success" ? undefined : this.ports.card?.(card.card);
     if (row !== undefined) return h("div", { class: "told", "data-step": card.key }, this.#cardRow(card.card!, row));
     const open = this.#open.has(card.key);
-    const holder = h("div", { class: `tool ${card.state}`, "data-step": card.key },
+    const holder = h("div", { class: `tool ${card.state}`, "data-step": card.key, "data-part": card.part },
       this.#head(open ? card.name : card.shutName ?? card.name, card.settings, [card.failed && this.#tag("failed", "stream.failed"), card.state === "stopped" && this.#tag("stopped", "stream.cancelled")]));
     // A card drawn again by its own press reads the time afresh: what reads its clock is told, so the two never show two numbers.
     const again = (): void => { holder.replaceWith(this.#card(card)); if (this.#ran.has(card.key)) this.ports.ticked?.(); };
     // A step whose head is a tool's code name is its head alone until pressed: its arguments and its output are the code's words, not the
     // seller's. Opened, it shows both whole, as before.
+    this.#did.set(holder, card.did);
     if ("text" in card.name && card.json !== undefined) {
       if (open) holder.append(h("pre", { class: "args" }, card.json), ...this.#fold(card.key, again, card.body === undefined ? undefined : { ...card.body, keep: card.body.lines.length }, card.command));
       holder.append(this.#toggle(card.key, again, open ? this.ports.say("stream.showLess") : this.#opens("stream.showLines", card.json.split("\n").length + (card.body?.lines.length ?? 0))));

@@ -1,11 +1,14 @@
 import { isMember, Refused, Unanswered, Unopened, type Backend, type HeldMessage, type Me, type Opened, type Size, type Unloaded } from "./backend.js";
 import { takesMessages, type Blocked, type Computer, type Link } from "./box-state.js";
-import { afterEnd, type Next } from "./reconnect.js";
+import { afterEnd, readAgain, type Next } from "./reconnect.js";
 import { answering, answeredAsk, anothers, closed, CX_SAYS, cxSays, EMPTY, earlier, landedFirst, letGo, NEWEST, NOTICE_MS, ownAgain, placeWord, readCxSays, readPlace, reconnected, reduce, sent, stamped, unanswered, waitingIn, waitsForBox, withdrawn, working, type Item, type StreamEvent, type StreamState } from "./stream-model.js";
 import { MAX_COMMAND_BYTES, MESSAGE_ID, QUEUE_STOP, QUEUE_TAKE_BACK, readWaiting } from "../shared/waiting.js";
 import { DIALOG_ANSWER, isOptionCard, type Dialog, type DialogAnswer } from "../shared/dialog.js";
 import { MODEL_GONE } from "../shared/model-gone.js";
 import { readBoardSaid, type BoardSaid } from "../shared/board.js";
+
+/** A disagreement of the store and the box that comes back within this long of the page's own try is left to the person. */
+const MENDED_MS = 60_000;
 
 /** `idle` holds no stream — the box asleep, or the stream let go until an open answers; `held` waits for the person after the store and the box disagreed. */
 export type Connection = "idle" | "open" | "reconnecting" | "held";
@@ -544,7 +547,7 @@ export class Visit {
 
   /**
    * The part of the life stored before the one the view holds, put before it: asked when the person reaches the top, one read at a time.
-   * One that failed is said where it would stand, with a way to ask again; the person's next arrival at the top asks again too.
+   * One that goes on failing is said where it would stand, with a key that asks again.
    */
   async loadEarlier(): Promise<void> {
     const { epoch, from } = this.stream;
@@ -552,10 +555,10 @@ export class Visit {
     this.#readingEarlier = this.loadingEarlier = true;
     this.earlierFailed = false;
     this.ports.changed("stream");
-    const answer = await this.ports.backend.history(epoch, from).catch(() => undefined);
+    const answer = await readAgain(() => this.ports.backend.history(epoch, from), () => this.stream.epoch === epoch, (ms) => this.#pause(ms));
     this.#readingEarlier = false;
     this.loadingEarlier = false;
-    if (answer === undefined) { this.earlierFailed = true; this.ports.changed("stream"); return; }
+    if (answer === undefined) { this.earlierFailed = this.stream.epoch === epoch; this.ports.changed("stream"); return; }
     this.stream = earlier(this.stream, answer);
     this.ports.changed("stream");
   }
@@ -587,6 +590,9 @@ export class Visit {
     if (anew && this.connection === "open" && this.#listening !== undefined) this.connect();
     else if (this.connection !== "held" && this.#listening === undefined) void this.look();
   }
+
+  /** When the page last connected again by itself after the store and the box disagreed. */
+  #mended = -Infinity;
 
   /** The person asks to connect again after the store and the box disagreed. */
   retry(): void {
@@ -1065,11 +1071,19 @@ export class Visit {
    */
   async restart(size?: Size, unfit?: (size: Size) => void): Promise<boolean> {
     this.failed = undefined;
+    const since = this.me?.kind === "signed_in" ? this.me.onSince : undefined;
     if (this.stoppable) await this.#stopped();
-    if ((this.atWork && this.#quietly) || !(await this.#wordsBack()) || !(await this.ports.backend.restart(size).then((refused) => { if (refused !== undefined) unfit?.(refused); return true; }, () => false))) { this.#closeFailed(true, "restart"); return false; }
+    if ((this.atWork && this.#quietly) || !(await this.#wordsBack()) || !(await this.ports.backend.restart(size).then((refused) => { if (refused !== undefined) unfit?.(refused); return true; }, () => this.#onAfter(since)))) { this.#closeFailed(true, "restart"); return false; }
     this.#asleep();
     this.ports.changed("all");
     return this.#wake();
+  }
+
+  /** Whether the account, read now, says the computer came on after `since`: a restart whose answer was lost did happen. */
+  async #onAfter(since: number | undefined): Promise<boolean> {
+    const at = this.asking(), me = await this.ports.account();
+    this.heardAccount(me, at);
+    return since !== undefined && me?.kind === "signed_in" && me.onSince !== undefined && me.onSince > since;
   }
 
   /** pi's own `compact`, asked from cx's card: it runs the model, so it follows the person's last choice of one, as a message does. */
@@ -1439,6 +1453,8 @@ export class Visit {
     const next: Next = this.machine === "closing" ? { kind: "read", ms: 0 } : afterEnd(reason, this.#failures, status);
     // Every end reads the account once: it, not the end, says what the computer is. Routing's word that the box is not there to listen to
     // says off, closing or on its way.
+    // The second connection asks the computer only for what comes after the platform's copy: the page makes it once by itself.
+    if (next.kind === "hold" && this.ports.now() - this.#mended > MENDED_MS) { this.#mended = this.ports.now(); this.retry(); return; }
     if (next.kind === "hold") { this.connection = "held"; this.#lookAgain(false); }
     else if (next.kind === "read") {
       this.connection = "idle";

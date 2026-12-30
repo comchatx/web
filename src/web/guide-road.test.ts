@@ -166,7 +166,7 @@ describe("the tutorial's part two, on the Plugins page", () => {
 // W9 and W10 as signed: spikes/first-run/lines.js at 68bcad4ba (branch spike/first-run), copied whole.
 const SIGNED = {
   W9: { zh: { title: "你的问题", lines: ["发送后，我在电脑上查资料，在对话里回答。"], press: "点击「发送」" }, en: { title: "Your question", lines: ["Once sent, I research on my computer and answer in the chat."], press: "Click Send" } },
-  W10: { zh: { title: "数据源", lines: ["网上搜不到的数据，比如竞品的价格和排名走势，要靠数据源插件。", "有了它们，我的判断才有数据撑着。"], press: "去「插件」" }, en: { title: "Data sources", lines: ["Data you can't find on the web, like competitors' price and rank history, comes from data-source plugins.", "With them, my calls rest on data."], press: "Go to Plugins" } },
+  W10: { zh: { title: "数据源", lines: ["网上搜不到的数据，比如竞品的价格和排名走势，要靠数据源插件。", "有了这些数据，我的判断才有依据。"], press: "去「插件」" }, en: { title: "Data sources", lines: ["Data you can't find on the web, like competitors' price and rank history, comes from data-source plugins.", "With them, my calls rest on data."], press: "Go to Plugins" } },
 } as const;
 
 describe("the first question's bubbles", () => {

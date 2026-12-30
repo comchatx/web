@@ -1,14 +1,14 @@
 # ComChatX web
 
-The page code of [ComChatX](https://www.comchatx.com) and its site, under the MIT license.
+The page code of [ComChatX](https://comchatx.com) and its site, under the MIT license.
 
-This repository is a copy. It is cut from ComChatX's private repository after each release train, and each sync is one commit. This copy is private commit `f0608dd97bb342972aa24c273b0cd06068023194`.
+This repository is a copy. It is cut from ComChatX's private repository after each release train, and each sync is one commit. This copy is private commit `94efbd98ba08f6b69599cb5a7e6eca524a75b30b`.
 
 ## What is here
 
 - `src/web/`: the page code a seller's browser runs, with its tests. The three entries are `live-main.ts`, `door-main.ts` and `road-main.ts`.
 - `src/shared/`: the files of the shared code that the page imports.
-- `site/`: the site served at www.comchatx.com, as it is built.
+- `site/`: the site served at comchatx.com, as it is built.
 
 The browser-side platform client is included. The server implementation and files that depend on excluded private files stay private. The copied files keep their original paths. Some comments point to design notes that are not public.
 

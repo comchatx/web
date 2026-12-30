@@ -558,7 +558,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
    a message, a day line or quoted words the page goes to land that far under the top. At the bottom the room is that much above the
    fade, which is as high as the conversation's own foot: a control under the newest message that takes the focus is drawn whole. */
 .scroller { scroll-padding-block: var(--space-5) calc(var(--space-9) + var(--space-5)); }
-.stream-waiting { text-align: center; }
+.stream-waiting, .stream-failed { text-align: center; }
 .stream, .settings { width: 100%; max-width: 46rem; margin: 0 auto; padding: 0 var(--space-6); }
 .bottom > * { width: calc(100% - 2 * var(--space-6)); max-width: 44rem; margin: 0 auto; }
 /* The stream's foot is as tall as the scroller's fade, so at the end the last line stands whole above it. */
@@ -586,6 +586,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The day the person's messages under it were sent, once per day on the page, scrolling with the conversation. */
 .stream .day-line { margin: var(--space-6) 0 var(--space-4); padding: var(--space-1) 0; color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); text-align: center; }
 .stream-later { margin: var(--space-6) 0 0; text-align: center; }
+/* Room for the key back to latest, which floats over the conversation's end on a narrow page. */
+.stream-tail > p { margin-bottom: var(--space-8); }
 /* Back to latest is its arrow alone in a circle the size of the message box's control, its name kept for a screen reader. It floats over
    the conversation at the page's floating level and takes no room: centred, its foot on the status row's, just above the message box.
    app.ts #placeBack keeps the row's words clear of it, or floats it just over the row where the words would have too little room. */
@@ -679,6 +681,19 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .thinking { display: block; color: var(--thinking); }
 .thinking-label { display: block; margin-bottom: var(--space-1); color: var(--quiet); font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: var(--leading-small); }
 .thinking .markdown { margin-bottom: 0; }
+/* One stretch of cx's work, shut: a grey line at the answer's size with its chevron, as Claude's desktop app draws it. Opened,
+   its words stand in ink and what it held follows whole, as before. */
+.work-line { display: block; width: fit-content; max-width: 100%; margin-left: calc(-1 * var(--space-3)); padding: 0 var(--space-3); border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); font-size: var(--size-body); line-height: var(--leading-body); text-align: left; }
+button.work-line:not(:hover) { background: none; }
+/* A line too long for a phone breaks between two kinds, and the chevron never stands alone. */
+.work-part { display: inline-block; max-width: 100%; white-space: pre-wrap; }
+.work-line svg { margin-left: var(--space-3); vertical-align: -0.125em; transform: rotate(-90deg); }
+.work-line[aria-expanded="true"] { color: var(--ink); }
+.work-line[aria-expanded="true"] svg { transform: none; }
+/* An answer all of whose parts are in a line above it takes no room. */
+.work-in, .item:has(> .work-in):not(:has(> :not(.work-in, [hidden]))) { display: none; }
+.work-line .f-tag { margin-left: var(--space-3); vertical-align: 0.1em; }
+.work-alone > .thinking-label { display: none; }
 /* Where a message stopped: brick for an error, ink for a stop the person made, which is not a failure. */
 .stop { color: var(--bad); }
 .stop.stopped { color: var(--ink); }
@@ -3008,3 +3023,17 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 .file-said, .mp-hint, .tl-note, .state, .sk-caption, .pl-side-name .quiet, .pl-doing, .sw-offer-act > .sw-btn, .u-range-line, .cz-why, .cz-disk-share,
 .cz-delta > .cz-vc, .f-block { line-height: var(--leading-note); }
 
+
+/* Brief 2615: a state is shown. The key whose press did not happen carries the red mark; the computer carries it too, window shut. */
+.cw-failed { display: inline-flex; align-items: center; gap: var(--space-2); }
+.cw-failed > .icon { flex: none; width: 1rem; height: 1rem; color: var(--bad); }
+.cx-nosignal:has(.cx-failed-mark) { border-color: var(--bad); background: var(--bad); color: var(--raised); }
+.cw-trying { margin-inline-start: var(--space-3); vertical-align: -0.1em; }
+@media (prefers-reduced-motion: no-preference) { .cw-back { animation: cw-back 0.32s ease-out; } }
+@keyframes cw-back { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+.summed-line { display: flex; align-items: center; gap: var(--space-3); }
+.summed-line::before, .summed-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.summed-mark { color: var(--quiet); }
+.summed > .note { margin-top: var(--space-3); }
+.cw .f-icon.cw-missed { margin-block: calc(-1 * var(--space-2)); color: var(--bad); }
+.stream-failed > .cw-failed { color: var(--ink); }
