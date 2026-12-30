@@ -498,7 +498,7 @@ export class StreamView {
     const latest = this.#latest || state.sent > this.#sent;
     this.#latest = false;
     this.#sent = state.sent;
-    this.#clock(state);
+    this.clock(state);
     fill(this.#top, retry !== undefined ? h("p", { class: "quiet stream-failed", role: "status" }, this.ports.say("stream.stretchFailed"), " ", h("button", { type: "button", class: "link", onclick: retry }, this.ports.say("status.retry")))
       : waiting === "stream" ? streamShape(this.ports.say("stream.loading"))
       : waiting !== undefined && h("p", { class: "quiet stream-waiting", role: "status" }, this.ports.say("stream.loadingEarlier")));
@@ -744,9 +744,10 @@ export class StreamView {
 
   /**
    * A command is timed from the moment its arguments are whole to its result, as pi times a run it saw start and end: only one whose
-   * arguments the page saw arrive, and whose end it heard live — one still running when the connection broke loses its time.
+   * arguments the page saw arrive, and whose end it heard live — one still running when the connection broke loses its time. It is read
+   * as each piece is heard, as a drawing that waits may see the arguments whole for the first time.
    */
-  #clock(state: StreamState): void {
+  clock(state: StreamState): void {
     if (state.epoch !== this.#life) { this.#forget(); this.#life = state.epoch; }
     const now = this.ports.now();
     if (state.breaks !== this.#breaks) {

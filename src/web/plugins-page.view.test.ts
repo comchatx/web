@@ -748,7 +748,6 @@ it("draws a bundle as installed only while every plugin on its list is: with one
   expect([byClass(card, "pl-done-mark").length, byClass(card, "pl-act").length]).toEqual([0, 1]);
   view.show({ kind: "home", view: "yours", filter: "all" });
   expect(rowHrefs(root)).not.toContain("#/plugins/b/pinned");
-  expect(root.textContent).not.toContain("pl.missing");
 });
 
 it("says the reads failed once above Discover's shelves, as Yours does, and Try again keeps the seller's place", async () => {

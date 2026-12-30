@@ -8,6 +8,7 @@ import { hideTipWithin, menu, ORDER, tip, toast } from "./forms.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
 import "./cx.js";
 import type { DoorLanguage } from "./door-words.js";
+import { AMAZON_SELLER } from "./guide-lines.js";
 import { Paying } from "./paying.js";
 import { ANY_LIST, PRO_LIST, roadSay, type RoadSay } from "./road-words.js";
 import { writer } from "./settings-words.js";
@@ -37,7 +38,7 @@ export type RoadPorts = {
   readonly skip: () => void;
   /** cx as the door draws it beside its name, a fresh copy each time. */
   readonly cx: () => Node;
-  /** The tab's own store, where a payment asked for is kept across a way that leaves the page, as 账单 keeps it. */
+  /** The tab's own store: a payment asked for is kept there across a way that leaves the page, as 账单 keeps it, and which account said it sells on Amazon, for cx's greeting. */
   readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined;
   /** The payment session the provider sent the person back from, where the page was opened from one. */
   readonly checkout?: string;
@@ -125,7 +126,7 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0):
     await later(SOON_MS);
     back = await paying.settle(ports.backend);
   }
-  const step = me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid ? "name" : back === "subscribe" ? "pay" : "fork";
+  const step = me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid || (money?.state === "trial" && back === undefined && taken(ports, me)) ? "name" : back === "subscribe" ? "pay" : "fork";
   if (step === "pay") await road().pay(); else road().draw(step);
 }
 
@@ -171,6 +172,10 @@ function waitCard(root: HTMLElement, inside: readonly Child[]): void {
 function later(wait = WAIT_MS): Promise<void> {
   return new Promise((done) => { setTimeout(done, wait); });
 }
+
+/** The account whose trial was taken in this tab: a reload before its computer starts goes on at the name. */
+const TRIAL = "cmx-trial-taken";
+const taken = (ports: RoadPorts, me: SignedIn): boolean => { try { return ports.storage?.getItem(TRIAL) === me.account; } catch { return false; } };
 
 type Step = "terms" | "invited" | "fork" | "pay" | "name" | "plans" | "created";
 
@@ -541,7 +546,7 @@ class Road {
           h("p", { class: "trial-words" },
             lot !== undefined && say("fork.line", { amount: this.#write.money(lot.remainder), day: this.#write.dayName(lot.ends_on) }),
             by !== undefined && h("br"), by !== undefined && h("span", { class: "road-by" }, say("note.invited", { who: by }))),
-          h("button", { type: "button", class: "btn btn-primary", onclick: () => this.draw("name") }, say("fork.trial.go"))),
+          h("button", { type: "button", class: "btn btn-primary", onclick: () => { try { this.ports.storage?.setItem(TRIAL, this.me.account); } catch { /* a reload shows the plans again */ } this.draw("name"); } }, say("fork.trial.go"))),
         plans),
       ended && h("p", { class: "road-skip" }, h("button", { type: "button", class: "road-link", onclick: () => { this.ports.skip(); this.ports.go("/"); } }, say("fork.notNow"))),
     ];
@@ -648,6 +653,8 @@ class Road {
       failed.hidden = true;
       void this.#pressing([go, quiet], failed, async () => {
         const done = await this.ports.backend.startBox(answers);
+        // The start is made: a store that will not write costs the greeting alone.
+        if (done && answers?.shops.includes("amazonSeller") === true) try { this.ports.storage?.setItem(AMAZON_SELLER, this.me.account); } catch { /* cx greets with T1n */ }
         if (done) this.ports.go("/");
         return done;
       }, pressed);

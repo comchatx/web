@@ -1459,10 +1459,10 @@ export class PluginsPage {
       },
       // A dropped plugin goes by the remove card's own removal with no card to press, one at a time, each answered at its write; the
       // card says what its press did, so the removal's own end says nothing more.
-      remove: async (plugins, kept) => {
+      remove: async (plugins) => {
         for (const plugin of plugins) {
           const cards = this.#cards(undefined, false, undefined, true);
-          if (!(await remove({ ...cards, run: (work, _told, failed, about) => cards.run(work, "", failed, about) }, plugin, true, kept))) return false;
+          if (!(await remove({ ...cards, run: (work, _told, failed, about) => cards.run(work, "", failed, about) }, plugin, true))) return false;
         }
         return true;
       },

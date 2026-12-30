@@ -74,7 +74,7 @@ describe("the tutorial's first part", () => {
     const at = (over: Partial<Seen>): Step => loadStep(seen(over));
     expect([at({}), at({ power: "starting" }), at({ power: "on" }), at({ page: "plugins", power: "on" })]).toEqual(["1.1", "1.4", "1.4", "1.5"]);
     expect([at({ page: "plugins", power: "on", some: true }), at({ page: "plugins", power: "starting", some: true })]).toEqual(["1.9", "1.9"]);
-    expect([at({ power: "starting", some: true }), at({ power: "on", some: true }), at({ power: "off", some: true }), at({ opened: "cx", power: "on", some: true })]).toEqual(["1.9", "1.11", "1.9", "1.10"]);
+    expect([at({ power: "starting", some: true }), at({ power: "on", some: true }), at({ power: "off", some: true }), at({ opened: "cx", power: "on", some: true })]).toEqual(["1.9", "1.11", "1.2", "1.10"]);
     // Part two short of a store connected holds its step, unseen in the chat until the Plugins page.
     expect([at({ power: "on", some: true, keepa: true }), at({ power: "on", some: true, storeComing: true, keepa: true, seller: true }), at({ page: "plugins", power: "on", some: true, storeIn: true, keepa: true })]).toEqual(["2.1", "2.2", "2.6"]);
     expect([at({ power: "on", some: true, storeIn: true, keepa: true, seller: true, store: true }), at({ page: "plugins", power: "on", some: true, storeIn: true, keepa: true, seller: true, store: true })]).toEqual(["2.8", "2.8"]);

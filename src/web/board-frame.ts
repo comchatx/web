@@ -17,6 +17,8 @@ const makerPackage = (maker: PageMaker): string | undefined => (maker.kind === "
 export const LOADING_AFTER_MS = 400;
 /** A page that has not come after this long did not load. */
 export const FAILED_AFTER_MS = 15_000;
+/** How long after a refused read of a page it is read again, until the page did not load: a computer just on, or a connection back, answers soon. */
+export const ASK_AGAIN_MS = 2_000;
 /** The longest sentence a page drafts or sends. */
 export const SAID_MAX = 2_000;
 /** The most a page's quote holds in UTF-8 bytes, what a card's own read holds (`ENTRY_MAX_BYTES`): a whole card's text, or an excerpt with its card's title. */
@@ -164,7 +166,7 @@ const reloadIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "
  * A page while it lives, shown or kept out of sight: its tab and frame, what it was read as, whether the proxy said it is ready, how far it
  * came (`shown` once the page loaded, `slow` and `failed` on the way), and how it goes.
  */
-type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; readonly lent: LentCards; page?: BoardPageRead; ready: boolean; /** The newest read of the page drawn: an older one that answers later draws nothing. */ again?: object; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
+type Live = { readonly tab: string; readonly frame: HTMLIFrameElement; readonly lent: LentCards; page?: BoardPageRead; /** Whether a read of it was refused. */ refused?: boolean; ready: boolean; /** The newest read of the page drawn: an older one that answers later draws nothing. */ again?: object; state: "loading" | "slow" | "failed" | "shown"; readonly stop: () => void };
 /**
  * One place a page is shown in: its caption row (whose page, 重新加载), its note, and the stage its pages stand in. The board has one, and
  * a second beside it while two tabs stand side by side; a page lives in one stage and moves to the other only to be shown there.
@@ -265,8 +267,8 @@ export class BoardFrame {
 
   /** The tabs whose pages live now, shown or out of sight. */
   get living(): readonly string[] { return [...this.#lives.keys()]; }
-  /** The tabs whose page did not load. */
-  get failed(): readonly string[] { return [...this.#lives.values()].flatMap((live) => (live.state === "failed" ? [live.tab] : [])); }
+  /** The tabs whose page did not load, or was refused and waits to be read again. */
+  get failed(): readonly string[] { return [...this.#lives.values()].flatMap((live) => (live.state === "failed" || (live.refused === true && live.page === undefined) ? [live.tab] : [])); }
 
   /**
    * Shows a tab's page, captioned by its maker, in the board's place or, `at` 1, beside it; a page already living is shown as it stands,
@@ -534,21 +536,23 @@ export class BoardFrame {
     const app = this.ports.appOrigin ?? location.origin;
     const frame = h("iframe", { class: "frame-page", src: `${this.ports.origin}${PROXY_PATH}#origin=${encodeURIComponent(app)}`, sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads", allow: "clipboard-write", referrerpolicy: "no-referrer", title: this.ports.name?.(tab) ?? tab }) as HTMLIFrameElement;
     const loading = setTimeout(() => { if (live.state === "loading") this.#state(live, "slow"); }, LOADING_AFTER_MS);
-    const failing = setTimeout(() => { if (live.state === "loading" || live.state === "slow") this.#state(live, "failed"); }, FAILED_AFTER_MS);
+    let asking: ReturnType<typeof setTimeout> | undefined;
+    const failing = setTimeout(() => { clearTimeout(asking); if (live.state === "loading" || live.state === "slow") this.#state(live, "failed"); }, FAILED_AFTER_MS);
     const lent = new LentCards(frame, (file, rows) => { const own = this.#ownTab(live); return own === undefined ? undefined : this.ports.asks?.lend?.(own, file, rows); }, (data) => this.#post(live, data));
-    const live: Live = { tab, frame, lent, ready: false, state: "loading", stop: () => { clearTimeout(loading); clearTimeout(failing); lent.stop(); frame.remove(); } };
+    const live: Live = { tab, frame, lent, ready: false, state: "loading", stop: () => { clearTimeout(loading); clearTimeout(failing); clearTimeout(asking); lent.stop(); frame.remove(); } };
     this.#lives.set(tab, live);
     const view = into ?? this.#showing(tab) ?? this.#views[0];
     sighted(frame, tab === view.tab);
     view.stage.prepend(frame, lent.element);
     if (tab === view.tab) this.#says();
-    void (read === undefined ? this.ports.read(tab) : Promise.resolve(read)).then((page) => {
+    const ask = (): void => void (read === undefined ? this.ports.read(tab) : Promise.resolve(read)).then((page) => {
       if (this.#lives.get(tab) !== live) return;
       live.page = page;
       this.#makers.set(tab, page.by);
       if (this.#showing(tab) !== undefined) this.#caption();
       this.#send(live);
-    }, () => { if (this.#lives.get(tab) === live) { clearTimeout(loading); clearTimeout(failing); this.#state(live, "failed"); } });
+    }, () => { live.refused = true; if (this.#lives.get(tab) === live && live.state !== "failed") asking = setTimeout(ask, ASK_AGAIN_MS); });
+    ask();
     return live;
   }
 

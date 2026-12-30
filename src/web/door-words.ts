@@ -68,10 +68,6 @@ export const VENDOR_WORDS = Object.freeze({
     signUp: {
       start: { title: "注册 {{applicationName}}", titleCombined: "注册 {{applicationName}}", subtitle: "", subtitleCombined: "", actionText: "已有账号？", actionLink: "登录" },
       emailCode: { title: "输入验证码", subtitle: "", formTitle: "验证码", formSubtitle: "", resendButton: "重新发送" },
-      legalConsent: {
-        continue: { title: "服务条款与隐私政策", subtitle: "" },
-        checkbox: { label__termsOfServiceAndPrivacyPolicy: '我已阅读并同意{{ termsOfServiceLink || link("《服务条款》") }}和{{ privacyPolicyLink || link("《隐私政策》") }}' },
-      },
     },
     unstable__errors: {
       form_param_nil__identifier: "请输入邮箱。",
@@ -113,10 +109,6 @@ export const VENDOR_WORDS = Object.freeze({
     signUp: {
       start: { title: "Sign up for {{applicationName}}", titleCombined: "Sign up for {{applicationName}}", subtitle: "", subtitleCombined: "", actionText: "Have an account?", actionLink: "Log in" },
       emailCode: { title: "Enter the code", subtitle: "", formTitle: "Code", formSubtitle: "", resendButton: "Resend" },
-      legalConsent: {
-        continue: { title: "Terms and privacy", subtitle: "" },
-        checkbox: { label__termsOfServiceAndPrivacyPolicy: 'I have read and accept the {{ termsOfServiceLink || link("Terms of Service") }} and the {{ privacyPolicyLink || link("Privacy Policy") }}' },
-      },
     },
     unstable__errors: {
       form_param_nil__identifier: "Enter your email.",

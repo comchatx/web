@@ -1338,7 +1338,7 @@ export class PlatformBackend implements Backend {
       const matched = value["matched"].filter((hit): hit is Record<string, unknown> & { who: "seller" | "cx"; at: string; time: number; stretch: string } => placed(hit) && typeof hit["stretch"] === "string" && (hit["who"] === "seller" || hit["who"] === "cx"));
       const span = value["span"];
       const spans = record(span) && typeof span["from"] === "number" && typeof span["to"] === "number" && span["from"] <= span["to"] ? { span: { from: span["from"], to: span["to"] } } : {};
-      return matched.length === value["matched"].length ? { at: value["at"], id: value["id"], time: value["time"], title: value["title"], byTitle: value["byTitle"] === true, matched: matched.map(({ who, at, time, stretch }) => ({ who, at, time, stretch })), ...spans } : undefined;
+      return matched.length === value["matched"].length ? { at: value["at"], id: value["id"], time: value["time"], title: value["title"], byTitle: value["byTitle"] === true, matched: matched.map(({ who, at, time, stretch }) => ({ who, at, time, stretch })), ...(typeof value["line"] === "string" ? { line: value["line"] } : {}), ...spans } : undefined;
     });
   }
 

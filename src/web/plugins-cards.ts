@@ -7,7 +7,7 @@ import { cardRow, rowIcon, rowMark, tiedRows, type TipAt } from "./plugins-row.j
 import type { RowHead } from "./plugins-queue.js";
 import { thirdMark } from "./plugins-npm.js";
 import { busyMark } from "./waiting.js";
-import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, holdsOwn, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, quietInstall, readOrder, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, withUnder, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
+import { madeByUs, cardName, cardOf, chatOn, connected, connectedWays, holdsOwn, ownAccount, ownConnected, isBase, keyHeld, href, installPlan, installed, membersOf, isBundle, isOn, needsOf, partsLeft, partsOf, quietInstall, readOrder, removePlan, sourceFor, sourceOf, stopsIf, withCard, withoutCard, withUnder, type Held, type InstallPlan, type InstallRow, type Item, type RemovePlan, type RemoveRow } from "./plugins-model.js";
 import type { StringKey } from "./strings.js";
 import { factWords, failureWords, sentences, type About, type Doing, type Fact, type Failed } from "./plugins-doing.js";
 
@@ -140,11 +140,13 @@ async function sendInstall(context: CardContext, plugin: Plugin): Promise<readon
   return plugin.box !== undefined && !installed(context.held, plugin) ? [await context.backend.installPackage(sourceFor(context.held, plugin)!, true)] : [];
 }
 
-/** Switches a plugin: its model plugin at once, else its package by a click, which switches the source it sells with it. */
+/** Switches a plugin: its model plugin at once, else its package by a click, which switches the source it sells with it, and the packages it alone runs on with it. */
 export async function turn(context: CardContext, plugin: Plugin, on: boolean, about?: About): Promise<void | "unsaid"> {
   if (plugin.model !== undefined) { await context.backend.setModel(plugin.id, on); return undefined; }
   if (plugin.box === undefined) return undefined;
-  return orNothing(await context.ended([await context.backend.setPackage(sourceFor(context.held, plugin)!, on)], about));
+  // What the seller pressed goes last: should a click be lost on the way, its switch still stands where it was, and a second press sends the rest.
+  const turned = [...(on ? partsOf(context.held, [plugin]).filter((one) => !isOn(context.held, one)) : partsLeft(context.held, [plugin])), plugin];
+  return orNothing(await sendAll(context, async (clicks) => { for (const one of turned) clicks.push(await context.backend.setPackage(sourceFor(context.held, one)!, on)); }, about));
 }
 const orNothing = (how: "done" | "unsaid"): void | "unsaid" => (how === "unsaid" ? how : undefined);
 
@@ -153,7 +155,7 @@ const orNothing = (how: "done" | "unsaid"): void | "unsaid" => (how === "unsaid"
  * written down once the last is. Where one is refused, the act is not, and those already written down are read to their end all the
  * same, so the refusal is drawn over the list as they left it.
  */
-async function sendAll(context: CardContext, send: (clicks: Written[]) => Promise<void>, about: About, waits = true): Promise<"done" | "unsaid"> {
+async function sendAll(context: CardContext, send: (clicks: Written[]) => Promise<void>, about?: About, waits = true): Promise<"done" | "unsaid"> {
   const clicks: Written[] = [];
   try { await send(clicks); } catch (error) { await context.ended(clicks, undefined, waits).catch(() => undefined); throw error; }
   return context.ended(clicks, about, waits);
@@ -173,6 +175,10 @@ export function install(context: CardContext, item: Item, agreed?: readonly stri
   let plan = now();
   const work = async (): Promise<void | "unsaid"> => orNothing(await sendAll(context, async (clicks) => {
     const keep = (plugin: Plugin, made: readonly Written[]): void => { for (const click of made) sent.set(click.source, plugin); clicks.push(...made); };
+    const switchOn = async (plugins: readonly Plugin[]): Promise<void> => {
+      for (const plugin of plugins.filter((one) => installed(context.held, one) && !isOn(context.held, one))) keep(plugin, [await context.backend.setPackage(sourceFor(context.held, plugin)!, true)]);
+    };
+    const parts = partsOf(context.held, plan.todo).filter((one) => !isOn(context.held, one));
     if (isBundle(item)) {
       // A bundle's press is one click and nothing moves before the platform admits it: every package on its list the seller left on that
       // it lacks, a needed one first, in one request, each entry drawn on its own plugin. What the members need that the bundle does not
@@ -183,15 +189,21 @@ export function install(context: CardContext, item: Item, agreed?: readonly stri
       const ahead = plan.todo.filter((plugin) => plugin.model === undefined && !(context.held.installing ?? []).includes(sourceFor(context.held, plugin)!));
       const packages = ahead.filter((plugin) => listed.includes(plugin));
       const others = ahead.filter((plugin) => !packages.includes(plugin)), models = plan.todo.filter((plugin) => plugin.model !== undefined);
-      if (packages.length === 0) { for (const plugin of [...others, ...models]) keep(plugin, await sendInstall(context, plugin)); return; }
-      const sourcesOf = (plugins: readonly Plugin[]): readonly string[] => plugins.map((plugin) => sourceFor(context.held, plugin)!);
-      const beside = others.length + models.length === 0 ? [] : [{ sources: sourcesOf(others), models: models.map((plugin) => plugin.id) }];
-      const made = await context.backend.pressBundle(item.id, sourcesOf(packages), ...beside);
-      for (const plugin of ahead) keep(plugin, made.filter((click) => click.source === sourceFor(context.held, plugin)));
-      return;
+      if (packages.length === 0) {
+        for (const plugin of [...others, ...models]) keep(plugin, await sendInstall(context, plugin));
+      } else {
+        const sourcesOf = (plugins: readonly Plugin[]): readonly string[] => plugins.map((plugin) => sourceFor(context.held, plugin)!);
+        const beside = others.length + models.length === 0 ? [] : [{ sources: sourcesOf(others), models: models.map((plugin) => plugin.id) }];
+        const made = await context.backend.pressBundle(item.id, sourcesOf(packages), ...beside);
+        for (const plugin of ahead) keep(plugin, made.filter((click) => click.source === sourceFor(context.held, plugin)));
+      }
+      await switchOn(parts);
+    } else {
+      // With nothing to switch on the install leaves at the press.
+      if (parts.length > 0) await switchOn(parts);
+      for (const plugin of plan.todo) keep(plugin, await sendInstall(context, plugin));
     }
-    for (const plugin of plan.todo) keep(plugin, await sendInstall(context, plugin));
-    for (const plugin of plan.buying.filter((one) => installed(context.held, one) && !isOn(context.held, one))) keep(plugin, [await context.backend.setPackage(sourceFor(context.held, plugin)!, true)]);
+    await switchOn(plan.buying);
   }, about, false));
   // Every press that sends cx's computer a package says the same once it is written down, whatever the computer is doing; how it ends
   // is the queue's to say. A model plugin alone installs on the platform at once, joins no queue, and is said by its switch alone, as
@@ -285,20 +297,21 @@ function ruleLine(context: CardContext, words: string): HTMLElement {
 }
 
 /**
- * Removes an item behind the remove card (sheet 2c), by `removePlan`: a plugin alone, with what it requires where the seller switches that
- * off; a bundle with its plugins, but those the seller switches on; what requires what goes stays, switched off. A removal tried again asks its
- * card again. `confirmed` is the box rig's and the feature card's, which have no card to press: the card is not drawn, what the
- * plugin requires goes with it as that card has it, and `kept` are the plugins switched on where they pressed.
+ * Removes an item behind the remove card (sheet 2c), by `removePlan`: a plugin alone; a bundle with its plugins, but those the seller
+ * switches on; what requires what goes stays, switched off. A removal tried again asks its card again. `confirmed` is the box rig's and the
+ * feature card's, which have no card to press: the card is not drawn.
  */
-export function remove(context: CardContext, item: Item, confirmed = false, kept: ReadonlySet<string> = new Set()): Promise<boolean> {
-  const flips = new Set<string>(kept);
-  const now = (): RemovePlan => removePlan(context.held, item, flips, confirmed || isBundle(item));
+export function remove(context: CardContext, item: Item, confirmed = false): Promise<boolean> {
+  const kept = new Set<string>();
+  const now = (): RemovePlan => removePlan(context.held, item, kept);
   let plan = now();
   // A source's saved key goes only once its removal is done, so a later install starts with none: a removal that failed, waits or ended
   // unsaid deletes no key. A model maker's own keys and sign-ins go in the removal's own write.
   const work = async (): Promise<void | "unsaid"> => {
+    const left = partsLeft(context.held, [...plan.gone, ...plan.off]);
     const keyed = plan.gone.filter((plugin) => plugin.source !== undefined && keyHeld(context.held, plugin));
     const how = await sendAll(context, async (clicks) => {
+      for (const plugin of left) clicks.push(await context.backend.setPackage(sourceFor(context.held, plugin)!, false));
       // What cannot work without what goes is switched off first, so nothing that stays runs short of a plugin.
       for (const plugin of plan.off.filter((one) => isOn(context.held, one))) {
         if (plugin.model !== undefined) await context.backend.setModel(plugin.id, false);
@@ -323,7 +336,7 @@ export function remove(context: CardContext, item: Item, confirmed = false, kept
   // A bundle is its plugins, so one whose every plugin stays has nothing a removal could take: its card offers no act.
   const none = isBundle(item) && plan.gone.length === 0;
   if (confirmed) return none ? Promise.resolve(false) : context.run(work, told, failed, about);
-  return open(context, item, "pl.c.removeTitle", "pl.c.remove", work, told, failed, () => [...removeSays(context, item), removeBody(context, item, flips, (next) => { plan = next; }, now)], about, cardFor(context.held, "remove", item), undefined, nameIn(item, context.language), none);
+  return open(context, item, "pl.c.removeTitle", "pl.c.remove", work, told, failed, () => [...removeSays(context, item), removeBody(context, item, kept, (next) => { plan = next; }, now)], about, cardFor(context.held, "remove", item), undefined, nameIn(item, context.language), none);
 }
 
 /** The remove card's one line, where its state has one (sheet 2c): what goes with the plugin that no row shows. */
@@ -342,10 +355,10 @@ function removeSays(context: CardContext, item: Item): readonly HTMLElement[] {
 }
 
 /**
- * The remove card's rows in their two groups, listed as on its tab and its install card: the plugin's own row with what it requires, or a
- * bundle's plugins each with theirs, as the removal takes or leaves them; then what stays switched off. A plugin with nothing under it draws no row of its own.
+ * The remove card's rows in their two groups, listed as on its tab and its install card: a bundle's plugins each with what it requires, as
+ * the removal takes or leaves them; then what stays switched off.
  */
-function removeBody(context: CardContext, item: Item, flips: Set<string>, chosen: (plan: RemovePlan) => void, now: () => RemovePlan): HTMLElement {
+function removeBody(context: CardContext, item: Item, kept: Set<string>, chosen: (plan: RemovePlan) => void, now: () => RemovePlan): HTMLElement {
   const { say } = context;
   const box = h("div", { class: "pl-card-rows" });
   const said = saidLine();
@@ -359,20 +372,17 @@ function removeBody(context: CardContext, item: Item, flips: Set<string>, chosen
       const why = one.role === "off" ? say("pl.c.needsOne", { names: name, name: nameIn(one.lost!, context.language) }) : say("pl.c.stillUsed", { names: names(one.users) });
       const free = one.role === "go" || one.role === "kept";
       const toggle = switchButton({ label: one.role === "off" ? name : say("pl.c.keep", { name }), on: one.role === "kept" || one.role === "stay",
-        turn: () => { if (flips.has(one.plugin.id)) flips.delete(one.plugin.id); else flips.add(one.plugin.id); draw(slot); },
+        turn: () => { if (kept.has(one.plugin.id)) kept.delete(one.plugin.id); else kept.add(one.plugin.id); draw(slot); },
         ...(free ? {} : { refuse: () => refused(drawn, why, said) }) }).element;
       toggle.setAttribute("data-focus", slot);
       const drawn = cardRowOf(context, one.plugin, one.users.length > 0 ? [mark(context, one.users.map((user) => nameIn(user, context.language)))] : [], toggle, [one.role === "go" && "pl-left"]);
       return drawn;
     };
     const uses = new Map(plan.rows.filter((one) => one.role !== "off").map((one) => [one.plugin.id, one]));
-    const heads = !isBundle(item) ? [item] : readOrder(context.held, item, membersOf(context.held, item)).filter((one) => uses.has(one.id));
+    const heads = isBundle(item) ? readOrder(context.held, item, membersOf(context.held, item)).filter((one) => uses.has(one.id)) : [];
     const stops = plan.rows.filter((one) => one.role === "off");
     box.replaceChildren(...[
-      uses.size > 0 && cardPart(tiedRows(withUnder(context.held, heads, new Set(), () => true, (one) => uses.has(one.id)).map(({ plugin, head }) => {
-        const one = uses.get(plugin.id);
-        return [one === undefined ? cardRowOf(context, plugin, [], undefined, ["pl-left"]) : row(one, head), head];
-      })), isBundle(item) ? say("pl.tab.plugins") : undefined),
+      uses.size > 0 && cardPart(tiedRows(withUnder(context.held, heads, new Set(), () => true, (one) => uses.has(one.id)).map(({ plugin, head }) => [row(uses.get(plugin.id)!, head), head])), say("pl.tab.plugins")),
       stops.length > 0 && cardPart(tiedRows(stops.map((one) => [row(one)])), say("pl.c.usedBy")),
       said,
     ].filter((one): one is HTMLElement => one !== false));

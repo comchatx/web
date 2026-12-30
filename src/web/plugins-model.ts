@@ -683,6 +683,14 @@ export const pluginRows = (held: Held, plugin: Plugin): readonly InstallRow[] =>
 /** A bundle's members, each with what it brings under it: its page's plugins tab, in its install card's order. */
 export const bundleRows = (held: Held, bundle: Bundle): readonly Walked[] => withUnder(held, readOrder(held, bundle, membersOf(held, bundle)));
 const requires = (one: Plugin, plugin: Plugin): boolean => one.id !== plugin.id && one.builds.some((link) => link.on === plugin.id && link.need === "required");
+/** The installed packages `plugins` run on that are not ours: no page of ours shows them, so they follow the switch of the plugin that is. */
+export const partsOf = (held: Held, plugins: readonly Plugin[]): readonly Plugin[] =>
+  held.catalogue.plugins.filter((one) => one.box !== undefined && !madeByUs(one) && installed(held, one) && plugins.some((plugin) => requires(plugin, one)));
+/** Of those, what goes off as `plugins` do: what is on, no other plugin that is on requires, and no bundle in Yours lists in its own right. */
+export const partsLeft = (held: Held, plugins: readonly Plugin[]): readonly Plugin[] =>
+  partsOf(held, plugins).filter((one) => isOn(held, one) && !plugins.some((plugin) => plugin.id === one.id)
+    && !held.catalogue.plugins.some((other) => !plugins.some((plugin) => plugin.id === other.id) && requires(other, one) && isOn(held, other))
+    && !held.catalogue.bundles.some((bundle) => inYours(held, bundle) && bundle.members.includes(one.id)));
 export function installPlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set()): InstallPlan {
   // Of models a bundle's press installs those its members build on that serve no chat, since a package that needs a model gets it
   // through the model plugin it names; a maker's card, listed or needed, stays the seller's to install.
@@ -742,11 +750,9 @@ export const usersOf = (held: Held, plugin: Plugin): readonly User[] =>
   });
 
 /**
- * What removing an item takes, as the card stands: a plugin goes alone (ruled 2026-12-23), and a plugin it requires that nothing else
- * installed requires goes with it only where the seller switched it off, theirs by the same rule. A bundle takes its plugins and what they
- * require, unless the seller switched one on; another bundle in Yours that installs one keeps it. `flips` holds the rows whose switch the
- * seller turned from where it starts, and `takes` says it starts off, as a bundle's do. An installed plugin that requires one that goes, directly or through
- * another, stays and is switched off.
+ * What removing an item takes, as the card stands: a plugin goes alone (ruled 2026-12-24), and what it requires stays, removed on its own
+ * page. A bundle takes its plugins and what they require, unless the seller kept one (`kept`); another bundle in Yours that installs one keeps it. An
+ * installed plugin that requires one that goes, directly or through another, stays and is switched off.
  */
 export type RemovePlan = {
   /** What goes, in the order it is removed: what builds on a plugin before the plugin. */
@@ -756,7 +762,7 @@ export type RemovePlan = {
   readonly rows: readonly RemoveRow[];
 };
 /**
- * A row of the remove card. Tied under the plugin's own row, or among a bundle's 插件: `go`, removed with it, switch off; `kept`, its switch on; `stay`,
+ * A row of the remove card. Among a bundle's 插件: `go`, removed with it, switch off; `kept`, its switch on; `stay`,
  * still used by `users`, on and locked, which its mark names, a bundle's own plugin too. Under 受影响的插件: `off`, a plugin that cannot
  * work without `lost`, off and locked.
  */
@@ -767,19 +773,19 @@ export type RemoveRow = {
   readonly users: readonly (Plugin | Bundle)[];
   readonly lost?: Plugin;
 };
-export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = new Set(), takes = isBundle(item)): RemovePlan {
+export function removePlan(held: Held, item: Item, kept: ReadonlySet<string> = new Set()): RemovePlan {
   const has = (plugin: Plugin): boolean => installed(held, plugin);
   const members = isBundle(item) ? membersOf(held, item).filter(has) : [];
   const member = new Set(members.map((plugin) => plugin.id));
   const gone = new Map<string, Plugin>(isBundle(item) ? [] : [[item.id, item]]);
   const order: Plugin[] = [];
   const needsOf = (from: Plugin): readonly Plugin[] => from.builds.flatMap((link) => { const one = link.need === "required" ? pluginById(held, link.on) : undefined; return one === undefined || !has(one) ? [] : [one]; });
-  // The account as the removal leaves it: what goes no longer installed and, on a bundle's own Remove, that bundle's presses gone with it.
+  // The account as a bundle's removal leaves it: what goes no longer installed, and that bundle's presses gone with it.
   // What still holds a row is asked of it by the page's own rules. Its kept failed installs stay as they stood, so a bundle whose first press
   // failed on a plugin since installed by itself holds no row here.
   const after = (): Held => {
     const packs = new Set([...gone.values()].map((plugin) => packageOf(held, plugin)));
-    const pressed = isBundle(item) ? held.pressed?.filter((one) => one.bundle !== item.id) : held.pressed;
+    const pressed = held.pressed?.filter((one) => one.bundle !== item.id);
     return { ...held, packages: held.packages.filter((one) => !packs.has(one)), models: held.models.filter((one) => !gone.has(one.id)), ...(pressed === undefined ? {} : { pressed }) };
   };
   const usersOfRow = (plugin: Plugin): readonly (Plugin | Bundle)[] => {
@@ -787,12 +793,12 @@ export function removePlan(held: Held, item: Item, flips: ReadonlySet<string> = 
     return [...held.catalogue.plugins.filter((one) => installed(left, one) && requires(one, plugin)),
       ...held.catalogue.bundles.filter((bundle) => bundle.id !== item.id && inYours(left, bundle) && installsOf(held, bundle).some((one) => one.id === plugin.id))];
   };
-  for (let again = true; again;) {
+  for (let again = isBundle(item); again;) {
     again = false;
     for (const plugin of [...members, ...[...gone.values()].flatMap(needsOf)]) {
       if (gone.has(plugin.id)) continue;
       if (!order.some((one) => one.id === plugin.id)) order.push(plugin);
-      if (usersOfRow(plugin).length > 0 || flips.has(plugin.id) === takes) continue;
+      if (usersOfRow(plugin).length > 0 || kept.has(plugin.id)) continue;
       gone.set(plugin.id, plugin);
       again = true;
     }

@@ -6,6 +6,34 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>没答的问题，关机后也不会丢</title>
+    <link>https://www.comchatx.com/changelog/#questions-in-inbox</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#questions-in-inbox</guid>
+    <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx 问你的问题留在收件箱里，等 cx 的电脑开机后再答就行。在对话里点一下这个问题，就到那张卡片。在「插件 › 我的」更新「提问卡」和「看板收件箱」即可。</description>
+  </item>
+  <item>
+    <title>可以请 cx 改插件的页面</title>
+    <link>https://www.comchatx.com/changelog/#change-a-plugin-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#change-a-plugin-page</guid>
+    <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+    <description>例如告诉 cx「把 Buy Box 页改成最近 30 天」，它会改好看板上的这一页。想恢复原样，告诉 cx 就行。在「插件 › 我的」更新「灵动看板」和「亚马逊 Buy Box 守护」即可。</description>
+  </item>
+  <item>
+    <title>可以自己添加帮手，也可以给每个帮手选模型</title>
+    <link>https://www.comchatx.com/changelog/#helpers-page-new</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helpers-page-new</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在看板的「帮手」页点击「添加帮手」，写上名字，再在指令里写要做的事，帮手会马上开始做。点击帮手的头像，可以选它的模型和思考强度；没有选的，和 cx 一样。在「插件 › 我的」更新「cx 帮手」和「定时任务」即可。</description>
+  </item>
+  <item>
+    <title>不连接店铺，也能设好 Buy Box 守护</title>
+    <link>https://www.comchatx.com/changelog/#guard-from-its-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#guard-from-its-page</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在看板的 Buy Box 页写下要守的商品，点击「开始」，cx 会接着设好。连接店铺后，可以看到亚马逊每天的 Buy Box 百分比，cx 也能按你的要求改价。在「插件 › 我的」更新「亚马逊 Buy Box 守护」和「看板收件箱」即可。</description>
+  </item>
+  <item>
     <title>定时任务按当地时间运行</title>
     <link>https://www.comchatx.com/changelog/#tasks-local-time</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#tasks-local-time</guid>
@@ -18,6 +46,13 @@
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#plugin-tab-goes-and-comes-back</guid>
     <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
     <description>cx 的电脑下次开机后，移除插件时，它在看板上的标签页也会移除；重新安装后，标签页和里面的内容会恢复。</description>
+  </item>
+  <item>
+    <title>没发出的回复，收件箱会替你留着</title>
+    <link>https://www.comchatx.com/changelog/#inbox-keeps-unsent</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#inbox-keeps-unsent</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在卡片上写了回复，还没发出就离开，写的字会留着，再打开这张卡片时还在。在「插件 › 我的」更新「看板收件箱」和「灵动看板」即可。</description>
   </item>
   <item>
     <title>cx 做好的文件会放在看板上</title>

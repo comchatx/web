@@ -445,7 +445,7 @@ export class HistoryView {
   }
 
   #row(row: HistoryRow, open: boolean, current: boolean, reading: string | undefined, fresh: boolean): readonly Child[] {
-    const title = row.title ?? this.ports.say("history.first");
+    const title = row.title ?? row.messages.find((one) => one.line !== "")?.line ?? this.ports.say("history.first");
     const days = row.title === null ? this.#daysHeld(row) : undefined;
     return [
       row.title === null
@@ -485,7 +485,7 @@ export class HistoryView {
     this.#refill(
       this.#before(loading, failed),
       h("ul", {}, ...this.#days([...rows].reverse(), true, (row) => {
-        const title = row.title ?? say("history.first");
+        const title = row.title ?? row.line ?? say("history.first");
         return [
           row.title === null
             // Among a search's rows its found messages always show, so it has nothing to open: it is a name over them, not a control.

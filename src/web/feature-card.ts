@@ -26,8 +26,8 @@ export type FeatureWorld = {
   readonly list: (names: readonly string[]) => string;
   /** Answers whether the platform admitted the press. */
   readonly install: (bundle: Bundle, off: readonly string[], agreed: readonly string[]) => Promise<boolean>;
-  /** Removes each plugin as the Plugins page's own removal does, with no card to press, `kept` switched on; answers false at the first not done. */
-  readonly remove: (plugins: readonly Plugin[], kept: ReadonlySet<string>) => Promise<boolean>;
+  /** Removes each plugin as the Plugins page's own removal does, with no card to press; answers false at the first not done. */
+  readonly remove: (plugins: readonly Plugin[]) => Promise<boolean>;
   /** Answers at the first update the platform admits, the rest sent behind it; false where it admits none. */
   readonly update: (plugins: readonly Plugin[]) => Promise<boolean>;
   readonly cancel: (row: QueueRow) => Promise<void>;
@@ -599,8 +599,7 @@ export class FeatureCard {
     turning(primary(), true);
     const plugins = this.#todo(n);
     const removing = this.#drops(n);
-    // The dropped plugins the press leaves are kept in each removal's plan, so none goes as what only a removed one needed.
-    const removed = removing.length === 0 || await this.#world.remove(removing, new Set(page.kind === "gain" ? page.dropped.filter((plugin) => !removing.includes(plugin)).map((plugin) => plugin.id) : []));
+    const removed = removing.length === 0 || await this.#world.remove(removing);
     const admitted = !removed ? false : page.kind === "gain"
       ? plugins.length === 0 || await (({ off, plan }) => this.#world.install(page.bundle, off, plan.buying.map((plugin) => plugin.id)))(this.#planOf(page, n))
       : await this.#world.update(plugins);

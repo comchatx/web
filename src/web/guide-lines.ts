@@ -18,6 +18,9 @@ export const GUIDE_LINES = Object.freeze({
   T10: "guide.t10",
 } as const satisfies Record<string, StringKey>);
 
+/** Where the road's first question leaves, for this tab's chat page, the account that said it sells on Amazon: cx greets it with T1 in T1n's place. */
+export const AMAZON_SELLER = "cmx-amazon-seller";
+
 export type GuideLine = keyof typeof GUIDE_LINES;
 
 /** The line the seller says, drawn as their message is: every other is cx's. */

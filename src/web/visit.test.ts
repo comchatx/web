@@ -1351,6 +1351,55 @@ describe("what cx's cards ask of the computer", () => {
     expect([drawn(), page.visit.link, (page.visit.computer === "closing")]).toEqual(["off", "asleep", false]);
   });
 
+  it.each(["unanswered", "never answered"] as const)("ends a switch-off %s as one that failed once the account has gone on saying on, and takes the line away if it says closing after all", async (how) => {
+    const page = await openedAwake({ silent: true, closeAnswer: "unanswered", ...(how === "never answered" ? { closing: () => new Promise<void>(() => undefined) } : {}) });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    let taken: boolean | undefined;
+    void page.visit.sleep().then((answer) => { taken = answer; });
+    await page.settle();
+    if (how === "never answered") await page.pass(WAIT_MS);
+    await page.pass(8_000);
+    expect([taken, page.visit.failed]).toEqual([undefined, undefined]);
+    await page.pass(1_000);
+    expect([taken, page.visit.failed, page.visit.computer, page.asked.filter((one) => one === "close").length]).toEqual([false, "close", "on", 1]);
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.visit.look();
+    expect([page.visit.failed, page.visit.computer]).toEqual([undefined, "closing"]);
+  });
+
+  it("goes on with a switch-off that brought no answer where the account says closing at a later read", async () => {
+    const page = await openedAwake({ silent: true, closeAnswer: "unanswered" });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    const taken = page.visit.sleep();
+    await page.pass(3_000);
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    await page.pass(6_000);
+    expect([await taken, page.visit.failed, page.visit.computer]).toEqual([true, undefined, "closing"]);
+  });
+
+  it("takes an answer that comes after the wait at once, the account still saying on", async () => {
+    let answer = (): void => undefined;
+    const page = await openedAwake({ silent: true, closing: () => new Promise<void>((resolve) => { answer = resolve; }) });
+    page.setMe({ ...ME, machine: "on" } as Me);
+    const taken = page.visit.sleep();
+    await page.pass(WAIT_MS + 1_000);
+    answer();
+    expect([await taken, page.visit.failed]).toEqual([true, undefined]);
+  });
+
+  it("still says a switch-off refused late, the account having said closing meanwhile", async () => {
+    let refuse = (): void => undefined;
+    const page = await openedAwake({ silent: true, closing: () => new Promise<void>((_, reject) => { refuse = () => reject(new Error("close answered 409")); }) });
+    page.setMe({ ...ME, machine: "closing" } as Me);
+    const taken = page.visit.sleep();
+    await page.pass(60_000);
+    page.setMe({ ...ME, machine: "on" } as Me);
+    await page.pass(3_000);
+    refuse();
+    await page.settle();
+    expect([await taken, page.visit.failed, page.visit.computer]).toEqual([false, "close", "on"]);
+  });
+
   it("reads the account every three seconds while it says closing, so off is drawn at the first read after the platform reads it", async () => {
     const page = await openedAwake({ closeAnswer: "unanswered" });
     page.setMe({ ...ME, machine: "closing" } as Me);

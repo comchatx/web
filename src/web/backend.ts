@@ -666,8 +666,8 @@ export type HistoryRow = { readonly at: string; readonly id: string; readonly ti
  * words it holds (`who`), with the words around the match. `byTitle` is the platform's word that the title itself holds them; the page
  * matches nothing a second time.
  */
-export type FoundRow = { readonly at: string; readonly id: string; readonly time: number; readonly title: string | null; readonly byTitle: boolean; readonly matched: readonly { readonly who: "seller" | "cx"; readonly at: string; readonly time: number; readonly stretch: string }[]; readonly span?: Span };
-/** The first and last time of the seller's messages a row holds, which the platform gives a found row with no title. */
+export type FoundRow = { readonly at: string; readonly id: string; readonly time: number; readonly title: string | null; readonly byTitle: boolean; readonly matched: readonly { readonly who: "seller" | "cx"; readonly at: string; readonly time: number; readonly stretch: string }[]; readonly line?: string; readonly span?: Span };
+/** The first and last time of the seller's messages a row holds, which the platform gives a found row with no title, as it gives its first line. */
 export type Span = { readonly from: number; readonly to: number };
 /**
  * Part of a list of one life, newest first: `next` is the place to read on from, and only there when more lies before. No count is given.

@@ -134,7 +134,7 @@ for (const language of ["en", "zh"] as const) {
     history.replaceState({}, "", location.href);
   });
 
-  it(`takes cx-listing-watch alone on its Remove, and with it what it requires only where that is switched off, and keeps locked on what another uses: ${language}`, async () => {
+  it(`takes cx-listing-watch alone on its Remove, and lists nothing of what it requires: ${language}`, async () => {
     vi.useFakeTimers();
     const { page, say } = world(language, ["@comchatx/cx-listing-watch", ...FIVE, "cx-keepa"].map(held));
     await page.load();
@@ -144,15 +144,7 @@ for (const language of ["en", "zh"] as const) {
     await settle();
     const card = dialog()!;
     expect(card.querySelector("h2")?.textContent).toBe(say("pl.c.removeTitle", { name: "cx-listing-watch" }));
-    // Nothing else requires cx-schedule: it stays, its switch live, and switched off it goes and shows the scheduler only it requires. The bundle in Yours keeps what it installs, locked on;
-    // Keepa, which cx-listing-watch can only use, is no part of the removal.
-    const own = " cx-listing-watch -";
-    expect(cardRows(card)).toEqual([own, ` cx-schedule true`, ` cx-listing-playbook true`, ` cx-amazon-sp-api true`]);
-    card.querySelector<HTMLButtonElement>("li.pl-row-item [role=switch]")!.click();
-    expect(cardRows(card)).toEqual([own, ` cx-schedule false`, ` ${SCHEDULER} true`, ` cx-listing-playbook true`, ` cx-amazon-sp-api true`]);
-    const playbook = [...card.querySelectorAll<HTMLElement>("li.pl-row-item")][3]!;
-    playbook.querySelector<HTMLButtonElement>("[role=switch]")!.click();
-    expect(playbook.querySelector(".pl-row-line")!.textContent).toBe(say("pl.c.stillUsed", { names: BUNDLE.name }));
+    expect([cardRows(card), card.querySelectorAll("[role=switch]").length]).toEqual([[], 0]);
     history.replaceState({}, "", location.href);
   });
 }

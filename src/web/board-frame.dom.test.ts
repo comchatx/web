@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BOARD_READ_MAX_BYTES, ENTRY_MAX_BYTES, TASKS_TAB, type BoardEntry, type PageMaker } from "../shared/board.js";
 import { BoardRefused, type BoardPageRead, type BoardRead } from "./backend.js";
 import { h } from "./dom.js";
-import { BoardFrame, FAILED_AFTER_MS, FIGURE_VALUES, FILM_VALUES, LOADING_AFTER_MS, QUOTE_MAX_BYTES, THEME_VALUES, type Who } from "./board-frame.js";
+import { ASK_AGAIN_MS, BoardFrame, FAILED_AFTER_MS, FIGURE_VALUES, FILM_VALUES, LOADING_AFTER_MS, QUOTE_MAX_BYTES, THEME_VALUES, type Who } from "./board-frame.js";
 import { BoardView } from "./board-view.js";
 import { renderMarkdown } from "./markdown.js";
 import { FileNames } from "./paths.js";
@@ -179,25 +179,58 @@ describe("a board's page in a frame", () => {
     expect(note()).toBeUndefined();
   });
 
-  it("says it did not load at once where the page cannot be read, and Reload reads it again", async () => {
-    const { frame, ports } = framed(async () => { throw new Error("/board/page answered 404"); });
+  it("reads a refused page again every two seconds, Loading meanwhile, and draws it once an answer comes", async () => {
+    vi.useFakeTimers();
+    let ready = false;
+    const { frame, ports } = framed(async () => { if (!ready) throw new Error("/board/page answered 503"); return { html: "<p>now</p>", by: { kind: "cx" } }; });
     frame.show("Helpers", { kind: "cx" });
     await settle();
+    const one = shownFrame()!;
+    from(one, { cx: "ready" });
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * 2);
+    expect([note(), ports.read.mock.calls.length, posted(one)]).toEqual(["Loading", 3, []]);
+    ready = true;
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+    expect([shownFrame(), posted(one).length]).toEqual([one, 1]);
+    from(one, { cx: "shown" });
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
+    expect([note(), ports.read.mock.calls.length]).toEqual([undefined, 4]);
+  });
+
+  it("asks no more for a refused page once it is let go", async () => {
+    vi.useFakeTimers();
+    const { frame, ports } = framed(async () => { throw new Error("/board/page answered 503"); });
+    frame.show("Helpers", { kind: "cx" });
+    await settle();
+    frame.release("Helpers");
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
+    expect(ports.read.mock.calls.length).toBe(1);
+  });
+
+  it("says it did not load where the page cannot be read in all that time, asks no more, and Reload reads it again", async () => {
+    vi.useFakeTimers();
+    const { frame, ports } = framed(async () => { throw new Error("/board/page answered 404"); });
+    frame.show("Helpers", { kind: "cx" });
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
     expect(note()).toBe("This page did not load.");
+    const asked = ports.read.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
+    expect([asked, ports.read.mock.calls.length]).toEqual([8, 8]);
     document.querySelector<HTMLButtonElement>(".frame-reload")!.click();
-    expect([note(), ports.read.mock.calls.length]).toEqual([undefined, 2]);
+    expect([note(), ports.read.mock.calls.length]).toEqual([undefined, 9]);
   });
 
   it("leaves a page that did not load as it is at each read of the board: Try again reads it", async () => {
+    vi.useFakeTimers();
     const { frame, ports } = framed(async () => { throw new Error("/board/page answered 404"); });
     frame.show("Helpers", { kind: "cx" });
-    await settle();
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
     for (let read = 0; read < 3; read++) frame.keep(new Map([["Helpers", { kind: "cx" } as const]]));
     await settle();
-    expect([note(), ports.read.mock.calls.length]).toEqual(["This page did not load.", 1]);
+    expect([note(), ports.read.mock.calls.length]).toEqual(["This page did not load.", 8]);
     document.querySelector<HTMLButtonElement>(".frame-note > button")!.click();
     await settle();
-    expect(ports.read.mock.calls.length).toBe(2);
+    expect(ports.read.mock.calls.length).toBe(9);
   });
 
   it("puts a key the board gives at the start of the row of the view showing its tab, before Reload, in that view alone, and nowhere once given no tab", () => {
@@ -368,21 +401,24 @@ describe("a tab that holds a page, on the board", () => {
     expect([pane("board-frame"), frame.inert, frame.hasAttribute("aria-hidden"), shownFrame(), read.mock.calls.length]).toEqual([true, false, false, page, loads]);
   });
 
-  it("reads a page that did not load while cx's computer was off once more as it comes on, and not at the board's reads after", async () => {
+  it.each([["long after it failed", FAILED_AFTER_MS * 4], ["between its last refusal and its failure", FAILED_AFTER_MS - 500]])("reads a page that did not load while cx's computer was off once more as it comes on, %s, and not at the board's reads after", async (_when, wait) => {
+    vi.useFakeTimers();
     const computer = { off: "off" as Off | undefined };
     const { view, read } = board({ off: () => computer.off, failPage: () => computer.off !== undefined });
     await view.read();
     view.showTab("Helpers");
-    await settle();
-    expect(read.mock.calls.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(wait);
+    const asked = read.mock.calls.length;
     computer.off = undefined;
     view.draw();
     await settle();
-    expect([note(), read.mock.calls.length, shownFrame() !== null]).toEqual([undefined, 2, true]);
+    expect([asked, note(), read.mock.calls.length, shownFrame() !== null]).toEqual([8, undefined, asked + 1, true]);
+    from(shownFrame(), { cx: "ready" });
+    from(shownFrame(), { cx: "shown" });
     await view.read();
     view.draw();
-    await settle();
-    expect(read.mock.calls.length).toBe(2);
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
+    expect([note(), read.mock.calls.length]).toEqual([undefined, asked + 1]);
   });
 
   it("lays the board's shape under the glass for a page that did not come, as on a cold open with the computer off", async () => {
@@ -1073,6 +1109,7 @@ describe("what a page asks of the board", () => {
 
 describe("a page drawn, read again", () => {
   it("stays drawn where its read again fails, with no failure said, and is drawn anew at the next read that answers; a page never drawn says it failed", async () => {
+    vi.useFakeTimers();
     let fails = false;
     const read = vi.fn(async (_tab: string): Promise<BoardPageRead> => { if (fails) throw new Error("/board/page answered 503"); return { html: "<p>page</p>", by: { kind: "cx" } }; });
     const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, read, say });
@@ -1096,7 +1133,7 @@ describe("a page drawn, read again", () => {
     // A page that has not drawn says its read failed.
     fails = true;
     frame.renew(["a"]);
-    await settle();
+    await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
     expect([note(), frame.failed]).toEqual([say("frame.failed"), ["a"]]);
   });
 });

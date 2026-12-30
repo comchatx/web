@@ -988,7 +988,7 @@ export class Visit {
    * The person's switch-off, which nothing at work refuses. A run under way is stopped as a second Stop stops it, and messages pi holds
    * are asked back, going back where they were written though pi does not answer: the close ends pi with them in its queue. 正在关机 is
    * drawn from the platform's word, pushed on the stream as it takes the close; a page with no stream reads the account once for it.
-   * Answers whether the platform took the close, so the key pressed can turn until that word.
+   * Answers whether the platform took the close, so the key pressed can turn until that word; with no answer, the account says it.
    */
   async sleep(stops = false): Promise<boolean> {
     if (!(await this.#connected()) || this.computer !== "on" || this.asked !== undefined) return false;
@@ -1001,9 +1001,20 @@ export class Visit {
     if (!(await this.#wordsBack())) { this.#closeFailed(true); return false; }
     const closing = this.ports.backend.close().catch(() => "failed" as const);
     if (this.#listening === undefined) this.#lookAgain(false);
-    const failed = await closing === "failed";
+    const failed = await this.#closed(closing) === "failed";
     this.#closeFailed(failed);
     return !failed;
+  }
+
+  /** The close's answer. While none comes the account is read again, and one that goes on saying on ends the close as failed. */
+  async #closed(closing: Promise<"closed" | "unanswered" | "failed">): Promise<"closed" | "unanswered" | "failed"> {
+    const word = closing.then((one) => (one === "unanswered" ? new Promise<never>(() => undefined) : one));
+    let said = await Promise.race([closing, this.#pause(WAIT_MS)]);
+    for (let read = 0; read < 3 && this.computer === "on" && said !== "closed" && said !== "failed"; read++) {
+      this.#lookAgain(false);
+      said = await Promise.race([word, this.#pause(CLOSING_WAIT_MS)]);
+    }
+    return said ?? (this.computer === "on" ? "failed" : closing);
   }
 
   /** An organization's computer closes at a member's press by the box's own close, refused at work: it cuts no other's turn. Its admin's press is a person's. */
@@ -1408,7 +1419,7 @@ export class Visit {
     if (event.event === "end") { this.#ended(typeof data["reason"] === "string" ? data["reason"] : "", typeof data["status"] === "number" ? data["status"] : undefined); return; }
     if ((was !== "awake" || (this.#reheard && event.event === "life")) && this.link === "awake") { this.#reheard = false; this.ports.heard(); }
     else if (event.event === "life" && was === "awake" && lived !== undefined && this.stream.epoch !== lived) this.ports.life?.();
-    this.ports.changed(event.event === "delta" ? "piece" : event.event === "entry" || event.event === "entries" ? "stream" : "all");
+    this.ports.changed(event.event === "delta" || event.event === "entry" ? "piece" : event.event === "entries" ? "stream" : "all");
   }
 
   /**

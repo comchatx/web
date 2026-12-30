@@ -99,7 +99,7 @@ it("passes the Chinese door every key the drawing's Chinese holds, and the Engli
   const vendor = vendorOf();
   await openDoor(doorWindow({ vendor }).win).mount();
   expect(leaves(loaded(vendor).localization)).toEqual(leaves(VENDOR_WORDS.zh));
-  expect(leaves(VENDOR_WORDS.zh)).toHaveLength(49);
+  expect(leaves(VENDOR_WORDS.zh)).toHaveLength(46);
   expect(leaves(VENDOR_WORDS.en)).toEqual(leaves(VENDOR_WORDS.zh));
   pageIn("en");
   const english = vendorOf();

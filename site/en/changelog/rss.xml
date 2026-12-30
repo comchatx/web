@@ -6,6 +6,34 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Unanswered questions are kept when cx's computer is off</title>
+    <link>https://www.comchatx.com/en/changelog/#questions-in-inbox</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#questions-in-inbox</guid>
+    <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+    <description>cx's questions stay in the Inbox; answer them once cx's computer is on again. Press a question in the chat to go to its card. Update Question Cards and Board Inbox in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Ask cx to change a plugin's page</title>
+    <link>https://www.comchatx.com/en/changelog/#change-a-plugin-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#change-a-plugin-page</guid>
+    <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Tell cx "Show the last 30 days on the Buy Box page", for example, and it changes that page on your board. To get the original back, just ask cx. Update Flex Board and Amazon Buy Box Guard in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Add helpers yourself and choose a model for each</title>
+    <link>https://www.comchatx.com/en/changelog/#helpers-page-new</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helpers-page-new</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>On the board's Helpers page, choose Add helper, give it a name and put the work in its instructions, and it starts at once. Click a helper's face to choose its model and thinking level; without a choice it uses the same as cx. Update cx Helpers and Scheduled Tasks in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Set up the Buy Box guard without connecting a store</title>
+    <link>https://www.comchatx.com/en/changelog/#guard-from-its-page</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#guard-from-its-page</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>On the board's Buy Box page, write which products to guard and press Start; cx sets up the rest. Connect your store to see Amazon's daily Buy Box percentage and let cx reprice as you ask. Update Amazon Buy Box Guard and Board Inbox in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Scheduled tasks run on local time</title>
     <link>https://www.comchatx.com/en/changelog/#tasks-local-time</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#tasks-local-time</guid>
@@ -18,6 +46,13 @@
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#plugin-tab-goes-and-comes-back</guid>
     <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
     <description>After cx's computer next switches on, removing a plugin removes its tab from the board too; install it again and the tab comes back with everything in it.</description>
+  </item>
+  <item>
+    <title>The Inbox keeps replies you haven't sent</title>
+    <link>https://www.comchatx.com/en/changelog/#inbox-keeps-unsent</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#inbox-keeps-unsent</guid>
+    <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Leave a card before sending your reply and the words you typed are kept; they're there when you open the card again. Update Board Inbox and Flex Board in Plugins › Yours.</description>
   </item>
   <item>
     <title>Files cx makes go on your board</title>

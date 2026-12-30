@@ -118,7 +118,7 @@ const WAY_WORDS: Partial<Record<Step, number>> = { "1.9": 18, "2.8": 19 };
 const ROAD_SAYS: Partial<Record<Step, readonly GuideLine[]>> = { "1.2": ["T1n", "T2"], "1.11": ["T6"], "1.13": ["T7"], "1.11′": ["T7"], "2.8": ["T10"] };
 /** The status line while the tutorial's answer plays: an answer being written, timed, with no place in the stream to go to. */
 /** The tutorial lines sheet 9 has cx write beside: the opening (1.2) and the played answer (1.12). */
-const BESIDE: ReadonlySet<GuideLine> = new Set(["T1n", "T2", "A1", "A2"]);
+const BESIDE: ReadonlySet<GuideLine> = new Set(["T1", "T1n", "T2", "A1", "A2"]);
 const PLAYED_LINE = { id: "road:answer", key: "line.answering", values: {}, timed: true, target: undefined, card: undefined } as const;
 /** How long a line takes to be written whole, as the prototype writes cx's message, and how often it grows. */
 const GROW_MS = 2_200;
@@ -200,7 +200,7 @@ export type GuideStep = {
 type Stand = "step" | "lean" | "way" | "back" | "wait" | "again" | "unseen" | "saying";
 /** Where the pages send an account without a computer: the road, unless 跳过 on it left its word for this page load. */
 /** The road from the chat page: to its next step, the link's answer going with the move since `/me` gave it once and the road's own read no longer carries it; or, from 账单's 调整, to its plans page. */
-export type RoadTurn = { readonly skipped: boolean; go(checkout?: string, link?: InvitationLink): void; plans?(): void };
+export type RoadTurn = { readonly skipped: boolean; readonly amazon?: string | undefined; go(checkout?: string, link?: InvitationLink): void; plans?(): void };
 
 /**
  * What a refusal of pi's says, as one line of at most `PI_WORDS` characters: pi's words are drawn as pi wrote them, in English — except
@@ -950,9 +950,9 @@ export class App {
       },
       later: (ms, then) => { const timer = setTimeout(then, ms); return () => clearTimeout(timer); },
       place: { read: () => localStorage.getItem(PLACE_KEY), write: (word) => localStorage.setItem(PLACE_KEY, word) },
-      // A turn's end comes as a change of the whole visit, not of the stream: each change is looked at for it. A piece of an answer waits
-      // while the chat is slow to draw; any other change draws at once, with every piece heard.
-      changed: (what) => { if (what === "piece") { pieces.ask(); return; } pieces.drop(); changed(what); },
+      // A turn's end comes as a change of the whole visit, not of the stream: each change is looked at for it. A piece of an answer,
+      // or a record landed, waits while the chat is slow to draw; any other change draws at once, with every one heard.
+      changed: (what) => { if (what === "piece") { this.#streamView.clock(this.#shown); pieces.ask(); return; } pieces.drop(); changed(what); },
       heard: () => { this.#lives++; void this.#readModels(); this.#catalogue.heard(); },
       life: () => { this.#lives++; void this.#readModels(); },
       spoke: () => { void this.#catalogue.spoke().then(() => { this.#drawSidebar(); }, () => undefined); },
@@ -2282,7 +2282,7 @@ export class App {
       if (stream.items.some((item) => item.kind === "user")) { this.#closeRoad(); return; }
       // Not known yet: the conversation is still on its way, or an earlier part of it is not on the page. An account with no computer yet has none.
       if (me.box !== "pending" && (!this.#visit.served || stream.earlier)) return;
-      if (chat && seen.some && !heldOfPartTwo(seen) && stream.epoch === undefined) return;
+      if (chat && seen.some && seen.power !== "off" && !heldOfPartTwo(seen) && stream.epoch === undefined) return;
       // The Plugins page opens and closes its cards with no draw of the page's: the road is read again after each press.
       document.addEventListener("click", this.#roadPressed);
       document.addEventListener("input", this.#roadTyped);
@@ -2840,7 +2840,8 @@ export class App {
   async #speak(lines: readonly GuideLine[]): Promise<void> {
     const me = this.#me;
     const values = { name: me?.kind === "signed_in" ? me.name ?? "" : "" };
-    for (const line of lines) {
+    for (const said of lines) {
+      const line = said === "T1n" && me?.kind === "signed_in" && this.road?.amazon === me.account ? "T1" : said;
       const length = guideLength(guidePieces(this.#say(GUIDE_LINES[line]), values));
       const by = Math.max(1, Math.ceil(length / (GROW_MS / GROW_TICK_MS)));
       this.#writing = BESIDE.has(line) ? `road:${line}` : undefined;

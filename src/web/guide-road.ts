@@ -52,7 +52,8 @@ export function begins(seen: Seen): boolean {
  * The step a load takes for an account whose tutorial is due, read from what the page shows, as every draw reads it; no step is kept.
  * Where 1.1 stands it begins there; with nothing held, the step the computer or the Plugins page is at; on the Plugins page with cx Core
  * Bundle held or waiting and nothing of part two's, 1.9 in the chat; in the chat, part two's step short of its last press, which holds
- * unseen until the Plugins page; with something of part two's, part two's step or the last scene; else the first question, cx's card, or 1.9.
+ * unseen until the Plugins page; with something of part two's, part two's step or the last scene; else the first question, cx's
+ * card, 1.9 while the computer starts, or, the computer off, its own first step (1.2), since nothing else can be pressed.
  */
 export function loadStep(seen: Seen): Step {
   const chat = seen.page === "chat";
@@ -62,7 +63,7 @@ export function loadStep(seen: Seen): Step {
   // The store's 设置 comes after the bundle, so the bundle pressed is part two's end only once a store is connected.
   if (heldOfPartTwo(seen)) return chat && seen.seller && seen.store ? "2.8" : partTwo(seen);
   if (seen.opened === "cx") return "1.10";
-  return seen.power === "on" ? "1.11" : "1.9";
+  return seen.power === "on" ? "1.11" : seen.power === "off" ? "1.2" : "1.9";
 }
 
 const settled = (from: Step, seen: Seen): Step => {
