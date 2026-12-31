@@ -24,7 +24,7 @@
 /* What a person acts on takes the action colour, as the site's fine links do; each link is kept whole on its line. */
 .door-legal a { color: var(--link-fine); white-space: nowrap; text-decoration: none; }
 .door-legal a:hover { border-radius: var(--radius-small); background: var(--float-hover); box-shadow: 0 0 0 var(--space-1) var(--float-hover); color: var(--act-hover); }
-.door-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.door-unseen, .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .door-help { font-size: var(--size-small); line-height: var(--leading-small); }
 /* The help line's address and the foot's 获取帮助 read as every link does: no underline, the page's ground under the pointer (below). */
 .door-help a, .cl-footerActionLink { text-decoration: none; }

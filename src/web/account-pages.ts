@@ -1,3 +1,4 @@
+import { OFFER } from "./box-words.js";
 import type { Appearance } from "./appearance.js";
 import { firstLetter } from "./account-switch.js";
 import type { Backend, Coupon, Device, Invitations } from "./backend.js";
@@ -470,12 +471,11 @@ export class AccountPages {
           title,
           h("p", { class: "sw-invite-how" }, first, space, how, space, termsLink(say, w, "sw.inviteRules", "invitations")),
           // The way to Pro stands only where 账单 offers it: never while a payment is out.
-          this.ports.subscribable() && h("div", { class: "sw-offer-act" }, h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "subscribe",
-            onclick: () => this.ports.go("#/settings/billing/subscribe") }, say("sw.subscribe"))),
+          this.ports.subscribable() && h("div", { class: "sw-offer-act" }, h("a", { class: "f-btn primary sw-btn", "data-key": "subscribe", href: OFFER }, say("sw.subscribe"))),
         ];
       }
       const rule = this.ports.paying.starting ? [say("sw.inviteLapsedStarting")] : retrying ? [say("sw.inviteLapsedRetry")]
-        : braced(say, "sw.inviteLapsed", { href: "#/settings/billing/subscribe", "data-key": "resume" });
+        : braced(say, "sw.inviteLapsed", { href: OFFER, "data-key": "resume" });
       keepRows("invited", waiting.length);
       return [title, group(say, undefined, waiting.map(friendRow), rule)];
     }

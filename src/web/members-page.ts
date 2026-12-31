@@ -50,6 +50,8 @@ export class MembersPage {
   /** What 添加成员 did, said at the page's head once: how many were sent, until a revoke, a remove or a resend says its own line. */
   #lead: { readonly sent?: number } | undefined;
   #leadLine: HTMLElement | undefined;
+  /** The addresses that waited before 添加成员 sent more: a waiting row not among them is new. */
+  #known: ReadonlySet<string> | undefined;
   /** The rows and the foot, drawn again alone as the search, the filter or the page changes, so the search keeps the words being typed. */
   readonly #panel = h("div", { class: "iv-panel", id: "iv-panel", role: "tabpanel" });
   readonly #input = h("input", { type: "search", class: "iv-search-words", "data-key": "search", autocomplete: "off", spellcheck: "false" });
@@ -68,6 +70,7 @@ export class MembersPage {
     this.#search = "";
     this.#page = 1;
     this.#lead = undefined;
+    this.#known = undefined;
   }
   /** The members and invitations, read for this opening; unread, the page says so. */
   async read(): Promise<void> {
@@ -95,8 +98,7 @@ export class MembersPage {
         csvButton(this.ports.backend, say, this.ports.backend.membersFile(), { class: "f-btn sw-btn", "data-key": "export" }, say("inv.export")),
         h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "invite", onclick: () => this.#invite() }, say("members.invite"))));
     if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty sw-again", role: "status" }, say("sw.unread"), againKey(say, () => this.read(), this.ports.redraw)))];
-    this.#leadLine = lead === undefined ? undefined : h("div", { class: "sw-leads" },
-      lead.sent !== undefined && h("p", { class: "sw-lead answer", role: "status" }, lead.sent === 1 ? say("inv.sent1") : say("inv.sent", { n: String(lead.sent) })));
+    this.#leadLine = lead === undefined ? undefined : h("p", { class: "unseen", role: "status" }, lead.sent === undefined ? undefined : lead.sent === 1 ? say("inv.sent1") : say("inv.sent", { n: String(lead.sent) }));
     return [
       this.#leadLine,
       h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, this.#bar(), this.#panel),
@@ -187,7 +189,8 @@ export class MembersPage {
   /** Where the window is too narrow for the columns, a waiting row says its role and its day on a second line, as Claude's own do. */
   #waitingRow(one: WaitingInvitation, w: Writer): HTMLElement {
     const say = this.ports.say, role = say(`inv.role.${one.role}`), day = w.dayName(localDay(one.expires));
-    return h("tr", {},
+    const fresh = this.#lead?.sent !== undefined && this.#known?.has(one.email) === false;
+    return h("tr", { class: fresh ? "iv-fresh" : undefined },
       h("td", { class: "iv-who" }, h("p", {}, one.email), h("p", { class: "quiet iv-sub" }, say("inv.sub", { role, day }))),
       h("td", { class: "iv-role iv-fold" }, role), h("td", { class: "iv-by iv-fold" }, one.inviter ?? ""), h("td", { class: "iv-until iv-fold" }, day),
       h("td", { class: "iv-act" }, this.#more(one)));
@@ -236,6 +239,7 @@ export class MembersPage {
     this.#lead = undefined;
     this.#leadLine?.remove();
     this.#leadLine = undefined;
+    for (const row of this.#panel.querySelectorAll(".iv-fresh")) row.classList.remove("iv-fresh");
     this.#tell(words, asks);
   }
 
@@ -349,6 +353,7 @@ export class MembersPage {
       // and the new rows and seats are drawn when they answer, the keyboard where it then is.
       sent: async (answer, closed) => {
         this.#lead = answer.sent > 0 ? { sent: answer.sent } : undefined;
+        this.#known = new Set(read.invitations.map((one) => one.email));
         if (answer.sent > 0) { this.#tab = "pending"; this.#search = ""; this.#filter = "all"; this.#page = 1; }
         if (closed) this.ports.redraw(answer.sent > 0 ? "tab:pending" : "invite"); else this.ports.redraw();
         await Promise.all([this.read(), this.ports.reread()]);

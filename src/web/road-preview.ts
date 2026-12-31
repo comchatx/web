@@ -3,16 +3,16 @@ import { dollars } from "../shared/money.js";
 import { openRoad, type RoadBackend } from "./road.js";
 import { cannedSpaces } from "./canned-spaces.js";
 import { SWITCHED } from "./session-ports.js";
-import { INVITATION_PARAM, invitationLinkOf } from "../shared/door.js";
+import { INVITATION_PARAM, invitationLinkOf, PLANS_BACK } from "../shared/door.js";
 
 // The road from the terms to the chat page over invented account data, no platform behind it: `road.html?state=<state>&lang=zh|en`
 // opens it where the state names, and presses through the road's own controls to the state's press. A press that fails answers after
 // half a second, so its wait is seen. A read that does not come back: `open-unread` and `return-unread` never answer, `return-wait` is
 // still out, and `open-back` and `return-back` fail once and answer at the read after (the chat page's ten seconds). The payment provider's fields are the preview's placeholder; no provider is reached.
-// `from-billing`, `from-billing-trial` and `from-billing-lapsed` are the plans page as 调整 in a person's 账单 opens it, for one
+// `from-chat` is the plans page as 订阅 under the message box opens it, its trial over. `from-billing`, `from-billing-trial` and `from-billing-lapsed` are the plans page as 调整 in a person's 账单 opens it, for one
 // who holds Pro, one on a trial and one whose Pro ended: its way back goes to the canned chat page's 账单, and its 订阅 to Claude's
 // payment page, paid into 账单, which offers the card on file as its row. `card-loading` is the road's payment page (`card`) with the provider's fields never ready.
-const STATES = ["terms", "terms-fail", "plans", "plans-ended", "from-billing", "from-billing-trial", "from-billing-lapsed", "plans-invited", "plans-invited-used", "card", "card-loading", "card-wait", "card-declined",
+const STATES = ["terms", "terms-fail", "plans", "plans-ended", "from-chat", "from-billing", "from-billing-trial", "from-billing-lapsed", "plans-invited", "plans-invited-used", "card", "card-loading", "card-wait", "card-declined",
   "card-unread", "unpaid", "name", "name-fail", "name-paid", "ask", "ask-some", "ask-back", "ask-next", "ask-next-some", "ask-wait", "ask-failed",
   "open-unread", "open-back", "return-wait", "return-unread", "return-back", "invite", "invite-own", "invite-full", "invite-other", "invite-gone", "handed",
   "create-name", "create-new", "create-noname", "create-seats", "create-most", "create-wait", "create-declined", "create-failed", "created", "founded", "work", "work-public"] as const;
@@ -41,9 +41,14 @@ const invite = state === "invite-other" ? { invited: [], invitationLink: "elsewh
 const creating = state.startsWith("create-") || state.startsWith("work");
 const workMail = query.get("mail") === "work";
 const madeSeats = query.get("n") === "" ? undefined : Number(query.get("n") ?? "2");
-const fromBilling = state.startsWith("from-billing") || creating;
-const me = { kind: "signed_in", account: "a1", email: "chen@example.com", box: state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed" || (fromBilling && state !== "create-new") ? "provisioned" : "pending", money: dollars(UNITS),
-  terms: !state.startsWith("terms") && state !== "invite" && state !== "create-new", ...invite, ...(state.startsWith("work") ? { email: "chen@qq.com", publicMailbox: true } : workMail ? { email: "chen@trading.example" } : {}),
+const fromChat = state === "from-chat" || state.startsWith("from-billing");
+const fromBilling = fromChat || creating;
+// What the chat preview left in the tab as 订阅 was pressed there: its address and its account.
+const left = JSON.parse(sessionStorage.getItem("cmx-preview-chat") ?? "{}") as { readonly search?: string; readonly account?: string };
+const box = state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed" || (fromBilling && state !== "create-new") ? "provisioned" : "pending";
+const me = { kind: "signed_in", account: left.account ?? "a1", email: "chen@example.com", box, money: dollars(UNITS),
+  // The platform says whether the terms are agreed to only while the account has no computer.
+  ...(box === "provisioned" ? {} : { terms: !state.startsWith("terms") && state !== "invite" && state !== "create-new" }), ...invite, ...(state.startsWith("work") ? { email: "chen@qq.com", publicMailbox: true } : workMail ? { email: "chen@trading.example" } : {}),
   ...(state === "created" ? { organization: { id: "org_preview_new", role: "admin", name: language === "zh" ? "示例贸易" : "Example Trading", seats: { least: 2, most: 20, thisPeriod: 2, inUse: 1 } } } : {}),
   // The founder gave a name on their own account's road; a work sign-in that founded an organisation gave none.
   ...(state === "created" && !workMail ? { name: language === "zh" ? "陈静" : "Chen Jing" } : {}),
@@ -54,7 +59,7 @@ const lot = { kind: "sign_up", landed_on: "2026-11-13", units: UNITS, remainder:
 const trial = { state: "trial", figure: 0, model_figure: 0, debt: 0, blocks: { given: 0, paid: 0 }, warning: { below: 0, low: false, model_low: false },
   lots: [lot], renewal: { price: 10 * UNITS, takes: 0, short: 0 }, next_period: { last_day: "2026-12-12", renews_on: "2026-12-13" } };
 const member = (state.startsWith("name") && state !== "name-paid") || state === "from-billing" || creating;
-const money = (state === "from-billing-lapsed" ? { ...trial, state: "free", lots: [], free: { why: "membership_ended", ended_on: "2026-11-20" } } : state === "plans-ended" ? { ...trial, state: "free", lots: [], free: { why: "trial_ended", ended_on: "2026-11-20" } } : member ? { ...trial, state: "member" } : trial) as unknown as AccountMoney;
+const money = (state === "from-billing-lapsed" ? { ...trial, state: "free", lots: [], free: { why: "membership_ended", ended_on: "2026-11-20" } } : state === "plans-ended" || state === "from-chat" ? { ...trial, state: "free", lots: [], free: { why: "trial_ended", ended_on: "2026-11-20" } } : member ? { ...trial, state: "member" } : trial) as unknown as AccountMoney;
 
 // ?owes=13.40: one whose membership ended, the last period's extra usage never paid. ?debt=0.18: one whose trial ran over, ?debt=1.00: whose computer was stored on after it. What lands pays it.
 const owes = Math.round(Number(query.get("owes") ?? "0") * 100) * (UNITS / 100);
@@ -69,7 +74,7 @@ const form = (secret: string): PayForm => ({
   total: { text: "$10.00", minor: 1000 },
   // `card-loading`: the provider's fields never say they are ready, so the fields' shape stays in the box.
   mount: async (box) => { if (state === "card-loading") await never; box.replaceChildren(Object.assign(document.createElement("p"), { className: "tool-note", textContent: `Preview. The payment provider draws ${secret.includes("alipay") ? "Alipay's row" : "the card fields"} here; nothing is wired.` })); },
-  pay: () => (state === "card-declined" ? later((): PayAnswer => ({ state: "refused", code: "card_declined" })) : state === "name-paid" ? later((): PayAnswer => ({ state: "paid" })) : never),
+  pay: () => (state === "card-declined" ? later((): PayAnswer => ({ state: "refused", code: "card_declined" })) : state === "name-paid" || state === "plans" || fromChat ? later((): PayAnswer => ({ state: "paid" })) : never),
 });
 let reads = 0;
 // A person in organisations, ?orgs=1 to 16, on their own account, which has no computer: the plans page's head switches back, and a
@@ -80,7 +85,7 @@ const backend = {
   spaces: async () => spaces ?? { active: null, organizations: [] },
   use: async (organization: string | null, landing?: string) => {
     if (organization === null) return;
-    if (landing !== undefined) { location.assign(`./road.html?state=created&lang=${language}&n=${new URLSearchParams(landing.split("?")[1]).get("created")}${workMail ? "&mail=work" : ""}`); return; }
+    if (landing !== undefined) { location.assign(`./road.html?state=created&lang=${language}&n=${new URLSearchParams(landing.split("?")[1]).get("created")}${workMail ? "&mail=work" : ""}${query.get("theme") === null ? "" : `&theme=${query.get("theme")}`}`); return; }
     sessionStorage.setItem(SWITCHED, "1");
     location.assign(`./index.html?lang=${language}&orgs=${orgs}&in=${organization}&own=road`);
   },
@@ -102,10 +107,10 @@ const backend = {
   features: { checkout: true },
   // The plans from 账单 are an account's that has paid before: its card on file stands as the payment page's row.
   cards: async () => (fromBilling ? [{ id: "pm_preview", brand: "visa", last4: "4242", exp_month: 4, exp_year: 2029, default: true }] : []),
-  returned: async (): Promise<Returned> => {
+  returned: async (session: string): Promise<Returned> => {
     if (state === "return-wait") return never;
     if (state === "return-unread" || (state === "return-back" && reads++ === 0)) throw new Error("/billing/return unreachable");
-    if (creating) return reads++ === 0 ? { state: "paid", organization: "pending" } : { state: "paid", organization: "org_preview_new" };
+    if (creating || session.startsWith("cs_preview_seats")) return reads++ === 0 ? { state: "paid", organization: "pending" } : { state: "paid", organization: "org_preview_new" };
     return state === "return-back" ? { state: "paid", credited: { kind: "membership", amount: 10 * UNITS, debt_repaid: 0 } } : { state: "unpaid" };
   },
   payIn: async (ask: { readonly kind: string; readonly seats?: number }, way: string) => {
@@ -123,11 +128,18 @@ const backend = {
 } as unknown as RoadBackend;
 
 const storage = sessionStorage;
-if (state === "unpaid" || state.startsWith("return")) storage.setItem("cmx-paying", JSON.stringify({ what: "plan", units: 10 * UNITS, page: "subscribe", session: "cs_preview", account: "a1" }));
+if (state === "unpaid" || state.startsWith("return")) storage.setItem("cmx-paying", JSON.stringify({ what: "plan", units: 10 * UNITS, page: "subscribe", session: "cs_preview", account: me.kind === "signed_in" ? me.account : "" }));
 else storage.removeItem("cmx-paying");
 // 跳过 and 开始使用 go to the chat page: the canned preview's, for an account whose computer is not yet set up.
 const own = state === "invite-own" || state === "invite-full" || state === "invite-gone" || state === "handed";
 const chat = own ? `./index.html?lang=${language}` : `./index.html?state=box_pending&lang=${language}`;
+// Paid, the chat preview as it was left, with Pro's money; left with `late=1`, its money still what it was.
+const back = new URLSearchParams(left.search ?? `?lang=${language}`);
+const walkedFrom = `./index.html?${back}${sessionStorage.getItem(PLANS_BACK) ?? ""}`;
+if (back.get("late") !== "1") back.set("money", state === "created" ? "fee-org" : "fee-small");
+// Made from the chat preview, an organisation ends there too, in its own session.
+if (state === "created") { back.set("orgs", "1"); back.set("in", "org_preview_1"); }
+const paidChat = `./index.html?${back}`;
 const figure = document.querySelector<HTMLTemplateElement>("#road-cx");
 // `handed`: the chat page's move from `/?link=…`, its answer on the address as the live road reads it; this page's own read carries no link.
 const handed = invitationLinkOf(query.get(INVITATION_PARAM));
@@ -135,10 +147,10 @@ await openRoad(document.querySelector<HTMLElement>("#road")!, {
   ...((state === "create-name" || state === "create-new") && workMail ? { create: true as const } : state === "founded" ? { create: true as const } : {}),
   ...(state === "created" ? { created: { ...(madeSeats === undefined ? {} : { seats: madeSeats }), work: workMail } } : {}),
   ...(handed === undefined ? {} : { link: handed }),
-  backend, language, year: 2026, go: () => location.assign(chat), skip: () => undefined, storage,
+  backend, language, year: 2026, go: () => location.assign(fromChat || (state === "created" && left.search !== undefined) ? paidChat : chat), skip: () => undefined, storage,
   cx: () => figure?.content.firstElementChild?.cloneNode(true) ?? document.createElement("span"),
   ...(state === "unpaid" || state.startsWith("return") ? { checkout: "cs_preview" } : {}),
-  ...(fromBilling ? { billing: `./index.html?lang=${language}&money=${state === "from-billing" ? "member" : state === "from-billing-trial" ? "trial" : "free-lapsed"}#/settings/billing` } : {}),
+  ...(fromChat && left.search !== undefined ? { billing: walkedFrom } : fromBilling ? { billing: `./index.html?lang=${language}&money=${state === "from-billing" ? "member" : state === "from-billing-trial" ? "trial" : "free-lapsed"}#/settings/billing` } : {}),
 });
 
 const tick = (ms = 80): Promise<void> => new Promise((settle) => setTimeout(settle, ms));

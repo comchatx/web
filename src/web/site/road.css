@@ -76,7 +76,6 @@
 .road-pay .sw-head { flex-wrap: wrap; row-gap: var(--space-3); margin-bottom: var(--space-3); }
 .road-pay .sw-head :is(h3, h4) { white-space: nowrap; }
 .road-pay .sw-head .f-seg { margin-left: auto; }
-.road-pay .sw-lead { color: var(--bad); }
 .road-pay .sw-card-body .pl-card-acts { display: flex; margin: var(--space-5) 0 0; }
 :where(.road-column) .road-pay .pl-card-acts button.primary { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-4) var(--space-5); border-color: var(--act); background: var(--act); color: var(--act-ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-small); }
 :where(.road-column) .road-pay .pl-card-acts button.primary:hover:not(:disabled) { border-color: var(--act-hover); background: var(--act-hover); }
@@ -88,8 +87,6 @@
 /* ---- The name and the questions: one column read from its start, cx at its head ---- */
 .road-ask { width: 100%; max-width: 30rem; margin-top: var(--space-9); display: flex; flex-direction: column; gap: var(--space-7); }
 .road-cx-holder { color: var(--cx-line); }
-/* The word that a payment went through stands in its own box over cx, as the prototype draws it (signup-flow.css, .road-paid). */
-.road-paid { margin: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; }
 .road-cx { width: 5.2rem; height: 2.7rem; overflow: visible; }
 .road-question { font-size: var(--size-title); font-weight: var(--weight-regular); line-height: var(--leading-tight); text-wrap: pretty; overflow-wrap: anywhere; }
 .road-name { display: flex; gap: var(--space-4); align-items: stretch; }
@@ -129,10 +126,7 @@
 /* ---- A read that has not come back: the card says so, with nothing to press (the prototype spike/road-read-fails) ---- */
 .road-waits .cl-card { gap: var(--space-4); }
 .road-say { margin: 0; color: var(--ink); font-size: var(--size-lead); font-weight: var(--weight-strong); line-height: var(--leading-tight); overflow-wrap: anywhere; }
-.road-more { margin: 0; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-wrap: pretty; overflow-wrap: anywhere; }
-.road-more:lang(zh) { text-wrap: wrap; }
 /* Each Chinese sentence of a line breaks whole where the line has room for it. */
-.road-whole { display: inline-block; }
 .road-doing { display: flex; align-items: center; gap: var(--space-4); margin: 0; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
 .road-spin { display: flex; justify-content: center; padding: var(--space-8) 0; color: var(--quiet); }
 .road-spin .cl-spinner { width: var(--space-8); height: var(--space-8); }
@@ -248,7 +242,6 @@
 .cfg-order .pl-card-acts button.primary:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .cfg-order .pl-card-acts button.primary:is(:disabled, [aria-disabled="true"]) { border-color: var(--line); background: var(--wash); color: var(--quiet); cursor: default; }
 .cfg-order .road-fine { text-wrap: pretty; }
-.cfg-order .sw-lead { margin: 0; color: var(--bad); font-size: var(--size-small); }
 :lang(zh) .cfg { word-break: keep-all; overflow-wrap: anywhere; }
 /* The note on the person's own Pro has a clause wider than a phone's box: kept whole, it would be cut inside its sum. */
 :lang(zh) .road-step .cfg-note p { word-break: normal; }

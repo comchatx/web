@@ -143,7 +143,7 @@ it("draws Discover's Bundles shelf ahead of its Data sources and its shelves fro
   // Beside Pi plugins, ComChatX's are a section of their own and each shelf a heading under its title.
   expect(byClass(root, "pl-section-title").map((one) => [one.tag, one.textContent])).toEqual([["h2", "pl.section.ours"], ["h2", "pl.section.pi"]]);
   const shelves = byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent);
-  expect(shelves).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions12", expect.stringMatching(/^pl\.shelf\.models\d+$/)]);
+  expect(shelves).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions13", expect.stringMatching(/^pl\.shelf\.models\d+$/)]);
   const keepaCard = cardOf(root, "#/plugins/p/keepa")!;
   expect(byClass(keepaCard, "pl-chip-paid")).toHaveLength(0);
   view.show({ kind: "home", view: "discover", filter: "bundles", shelf: "bundles" });
@@ -162,7 +162,7 @@ it("shows six cards a shelf with a Show all for the rest, and the whole shelf on
   expect(byClass(extensions, "pl-showall")[0]?.props["href"]).toBe("#/plugins/discover/shelf/extensions");
   expect(byClass(root, "pl-banner")).toHaveLength(0);
   view.show({ kind: "home", view: "discover", filter: "plugins", shelf: "extensions" });
-  expect(byClass(root, "pl-card")).toHaveLength(12 + 7);
+  expect(byClass(root, "pl-card")).toHaveLength(13 + 7);
   expect(byClass(root, "pl-showall")).toHaveLength(0);
 });
 
@@ -1062,7 +1062,7 @@ it("draws at first release the official bundles, and every model maker as a plug
   expect(byClass(root, "pl-banner")).toHaveLength(0);
   // The one row of filters is the third-party plugins' kinds.
   expect(byClass(root, "f-seg").map((one) => one.props["class"])).toEqual(["f-seg pl-views", "f-seg pl-kinds"]);
-  expect(byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent).slice(0, 3)).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions12"]);
+  expect(byClass(root, "pl-shelf").map((shelf) => nodes(shelf).find((node) => node.tag === "h3")!.textContent).slice(0, 3)).toEqual(["pl.shelf.bundles3", "pl.shelf.data5", "pl.shelf.extensions13"]);
   expect(nodes(root).filter((node) => node.tag === "a").map((one) => one.props["href"])).not.toContain("#/plugins/models");
   // A maker the platform serves no model of is a plugin too.
   view.show({ kind: "home", view: "discover", filter: "all", shelf: "models" });

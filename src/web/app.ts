@@ -6,7 +6,7 @@ import { answerTitle, HELPERS_PACKAGE, readCard, type BoardChange, type BoardFil
 import { fileName, isFileKey, tabAddress } from "./board-files.js";
 import { FileNames, type BoardName } from "./paths.js";
 import { lineTone } from "./box-state.js";
-import { balanceLine, cause, closedLine, linked, stoppedSince, unlinked, type BoxLine } from "./box-words.js";
+import { OFFER, balanceLine, cause, closedLine, linked, stoppedSince, unlinked, type BoxLine } from "./box-words.js";
 import { extraStep } from "./extra-usage.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
 import "./cx.js";
@@ -42,7 +42,7 @@ import { FilmFrame, frameKit } from "./film-frame.js";
 import { DEFAULT_PACKAGES, defaultSource, isOurs } from "../shared/package-names.js";
 import { failedUnder, failureUnder, noteWaited, rowKey, unloadedUnder, type QueueRow } from "./plugins-queue.js";
 import { ignoreHeld, twice } from "./press.js";
-import { organizationAddress, SettingsWindow, sectionOf, underOf, windowAddress, type WindowPorts } from "./settings-window.js";
+import { organizationAddress, PAYING_READ_MS, SettingsWindow, sectionOf, underOf, windowAddress, type WindowPorts } from "./settings-window.js";
 import { writer, type Writer } from "./settings-words.js";
 import { SourcesBar, rowTotal } from "./sources-bar.js";
 import { PurchaseNews } from "./purchase-reports.js";
@@ -204,8 +204,8 @@ export type GuideStep = {
  */
 type Stand = "step" | "lean" | "way" | "back" | "wait" | "again" | "unseen" | "saying";
 /** Where the pages send an account without a computer: the road, unless 跳过 on it left its word for this page load. */
-/** The road from the chat page: to its next step, the link's answer going with the move since `/me` gave it once and the road's own read no longer carries it; or, from 账单's 调整, to its plans page. */
-export type RoadTurn = { readonly skipped: boolean; readonly amazon?: string | undefined; go(checkout?: string, link?: InvitationLink): void; plans?(): void };
+/** The road from the chat page: to its next step, the link's answer going with the move since `/me` gave it once and the road's own read no longer carries it; or to its plans page, `from` the address it comes back to. `welcomed`: a welcome stands over the page as it opens, until it answers. */
+export type RoadTurn = { readonly skipped: boolean; readonly amazon?: string | undefined; go(checkout?: string, link?: InvitationLink): void; plans?(from: string): void; readonly welcomed?: Promise<void> };
 
 /**
  * What a refusal of pi's says, as one line of at most `PI_WORDS` characters: pi's words are drawn as pi wrote them, in English — except
@@ -916,7 +916,14 @@ export class App {
       credited: () => void this.refresh(false), settled: () => void this.#goOn(),
       returnTo: () => (this.#sidebarOpen ? this.#foot.querySelector<HTMLElement>(".account-button") ?? undefined : this.#opener),
     };
-    this.#window = new SettingsWindow({ ...windowPorts, ...(road?.plans === undefined ? {} : { plans: () => road.plans?.() }) });
+    this.#window = new SettingsWindow(windowPorts);
+    // Every way to 订阅 opens the plans page, which comes back to where it was pressed; one opened in a tab of its own comes back to the chat.
+    this.root.addEventListener("click", (event) => {
+      const link = event.target instanceof Element ? event.target.closest(`a[href="${OFFER}"]`) : null;
+      if (link === null || road?.plans === undefined || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      road.plans(location.hash);
+    });
     // A deleted organization is left for the person's own account, by the switch's own road, and the chat says which one went; a switch
     // refused starts the page again, as a fresh load does, which the platform lands in the person's own account.
     this.#organizationWindow = new SettingsWindow({ ...windowPorts, kind: "organization", paying: this.#window.paying,
@@ -931,6 +938,11 @@ export class App {
       history.replaceState(null, "", `${back.pathname}${back.search}#/settings/billing`);
       this.#paidBack = true;
       if (session !== "") { this.#window.paying.cameBack(session); this.#cameBack = session; }
+    }
+    // Paid on the plans page: the welcome was drawn before this page's first read, and leaves the caret in the box, after the words begun.
+    if (road?.welcomed !== undefined) {
+      this.#welcoming = true;
+      void road.welcomed.then(() => { this.#welcoming = false; if (matchMedia("(hover: hover)").matches) { this.#draft.focus(); this.#draft.setSelectionRange(this.#draft.value.length, this.#draft.value.length); } this.draw(); });
     }
     const changed = (what: "stream" | "all"): void => {
       const running = this.#visit.running;
@@ -1284,6 +1296,22 @@ export class App {
   #leavingVisit = false;
   /** The payment session the provider sent the person back from: an account still on the road reads its answer there. */
   #cameBack: string | undefined;
+  /** The welcome a payment brings stands over the page. */
+  #welcoming = false;
+  #followsPayment = false;
+  /**
+   * A plan paid for before this page opened is asked after by the chat itself, until the ledger has it or it is known not to have been
+   * paid; while a window stands, the window asks.
+   */
+  async #followPayment(): Promise<void> {
+    const paying = this.#window.paying;
+    if (this.#followsPayment || this.#cameBack !== undefined || !paying.holding || !paying.unanswered) return;
+    this.#followsPayment = true;
+    while (paying.unanswered || paying.starting) {
+      if (!this.#window.showing && !this.#organizationWindow.showing) { await paying.settle(this.backend); this.draw(); }
+      if (paying.unanswered || paying.starting) await new Promise((done) => { setTimeout(done, PAYING_READ_MS); });
+    }
+  }
   /** The provider's return is waiting for `/me` to say whose 账单 it lands on. */
   #paidBack = false;
   async #readAccount(): Promise<Me | undefined> {
@@ -1328,6 +1356,7 @@ export class App {
       // An invitation's link followed by a person with a computer of their own is answered on the road's card, which brings them back.
       else if (me.kind === "signed_in" && me.box === "provisioned" && (me.invited?.[0] !== undefined || me.invitationLink !== undefined) && this.road !== undefined && !this.#leavingVisit) this.road.go(this.#cameBack, me.invitationLink);
       this.#money = money;
+      void this.#followPayment();
       void spaces.then((held) => {
         if (order !== this.#accountTaken || JSON.stringify(held) === JSON.stringify(this.#spaces)) return;
         this.#spaces = held;
@@ -2301,6 +2330,8 @@ export class App {
    * visit's, and the step a load lands on does not say its own again.
    */
   #followRoad(): void {
+    // The tutorial speaks once the welcome has gone, whose end draws the page again.
+    if (this.#welcoming) return;
     const me = this.#me;
     const at = this.#road;
     if (me?.kind !== "signed_in" || (me.guideClosed === true && at === undefined) || at === "closed" || this.#scene?.kind === "unknown") return;
@@ -4725,7 +4756,7 @@ export class App {
   #boxReads(me: Extract<Me, { kind: "signed_in" }>): { readonly reads: Parameters<typeof closedLine>[0]; readonly w: Writer } {
     const w = writer({ language: this.language, say: this.#say, money: me.money, year: new Date(this.backend.now()).getFullYear() });
     const reads = { box: me.box, balance: me.balance, checkout: this.backend.features.checkout, money: this.#money, subscription: this.#subscription,
-      waiting: this.#window.paying.waiting, starting: this.#window.paying.starting, bank: this.#window.paying.bank, own: this.#glance !== undefined && ownModel({ models: this.#glance.models }) !== undefined,
+      starting: this.#window.paying.starting, asked: this.#window.paying.unanswered, bank: this.#window.paying.bank, own: this.#glance !== undefined && ownModel({ models: this.#glance.models }) !== undefined,
       unreachable: this.#visit.unreachable, atWork: this.#visit.atWork, saidAt: this.#visit.stream.items.findLast((item) => item.kind === "user")?.at, ...(me.organization === undefined ? {} : { organization: me.organization }) };
     return { reads, w };
   }
@@ -4796,13 +4827,13 @@ export class App {
 
   /**
    * 额外用量's step over the conversation, so that the work it stopped goes on where the seller stands: turned on, or its limit raised, the
-   * account is read again, which opens the message box. The money is read at the press: where it cannot be, or a charge is unpaid by now,
-   * 用量 says what stands.
+   * account is read again, which opens the message box. The money is read at the press: where it cannot be, 用量
+   * says what stands; a charge unpaid by now is settled on 账单.
    */
   async #askExtra(): Promise<void> {
     const [money, held] = await Promise.all([this.backend.accountMoney().catch(() => undefined), this.backend.subscription().catch(() => undefined)]), me = this.#me, extra = money?.extra;
     if (me?.kind !== "signed_in" || this.root.querySelector(".xu-step") !== null) return;
-    if (money === undefined || extra === undefined || money.unpaid !== undefined) { location.hash = me.organization === undefined ? "#/settings/usage" : "#/organization/usage"; return; }
+    if (money === undefined || extra === undefined || money.unpaid !== undefined) { location.hash = `${me.organization === undefined ? "#/settings" : "#/organization"}/${money?.unpaid === undefined ? "usage" : "billing"}`; return; }
     // The line that opened the step goes once it is settled, and the keyboard with it: what comes next is written to cx.
     const done = (): void => { if (document.activeElement === document.body) this.#toBox(); };
     extraStep(this.root, this.#say, this.#boxReads(me).w, { why: extra.on ? "limit" : "on", money: { ...money, extra }, backend: this.backend, seats: me.organization !== undefined, ends: held?.status === "cancelling", taken: () => this.#goOn(), done, back: done });
@@ -4846,13 +4877,13 @@ export class App {
     this.#drawComposer();
   }
 
-  /** The box's words and quotes kept for a reload of this tab, or the entry let go once the box is empty. A store that refuses keeps nothing. */
+  /** The box's words, quotes and the names of the files already up kept for a reload of this tab, or the entry let go once the box is empty. A store that refuses keeps nothing. */
   #keepDraft(): void {
     if (this.#lost?.box !== this.#boxNow()) this.#lost = undefined;
     const at = this.#draftPlace();
     if (at === undefined) return;
-    const words = this.#draft.value, quotes = this.#quoteBox.held;
-    try { if (words.trim() === "" && quotes.length === 0 && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, quotes, refused: [...this.#refused], lost: this.#lost?.id })); } catch { /* not kept */ }
+    const words = this.#draft.value, quotes = this.#quoteBox.held, files = this.#uploads.names;
+    try { if (words.trim() === "" && quotes.length === 0 && files.length === 0 && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, quotes, files, refused: [...this.#refused], lost: this.#lost?.id })); } catch { /* not kept */ }
   }
 
   /**
@@ -4863,7 +4894,7 @@ export class App {
     const at = this.#draftPlace();
     if (at === undefined || this.#draftSought) return;
     this.#draftSought = true;
-    let kept: { readonly at?: string; readonly words: string; readonly quotes?: readonly Held[]; readonly refused?: readonly string[]; readonly lost?: string };
+    let kept: { readonly at?: string; readonly words: string; readonly quotes?: readonly Held[]; readonly files?: readonly string[]; readonly refused?: readonly string[]; readonly lost?: string };
     try { kept = JSON.parse(sessionStorage.getItem(DRAFT_KEY + at) ?? sessionStorage.getItem(DRAFT_KEY) ?? '{"words":""}'); } catch { return; }
     // An entry of the version before stood alone, its owner in it: it is theirs once.
     if (kept.at !== undefined && kept.at !== at) return;
@@ -4871,6 +4902,7 @@ export class App {
     if (kept.words !== "") this.#drafted = undefined;
     this.#draft.value = [kept.words, this.#draft.value].filter((words) => words !== "").join("\n\n");
     this.#quoteBox.restore(kept.quotes ?? []);
+    this.#uploads.returned(kept.files ?? []);
     if (kept.lost !== undefined && this.#draft.value === kept.words && this.#quoteBox.held.length === (kept.quotes ?? []).length) this.#lost = { id: kept.lost, box: this.#boxNow() };
     this.#lostLanded();
     if (kept.refused !== undefined && kept.refused.length > 0) this.#visit.ports.giveBack(kept.refused);

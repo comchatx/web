@@ -4,6 +4,7 @@ import { NAME_MOST } from "./org-page.js";
 import { cardForm, orderNote } from "./pay-step.js";
 import { termsLink } from "./usage-page.js";
 import { sessionOf } from "./paying.js";
+import { greet } from "./welcome.js";
 import { heldParts, ORG_LIST, type RoadSay } from "./road-words.js";
 import { seatCount, type SeatsPast } from "./seats-step.js";
 import type { Writer } from "./settings-words.js";
@@ -37,6 +38,8 @@ export type CreatePorts = {
   readonly plans: () => void;
   /** The sign-in is the one a work address was signed in with from another, the organisation's own. */
   readonly work: boolean;
+  /** The tab's own store, where the welcome waits for the organisation's page. */
+  readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined;
 };
 
 const tick = (): SVGSVGElement => svg("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" }, svg("path", { d: "M3.5 8.5l3 3 6-7" }));
@@ -269,6 +272,7 @@ export class CreateOrg {
     for (;;) {
       const answer = await backend.returned(session).catch(() => undefined);
       if (answer?.organization !== undefined && answer.organization !== "pending") {
+        greet("org", this.ports.storage);
         const moved = await backend.use(answer.organization, createdPath(seats, this.ports.work, answer.organization)).then(() => true, () => false);
         if (moved) return;
       }

@@ -6,30 +6,34 @@ import type { Say } from "./stream-view.js";
 import { amount, around } from "./usage-page.js";
 
 /** What a payment was for: a membership or a top-up, the units it asked, and the page it was asked from. */
-export type Paid = { readonly what: "plan" | "topUp"; readonly units: number; readonly page: "subscribe" | "top-up" };
+export type Paid = { readonly what: "plan" | "seats" | "topUp"; readonly units: number; readonly page: "subscribe" | "top-up" };
 /**
  * A payment the seller made and the ledger is yet to credit, as the browser keeps it for the tab: a way that leaves the page comes back
  * to a page that remembers nothing else. What it brought is the platform's word on its own session, never the newest payment listed. A
  * person who edits what the browser keeps misleads their own screen alone.
  */
 type Held = Paid & {
-  readonly session: string; readonly how: "asked" | "paid" | "credited"; readonly amount?: number; readonly owed?: number;
+  readonly session: string; readonly how: "asked" | "checking" | "paid" | "credited"; readonly amount?: number; readonly owed?: number;
   /** Taken back from the browser: a hint that a payment may be on its way, whose sum the tab no longer vouches for. */
   readonly restored?: true;
 };
 /** What the browser keeps: the payment asked for, and whose account asked it. */
 type Kept = Paid & { readonly session: string; readonly account: string };
 const SESSION = /^cs_[A-Za-z0-9_]{1,200}$/;
-const keptOf = (raw: string | null, account: string): Kept | undefined => {
+const keptOf = (raw: string | null, account?: string): Kept | undefined => {
   let kept: unknown;
   try { kept = JSON.parse(raw ?? "null"); } catch { return undefined; }
   if (typeof kept !== "object" || kept === null || Array.isArray(kept)) return undefined;
   const { what, units, page, session, account: whose } = kept as Record<string, unknown>;
-  const whole = (what === "plan" || what === "topUp") && (page === "subscribe" || page === "top-up") && Number.isSafeInteger(units) && (units as number) >= 0
-    && typeof session === "string" && SESSION.test(session) && whose === account;
-  return whole ? { what, units: units as number, page, session, account } : undefined;
+  const whole = (what === "plan" || what === "seats" || what === "topUp") && (page === "subscribe" || page === "top-up") && Number.isSafeInteger(units) && (units as number) >= 0
+    && typeof session === "string" && SESSION.test(session) && typeof whose === "string" && (account === undefined || whose === account);
+  return whole ? { what, units: units as number, page, session, account: whose } : undefined;
 };
 const KEY = "cmx-paying";
+/** Whether this tab asked for the payment `session` on the plans page, which reads its answer before anything else is drawn. */
+export const askedOnPlans = (session: string, storage: Pick<Storage, "getItem"> | undefined): boolean => {
+  try { const kept = keptOf(storage?.getItem(KEY) ?? null); return kept?.page === "subscribe" && kept.session === session; } catch { return false; }
+};
 /** A payment session's id is what its secret is made from, before the secret's own part. */
 export const sessionOf = (secret: string): string => secret.split("_secret_")[0]!;
 
@@ -95,10 +99,10 @@ export class Paying {
 
   /** A payment about to be confirmed: kept before the provider answers, since a way that leaves the page answers on coming back. */
   asked(paid: Paid, secret: string): void { this.clearUnpaid(); this.#keep({ ...paid, session: sessionOf(secret), how: "asked" }); }
-  /** The provider's word in the page. */
-  answered(state: "paid" | "unpaid"): void {
+  /** The provider's word in the page. `checking`: done there and not known to be paid, so nothing but the platform's own word settles it. */
+  answered(state: "paid" | "unpaid" | "checking"): void {
     if (this.#held === undefined) return;
-    if (state === "paid") this.#keep({ ...this.#held, how: "paid" }); else { this.#unpaid = this.#held.units === 0 ? "billing" : this.#held.page; this.#unpaidDrawn = false; this.#keep(undefined); }
+    if (state !== "unpaid") this.#keep({ ...this.#held, how: state }); else { this.#unpaid = this.#held.units === 0 ? "billing" : this.#held.page; this.#unpaidDrawn = false; this.#keep(undefined); }
   }
   /** Coming back to the page at `?checkout=`: the session the provider sent the seller back from. */
   cameBack(session: string): void {
@@ -129,6 +133,8 @@ export class Paying {
     if (this.#held !== held) return undefined;
     // Where the figure is drawn beside the note, the two are one answer's: a credit that comes without its money is no arrival yet.
     if (money !== undefined && answer.state === "paid" && answer.credited !== undefined && answer.money === undefined) { this.#unread = true; this.#returning ||= returning; return undefined; }
+    // No such payment on this account: there is nothing to wait for.
+    if (answer.state === "unknown") { this.#keep(undefined); return undefined; }
     if (answer.money !== undefined) money?.(answer.money, n);
     // A payment the provider called paid in the page and the platform does not yet is a way still settling: it is waited for.
     if (answer.state === "unpaid" && held.how === "asked") {
@@ -137,8 +143,8 @@ export class Paying {
       return returning && this.#unpaid !== "billing" ? this.#unpaid : undefined;
     }
     // What was paid is the ledger's word, not the tab's: a session this tab did not keep is a plan or a top-up as the ledger credited it.
-    if (answer.state === "paid" && answer.credited !== undefined) this.#keep({ ...held, what: answer.credited.kind === "membership" ? "plan" : "topUp", how: "credited", amount: answer.credited.amount, owed: answer.credited.debt_repaid });
-    else if (answer.state === "paid" && held.how === "asked") this.answered("paid");
+    if (answer.state === "paid" && answer.credited !== undefined) this.#keep({ ...held, what: answer.credited.kind === "membership" ? "plan" : answer.credited.kind === "seats" ? "seats" : "topUp", how: "credited", amount: answer.credited.amount, owed: answer.credited.debt_repaid });
+    else if (answer.state === "paid" && held.how !== "paid") this.answered("paid");
     return undefined;
   }
 
@@ -165,13 +171,23 @@ export class Paying {
   /** A payment is held for this tab, or the seller came back from one: an opening reads its answer, whichever section it opens on. */
   get holding(): boolean { this.#restore(); return this.#held !== undefined || this.#returning; }
   /** A payment the provider or the ledger has called paid, credited or not. */
-  get paid(): boolean { return this.#held !== undefined && this.#held.how !== "asked"; }
+  get paid(): boolean { return this.#held?.how === "paid" || this.#held?.how === "credited"; }
   /** A payment the ledger has yet to credit, or whose answer could not be read: while it stands, the page asks for no more money and warns of nothing. */
-  get waiting(): boolean { return this.#held !== undefined && (this.#held.how === "paid" || this.#unread); }
+  get waiting(): boolean { return this.#held !== undefined && (this.#held.how === "paid" || this.#held.how === "checking" || this.#unread); }
+  /** The payment held is a membership's. */
+  get plan(): boolean { return this.#held?.what === "plan"; }
   /** A membership paid for and yet to start. */
   get starting(): boolean { return this.#held?.how === "paid" && this.#held.what === "plan"; }
+  /** What was credited at this opening: the plan or the seats, and the payment's row in the record, are new. */
+  get arrived(): Paid["what"] | undefined { return this.#held?.how === "credited" ? this.#held.what : undefined; }
+  /** A charge the bank wanted confirmed is paid, its sum: its row is the record's newest. */
+  get settled(): number | undefined { return this.#cleared?.units; }
+  /** Pro's payment, paid and not credited yet: its sum. */
+  get coming(): number | undefined { const held = this.#held; return held?.how === "paid" && held.what === "plan" && !this.#unread && held.units > 0 ? held.units : undefined; }
+  /** A plan asked for before this page opened, its answer not read yet. */
+  get unanswered(): boolean { return this.#held?.restored === true && this.#held.how === "asked" && this.#held.what === "plan"; }
   /** The page a payment came back unpaid to, once: it says so there. */
-  unpaidOn(page: Paid["page"]): boolean { if (this.#unpaid !== page) return false; this.#unpaidDrawn = true; return true; }
+  unpaidOn(page: Paid["page"] | "billing"): boolean { if (this.#unpaid !== page) return false; this.#unpaidDrawn = true; return true; }
   /** The seller picked again: the word on the last payment goes. */
   clearUnpaid(): void { this.#unpaid = undefined; this.#unpaidDrawn = false; }
   /** A move inside the window, or an opening: an unpaid word already drawn goes, and one still to be drawn on the page it is going to stays. */
@@ -180,16 +196,15 @@ export class Paying {
   /** The answer that leads the pane, in the record's words where the payment paid off what was owed. */
   lead(w: Writer, say: Say): readonly HTMLElement[] {
     const held = this.#held, cleared = this.#cleared;
-    if (cleared !== undefined) return [h("p", { class: "sw-lead answer", role: "status" }, ...around(say, cleared.goesOn ? "xu.paid" : "xu.paidOnly", "amount", amount(cleared.units, w)))];
+    if (cleared !== undefined) return [h("p", { class: "unseen", role: "status" }, ...around(say, cleared.goesOn ? "xu.paid" : "xu.paidOnly", "amount", amount(cleared.units, w)))];
     // An answer that could not be read is a wait as any other: the page asks for no more money, and says why.
-    if (held !== undefined && this.#unread) return [h("p", { class: "sw-lead answer", role: "status" }, say("road.payUnread")), h("p", { class: "quiet" }, say("road.payOnce"))];
-    if (held === undefined && this.#unpaid === "billing") { this.#unpaidDrawn = true; return [h("p", { class: "sw-lead answer", role: "status" }, say("sw.backUnpaid"))]; }
+    if (held !== undefined && this.#unread) return [h("p", { class: "unseen", role: "status" }, say("road.payChecking"))];
     // A payment paid by a session this tab did not ask for has no sum to say until the ledger has it.
-    if (held === undefined || held.how === "asked" || (held.how === "paid" && (held.units === 0 || held.restored === true))) return [];
+    if (held === undefined || held.how === "asked" || held.how === "checking" || (held.how === "paid" && (held.units === 0 || held.restored === true))) return [];
     const arrived = amount(held.amount ?? held.units, w);
-    const words = held.how === "paid" ? around(say, held.what === "plan" ? "sw.backPaidPlan" : "sw.backPaidTopUp", "amount", amount(held.units, w))
-      : around(say, held.what === "plan" ? "sw.backCreditedPlan" : "sw.backCreditedTopUp", "amount", arrived);
+    const words = held.what !== "plan" ? around(say, "xu.paidOnly", "amount", arrived) : around(say, held.how === "paid" ? "sw.backPaidPlan" : "sw.backCreditedPlan", "amount", held.how === "paid" ? amount(held.units, w) : arrived);
     const owed = held.how === "credited" && (held.owed ?? 0) > 0 ? [w.comma === "，" ? "，" : "; ", ...around(say, "sw.entryOwed", "owed", amount(held.owed!, w))] : [];
-    return [h("p", { class: "sw-lead answer", role: "status" }, ...words, ...owed)];
+    // What a payment did stands in the page's own parts; the words are for a reader who cannot see them.
+    return [h("p", { class: "unseen", role: "status" }, ...words, ...owed)];
   }
 }

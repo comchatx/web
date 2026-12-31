@@ -17,16 +17,3 @@ export const reach = (selectors: Readonly<Record<string, string>>): string => `(
   }
   return out;
 })()`;
-
-/** The pane's content as its measures: for each element in order, its computed type, colour, room and edges, with neither its width nor its
- *  place, so a pane only narrower or wider reads the same; folded into one number. */
-export const PANE_MEASURES = `(() => {
-  const pane = document.querySelector("dialog.sw[open] .sw-pane");
-  const names = ["font-family", "font-size", "line-height", "font-weight", "font-variant-numeric", "color", "background-color", "min-height", "padding-top", "padding-right", "padding-bottom", "padding-left",
-    "margin-top", "margin-right", "margin-bottom", "margin-left", "border-top-width", "border-top-style", "border-top-color", "border-bottom-width", "border-bottom-style", "border-bottom-color",
-    "border-left-width", "border-right-width", "border-top-left-radius", "gap", "display"];
-  const read = [pane, ...pane.querySelectorAll("*")].filter((one) => one.getClientRects().length > 0).map((one) => { const css = getComputedStyle(one); return one.tagName + "." + one.className + ":" + names.map((name) => css.getPropertyValue(name)).join(","); }).join("\\n");
-  let hash = 5381;
-  for (let i = 0; i < read.length; i++) hash = (hash * 33 + read.charCodeAt(i)) >>> 0;
-  return hash.toString(16);
-})()`;

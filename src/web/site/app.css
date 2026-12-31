@@ -2196,10 +2196,6 @@ button.sw-link { padding: 0; border: none; border-radius: var(--radius-small); b
 .sw-top.opens { padding-bottom: 0; }
 .sw-top.opens + .sw-group { margin-top: var(--space-8); }
 /* What the seller must read first stands over everything else: a warning in its colour, an answer to a payment in ink. */
-.sw-lead { margin: 0 0 var(--space-4); font-size: var(--size-lead); line-height: var(--leading-tight); text-wrap: pretty; }
-.sw-top .sw-lead { margin-bottom: var(--space-4); }
-.sw-lead.low { color: var(--money); }
-.sw-lead.floor { color: var(--bad); }
 .sw-figure { font-size: var(--size-display); line-height: var(--leading-tight); overflow-wrap: anywhere; }
 .sw-figure.unread { color: var(--quiet); font-size: var(--size-lead); }
 .sw-amount-cell { min-width: 5rem; text-align: right; white-space: nowrap; }
@@ -2209,8 +2205,6 @@ section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-t
 .sw-empty p { margin: 0; }
 
 /* What leads a money page stands over its first group. */
-.sw-leads { margin-bottom: var(--space-6); }
-.sw-leads > :last-child { margin-bottom: 0; }
 .sw-meter { height: var(--space-3); border-radius: var(--radius-round); background: var(--line); overflow: hidden; }
 .sw-meter > i { display: block; min-width: var(--space-1); height: 100%; background: var(--money); }
 .sw-xaxis { position: relative; display: grid; grid-column: 2; }
@@ -2232,9 +2226,6 @@ section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-t
 .s6 { background: var(--money-bar-6); }
 .s7 { background: var(--money-bar-other); }
 
-.sw-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-7); flex-wrap: wrap; margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--line); }
-.sw-foot p { flex: 1 1 12rem; min-width: 0; margin: 0; }
-.sw-foot > .sw-btn { margin-left: auto; }
 /* ---- 账单, 充值 and 订阅 ---- */
 .sw-rule { margin: 0 0 var(--space-4); text-wrap: pretty; }
 .sw-ctl:has(> .sw-said.asks) { flex-wrap: wrap-reverse; row-gap: var(--space-2); }
@@ -2245,12 +2236,7 @@ section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-t
 .sw-said { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
 /* A sentence that asks the seller to put something right is read as ink, and may wrap. */
 .sw-said.asks { min-width: 0; color: var(--ink); text-align: right; text-wrap: pretty; white-space: normal; }
-.sw-back { margin: 0 0 var(--space-4); padding-top: var(--space-2); font-size: var(--size-small); line-height: var(--leading-small); }
-.sw-back a { display: inline-flex; align-items: center; min-height: var(--space-7); border-radius: var(--radius-small); color: var(--quiet); text-decoration: none; }
-@media (hover: hover) { .sw-back a:hover { color: var(--ink); } }
 .sw-title { margin: 0 0 var(--space-6); font-size: var(--size-title); line-height: var(--leading-tight); }
-.sw-title-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-7); margin-bottom: var(--space-6); }
-.sw-title-line > .sw-title { margin: 0; }
 /* 账单's first row: the membership's state and its line at the left; at the right the figure the account pays with, under its name, and the one act. */
 .sw-plan > .sw-ctl { gap: var(--space-6); }
 .sw-held { text-align: right; }
@@ -2302,6 +2288,12 @@ dialog.f-dialog.xu-step { width: min(30rem, calc(100vw - 2 * var(--space-6))); }
   .bl-top:has(> .sw-ctl > .f-btn + .f-btn) > .sw-ctl { grid-column: 2; justify-self: start; }
 }
 /* 付款记录 as Claude's Invoices: a table in a hairline box, the sum's column at its end, the receipt last. */
+/* A payment just made: a tick at the plan's name, a shade on its row. */
+.bl-here { display: inline-flex; margin-inline-start: var(--space-3); vertical-align: middle; color: var(--act); }
+.bl-here .bl-tick { margin-top: 0; stroke-width: 2; }
+.bl-table .bl-fresh td, .iv-table .iv-fresh td { background: var(--wash); }
+.iv-table .iv-fresh td:first-child { box-shadow: calc(-1 * var(--space-4)) 0 var(--wash); }
+.iv-table .iv-fresh td:last-child { box-shadow: var(--space-4) 0 var(--wash); }
 .bl-table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-box); }
 .bl-table { width: 100%; border-collapse: collapse; font-size: var(--size-small); line-height: var(--leading-small); }
 .bl-table th { padding: var(--space-4) var(--space-6); color: var(--quiet); font-weight: var(--weight-regular); text-align: start; white-space: nowrap; }
@@ -2498,7 +2490,7 @@ dialog.sw.person:not(.sheet) .sw-pane .bl-icon { width: calc(var(--space-9) + va
 dialog.sw.person:not(.sheet) .sw-pane .bl-name { line-height: var(--leading-small); }
 dialog.sw.person:not(.sheet) .sw-pane .bl-sub { margin-top: var(--space-2) !important; }
 dialog.sw.person:not(.sheet) .sw-pane .bl-top ~ .sw-group:first-of-type { margin-top: var(--space-9); }
-dialog.sw.person:not(.sheet) .sw-pane :is(.sw-group + .sw-group, .sw-foot + .sw-group, .sw-top.opens + .sw-group) { margin-top: var(--space-group); }
+dialog.sw.person:not(.sheet) .sw-pane :is(.sw-group + .sw-group, .sw-top.opens + .sw-group) { margin-top: var(--space-group); }
 /* A group's name has no rule under it, and the rule stands between rows alone. */
 dialog.sw.person:not(.sheet) .sw-pane .sw-head { min-height: var(--key-height); }
 dialog.sw.person:not(.sheet) .sw-pane .sw-head :is(h3, h4) { line-height: var(--leading-small); }
@@ -3081,7 +3073,7 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 :is(.pc-about, .slash-about) { font-size: var(--size-note); }
 /* What the signed settings window draws at 13, wherever the part is drawn: a figure's card (its label, span of days, legend and lots), the
    line under a step's field, a step's way back, a choice of cores and memory, the choice of a span over a figure, a letter in its circle. */
-:is(.avatar, .sw-back, .sw-refund, .u-tile-head > .quiet, .u-lot-head, .u-kind, .u-legend, .u-table, .u-cal-month, .u-cal-grid, .u-record li .when, .u-record-foot, .cz-other, .sw-span-menu > .f-select, .cz-select > .f-select) { font-size: var(--size-note); line-height: var(--leading-note); }
+:is(.avatar, .sw-refund, .u-tile-head > .quiet, .u-lot-head, .u-kind, .u-legend, .u-table, .u-cal-month, .u-cal-grid, .u-record li .when, .u-record-foot, .cz-other, .sw-span-menu > .f-select, .cz-select > .f-select) { font-size: var(--size-note); line-height: var(--leading-note); }
 /* A 12 or 15 px line set on the old 13's 1.5 keeps 1.5: --leading-small is 14's alone. */
 .contents.history .history-found, .contents.history .row-days, .rows .month, .account-menu .f-words > .quiet, .pl-side .pl-part > h2, .u-lot-line,
 .board-file-when, .address-row, .file-row-facts, .board-meta, .board-when, .stream .day-line, .actions, .actions button, .thinking-label, .oc-keys > kbd,
@@ -3104,7 +3096,6 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 .stream-failed > .cw-failed { color: var(--ink); }
 
 /* the small grey lines: the few new parts, in the theme's own values */
-.sw-unit { font-size: var(--size-body); color: var(--quiet); }
 .sw-until { color: var(--quiet); }
 .sw-again { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 

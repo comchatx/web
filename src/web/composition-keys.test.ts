@@ -19,6 +19,7 @@ const NO_FIELD: readonly (readonly [file: string, line: string, on: string])[] =
   ["road.ts", `(event as KeyboardEvent).key !== "Enter"`, "a tick box"],
   ["slash-list.ts", `if (event.key === "Escape") { event.preventDefault(); this.#shut`, "under the list's own check above it"],
   ["slash-list.ts", `event.key === "Tab" || (event.key === "Enter"`, "under the list's own check above it"],
+  ["welcome.ts", `["Escape", "Enter", " "].includes(event.key)`, "the welcome, which holds the focus and has no field"],
 ];
 
 const dir = import.meta.dirname;

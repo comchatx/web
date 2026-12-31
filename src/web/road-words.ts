@@ -37,6 +37,7 @@ export const ROAD_WORDS = Object.freeze({
   "plan.l.topUp": { zh: "额外用量按量付费，可设每月限额", en: "Pay-as-you-go extra usage, with a monthly limit you set" },
   "plan.l.invite": { zh: "邀请好友，前 3 位可得 $5.00 试用余额", en: "Invite friends; your first 3 each get $5.00 of trial balance" },
   "plan.any": { zh: "所有账户都可以：", en: "Any account can:" },
+  "welcome.org": { en: "Welcome to the Organisation plan", zh: "欢迎使用组织方案" },
   "plan.l.store": { zh: "连接店铺", en: "Connect your store" },
   "plan.l.own": { zh: "接入自己的模型 API 或订阅", en: "Connect your own model API key or subscription" },
   "name.ask": { zh: "开始之前，怎么称呼你？", en: "Before we get started, what should I call you?" },
@@ -93,7 +94,6 @@ export const ROAD_WORDS = Object.freeze({
   "pay.org.lead": { zh: "组织最适合 {most} 人以内的团队。请起一个成员一看就知道的名称。", en: "Organisations are best for groups up to {most} people. Choose an organisation name that invited members will easily recognise." },
   "pay.org.name": { zh: "组织名称", en: "Organisation name" },
   "pay.org.nameMissed": { zh: "请输入组织名称。", en: "Enter the organisation's name." },
-  "pay.org.paid": { zh: "已支付 {amount}。", en: "{amount} paid." },
   "hive.seats.title": { zh: "选择席位数", en: "Choose your seats" },
   "hive.seats.noRefund": { zh: "席位费用不退款。", en: "Seat fees are not refunded." },
   "hive.order.seats": { zh: "{count} 个席位", en: "{count} seats" },
@@ -123,9 +123,9 @@ export const ANY_LIST = ["plan.l.store", "plan.l.own"] as const satisfies readon
 export const ORG_LIST = ["fork.org.l.stores", "fork.org.l.data", "fork.org.l.files", "fork.org.l.computer", "fork.org.l.owned", "fork.org.l.keys",
   "fork.org.l.billing"] as const satisfies readonly RoadKey[];
 type DoorKey = "note.invited" | "legal.terms" | "legal.privacy" | "legal.newTab";
-type BuildKey = Extract<StringKey, "pl.toastNotDone" | "status.unreachable" | "status.reconnecting" | "road.payChecking" | "road.payUnread" | "road.payOnce"
+type BuildKey = Extract<StringKey, "pl.toastNotDone" | "status.unreachable" | "status.reconnecting" | "road.payChecking" | "welcome.pro"
   | "hive.seats.count" | "hive.seats.fewer" | "hive.seats.more" | "hive.seats.each" | "hive.seats.brings" | "seats.most" | "sw.g.method" | "sw.cardWait" | "sw.cardProcessing" | "sw.cardDeclined" | "sw.cardFields">;
-const BUILD_KEYS: ReadonlySet<string> = new Set<BuildKey>(["pl.toastNotDone", "status.unreachable", "status.reconnecting", "road.payChecking", "road.payUnread", "road.payOnce",
+const BUILD_KEYS: ReadonlySet<string> = new Set<BuildKey>(["pl.toastNotDone", "status.unreachable", "status.reconnecting", "road.payChecking", "welcome.pro",
   "hive.seats.count", "hive.seats.fewer", "hive.seats.more", "hive.seats.each", "hive.seats.brings", "seats.most", "sw.g.method", "sw.cardWait", "sw.cardProcessing", "sw.cardDeclined", "sw.cardFields"]);
 const SUM_HELD = /[ \u00a0](\$\d+\.\d\d[ \u00a0](?:试用余额|of trial balance))/;
 const PERIOD_HELD = /^([\s\S]*?)((?:组织)?余额，当期有效|valid for the period)$/;

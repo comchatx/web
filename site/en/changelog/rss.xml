@@ -6,6 +6,20 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Open a file you sent to cx by clicking its name</title>
+    <link>https://comchatx.com/en/changelog/#sent-files-open</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#sent-files-open</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Click a file you've sent in the chat and it opens in a tab on the board. A .txt report from Amazon is laid out as a table instead of showing only its name and size. Just update Flex Board in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>New plugin: Changes by cx</title>
+    <link>https://comchatx.com/en/changelog/#changes-by-cx</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#changes-by-cx</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>It lists on the board, day by day, the Amazon prices and ads that cx and its helpers changed: the old and new values, the time and who did it. It starts empty and records only changes made after you set it up; the record is kept on cx's computer. Install Changes by cx on the Plugins page, then press Update all in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Replace an expired Amazon Client secret in place</title>
     <link>https://comchatx.com/en/changelog/#replace-client-secret</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#replace-client-secret</guid>

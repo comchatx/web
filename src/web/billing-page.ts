@@ -1,4 +1,4 @@
-import { priced, type AccountMoney, type Backend, type CheckoutAsk, type ExtraUsage, type Features, type PayForm, type Payments, type PayWay, type Priced, type Retry, type SavedCard, type Seats, type Terms, type UnpaidExtra } from "./backend.js";
+import { priced, type AccountMoney, type Backend, type CheckoutAsk, type ExtraUsage, type Features, type PayForm, type Payments, type PayWay, type Priced, type Retry, type SavedCard, type Seats, type UnpaidExtra } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
 import { againKey, dialog } from "./forms.js";
@@ -8,15 +8,14 @@ import { cardMark, cardNumber, cardWords } from "./card-marks.js";
 import { planMark, tickMark } from "./plan-marks.js";
 import { ANY_LIST, PRO_LIST, roadSay } from "./road-words.js";
 import { MORE_MOST, WHYS, type Why } from "../shared/cancel-why.js";
+import { OFFER } from "./box-words.js";
 import type { Paid, Paying } from "./paying.js";
-import { parts, type Writer } from "./settings-words.js";
+import { localDay, type Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
-import { amount, leadsOf, termsLink, type UsageReads } from "./usage-page.js";
+import { termsLink, type UsageReads } from "./usage-page.js";
 
-export const BILLING_PAGES = ["subscribe"] as const;
-export type BillingPage = (typeof BILLING_PAGES)[number];
 /** What 账单 and its pages ask of the platform. */
-export type BillingBackend = Pick<Backend, "accountMoney" | "cards" | "payments" | "payIn" | "payForm" | "saveCard" | "cardPaid" | "cancelRenewal" | "resumeRenewal" | "cancelReason" | "confirmCharge" | "seatsPrice">;
+export type BillingBackend = Pick<Backend, "accountMoney" | "cards" | "payments" | "payIn" | "payForm" | "saveCard" | "cardPaid" | "cancelRenewal" | "resumeRenewal" | "cancelReason" | "confirmCharge" | "seatsPrice" | "now">;
 export type BillingPorts = {
   readonly backend: BillingBackend; readonly say: Say; readonly paying: Paying; readonly features: () => Features;
   /** What this opening read of the account, shared with 用量. */
@@ -31,6 +30,8 @@ export type BillingPorts = {
   readonly redraw: (key?: string, reveal?: boolean) => void;
   /** Takes the window to one of its addresses, in the entry it stands in. */
   readonly go: (hash: string) => void;
+  /** 订阅's form is done and does not say it was paid: the page it is on waits for the platform's word. */
+  readonly unsettled?: () => void;
   /** Where a step over the window is put. */
   readonly home: () => HTMLElement;
   /** Where the window's addresses start: a person's 设置, or 组织设置. */
@@ -38,19 +39,18 @@ export type BillingPorts = {
   /** 组织设置's: the organization's seats, which take Pro's place on 账单, and its name. */
   readonly organization?: () => { readonly seats: Seats | undefined; readonly name: string | undefined };
   /** 组织's seats step, opened from the control `at` names, and the sum it paid said once at the head of the page it was paid from. */
-  readonly seats?: { readonly ask: (w: Writer, at: string) => void; readonly lead: (w: Writer) => readonly HTMLElement[] };
-  /** A person's 账单 where the page has the plans page: 调整 on 方案's head opens it. */
-  readonly plans?: () => void;
+  readonly seats?: { readonly ask: (w: Writer, at: string) => void; readonly lead: (w: Writer) => readonly HTMLElement[]; readonly bought: () => boolean };
 };
 
+const DAY_MS = 86_400_000;
 /** A long list shows its first rows and folds the rest. */
 const SHOWN = 3;
 
-const GROUPS = { method: "sw.g.method", cancel: "sw.g.cancel", brings: "sw.planBrings" } as const;
+const GROUPS = { method: "sw.g.method", cancel: "sw.g.cancel" } as const;
 type Said = { readonly what: "methodUpdated" | "methodAdded" | "resumed" | "cancelled" | "moveFailed"; readonly at: string };
 
 /**
- * 账单, and the page before a payment, 订阅: the membership and what the card is charged next, a charge that did not go through, the cards
+ * 账单, and the form the plans page pays 订阅 in: the membership and what the card is charged next, a charge that did not go through, the cards
  * the provider keeps, the payments, and the way to end a renewal. The balance and what goes past it are 用量's. A card is paid in the
  * provider's form over the window. Every figure is a field the platform served at this opening, or the provider's total for a session.
  */
@@ -69,8 +69,6 @@ export class BillingView {
   #moving = false;
   readonly #waits = new Waits(() => this.ports.home());
   constructor(readonly ports: BillingPorts) {}
-
-  get #terms(): Terms | undefined { return this.ports.reads()?.terms; }
 
   /** Each opening that shows 账单 reads the cards and the payments afresh, the terms being 用量's read of the same opening. */
   async open(): Promise<void> {
@@ -99,14 +97,10 @@ export class BillingView {
     await Promise.all([this.readCards(), this.#readPayments()]);
   }
 
-  draw(page: BillingPage | undefined, w: Writer): readonly Child[] {
+  draw(w: Writer): readonly Child[] {
     const reads = this.ports.reads();
     if (reads === undefined) return [];
-    const money = reads.money;
-    // Where the platform takes no payment, 账单 is the membership, with no way to pay.
-    if (!this.#offers) return this.#billing(reads, money, w);
-    if (page === "subscribe" && money !== undefined && priced(money)) return this.#plan(reads, money, w);
-    return this.#billing(reads, money, w);
+    return this.#billing(reads, reads.money, w);
   }
 
   /** A move to another page or section meets 账单 as an opening does, short of the reads: no answer, no pick, the record folded. */
@@ -116,11 +110,10 @@ export class BillingView {
     this.#paysReading = undefined;
   }
 
-  /** The pages the account is offered: none where it pays nothing here, its balance is unread, a membership is starting or held, or its charge is being tried again. */
-  offered(): readonly BillingPage[] {
+  /** Whether 订阅 is offered: not where nothing is paid here, the balance is unread, a membership is starting or held, or its charge is being tried again. */
+  offered(): boolean {
     const reads = this.ports.reads(), money = reads?.money;
-    if (!this.#offers || money === undefined || this.ports.paying.starting) return [];
-    return money.state === "member" || reads?.subscription?.status === "retrying" ? [] : ["subscribe"];
+    return this.#offers && money !== undefined && !this.ports.paying.starting && money.state !== "member" && reads?.subscription?.status !== "retrying";
   }
 
   // ---- what the pages share ----
@@ -185,20 +178,19 @@ export class BillingView {
       h("ul", { class: "sw-rows" }, ...rows));
   }
   #cardName(card: SavedCard): string { return cardWords(this.ports.say, card); }
-  /** What leads 账单: a payment's answer, and an organization's seats whose renewal the card did not pay. */
-  #leads(reads: UsageReads, money: AccountMoney | undefined, w: Writer): readonly HTMLElement[] {
+  /** Back without paying, the page is as it was left: that nothing was charged is told to a screen reader alone. */
+  #unpaidSaid(page: "billing" | "subscribe"): readonly HTMLElement[] { return this.ports.paying.unpaidOn(page) || (page === "billing" && this.ports.paying.bank === "left") ? [h("p", { class: "unseen", role: "status" }, this.ports.say("sw.backUnpaid"))] : []; }
+  /** A payment's answer, told to a screen reader: the page's own parts show it. */
+  #leads(w: Writer): readonly HTMLElement[] {
     const { say, paying } = this.ports;
-    const lead = [...paying.lead(w, say), ...(money === undefined || this.ports.organization === undefined ? [] : leadsOf(reads, money, w, say, paying, true))];
-    return lead.length > 0 ? [h("div", { class: "sw-leads" }, ...lead)] : [];
+    return [...paying.lead(w, say), ...this.#unpaidSaid("billing")];
   }
   /** The plan's place where the account could not be read. */
   #unread(): HTMLElement { return this.#top(this.ports.organization === undefined ? "pro" : "org", this.ports.say("sw.unread"), [], [againKey(this.ports.say, () => Promise.all([this.ports.again(), this.reread()]), this.ports.redraw)]); }
   /** The way to a membership, 订阅, for an account that never held one and for one whose membership has expired alike. */
   #offer(filled: boolean): HTMLElement {
-    // Where the window has the plans page, 选择方案 opens it first, as Claude's Upgrade does: Pro and an organisation are still two things to
-    // choose between; where it has none, 订阅 goes straight to the pay page.
-    const plans = this.ports.plans;
-    return this.#button("subscribe", this.ports.say(plans === undefined ? "sw.subscribe" : "sw.seePlans"), plans ?? (() => this.ports.go(`${this.ports.base}/billing/subscribe`)), { class: `f-btn sw-btn${filled ? " primary" : ""}` });
+    // Pro and an organisation are two things to choose between, so the way leads to the plans, as Claude's Upgrade does.
+    return this.#asks(h("a", { class: `f-btn sw-btn${filled ? " primary" : ""}`, "data-key": "subscribe", href: OFFER }, this.ports.say("sw.seePlans")));
   }
   /** The one act while a failed charge is tried again: the card, in the card form, in place of the one that failed. */
   #cardButton(w: Writer): readonly Child[] {
@@ -209,11 +201,6 @@ export class BillingView {
     const say = this.ports.say;
     return [this.#answered("moveFailed", "confirm"), this.ports.paying.bank === "left" && this.#button("card", say("sw.updateCard"), () => this.#saveCard(true, "card", w)),
       this.#button("confirm", say("xu.confirmGo"), () => { void this.confirm("confirm", "method-update"); }, { class: "f-btn primary sw-btn" })];
-  }
-  /** What stands under such a charge: that nothing has left the card yet, and what waits for it; once the bank's step was left, that nothing was charged. */
-  #bankLine(): readonly Child[] {
-    const say = this.ports.say;
-    return this.ports.paying.bank === "left" ? [h("span", { role: "status" }, say("sw.backUnpaid"))] : [say("xu.unconfirmed")];
   }
   /**
    * The bank's own step for the charge that waits on it, over the page at the press, here or on 用量: `pressed` names the control, and
@@ -242,22 +229,15 @@ export class BillingView {
    * A renewal not paid, in the plan's own block. The bank wants it confirmed: its sum, and the bank's own step. The card did not pay it:
    * the day of the next try, what the sum is for, and the card.
    */
-  #unpaid(mark: "pro" | "org", retry: Retry | undefined, on: string | undefined, offers: boolean, w: Writer): HTMLElement {
+  #unpaid(mark: "pro" | "org", retry: Retry | undefined, on: string | undefined, offers: boolean, w: Writer, ended?: string): HTMLElement {
     const say = this.ports.say;
-    if (retry?.confirm === true) return this.#top(mark, say("xu.renewConfirm", { amount: w.money(retry.amount) }), [this.#bankLine()], offers ? this.#bankKeys(w) : []);
-    return this.#top(mark, say("sw.plan.retrying"), [on === undefined ? undefined : retry === undefined ? say("sw.retryLine", { day: w.dayName(on) }) : say("sw.retrySum", { day: w.dayName(on), price: w.money(retry.amount) })],
+    if (retry?.confirm === true) return this.#top(mark, say("xu.renewConfirm", { amount: w.money(retry.amount) }), [], offers ? this.#bankKeys(w) : []);
+    return this.#top(mark, ended ?? say("sw.plan.retrying"), [on === undefined ? undefined : retry === undefined ? say("sw.retryLine", { day: w.dayName(on) }) : say("sw.retrySum", { day: w.dayName(on), price: w.money(retry.amount) })],
       offers ? this.#cardButton(w) : []);
   }
-  #pageHead(title: "sw.subscribe", page: BillingPage, lead: readonly HTMLElement[] = []): readonly Child[] {
-    const say = this.ports.say;
-    return [h("p", { class: "sw-back" }, h("a", { href: `${this.ports.base}/billing`, "data-key": "back" }, `← ${say("sw.sec.billing")}`)),
-      ...lead,
-      h("div", { class: "sw-title-line" }, h("h3", { class: "sw-title", id: "sw-page-title" }, say(title))),
-      this.ports.paying.unpaidOn(page) && h("p", { class: "sw-lead answer", role: "status" }, say("sw.backUnpaid"))];
-  }
-  /** The pay button, and beside it, before any money moves, the one line that says it is not refunded. */
-  #payFoot(pay: HTMLElement, line: string): HTMLElement {
-    return h("div", { class: "sw-foot" }, h("p", { class: "quiet sw-refund" }, line), pay);
+  /** Since when a plan whose renewal failed no longer holds, where its day is read. */
+  #ended(money: AccountMoney, key: "sw.leadLapsedFailed" | "bill.leadFailed", w: Writer): string | undefined {
+    return money.free?.why !== "membership_ended" || money.free.ended_on === undefined ? undefined : this.ports.say(key, { day: w.dayName(money.free.ended_on) });
   }
 
   // ---- 账单 ----
@@ -265,11 +245,11 @@ export class BillingView {
   #billing(reads: UsageReads, money: AccountMoney | undefined, w: Writer): readonly Child[] {
     const { say, paying } = this.ports;
     const offers = this.#offers;
-    if (money === undefined) return [...this.#leads(reads, money, w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
+    if (money === undefined) return [...this.#leads(w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
     const organization = this.ports.organization?.();
     if (organization !== undefined) return this.#seatsBilling(reads, money, organization.seats, organization.name, w);
     // A person's renewal is always priced; an answer without it reads as one not read.
-    if (!priced(money)) return [...this.#leads(reads, money, w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
+    if (!priced(money)) return [...this.#leads(w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
     const status = reads.subscription?.status;
     const member = money.state === "member", live = member && status === "active", cancelling = member && status === "cancelling";
     const retrying = money.state === "free" && status === "retrying" && reads.subscription?.retry !== undefined;
@@ -283,11 +263,12 @@ export class BillingView {
     const ticks = (keys: readonly Parameters<typeof road>[0][]): HTMLElement => h("ul", { class: "bl-ticks", role: "list" }, ...keys.map((key) => h("li", {}, tickMark(), h("span", {}, road(key)))));
     const said = (...at: readonly string[]): HTMLElement | undefined => at.map((one) => this.#answered("moveFailed", one) ?? this.#answered("cancelled", one) ?? this.#answered("resumed", one)).find((one) => one !== undefined);
     // A membership paid for and yet to start is not offered again, and has no key. While a charge is tried again the one act is the card.
-    const top = paying.starting ? this.#top("pro", say("sw.plan.starting"), [])
+    // Paid is paid, credited or not: the renewal's day and the receipt come once the ledger has them.
+    const top = paying.starting ? this.#top("pro", this.#new(say("sw.plan.on"), true), [])
       : money.state === "trial" ? this.#top("pro", say(reads.me?.balance?.can_open === false ? "sw.plan.trialLow" : "sw.plan.trial"), [], offers ? [this.#offer(warned)] : [])
-      : retrying ? this.#unpaid("pro", reads.subscription!.retry, reads.subscription!.retry!.on, offers, w)
+      : retrying ? this.#unpaid("pro", reads.subscription!.retry, reads.subscription!.retry!.on, offers, w, this.#ended(money, "sw.leadLapsedFailed", w))
       : money.state === "free" ? this.#top("pro", say("sw.plan.none"), [this.#owes(money, w)], offers ? [said("subscribe"), this.#offer(true)] : [])
-      : this.#top("pro", say("sw.plan.on"), [live ? [say("sw.renewsOn"), "\u00a0", next] : cancelling ? undefined : say("sw.plan.ends", { day })], this.#adjust(reads, offers));
+      : this.#top("pro", this.#new(say("sw.plan.on"), paying.arrived === "plan" || this.#renewed), [live ? [say("sw.renewsOn"), "\u00a0", next] : cancelling ? undefined : say("sw.plan.ends", { day })], this.#adjust(reads, offers));
     const list = paying.starting || member || retrying ? undefined : money.state === "trial" ? ticks(PRO_LIST) : ticks(ANY_LIST);
     // Cancelled and still running: the last day, what coming back costs, and the way back.
     const strip = cancelling && offers ? this.#strip(say("sw.plan.ends", { day }), say("sw.plan.resumeHelp", { price }), this.#endsOwed(money.extra, w)) : undefined;
@@ -295,7 +276,7 @@ export class BillingView {
     const cancel = offers && (live || retrying) ? this.#cancelGroup(() => this.#ask(money, w, "cancel")) : undefined;
     const owed = offers && (member || retrying) ? this.#owed(money.unpaid, reads, retrying, w) : undefined;
     // A free account's plan line, 未订阅, is all r5 draws over it: the lapsed and trial-over leads are not drawn on 账单.
-    return [...this.#leads(reads, money, w), top, strip, owed, list, ...(offers ? [...this.#methods(w), ...this.#pays(w)] : []), cancel];
+    return [...this.#leads(w), top, strip, owed, list, ...(offers ? [...this.#methods(w), ...this.#pays(w)] : []), cancel];
   }
 
   /** The plan at 账单's head, as Claude's: its mark, its name, its lines, and its one key. */
@@ -308,10 +289,19 @@ export class BillingView {
   }
   /** 调整 is a person's, where the page has the plans page: in an organisation's session the money read is the organisation's. */
   #adjust(reads: UsageReads, offers: boolean): readonly Child[] {
-    const plans = this.ports.plans;
-    return plans === undefined || !offers || reads.me?.organization !== undefined ? [] : [this.#button("plans", this.ports.say("sw.plan.adjust"), plans)];
+    return !offers || reads.me?.organization !== undefined ? [] : [h("a", { class: "f-btn sw-btn", "data-key": "plans", href: OFFER }, this.ports.say("sw.plan.adjust"))];
   }
   /** The strip a cancelled renewal leaves under the plan until its period ends: the last day, the extra usage the card is charged for after it, what coming back costs, and the way back. */
+  /** The charge the bank wanted confirmed was for the renewal, not for extra usage. */
+  get #renewed(): boolean { const kind = this.#payments?.payments[0]?.kind; return this.ports.paying.settled !== undefined && (kind === "membership" || kind === "seats"); }
+  /** A key that asks for money, while a payment is not read to its end: it turns and takes no press. */
+  #asks<K extends HTMLElement>(key: K): K | HTMLButtonElement {
+    if (!this.ports.paying.waiting) return key;
+    // A link cannot be turned off: the key that turns in its place is a button.
+    return ringed(key instanceof HTMLButtonElement ? key : h("button", { type: "button", class: key.className, "data-key": key.dataset["key"] }, ...key.childNodes), true);
+  }
+  /** The plan or the seats just paid for: a tick at the name, until the next opening. */
+  #new(name: string, fresh: boolean): string | readonly Child[] { return fresh ? [name, h("span", { class: "bl-here" }, tickMark())] : name; }
   #strip(ends: string, help: string | undefined, owed: string | undefined): HTMLElement {
     const say = this.ports.say;
     return h("div", { class: "bl-strip", role: "group", "aria-label": ends },
@@ -332,7 +322,7 @@ export class BillingView {
     const beside = failed && retrying && reads.subscription?.retry?.confirm !== true;
     const what = say(failed ? "xu.failed" : "xu.confirm", { amount: w.money(unpaid.amount) });
     return h("div", { class: "bl-strip", role: "group", "aria-label": what },
-      h("div", { class: "bl-strip-words" }, h("p", {}, what), !failed && h("p", { class: "bl-strip-help" }, ...this.#bankLine())),
+      h("div", { class: "bl-strip-words" }, h("p", {}, what)),
       !beside && h("div", { class: "sw-ctl" }, ...(failed ? this.#cardButton(w) : this.#bankKeys(w))));
   }
   /** 取消, last: one row, 取消订阅, and its key. */
@@ -358,9 +348,9 @@ export class BillingView {
     const n = seats?.thisPeriod;
     const price = money.renewal.price === undefined ? undefined : w.money(money.renewal.price);
     const renews = money.member === undefined ? undefined : w.dayName(money.member.renews_on);
-    const top = retrying ? this.#unpaid("org", detail, nextTry, offers, w)
+    const top = retrying ? this.#unpaid("org", detail, nextTry, offers, w, this.#ended(money, "bill.leadFailed", w))
       // No paid seat: 购买席位 is the one key.
-      : seats?.state === "none" ? this.#top("org", say("orgs.noSeats"), [this.#owes(money, w)], offers ? [this.#button("seats", say("seats.buy"), () => this.ports.seats?.ask(w, "seats"), { class: "f-btn primary sw-btn" })] : [])
+      : seats?.state === "none" ? this.#top("org", say("orgs.noSeats"), [this.#owes(money, w)], offers ? [this.#asks(this.#button("seats", say("seats.buy"), () => this.ports.seats?.ask(w, "seats"), { class: "f-btn primary sw-btn" }))] : [])
       // Seats held whose count the vendor did not give are not said to be none.
       : n === undefined ? this.#top("org", say("sw.unread"), [])
       // A cut asked for stands in the plan's name as a size change does, the count in force quiet, an arrow, the count
@@ -368,7 +358,7 @@ export class BillingView {
       : seats?.state === "cut_pending" && seats.nextPeriod !== undefined ? this.#top("org", [h("span", { class: "unseen" }, `${say("cz.current")} `), h("span", { class: "cz-was" }, say("seats.planRow", { n: String(n) })),
         h("span", { class: "cz-arrow", "aria-hidden": "true" }, " → "), h("span", { class: "unseen" }, `${say("cz.new")} `), h("span", { class: "cz-will" }, say("seats.planRow", { n: String(seats.nextPeriod.seats) }))],
         [renews === undefined ? undefined : [say("sw.renewsOn"), "\u00a0", renews]])
-      : this.#top("org", say("seats.planRow", { n: String(n) }), [seats?.state === "cancelling" || renews === undefined ? undefined : [say("sw.renewsOn"), "\u00a0", renews]]);
+      : this.#top("org", this.#new(say("seats.planRow", { n: String(n) }), this.ports.paying.paid || this.#renewed || this.ports.seats?.bought() === true), [seats?.state === "cancelling" || renews === undefined ? undefined : [say("sw.renewsOn"), "\u00a0", renews]]);
     const strip = offers && seats?.state === "cancelling" && seats.on !== undefined ? this.#strip(say("sw.plan.ends", { day: w.dayName(seats.on) }), price === undefined ? undefined : say("sw.plan.resumeHelp", { price }), this.#endsOwed(extra, w)) : undefined;
     // The sentence that names the day the seats end and the organisation is not drawn with either missing.
     const last = money.member === undefined ? undefined : w.dayName(money.member.last_day);
@@ -382,7 +372,7 @@ export class BillingView {
         then: () => this.ports.redraw(retrying ? "seats" : "resume", true) });
     };
     const held = seats?.state !== "none" && seats?.state !== "cancelling" && (n !== undefined || retrying);
-    return [...(this.ports.seats?.lead(w) ?? []), ...this.#leads(reads, money, w), top, strip, offers && seats?.state !== "none" ? this.#owed(money.unpaid, reads, retrying, w) : undefined, ...(offers ? [...this.#methods(w), ...this.#pays(w)] : []), offers && held ? this.#cancelGroup(cancel) : undefined];
+    return [...(this.ports.seats?.lead(w) ?? []), ...this.#leads(w), top, strip, offers && seats?.state !== "none" ? this.#owed(money.unpaid, reads, retrying, w) : undefined, ...(offers ? [...this.#methods(w), ...this.#pays(w)] : []), offers && held ? this.#cancelGroup(cancel) : undefined];
   }
 
   /** 付款方式: the cards the provider keeps, the default first, each its network's mark, four dots and its last digits, read as its words. 更新 and 添加付款方式 open the card form; an added card becomes the default. */
@@ -405,7 +395,12 @@ export class BillingView {
     // Payments that could not be read are not none: the group stands and says so, as the window's other unread parts do.
     if (this.#payments === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-pays" }, h("div", { class: "sw-head" }, h("h3", { id: "sw-g-pays" }, say("sw.g.pays"))),
       h("p", { class: "sw-help sw-again", role: "status" }, say("sw.unread"), againKey(say, () => this.reread(), this.ports.redraw)))];
-    if (paid.length === 0) return [];
+    // A payment made and not yet in the ledger stands first, as one just credited does: shaded until the next opening.
+    const coming = this.ports.paying.coming, kind = this.ports.paying.arrived;
+    const newest = this.ports.paying.settled !== undefined || this.ports.seats?.bought() === true ? 0 : kind === undefined ? -1 : paid.findIndex((one) => one.kind === (kind === "plan" ? "membership" : kind === "seats" ? "seats" : "top_up"));
+    // A list read before the ledger had the payment ends in an older one, which is not new: a day's slack is the ledger's calendar and this one's.
+    const fresh = newest >= 0 && paid[newest] !== undefined && paid[newest].on >= localDay(this.ports.backend.now() - DAY_MS) ? newest : -1;
+    if (paid.length === 0 && coming === undefined) return [];
     const shown = this.#paysOpen ? paid : paid.slice(0, SHOWN);
     const total = this.#payments?.total ?? paid.length;
     const what = (one: Payments["payments"][number]): readonly Child[] => [say(one.kind === "extra" ? "xu.title" : one.kind === "top_up" ? "sw.entry.top_up" : one.kind === "seats" ? "bill.fee" : "sw.plan.on")];
@@ -420,7 +415,8 @@ export class BillingView {
       h("div", { class: "sw-head" }, h("h3", { id: "sw-g-pays" }, say("sw.g.pays"))),
       h("div", { class: "bl-table-box" }, h("table", { class: "bl-table" },
         h("thead", {}, h("tr", {}, h("th", { scope: "col" }, say("inv.date")), h("td", {}), h("th", { scope: "col", class: "bl-num" }, say("sw.total")), h("td", {}))),
-        h("tbody", {}, ...shown.map((one, at) => h("tr", {}, h("td", {}, w.dayName(one.on)), h("td", {}, ...what(one)), h("td", { class: "bl-num" }, w.money(one.amount)), h("td", { class: "bl-view" }, link(one, at))))))),
+        h("tbody", {}, coming !== undefined && h("tr", { class: "bl-fresh" }, h("td", {}, w.dayName(localDay(this.ports.backend.now()))), h("td", {}, say("sw.plan.on")), h("td", { class: "bl-num" }, w.money(coming)), h("td", { class: "bl-view" })),
+          ...shown.map((one, at) => h("tr", { class: at === fresh ? "bl-fresh" : undefined }, h("td", {}, w.dayName(one.on)), h("td", {}, ...what(one)), h("td", { class: "bl-num" }, w.money(one.amount)), h("td", { class: "bl-view" }, link(one, at))))))),
       total > SHOWN && h("p", { class: "sw-more quiet" }, this.#unfolding(h("button", { type: "button", class: "sw-link", "data-key": "pays-more", "aria-expanded": String(this.#paysOpen),
         "aria-describedby": this.#paysReading === "failed" ? "sw-pays-unread" : undefined,
         onclick: () => { void this.#unfold(); } }, this.#paysOpen ? say("sw.showLess") : say("sw.seeAll", { n: total })))),
@@ -581,9 +577,9 @@ export class BillingView {
     let paid = false;
     formStep(this.ports.home(), say, (secret) => backend.payForm(secret), {
       title: say(from === "method-add" ? "sw.methodAdd" : "sw.updateCard"), secret: backend.saveCard(replace, due !== undefined), pays: false, ...(due === undefined ? {} : { payWord: say("sw.cardPay", { amount: w.money(due) }) }),
-      back: () => this.ports.redraw(from),
+      back: () => this.ports.redraw(from), ...(due === undefined ? {} : { charged: async () => { paid = await backend.cardPaid(charges); } }),
       ...(charges === 2 && reads?.subscription?.retry !== undefined && reads.money?.unpaid !== undefined ? { head: () => [h("dl", { class: "st-sums" }, ...([[say(this.ports.organization === undefined ? "sw.planFee" : "bill.fee"), reads.subscription!.retry!.amount], [say("xu.unpaidRow"), reads.money!.unpaid!.amount]] as const).map(([name, units]) => h("div", {}, h("dt", {}, name), h("dd", {}, w.money(units)))))] } : {}),
-      done: (answer) => { if (answer === "open") { this.ports.redraw(from); return; } void this.#move(async () => { if (due === undefined) await this.#newDefault(was); else paid = await backend.cardPaid(charges); }, { what: from === "method-add" ? "methodAdded" : "methodUpdated", at }, at, from)
+      done: (answer) => { if (answer === "open") { this.ports.redraw(from); return; } void this.#move(async () => { if (due === undefined) await this.#newDefault(was); }, { what: from === "method-add" ? "methodAdded" : "methodUpdated", at }, at, from)
         .then(() => { if (due !== undefined && paid && this.#due() === undefined) this.#cleared(due, stopped, at); else this.ports.settled?.(); }); },
     });
   }
@@ -598,15 +594,16 @@ export class BillingView {
   }
 
   /** A payment in the provider's form: kept before it is confirmed, then answered on 账单, or, left open, on the page it was asked from. */
-  #payIn(ask: CheckoutAsk, way: PayWay, paid: Paid, title: "sw.subscribe", w: Writer, place?: FormPlace, agree?: readonly Child[], payWord = this.ports.say(title)): void {
+  #payIn(ask: CheckoutAsk, way: PayWay, paid: Paid, title: "sw.subscribe", w: Writer, place: FormPlace, agree?: readonly Child[], payWord = this.ports.say(title)): void {
     const { say, backend, paying } = this.ports;
     const saved = way === "card" ? this.#cards?.find((card) => card.default) ?? this.#cards?.[0] : undefined;
-    cardForm(place ?? { kind: "step", home: this.ports.home(), title: say(title), back: () => this.ports.redraw("pay") }, say, (secret) => backend.payForm(secret), {
+    cardForm(place, say, (secret) => backend.payForm(secret), {
       secret: backend.payIn(ask, way), pays: true, amount: { units: paid.units, money: w.money }, ...(saved === undefined ? {} : { saved, savedName: this.#cardName(saved) }), ...(agree === undefined ? {} : { agree, payWord }),
       asking: (secret) => paying.asked(paid, secret),
       done: (answer) => {
-        paying.answered(answer === "open" ? "unpaid" : "paid");
+        paying.answered(answer === "open" ? "unpaid" : answer === "paid" ? "paid" : "checking");
         if (answer === "open") { this.ports.redraw("pay"); return; }
+        if (answer !== "paid") { this.ports.unsettled?.(); return; }
         void this.ports.reread().then(() => { this.ports.go(`${this.ports.base}/billing`); });
       },
     });
@@ -627,41 +624,14 @@ export class BillingView {
   #planForm(money: Priced, w: Writer) {
     const { say } = this.ports;
     const priceUnits = money.renewal.price, price = w.money(priceUnits);
-    const value = (words: string): HTMLElement => h("span", { class: "sw-value" }, words);
-    const renewsDay = parts(money.next_period.renews_on)[2];
     // One who comes back pays the extra usage they left unpaid with the same card, a charge of its own after the fee's: the two are named, and
     // today's sum is the platform's.
     const unpaid = money.unpaid, today = w.money(unpaid?.with_fee ?? priceUnits);
     const named = unpaid === undefined ? [] : [[say("sw.planFee"), priceUnits], [say("xu.unpaidRow"), unpaid.amount]] as const;
-    const rows = this.#group(undefined, [
-      this.#row({ label: say("sw.payWay"), ctl: [value(say("sw.pay.card"))] }),
-      this.#row({ label: say("sw.renewsOn"), ctl: [value(say("sw.renewsOnDay", { d: w.comma === "，" ? String(renewsDay) : ordinal(renewsDay) }))] }),
-      ...named.map(([label, units]) => this.#row({ label, ctl: [amount(units, w, "sw-amount-cell")] })),
-      this.#row({ label: say("sw.cardToday", { today, price }) }),
-    ]);
     const paid: Paid = { what: "plan", units: priceUnits, page: "subscribe" };
     const agree = this.#agree(w, "pro"), payWord = unpaid === undefined ? undefined : say("sw.cardPay", { amount: today });
-    const payIn = (place?: FormPlace): void => this.#payIn({ kind: "subscription" }, "card", paid, "sw.subscribe", w, place, agree, payWord);
-    return { price, rows, payIn, named, today, payWord } as const;
-  }
-
-  #plan(reads: UsageReads, money: Priced, w: Writer): readonly Child[] {
-    const { say } = this.ports;
-    const { price, rows, payIn, payWord } = this.#planForm(money, w);
-    const payButton = this.#button("pay", payWord ?? say("sw.planPay", { amount: price }), () => payIn(), { class: "f-btn primary sw-btn" });
-    // Only a free account's reason leads 订阅: lapsed, failed, trial over or turned away; no warning about the balance.
-    const stop = leadsOf(reads, money, w, say, this.ports.paying);
-    const terms = this.#terms;
-    return [...this.#pageHead("sw.subscribe", "subscribe", stop),
-      h("div", { class: "sw-top" }, h("div", { class: "sw-top-line" }, h("p", { class: "sw-figure" }, price, h("span", { class: "sw-unit" }, say("sw.planMonth"))))),
-      rows,
-      this.#payFoot(payButton, say("sw.planNoRefund")),
-      // What the price brings stands under the way to pay it, so the button and every sentence about the charge are on the first screen.
-      this.#group("brings", [
-        this.#row({ label: say("sw.planUse") }),
-        this.#row({ label: say("sw.planCredit", { amount: price }) }),
-        terms !== undefined && this.#row({ label: say("sw.planInvite") }),
-      ], [], "h4")];
+    const payIn = (place: FormPlace): void => this.#payIn({ kind: "subscription" }, "card", paid, "sw.subscribe", w, place, agree, payWord);
+    return { price, payIn, named, today } as const;
   }
 
   /**
@@ -672,7 +642,7 @@ export class BillingView {
   planCard(w: Writer, pressing: (on: boolean) => void): { readonly method: HTMLElement; readonly order: HTMLElement } | undefined {
     const money = this.ports.reads()?.money;
     if (money === undefined || !priced(money)) return undefined;
-    const { say, paying } = this.ports;
+    const { say } = this.ports;
     const { price, payIn, named, today } = this.#planForm(money, w);
     const host = h("div", { class: "sw-card-in road-pay" });
     payIn({ kind: "card", host, pressing });
@@ -687,11 +657,9 @@ export class BillingView {
         ...named.map(([label, units]) => sum(label, w.money(units))),
         sum(roadSay(w.language)("hive.order.total"), today, "road-sumline road-total"),
         orderNote(say("sw.plan.card", { next: w.dayName(money.next_period.renews_on), price })),
-        paying.unpaidOn("subscribe") && h("p", { class: "sw-lead answer", role: "status" }, say("sw.backUnpaid")),
+        ...this.#unpaidSaid("subscribe"),
         host.querySelector<HTMLElement>(".cfg-agree") ?? undefined, host.querySelector<HTMLElement>(".pl-card-acts") ?? undefined,
         h("p", { class: "road-fine sw-refund" }, say("sw.planNoRefund"))),
     };
   }
 }
-
-const ordinal = (d: number): string => `${d}${d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"}`;

@@ -55,17 +55,6 @@ async function laid<T>(markup: string, name: string, reading: string): Promise<T
   return chrome.evaluate<T>(reading);
 }
 
-it("stands the word that a payment went through in its own box over cx, smaller than the question, as the prototype draws it", async () => {
-  const markup = await drawn(true, async (root) => {
-    await settled(); button(root, ".plan .btn-primary").click(); await settled();
-    root.querySelector<HTMLInputElement>("[data-key='agree']")!.click(); button(root, "[data-key='card-yes']").click(); await settled();
-  }, async () => ({ state: "paid" }));
-  const read = await laid<readonly unknown[]>(markup, "paid", `(() => {
-    const paid = getComputedStyle(document.querySelector(".road-ask .sw-lead")), asked = getComputedStyle(document.querySelector(".road-question"));
-    return [paid.borderTopStyle, paid.borderTopWidth, parseFloat(paid.fontSize) < parseFloat(asked.fontSize)];
-  })()`);
-  expect(read).toEqual(["solid", "1px", true]);
-});
 
 it("draws 创建账户 while it waits on the platform as a button that is off, though it keeps the keyboard", async () => {
   const markup = await drawn(false, async (root) => { await settled(); root.querySelector<HTMLInputElement>("#agree")!.click(); button(root, ".cl-formButtonPrimary").click(); await settled(); });
@@ -114,27 +103,25 @@ it("draws 开始使用 under the pointer and held down while it waits as it is d
 });
 
 // What a card that waits on a read draws, read the same way off the prototype (`spike/road-read-fails`): the card's box, and for each of
-// its lines the text, how many lines it takes and its height; each Chinese sentence held whole takes one line; nothing is wider than the window.
+// its lines the text, how many lines it takes and its height; nothing is wider than the window.
 const WAITS_READING = `(() => {
   const lines = (one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight));
   const card = document.querySelector(".cl-cardBox").getBoundingClientRect();
   return {
     card: [Math.round(card.width), Math.round(card.height)],
     lines: [...document.querySelectorAll(".cl-card > *")].map((one) => [one.textContent.trim(), lines(one), Math.round(one.getBoundingClientRect().height)]),
-    whole: [...document.querySelectorAll(".road-whole, .rf-hold")].map(lines),
     fits: document.documentElement.scrollWidth <= innerWidth,
   };
 })()`;
-type WaitsRead = { readonly card: readonly number[]; readonly lines: readonly (readonly [string, number, number])[]; readonly whole: readonly number[]; readonly fits: boolean };
+type WaitsRead = { readonly card: readonly number[]; readonly lines: readonly (readonly [string, number, number])[]; readonly fits: boolean };
 
-async function waiting(state: "open-unread" | "return-unread", language: "zh" | "en"): Promise<string> {
+async function waiting(language: "zh" | "en"): Promise<string> {
   const unread = async (): Promise<never> => { throw new Error("unreachable"); };
-  const backend = { spaces: async () => undefined, terms: async () => TERMS, me: state === "open-unread" ? unread : async () => me(true), accountMoney: async () => money, returned: unread, features: { checkout: true } } as unknown as RoadBackend;
-  sessionStorage.setItem("cmx-paying", JSON.stringify({ what: "plan", units: 10 * UNITS, page: "subscribe", session: "cs_1", account: "a1" }));
+  const backend = { spaces: async () => undefined, terms: async () => TERMS, me: unread, accountMoney: unread, features: { checkout: true } } as unknown as RoadBackend;
   const root = document.createElement("div");
   root.id = "road";
   document.body.append(root);
-  void openRoad(root, { backend, language, year: 2026, go: vi.fn(), skip: vi.fn(), cx: () => document.createElementNS("http://www.w3.org/2000/svg", "svg"), storage: sessionStorage, checkout: "cs_1" });
+  void openRoad(root, { backend, language, year: 2026, go: vi.fn(), skip: vi.fn(), cx: () => document.createElementNS("http://www.w3.org/2000/svg", "svg"), storage: sessionStorage });
   await settled();
   const html = root.outerHTML;
   root.remove();
@@ -152,21 +139,17 @@ async function laidAt(markup: string, name: string, language: "zh" | "en", width
 
 // Read off the prototype at 213714bbe (app.html, light theme) by this same reading: the card's width and height, each line's count and height;
 // the quiet line under its title is at the table of sizes' 14 px, half a pixel taller a line than the prototype's.
-const PROTOTYPE: readonly (readonly ["open-unread" | "return-unread", "zh" | "en", number, readonly number[], readonly (readonly number[])[], readonly number[]])[] = [
-  ["open-unread", "zh", 320, [256, 100], [[1, 22], [1, 20]], []],
-  ["open-unread", "zh", 1280, [480, 116], [[1, 22], [1, 20]], []],
-  ["open-unread", "en", 320, [256, 100], [[1, 22], [1, 20]], []],
-  ["open-unread", "en", 1280, [480, 116], [[1, 22], [1, 20]], []],
-  ["return-unread", "zh", 320, [256, 148], [[1, 22], [2, 40], [1, 20]], [1, 1]],
-  ["return-unread", "zh", 1280, [480, 144], [[1, 22], [1, 20], [1, 20]], [1, 1]],
-  ["return-unread", "en", 320, [256, 190], [[2, 44], [3, 60], [1, 20]], []],
-  ["return-unread", "en", 1280, [480, 164], [[1, 22], [2, 40], [1, 20]], []],
+const PROTOTYPE: readonly (readonly ["zh" | "en", number, readonly number[], readonly (readonly number[])[]])[] = [
+  ["zh", 320, [256, 100], [[1, 22], [1, 20]]],
+  ["zh", 1280, [480, 116], [[1, 22], [1, 20]]],
+  ["en", 320, [256, 100], [[1, 22], [1, 20]]],
+  ["en", 1280, [480, 116], [[1, 22], [1, 20]]],
 ];
 
-it("draws the card that cannot connect, and the one that cannot confirm a payment, as the prototype does at 320 and 1280 in both languages", async () => {
-  for (const [state, language, width, card, lines, whole] of PROTOTYPE) {
-    const read = await laidAt(await waiting(state, language), `${state}-${language}-${width}`, language, width);
-    expect([read.card, read.lines.map(([, count, height]) => [count, height]), read.whole, read.fits], `${state} ${language} ${width}`).toEqual([card, lines, whole, true]);
+it("draws the card that cannot connect as the prototype does at 320 and 1280 in both languages", async () => {
+  for (const [language, width, card, lines] of PROTOTYPE) {
+    const read = await laidAt(await waiting(language), `unread-${language}-${width}`, language, width);
+    expect([read.card, read.lines.map(([, count, height]) => [count, height]), read.fits], `${language} ${width}`).toEqual([card, lines, true]);
   }
 });
 

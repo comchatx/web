@@ -6,6 +6,20 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>你发给 cx 的文件，点文件名就能打开</title>
+    <link>https://comchatx.com/changelog/#sent-files-open</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#sent-files-open</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在对话里点一下你发过的文件，它会在看板的标签页里打开。亚马逊导出的 .txt 报告会排成表格，不再只显示文件名和大小。在「插件 › 我的」更新「灵动看板」即可。</description>
+  </item>
+  <item>
+    <title>新增插件「cx 的更改」</title>
+    <link>https://comchatx.com/changelog/#changes-by-cx</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#changes-by-cx</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>它在看板上按天列出 cx 和帮手改过的亚马逊价格和广告：从多少改到多少，几点改的，是谁改的。一开始是空的，只记录装好以后的更改，记录保存在 cx 的电脑上。在「插件」页安装「cx 的更改」，再到「插件 › 我的」点击「全部更新」即可。</description>
+  </item>
+  <item>
     <title>亚马逊的 Client secret 到期，可以直接更换</title>
     <link>https://comchatx.com/changelog/#replace-client-secret</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#replace-client-secret</guid>

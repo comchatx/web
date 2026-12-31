@@ -72,7 +72,7 @@ export async function base64(blob: Blob): Promise<string> {
 /**
  * The files in the message box: each goes up the moment it is added, in pieces, to the top of the seller's files, and stays there
  * whether or not the message is sent (spikes/message-box, "For the build"). One added while cx's computer sleeps starts it and goes up
- * as soon as it can take it (ruled 2026-10-22). The cards do not outlive the page, as typed words do not.
+ * as soon as it can take it (ruled 2026-10-22). The page keeps the names of those already whole with the typed words, so a reload brings them back (`returned`).
  */
 export class FileUploads {
   #cards: Card[] = [];

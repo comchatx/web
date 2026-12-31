@@ -158,6 +158,8 @@ export type FormAsk = {
   readonly asking?: (secret: string) => void;
   /** The provider's answer: paid; a card saved; a payment it has not confirmed yet, `checking`; or the form left open. */
   readonly done: (answer: "paid" | "saved" | "checking" | "open") => void;
+  /** A card saved that pays what is open: the charge's own answer, waited for before the form closes. */
+  readonly charged?: () => Promise<void>;
   /** The button's words at rest, where the payment is named by the sheet's own, or a card saved pays what is open; otherwise 支付 and the total, or 保存. */
   readonly payWord?: string;
   /** What stands over the card's choice, drawn again once the provider's own total is read. */
@@ -238,6 +240,7 @@ export function cardForm(place: FormPlace, say: Say, opening: (secret: string) =
     const uncover = ask.pays ? processing(step ? holder : holder.closest<HTMLElement>(".road-column, .cfg") ?? holder, say) : undefined;
     ask.asking?.(secret);
     const answer: PayAnswer = await form.pay(other ? undefined : ask.saved?.id).catch((): PayAnswer => ({ state: "refused", code: "unavailable" }));
+    if (answer.state === "saved") await ask.charged?.();
     wait = false;
     pressed = false;
     if (place.kind === "card") place.pressing(false);

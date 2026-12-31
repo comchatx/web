@@ -1983,7 +1983,13 @@ export class PlatformBackend implements Backend {
       }
     } finally { uncover?.(); }
   }
-  async returned(session: string): Promise<Returned> { return this.#read(`/billing/return?session=${encodeURIComponent(session)}`, readReturned); }
+  async returned(session: string): Promise<Returned> {
+    const answer = await this.#call(`/billing/return?session=${encodeURIComponent(session)}`);
+    const body: unknown = await answer.json().catch(() => undefined);
+    if (answer.status === 404 && record(body) && body["error"] === "unknown_session") return { state: "unknown" };
+    if (!answer.ok) throw new Error(`/billing/return answered ${answer.status}`);
+    return readReturned(body);
+  }
   cancelRenewal(): Promise<void> { return this.#move("/billing/cancel", "POST", {}); }
   resumeRenewal(): Promise<void> { return this.#move("/billing/resume", "POST", {}); }
   extraUsage(set: { readonly on?: boolean; readonly limit?: number }): Promise<void> { return this.#move("/billing/extra", "PUT", set); }

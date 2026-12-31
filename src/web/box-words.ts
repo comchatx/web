@@ -5,6 +5,7 @@ import { nearLimit } from "./extra-usage.js";
 import { h } from "./dom.js";
 import { localDay, type Writer } from "./settings-words.js";
 import type { StringKey } from "./strings.js";
+import { PLANS_FROM, ROAD_PATH } from "../shared/door.js";
 
 /** A line by the message box, as the settings window words it: a sentence whose {braced} words are the one way on, a link to where they lead. */
 export type BoxLine = { readonly key: StringKey; readonly values?: Readonly<Record<string, string>>; readonly href?: string;
@@ -15,8 +16,8 @@ export type BoxLine = { readonly key: StringKey; readonly values?: Readonly<Reco
 export type BoxReads = {
   readonly box: "provisioned" | "pending"; readonly balance: Balance | undefined; readonly checkout: boolean;
   readonly money: AccountMoney | undefined; readonly subscription: Subscription | undefined;
-  /** A payment paid for and yet to arrive, and whether it is a membership. */
-  readonly waiting: boolean; readonly starting: boolean;
+  /** A membership paid for and yet to start, and one asked for whose answer is not read yet. */
+  readonly starting: boolean; readonly asked: boolean;
   /** The bank's own step for a charge, open over the page or left unpaid. */
   readonly bank?: "open" | "left" | undefined;
   /** The model in view is not the default one: the warning is the one that model's figure is under. */
@@ -34,8 +35,8 @@ export type BoxReads = {
 const BILLING = "#/settings/billing", USAGE = "#/settings/usage";
 /** 额外用量's step over 用量, a person's and an organization's. */
 const LIMIT = "#/settings/usage/limit";
-/** 订阅, where a line's way to a membership leads. */
-export const OFFER = "#/settings/billing/subscribe";
+/** The plans page. A press on the chat page keeps where it was made, for the way back (app.ts). */
+export const OFFER = `${ROAD_PATH}?${PLANS_FROM}`;
 const ORGANIZATION_LIMIT = "#/organization/usage/limit";
 const ORGANIZATION_BILLING = "#/organization/billing", ORGANIZATION_USAGE = "#/organization/usage", ORGANIZATION_SEATS = "#/organization/org/seats";
 
@@ -68,7 +69,7 @@ export function closedLine(reads: BoxReads, w: Writer): BoxLine | undefined {
   if (!takesMessages(reads.box, balance) && reads.unreachable === true) return { key: "status.unreachable" };
   // The turn in hand goes on, up to a dollar past the end: a line that says how cx may continue would read as if this answer waited for it.
   if (reads.atWork === true) return undefined;
-  const short = usedUp(reads.checkout ? money : undefined, LIMIT);
+  const short = usedUp(reads.checkout ? money : undefined, LIMIT, BILLING);
   // An account without a computer reaches this page only by 跳过 on the road's plans after its trial: it reads what a free account
   // whose trial ended reads, with the way to 订阅.
   if (reads.box === "pending") return { key: "box.closedFree", href: OFFER };
@@ -76,10 +77,12 @@ export function closedLine(reads: BoxReads, w: Writer): BoxLine | undefined {
   // `/me` and the money are read together: a refusal the money names is read, also where `/me` names no reason; not while the bank's step is open here.
   if (balance.stop === undefined && money?.extra?.stop === "failed" && reads.bank !== "open") return closedLine({ ...reads, balance: { ...balance, stop: "failed" } }, w);
   if (reads.organization !== undefined) return organizationLine(reads, reads.organization, w);
+  // Paid, or not known not to be: never told that the plan is over, nor offered it again.
+  if (reads.starting) return { key: "box.closedStarting" };
+  if (reads.asked) return { key: "road.payChecking" };
   if (balance.stop !== undefined) return stopLine(reads, balance.stop, BILLING, LIMIT, w);
   if (money === undefined) return short;
   if (money.state === "free") {
-    if (reads.starting) return { key: "box.closedStarting" };
     const why = money.free?.why;
     const retry = reads.subscription?.status === "retrying" ? reads.subscription.retry : undefined;
     if (why === "membership_ended" && retry !== undefined) return { key: "box.closedRetry", values: { day: w.dayName(retry.on) }, href: BILLING };
@@ -89,7 +92,6 @@ export function closedLine(reads: BoxReads, w: Writer): BoxLine | undefined {
     return { key: "box.closedShut", href: OFFER };
   }
   if (money.state === "trial") return { key: "box.closedTrial", href: OFFER };
-  if (reads.waiting) return { key: "box.closedPaid" };
   return short;
 }
 
@@ -103,7 +105,7 @@ export function stoppedSince(at: number, now: number, w: Writer): string {
   return w.language === "zh" ? `${day} ${clockTime(at)}` : `${clockTime(at)} on ${day}`;
 }
 
-/** A charge the bank wants confirmed, here and on 用量: its sum, with the bank's own step at the press, and the same once that was left; while it is open, that the payment is being confirmed. */
+/** A charge the bank wants confirmed: its sum, with the bank's own step at the press, and the same once that was left; while it is open, that the payment is being confirmed. */
 export function bankLine(bank: BoxReads["bank"], waits: NonNullable<ReturnType<typeof bankWaits>>, billing: string, w: Writer): BoxLine {
   if (bank === "open") return { key: "road.payChecking" };
   return { key: waits.renewal ? "box.closedConfirmFee" : "box.closedConfirm", values: { amount: w.money(waits.amount) }, href: billing, step: "confirm" };
@@ -111,11 +113,11 @@ export function bankLine(bank: BoxReads["bank"], waits: NonNullable<ReturnType<t
 
 /**
  * The balance used up. Extra usage is a card's: where the account has none to turn on, the line names no way on it cannot take. Its step
- * opens over the chat; while its bill is open the platform turns nothing on, and the way leads to 用量, where the press settles the bill.
+ * opens over the chat; while its bill is open the platform turns nothing on, and the way leads to 账单, which settles it.
  * On already and stopped for no reason the platform names, a charge is on its way: neither paid nor refused yet.
  */
-const usedUp = (money: AccountMoney | undefined, limit: string): BoxLine =>
-  money?.extra === undefined ? { key: "composer.closedShort" } : money.extra.on ? { key: "road.payChecking" } : { key: "box.closedPay", href: limit, ...(money.unpaid === undefined ? { step: "on" as const } : {}) };
+const usedUp = (money: AccountMoney | undefined, limit: string, billing: string): BoxLine =>
+  money?.extra === undefined ? { key: "composer.closedShort" } : money.extra.on ? { key: "road.payChecking" } : money.unpaid === undefined ? { key: "box.closedPay", href: limit, step: "on" } : { key: "box.closedPay", href: billing };
 
 /** Why extra usage goes no further, each with its way on: the limit's step, the card, or the bank's own step. */
 function stopLine(reads: BoxReads, stop: ExtraStop, billing: string, limit: string, w: Writer): BoxLine {
@@ -143,7 +145,7 @@ function organizationLine(reads: BoxReads, organization: Organization, w: Writer
     return on === undefined ? { key: "box.closedRetryPlain", href: ORGANIZATION_BILLING } : { key: "box.closedRetry", values: { day: w.dayName(on) }, href: ORGANIZATION_BILLING };
   }
   if (state === "none") return admin ? { key: "box.closedSeats", href: ORGANIZATION_SEATS } : { key: "box.closedSeatsMember" };
-  if (admin) return usedUp(reads.money, ORGANIZATION_LIMIT);
+  if (admin) return usedUp(reads.money, ORGANIZATION_LIMIT, ORGANIZATION_BILLING);
   return { key: "box.closedPayMember" };
 }
 
@@ -163,5 +165,5 @@ export function balanceLine(reads: BoxReads, w: Writer): BoxLine | undefined {
     if (nearLimit(extra)) return { key: "box.nearLimit", href: reads.organization === undefined ? LIMIT : ORGANIZATION_LIMIT, step: "limit" };
     return extra.began !== undefined && reads.saidAt !== undefined && extra.began > reads.saidAt ? { key: "box.extraBegan", href } : undefined;
   }
-  return !reads.waiting && (reads.own ? money.warning.model_low : money.warning.low) ? { key: "box.low", values: { amount: w.money(money.warning.below) }, href } : undefined;
+  return !(reads.starting || reads.asked) && (reads.own ? money.warning.model_low : money.warning.low) ? { key: "box.low", values: { amount: w.money(money.warning.below) }, href } : undefined;
 }

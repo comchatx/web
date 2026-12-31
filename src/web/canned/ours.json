@@ -1028,6 +1028,72 @@
       ]
     },
     {
+      "name": "@comchatx/cx-changes",
+      "description": "Lists, day by day, the Amazon prices and ads that cx and its helpers changed.",
+      "kinds": [
+        "extension"
+      ],
+      "author": "ComChatX",
+      "updated": "2026-09-28T08:00:00.000Z",
+      "version": "0.1.1",
+      "repository": "https://github.com/comchatx/cx-changes",
+      "readme": "Lists on the board, day by day, the Amazon prices and ads that cx and its helpers changed: the old and new values, the time and who did it.\n\nIt records changes made through Amazon SP-API (`cx-amazon-sp-api`) and Amazon Ads API (`@comchatx/cx-amazon-ads`), each from version 0.2.0. It changes nothing itself.\n",
+      "readme_cut": false,
+      "ours": true,
+      "comchatx": {
+        "name": "Changes by cx",
+        "nameZh": "cx 的更改",
+        "about": "按天列出 cx 和帮手改过的亚马逊价格和广告。",
+        "mark": {
+          "on": "cx",
+          "cx": [
+            {
+              "x": 7.744,
+              "y": 16.256,
+              "size": 22.216
+            }
+          ],
+          "draw": [
+            {
+              "d": "M13.1 5.6A5.3 5.3 0 1 1 14.65 9.1",
+              "width": 2
+            },
+            {
+              "d": "M9.9 4.7H16.3L13.1 8.7Z"
+            },
+            {
+              "d": "M18.4 2.5V5.7L20.5 7.2",
+              "width": 1.8
+            }
+          ]
+        },
+        "section": "extensions",
+        "order": 81,
+        "board": {
+          "tab": "store-changes",
+          "page": "page/changes.html",
+          "name": {
+            "zh": "cx 的更改",
+            "en": "Changes by cx"
+          }
+        },
+        "parts": {
+          "cx-changes-list": "page/changes.js"
+        },
+        "builds": [
+          "@comchatx/cx-board"
+        ]
+      },
+      "shipped": {
+        "readme": "Lists on the board, day by day, the Amazon prices and ads that cx and its helpers changed: the old and new values, the time and who did it.\n\nIt records changes made through Amazon SP-API (`cx-amazon-sp-api`) and Amazon Ads API (`@comchatx/cx-amazon-ads`), each from version 0.2.0. It changes nothing itself.\n",
+        "readme_zh": "在看板上按天列出 cx 和帮手改过的亚马逊价格和广告：从多少改到多少，几点改的，是谁改的。\n\n它记录通过「亚马逊卖家接口」和「亚马逊广告接口」做的更改，两个插件都要 0.2.0 或更新的版本。它自己不改任何东西。\n",
+        "skills": [],
+        "prompts": [],
+        "unread": []
+      },
+      "uses": []
+    },
+    {
       "name": "@comchatx/cx-schedule",
       "description": "Lets cx do things for you at the times you set.",
       "kinds": [

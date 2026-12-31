@@ -1,3 +1,4 @@
+import { tickMark } from "./plan-marks.js";
 import { deleteAt } from "./extra-usage.js";
 import type { Backend, Day, Organization, Seats } from "./backend.js";
 import { h, type Child } from "./dom.js";
@@ -77,9 +78,9 @@ export class OrgPage {
   paidLead(w: Writer): readonly HTMLElement[] {
     const paid = this.#paid;
     if (paid === undefined) return [];
-    this.#paid = undefined;
-    return [h("div", { class: "sw-leads" }, h("p", { class: "sw-lead answer", role: "status" }, this.ports.say("seats.paid", { amount: w.money(paid) })))];
+    return [h("p", { class: "unseen", role: "status" }, this.ports.say("seats.paid", { amount: w.money(paid) }))];
   }
+  get bought(): boolean { return this.#paid !== undefined; }
 
   /**
    * 管理席位, or 购买席位 for an organization with none, over the window; `at` is the control it was opened from, which the keyboard comes
@@ -121,16 +122,16 @@ export class OrgPage {
     const held = seats?.state !== undefined && seats.state !== "none" ? this.#answered ?? seats.thisPeriod : undefined;
     const lead = this.ports.lead(w);
     return [
-      ...this.paidLead(w), lead.length > 0 && h("div", { class: "sw-leads" }, ...lead),
+      ...this.paidLead(w), ...lead,
       this.#group("name", say("orgs.nameLabel"), [this.#nameRow()]),
-      this.#group("seats", held === undefined ? say("seats.g") : `${say("seats.g")} ${say("seats.held", { n: String(held) })}`, [this.#seatsRow(seats, w)]),
+      this.#group("seats", held === undefined ? say("seats.g") : `${say("seats.g")} ${say("seats.held", { n: String(held) })}`, [this.#seatsRow(seats, w)], this.bought),
       // 删除组织 is the owner's alone; an admin who is not the owner has no such group, as Claude shows none.
       this.ports.organization()?.owner === true && this.#group("delete", say("orgs.delete"), [this.#deleteRow(seats, w)]),
     ];
   }
 
-  #group(id: string, title: string, rows: readonly Child[]): HTMLElement {
-    return h("section", { class: "sw-group", "aria-labelledby": `sw-g-org-${id}` }, h("div", { class: "sw-head" }, h("h3", { id: `sw-g-org-${id}` }, title)), h("ul", { class: "sw-rows" }, ...rows));
+  #group(id: string, title: string, rows: readonly Child[], fresh = false): HTMLElement {
+    return h("section", { class: "sw-group", "aria-labelledby": `sw-g-org-${id}` }, h("div", { class: "sw-head" }, h("h3", { id: `sw-g-org-${id}` }, title, fresh && h("span", { class: "bl-here" }, tickMark()))), h("ul", { class: "sw-rows" }, ...rows));
   }
   #row(label: Child, help: readonly Child[], ctl: readonly Child[], more: { readonly under?: boolean; readonly roomy?: boolean; readonly cls?: string } = {}): HTMLElement {
     return h("li", { class: `sw-row${more.under === true ? " under" : ""}${more.roomy === true ? " roomy" : ""}${more.cls === undefined ? "" : ` ${more.cls}`}` },

@@ -301,8 +301,8 @@ export type Payment = { readonly on: Day; readonly kind: "membership" | "top_up"
 export type Payments = { readonly payments: readonly Payment[]; readonly more: boolean; readonly total: number; readonly next?: string };
 /** The platform's word on a session come back to: paid or not, and, once the ledger holds this payment's own credit, what it brought. */
 /** A payment session's answer; one that makes an organisation names it once made, `pending` until then. */
-/** The platform's word on a payment's session; once the ledger holds its credit, what it brought, and the money as that same read of the ledger has it. */
-export type Returned = { readonly state: "paid" | "unpaid"; readonly organization?: string; readonly credited?: { readonly kind: Payment["kind"]; readonly amount: number; readonly debt_repaid: number }; readonly money?: AccountMoney };
+/** The platform's word on a payment's session, `unknown` where the account has no such payment; once the ledger holds its credit, what it brought, and the money as that same read of the ledger has it. */
+export type Returned = { readonly state: "paid" | "unpaid" | "unknown"; readonly organization?: string; readonly credited?: { readonly kind: Payment["kind"]; readonly amount: number; readonly debt_repaid: number }; readonly money?: AccountMoney };
 /** The figures 条款 prints, served to anyone: what a membership costs, the least top-up, and what a sign-up and an invitation bring. */
 export type Terms = {
   readonly units_per_dollar: number; readonly price: number; readonly top_up_from: number; readonly paid_months: number;

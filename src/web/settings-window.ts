@@ -1,3 +1,4 @@
+import { planMark } from "./plan-marks.js";
 import { AccountPages, inviting, type ReadyPort } from "./account-pages.js";
 import type { Appearance } from "./appearance.js";
 import { type Backend, type Features, type Me } from "./backend.js";
@@ -8,7 +9,7 @@ import { scrimCloses, tip } from "./forms.js";
 import { tie, writer } from "./settings-words.js";
 import type { Language } from "./strings.js";
 import type { Say } from "./stream-view.js";
-import { BILLING_PAGES, BillingView, type BillingPage } from "./billing-page.js";
+import { BillingView } from "./billing-page.js";
 import { Paying } from "./paying.js";
 import { UsagePage, type UsageRead } from "./usage-page.js";
 import { OrgPage } from "./org-page.js";
@@ -35,8 +36,8 @@ const PREFIX: Readonly<Record<WindowKind, string>> = { person: "#/settings", org
 const SECTION_OF: Readonly<Record<string, Section>> = {
   account: "account", general: "general", language: "general", appearance: "general", notifications: "general", billing: "billing", balance: "usage", usage: "usage", spending: "usage", computer: "computer",
 };
-/** The old 条款's parts, at the page of 账单 whose rules each held; a part no page of 账单 linked to, and 条款 itself, reach 通用. */
-const TERMS_FROM: Readonly<Record<string, BillingPage | "billing">> = { plan: "subscribe", cancel: "billing" };
+/** The old 条款's parts whose rules 账单 held; any other, and 条款 itself, reach 通用. */
+const BILLING_TERMS: readonly string[] = ["plan", "cancel"];
 const SHEET = "#/invite";
 
 /**
@@ -65,15 +66,8 @@ export function sectionOf(hash: string, kind: WindowKind = "person"): Place | un
   const got = ADDRESS[kind].exec(hash);
   if (got === null) return undefined;
   if (kind === "organization") return ORGANIZATION_SECTIONS.find((one) => one === got[1]) ?? ORGANIZATION_SECTIONS[0];
-  if (got[1] === "terms") return got[2] !== undefined && Object.hasOwn(TERMS_FROM, got[2]) ? "billing" : "general";
+  if (got[1] === "terms") return got[2] !== undefined && BILLING_TERMS.includes(got[2]) ? "billing" : "general";
   return got[1] === undefined ? SECTIONS[0] : SECTION_OF[got[1]] ?? SECTIONS[0];
-}
-/** The page inside 账单 an address names, 订阅; none for the section itself. */
-function pageOf(hash: string, kind: WindowKind = "person"): BillingPage | undefined {
-  const got = ADDRESS[kind].exec(hash);
-  if (got === null || sectionOf(hash, kind) !== "billing") return undefined;
-  const named = got[1] === "terms" ? TERMS_FROM[got[2]!] : got[2];
-  return BILLING_PAGES.find((one) => one === named);
 }
 /** The span an address opens 用量 on: `#/settings/usage/month` is 本月, which the computer's window links to; none for any other. */
 export function spanOf(hash: string, kind: WindowKind = "person"): "month" | undefined {
@@ -120,8 +114,6 @@ export type WindowPorts = {
   readonly organizationDeleted?: (name: string) => void;
   /** 组织设置's organisation was renamed: the name the platform kept. */
   readonly organizationRenamed?: (name: string) => void;
-  /** The plans page, which 调整 on a person's 账单 opens; none where the page has no such page. */
-  readonly plans?: () => void;
   readonly plugin: (kind: "vendor" | "source", id: string) => { readonly href: string; readonly name: string } | undefined;
   /** What the rest of the app calls a thing a line spent on, where no record page names it. */
   readonly name?: (kind: "vendor" | "source", id: string) => string | undefined;
@@ -161,7 +153,7 @@ const listShape = (list: Rows): HTMLElement | undefined => {
 const topShape = (): HTMLElement => h("div", { class: "sw-top opens" }, h("p", {}, bar(2, "small")), h("div", { class: "sw-top-line" }, h("p", { class: "sw-figure" }, bar("word", "display"))));
 
 /** What a section of the window draws while its reads are out: its own frame, its groups and rows as they stand once read. */
-function paneShape(section: Place, page: BillingPage | undefined, word: string): HTMLElement {
+function paneShape(section: Place, word: string): HTMLElement {
   switch (section) {
     case "account": return skeleton(word, groupShape([[2, 7], [4, undefined]]), groupShape([[6, 4], [6, 4], [6, 4]]), groupShape([[8, undefined]]));
     case "general": return skeleton(word, groupShape([[3, 7]]), groupShape([[2, 6]]), groupShape([[3, 5], [4, undefined]]));
@@ -172,9 +164,7 @@ function paneShape(section: Place, page: BillingPage | undefined, word: string):
       return skeleton(word, h("div", { class: "u-top" }, bar("word")), h("div", { class: "u-tools" }, bar("word")), h("div", { class: "u-tiles" }, tile(3), tile(4)),
         h("section", { class: "f-card u-card" }, h("div", { class: "pc-chart" }, h("span", { class: "pc-y" }), block(h("div", { class: "pc-plot" })))));
     }
-    case "billing": return page === "subscribe"
-      ? skeleton(word, h("div", { class: "sw-title-line" }, h("div", { class: "sw-title" }, bar("word", "title"))), groupShape([[4, 7], [4, 7], [4, 7]]))
-      : skeleton(word, topShape(), groupShape([[4, 8], [3, undefined]]), groupShape([[4, 6], [5, undefined]]), listShape("payments"));
+    case "billing": return skeleton(word, topShape(), groupShape([[4, 8], [3, undefined]]), groupShape([[4, 6], [5, undefined]]), listShape("payments"));
     case "org": return skeleton(word, groupShape([[4, undefined]]), groupShape([[3, 6]]), groupShape([[8, undefined]]));
     case "members": return skeleton(word, groupShape([[6, 3], [6, 3]]));
     case "computer": {
@@ -233,7 +223,6 @@ export class SettingsWindow {
   readonly #members: MembersPage;
   readonly paying: Paying;
   #section: Place | undefined;
-  #page: BillingPage | undefined;
   /** The opening's reads, each started when a section that draws it is first shown and kept for the window's life. */
   readonly #reads = new Map<Read, Promise<void>>();
   /** The opening's reads that have answered. */
@@ -246,7 +235,7 @@ export class SettingsWindow {
   /** Where the keyboard lands after a move the window made: a page asked for from the pane lands on the pane; anything else, on the section's link. */
   #landing: "pane" | undefined;
   /** Where the window was when it was last closed: come back to, it is there still. */
-  #left: { readonly section: Place; readonly page: string | undefined; readonly top: number } | undefined;
+  #left: { readonly section: Place; readonly top: number } | undefined;
   /** The page of the window the sheet was opened from: closing the sheet goes back to it. */
   #sheetBack: string | undefined;
   /** What the keyboard was on when the window opened, and the page it opened over. */
@@ -270,14 +259,14 @@ export class SettingsWindow {
     this.paying = ports.paying ?? new Paying(globalThis.sessionStorage, ports.credited, () => ports.me()?.account);
     const redraw = (key?: string, reveal?: boolean): void => this.#redraw(key, reveal);
     this.#usage = new UsagePage({ backend: ports.backend, say: this.#say, features: ports.features, plugin: ports.plugin, ...(ports.name === undefined ? {} : { name: ports.name }), paying: this.paying, redraw, shown: () => this.element.open && this.#section === "usage",
-      home: () => this.element, base: this.#base, settled: () => ports.settled?.(), updateCard: (from, w) => this.#billing.updateCard(from, w, "extra"), confirm: (from) => { void this.#billing.confirm(from, "extra"); },
+      home: () => this.element, base: this.#base, settled: () => ports.settled?.(),
       // 组织设置 › 用量 names the members 成员 read.
       ...(this.#kind === "organization" ? { members: () => this.#members.list } : {}) });
     this.#computer = new ComputerSection({ backend: ports.backend, say: this.#say, me: () => this.#watched ?? ports.me(), account: ports.me, power: ports.power, restart: ports.restart,
       reread: ports.reread, now: () => ports.backend.now(), redraw, shown: () => this.element.open && this.#section === "computer" });
     this.#billing = new BillingView({ backend: ports.backend, say: this.#say, features: ports.features, paying: this.paying, reads: () => this.#usage.reads, redraw, home: () => this.element, base: this.#base,
       ...(this.#kind === "organization" ? { organization: () => ({ seats: this.#usage.reads?.me?.organization?.seats, name: this.#usage.reads?.me?.organization?.name }),
-        seats: { ask: (w, at) => this.#org.askSeats(w, at), lead: (w) => this.#org.paidLead(w) } } : ports.plans === undefined ? {} : { plans: ports.plans }),
+        seats: { ask: (w, at) => this.#org.askSeats(w, at), lead: (w) => this.#org.paidLead(w), bought: () => this.#org.bought } } : {}),
       reread: async () => { if (await this.#reread()) this.#readWhilePaying(); }, again: () => this.#usage.again(),
       settled: () => ports.settled?.(), go: (hash) => this.#go(hash, "pane") });
     this.#account = new AccountPages({ backend: ports.backend, say: this.#say, language: ports.language, appearance: ports.appearance, ready: ports.ready, paying: this.paying, redraw,
@@ -291,7 +280,7 @@ export class SettingsWindow {
         this.#heard.textContent = "";
         setTimeout(() => { this.#heard.textContent = words; setTimeout(() => { if (this.#heard.textContent === words) this.#heard.textContent = ""; }, HEARD_FOR_MS); }, HEARD_MS);
       },
-      subscribable: () => this.#billing.offered().includes("subscribe"), go: (hash) => this.#go(hash, "pane"),
+      subscribable: () => this.#billing.offered(), go: (hash) => this.#go(hash, "pane"),
       setLanguage: (language) => { ports.setLanguage(language); this.#drawNav(); this.#redraw(`lang:${language}`); },
       setAppearance: (appearance) => { ports.setAppearance(appearance); this.#redraw(`look:${appearance}`); } });
     this.#org = new OrgPage({ backend: ports.backend, say: this.#say, redraw, home: () => this.element, base: this.#base,
@@ -438,7 +427,7 @@ export class SettingsWindow {
       this.#done.clear();
       this.#account.end();
       this.#usage.end();
-      this.#left = { section: was, page: this.#page, top };
+      this.#left = { section: was, top };
       const from = this.#openedFrom, followed = this.#followed;
       this.#openedFrom = undefined;
       this.#followed = undefined;
@@ -453,12 +442,9 @@ export class SettingsWindow {
     const stateless = entryOf(this.#history.state) === undefined;
     if (stateless) this.#history.replaceState({ settingsWindow: { under: "#/", stepped: false } } satisfies WindowEntry, "");
     const opening = !this.element.open;
-    const named = section === "billing" ? pageOf(location.hash, this.#kind) : undefined;
-    const page = !opening && this.#ready("billing") ? this.#offered(named) : named;
     const was = this.#section;
-    const changed = was !== section, moved = changed || this.#page !== page;
+    const changed = was !== section;
     this.#section = section;
-    this.#page = page;
     if (section !== "invite") this.#sheetBack = undefined;
     this.element.classList.toggle("sheet", section === "invite");
     if (opening) {
@@ -480,12 +466,12 @@ export class SettingsWindow {
       this.#watched = undefined;
       this.paying.moved();
       this.paying.opened();
-      const left = this.#fresh || stateless || this.#left?.section !== section || this.#left.page !== page ? undefined : this.#left;
+      const left = this.#fresh || stateless || this.#left?.section !== section ? undefined : this.#left;
       this.#fresh = false;
       // An address that names 本月 opens 用量 on it, from wherever the window was left.
       const span = spanOf(location.hash, this.#kind);
       this.#usage.begin(left === undefined || span !== undefined, span);
-      // A payment's answer is read whichever section the window opens on: it may move the window to the page the payment was asked from.
+      // A payment's answer is read whichever section the window opens on.
       if (this.paying.holding) void this.#need("settle");
       // The keyboard starts on the open section's name in the side, and Tab goes on into the pane; the sheet starts on what it is for.
       this.#enter(section, () => {
@@ -499,13 +485,13 @@ export class SettingsWindow {
     }
     // While its reads are out, whether the account is offered the sheet is not known yet: it is judged when they are in.
     if (section === "invite" && this.#ready("invite") && !this.#inviting) { this.#refuseSheet(); return; }
-    // A page that gave way to 账单 — 订阅 once the membership is paid — leaves the keyboard on the pane, whichever draw meets it first.
-    const landing = this.#landing ?? (named !== page ? "pane" : undefined);
+    const landing = this.#landing;
     this.#landing = undefined;
-    if (!moved) return;
+    if (!changed) return;
     this.#billing.forget();
     this.paying.moved();
-    if (changed) { this.#usage.leave(); this.#computer.leave(); }
+    this.#usage.leave();
+    this.#computer.leave();
     this.#drawNav();
     this.#enter(section, () => {
       this.#pane.scrollTop = 0;
@@ -526,13 +512,9 @@ export class SettingsWindow {
     if (held !== undefined) return held;
     const started = ((): Promise<unknown> => {
       switch (read) {
-        // A payment's answer is weighed against the money the window read, and may send the window to the page it was asked from.
+        // A payment's answer is weighed against the money the window read.
         // A window closed by the time its money answers starts no settlement.
-        case "settle": return this.#need("money").then(() => (this.element.open ? this.paying.settle(this.ports.backend, (money, n) => this.#usage.landed(money, n)) : undefined)).then((unpaid) => {
-          if (!this.element.open) return;
-          if (unpaid !== undefined) this.#go(`${this.#base}/billing/${unpaid}`);
-          this.#readWhilePaying();
-        });
+        case "settle": return this.#need("money").then(() => (this.element.open ? this.paying.settle(this.ports.backend, (money, n) => this.#usage.landed(money, n)) : undefined)).then(() => { this.#readWhilePaying(); });
         case "billing": return this.#billing.open();
         case "invitations": return this.#account.readInvitations();
         case "devices": return this.#account.readDevices();
@@ -557,7 +539,6 @@ export class SettingsWindow {
     if (section !== "computer") this.ports.watch?.(false);
     const arrive = (): void => {
       if (section === "invite" && !this.#inviting) { this.#refuseSheet(); return; }
-      if (section === "billing") this.#page = this.#offered(this.#page);
       this.ports.watch?.(section === "computer");
       this.#drawPane();
       arrived();
@@ -565,7 +546,7 @@ export class SettingsWindow {
     const reading = this.#ready(section) ? undefined : Promise.all(this.#needs(section).map((read) => this.#need(read)));
     if (section === "computer" && !this.#done.has("computer")) void this.#need("computer").then(() => this.#redrawComputer());
     if (reading === undefined) { arrive(); return; }
-    fill(this.#pane, paneShape(section, this.#page, this.#say("stream.loading")));
+    fill(this.#pane, paneShape(section, this.#say("stream.loading")));
     void reading.then(() => {
       if (this.element.open && this.#section === section) arrive();
     });
@@ -590,23 +571,17 @@ export class SettingsWindow {
   }
 
   /**
-   * The account, the cards and the payments read again, then the payment's answer settled with the money it read: each step only while
+   * The account read again, the payment's answer settled with the money it read, then the cards and the payments: each step only while
    * the window is open. Whether it still is when they are done.
    */
   async #reread(): Promise<boolean> {
     await this.#usage.reread();
     if (!this.element.open) return false;
-    await this.#billing.reread();
-    if (!this.element.open) return false;
     await this.paying.settle(this.ports.backend, (money, n) => this.#usage.landed(money, n));
+    if (!this.element.open) return false;
+    // Read after the answer, so the payment it says is credited is in the list.
+    await this.#billing.reread();
     return this.element.open;
-  }
-
-  /** A page the account is not offered gives way to 账单, and the address is rewritten to say so. */
-  #offered(page: BillingPage | undefined): BillingPage | undefined {
-    if (page === undefined || this.#billing.offered().includes(page)) return page;
-    this.#history.replaceState(this.#history.state, "", `${this.#base}/billing`);
-    return undefined;
   }
 
   /** The opening control where it still stands, else where the page says the keyboard goes back to. */
@@ -660,12 +635,10 @@ export class SettingsWindow {
     const drawn = {
       account: () => this.#account.account(w), general: () => this.#account.general(w), org: () => this.#org.draw(w), members: () => this.#members.draw(w),
       // An organisation's admin is told the same, in 设置's own row, its key the way into 组织设置 › 账单; a member reads the line alone.
-      billing: () => (member ? [h("p", { class: "sw-lead", "data-key": "org.planManaged" }, this.#say("org.planManaged"))]
-        : this.#kind === "person" && me.organization?.role === "admin" ? [h("ul", { class: "sw-rows" }, h("li", { class: "sw-row" },
-          h("div", { class: "sw-text" }, h("p", { class: "sw-label", "data-key": "org.planManaged" }, this.#say("org.planManaged"))),
-          h("div", { class: "sw-ctl" }, h("a", { class: "f-btn sw-btn", "data-key": "to-org-billing", href: "#/organization/billing" }, this.#say("osw.title")))))]
-        : managed ? [h("p", { class: "sw-lead", "data-key": "org.planManaged" }, this.#say("org.planManaged"))]
-        : this.#billing.draw(this.#page, w)),
+      billing: () => (managed ? [h("div", { class: "bl-top" }, planMark("org", "bl-icon"),
+        h("div", { class: "bl-words" }, h("p", { class: "bl-name" }, me.organization!.name), h("p", { class: "bl-sub", "data-key": "org.planManaged" }, this.#say("org.planManaged"))),
+        member ? h("span") : h("div", { class: "sw-ctl" }, h("a", { class: "f-btn sw-btn", "data-key": "to-org-billing", href: "#/organization/billing" }, this.#say("osw.title"))))]
+        : this.#billing.draw(w)),
       usage: () => (member ? this.#usage.spent(w) : this.#usage.draw(w)), computer: () => this.#computer.draw(w), invite: () => this.#account.invite(w),
     }[section]();
     fill(this.#pane, ...drawn);

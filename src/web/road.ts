@@ -19,6 +19,7 @@ import type { PlatformBackend } from "./platform-backend.js";
 import { LINE_MAX, SHOPS, WANTS, type SurveyAnswers } from "../shared/survey.js";
 import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
 import { planMark } from "./plan-marks.js";
+import { greet, greeting, welcome } from "./welcome.js";
 
 /**
  * The road from the sign-in card to the chat page, one person's (the signed prototype `spike/signup-flow`): 创建账户 with the terms, the
@@ -45,8 +46,8 @@ export type RoadPorts = {
   /** What the chat page's `/me` said of the invitation's link the person followed, handed on with the move, since that read let it go. */
   readonly link?: InvitationLink;
   /**
-   * 账单's address on the chat page, where 调整 there opened the plans page: the page's way back, and where 订阅 takes a person with a
-   * computer. Without it a person with a computer is on the chat page.
+   * Where on the chat page a person with a computer opened the plans page: its way back. Paid, they go on in the chat. Without it such a
+   * person is on the chat page.
    */
   readonly billing?: string;
   /** The door's work sign-in, its code right: the page that names the organisation, under that sign-in. */
@@ -69,7 +70,8 @@ const backArrow = (): SVGSVGElement => svg("svg", { class: "icon", viewBox: "0 0
  * Opens the road on `root`: reads where the person stands and draws that page, or leaves for the chat page or the door. A read that does
  * not come back is said in the road's card, and read again as the chat page reads again; the next answer draws the road's own step.
  */
-export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0): Promise<void> {
+export async function openRoad(root: HTMLElement, opened: RoadPorts): Promise<void> {
+  let ports = opened;
   const say = roadSay(ports.language);
   // An organisation just made is asked for by its id, so a session another tab of this browser holds on another account turns nothing away.
   if (ports.created?.organization !== undefined) ports.backend.draw?.(ports.created.organization);
@@ -81,10 +83,12 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0):
   if (read === undefined) {
     waitCard(root, [h("p", { class: "road-say", role: "status" }, say("status.unreachable")), doing(say("status.reconnecting"))]);
     await later();
-    return openRoad(root, ports, waited);
+    return openRoad(root, ports);
   }
   if (read.kind === "signed_out") { ports.go(DOOR_PATH); return; }
   const me: SignedIn = ports.link !== undefined && read.invitationLink === undefined ? { ...read, invitationLink: ports.link } : read;
+  // The way back to the chat page is for a person whose computer stands there: anyone else is on the road to one.
+  if (me.box !== "provisioned") { const { billing: _, ...rest } = ports; ports = rest; }
   // A person an admin removed, landing on the road, is told so once, by the chat page's one line at the window's foot.
   if (me.removedFrom !== undefined) {
     const notice = toast();
@@ -99,33 +103,37 @@ export async function openRoad(root: HTMLElement, ports: RoadPorts, waited = 0):
   // The organisation just made greets its admin with the step that invites; the work sign-in the door made names its organisation.
   // The account the road draws is the one each later request names, as the chat page's first draw names it; a read it waits past names none.
   const drawn = (): void => ports.backend.draw?.(me.organization?.id ?? null);
-  if (ports.created !== undefined && me.organization?.role === "admin" && seatsOf(ports.created, me) !== undefined) { drawn(); road().draw("created"); return; }
+  if (ports.created !== undefined && me.organization?.role === "admin" && seatsOf(ports.created, me) !== undefined) { drawn(); road().draw("created"); if (greeting(ports.storage) === "org") { await welcome("org", say("welcome.org"), true); root.querySelector<HTMLElement>("main h1")?.focus(); } return; }
   // Come back to an organisation made before, as anyone but its admin, or with its seats unread: its chat page.
   if (ports.created !== undefined && ports.created.seats === undefined) { ports.go("/"); return; }
   // Paid, and the switch into the organisation not yet read: the page waits and reads again, and never offers the plans to pay a second time.
-  // Past half a minute, the card says the payment is not confirmed yet, as a payment come back unread does, and keeps reading.
-  if (ports.created !== undefined) {
-    if (waited < UNREAD_AFTER) waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
-    else payUnread(root, ports.language, say);
-    await later(SOON_MS);
-    return openRoad(root, ports, waited + 1);
-  }
+  if (ports.created !== undefined) { checking(root, say); await later(SOON_MS); return openRoad(root, ports); }
   drawn();
   // A work sign-in names its organisation once its terms are agreed to: one not yet agreed to meets the terms below first, as every newcomer does.
   if (creating(ports, me) && agreed(me)) { void road().creates(); return; }
-  if (me.box === "provisioned" && !invited && ports.billing === undefined) { ports.go("/"); return; }
-  // 调整 in 账单 opens the plans past the road for a person with a computer; an invitation is answered first.
-  if (me.box === "provisioned") { road().draw(invited ? "invited" : "plans"); return; }
+  const settled = me.box === "provisioned";
+  if (settled && !invited && ports.billing === undefined) { ports.go("/"); return; }
+  // An invitation is answered before the plans a person with a computer opened.
+  if (settled && invited) { road().draw("invited"); return; }
   if (ports.checkout !== undefined) paying.cameBack(ports.checkout);
-  // A payment comes back paid to the name, with what was paid at its head, and unpaid to the card it was asked from, which says so.
-  // While its answer is read, and while it cannot be, the card says so and the plans are not drawn: a seller who paid is not asked again.
-  if (me.terms === true && paying.holding) waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
-  let back = me.terms === true ? await paying.settle(ports.backend) : undefined;
-  while (paying.unread && money?.state !== "member" && !paying.paid) {
-    payUnread(root, ports.language, say);
+  // A payment comes back paid to what follows it, and unpaid to the card it was asked from. While its answer is read, and while it cannot
+  // be, the card says so and the plans are not drawn: a person who paid is not asked again.
+  const waits = agreed(me) && paying.holding;
+  if (waits) checking(root, say);
+  let back = waits ? await paying.settle(ports.backend) : undefined;
+  // Back from the bank the session itself answers, also where Pro already stands; a payment only the tab still holds is not waited for there.
+  while (paying.unread && !paying.paid && (ports.checkout !== undefined || money?.state !== "member")) {
     await later(SOON_MS);
     back = await paying.settle(ports.backend);
   }
+  const greeted = ports.checkout !== undefined && paying.paid && paying.plan;
+  if (settled) {
+    if (paying.paid) { if (greeted) greet("pro", ports.storage); ports.go("/"); }
+    else if (back === "subscribe") await road().pay();
+    else road().draw("plans");
+    return;
+  }
+  if (greeted) await welcome("pro", say("welcome.pro"), true);
   const step = me.terms !== true ? "terms" : invited ? "invited" : money?.state === "member" || paying.paid || (money?.state === "trial" && back === undefined && taken(ports, me)) ? "name" : back === "subscribe" ? "pay" : "fork";
   if (step === "pay") await road().pay(); else road().draw(step);
 }
@@ -144,15 +152,8 @@ const seatsOf = (made: NonNullable<RoadPorts["created"]>, me: SignedIn): { reado
   return thisPeriod === undefined || inUse === undefined ? undefined : { held: thisPeriod, left: thisPeriod - inUse };
 };
 
-/** The reads of a paid organisation's account, `SOON_MS` apart, before its card says the payment is not confirmed yet: half a minute. */
-const UNREAD_AFTER = 30;
-/** A payment paid and not confirmed: the card says so, and not to pay again, while the page reads again. */
-function payUnread(root: HTMLElement, language: DoorLanguage, say: RoadSay): void {
-  const once = say("road.payOnce");
-  waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payUnread")),
-    h("p", { class: "road-more" }, ...(language === "zh" ? once.split(/(?<=。)/).map((one) => h("span", { class: "road-whole" }, one)) : [once])),
-    doing(say("status.reconnecting"))]);
-}
+/** A payment paid and not confirmed yet: the card turns while the page reads again. */
+const checking = (root: HTMLElement, say: RoadSay): void => waitCard(root, [h("p", { class: "road-say", role: "status" }, say("road.payChecking")), h("div", { class: "road-spin", "aria-hidden": "true" }, spinner())]);
 
 /** A title that ends in an organisation's name may turn before it: tied to the word before, the two are too wide for a phone's line, and the name would break inside a word. */
 const titleOf = (said: string): string => said.replace(/\u00a0/g, " ");
@@ -227,12 +228,13 @@ class Road {
       again: async () => undefined,
       // The form is drawn again after a choice: the choice made keeps the focus, as it does in 账单.
       redraw: (key) => { this.draw("pay"); if (key !== undefined) root.querySelector<HTMLElement>(`[data-key='${key}']`)?.focus(); },
-      // The one address 订阅's page sends the window to is 账单, once a payment is made: on the road the name stands there; from 账单, 账单.
-      go: () => { if (ports.billing === undefined) this.draw("name"); else ports.go(ports.billing); },
+      // Paid, a person with a computer goes to the chat, which welcomes them over itself; a newcomer is welcomed here and gives a name.
+      go: () => this.#paid(),
+      unsettled: () => { void this.#unsettled(); },
     });
     const sayApp = (key: Parameters<typeof text>[1], values?: Readonly<Record<string, string | number>>): string => text(ports.language, key, values);
     this.#create = new CreateOrg({
-      backend: ports.backend, say: this.#say, words: sayApp, write: this.#write, me, work: ports.create === true,
+      backend: ports.backend, say: this.#say, words: sayApp, write: this.#write, me, work: ports.create === true, storage: ports.storage,
       price: () => this.#termsRead?.seat_price,
       // Asked for a member alone: one who has cancelled is still a member, until the period's last day.
       pro: me.organization === undefined && money?.state === "member" ? ports.backend.subscription().then((held) => (held.status === "active" ? money.renewal.price : undefined), () => undefined) : Promise.resolve(undefined),
@@ -480,7 +482,6 @@ class Road {
     };
     const skip: HTMLButtonElement = h("button", { type: "button", class: "road-link", "data-key": "skip", onclick: toChat }, say("fork.notNow"));
     this.#page([this.#cardBox(
-      price !== undefined && made.seats !== undefined && h("p", { class: "road-paid", role: "status" }, say("pay.org.paid", { amount: this.#write.money(made.seats * price) })),
       h("div", { class: "road-org" }, h("span", { class: "road-org-mark", "aria-hidden": "true" }, [...name][0] ?? ""), h("h1", { class: "cl-headerTitle" }, titleOf(say("created.title", { org: name })))),
       h("p", { class: "road-words" }, say("created.later")),
       host, failed,
@@ -496,9 +497,24 @@ class Road {
     }, { host, skip });
   }
 
-  /** The plans page's head as 账单 opens it: the bare arrow back to 账单, which keeps 账单 as its name for a reader, and the wordmark. */
+  #paid(): void {
+    const { billing, storage, go } = this.ports;
+    if (billing !== undefined) { greet("pro", storage); go("/"); } else void welcome("pro", this.#say("welcome.pro")).then(() => this.draw("name"));
+  }
+
+  /** The form is done and does not say it was paid: the card turns until the platform says so, and nothing is asked for a second time. */
+  async #unsettled(): Promise<void> {
+    checking(this.root, this.#say);
+    while (this.paying.holding && !this.paying.paid) {
+      await later(SOON_MS);
+      await this.paying.settle(this.ports.backend);
+    }
+    if (this.paying.paid) this.#paid(); else this.draw(this.ports.billing === undefined ? "fork" : "plans");
+  }
+
+  /** The plans page's head as the chat page opens it: the bare arrow back to where 订阅 was pressed, and the wordmark. */
   #back(billing: string): readonly Child[] {
-    return [h("a", { class: "road-back-arrow", "data-key": "back", href: billing, "aria-label": text(this.ports.language, "sw.sec.billing") }, backArrow()),
+    return [h("a", { class: "road-back-arrow", "data-key": "back", href: billing, "aria-label": this.#say("back") }, backArrow()),
       h("span", { class: "road-brand" }, h("span", { class: "wordmark" }, "ComChatX"))];
   }
 
@@ -603,9 +619,7 @@ class Road {
       }, press);
     } }, field, press);
     queueMicrotask(() => field.focus());
-    const paid = this.paying.lead(this.#write, (key, values) => text(this.ports.language, key, values));
-    for (const line of paid) line.classList.add("road-paid");
-    return [h("div", { class: "road-ask" }, ...paid, this.#cx(), h("h1", { class: "road-question", id: "name-ask" }, say("name.ask")), form, failed)];
+    return [h("div", { class: "road-ask" }, this.#cx(), h("h1", { class: "road-question", id: "name-ask" }, say("name.ask")), form, failed)];
   }
 
 

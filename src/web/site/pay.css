@@ -11,7 +11,7 @@
 :lang(zh) .cfg-agree a { margin-inline-end: var(--space-2); }
 
 /* One row grammar: a name and one quiet line at the left, the control at the right, a hairline between rows. */
-.sw-group + .sw-group, .sw-foot + .sw-group { margin-top: var(--space-8); }
+.sw-group + .sw-group { margin-top: var(--space-8); }
 .sw-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); min-height: var(--space-8); margin-bottom: var(--space-2); }
 .sw-head :is(h3, h4) { margin: 0; font-size: var(--size-body); line-height: var(--leading-tight); }
 .sw-rows { margin: 0; padding: 0; list-style: none; }
@@ -61,3 +61,18 @@
 /* The provider's frame, unseen at the fields' place while the fields' shape holds the box, until the provider says they are ready. */
 .sw-card-frame.is-waiting { position: absolute; inset: var(--space-6); overflow: hidden; opacity: 0; pointer-events: none; }
 .sw-card-bad { margin: var(--space-5) 0 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
+
+/* ---- Paid: the plan's mark drawn over the page it was paid on, and the plan named ---- */
+.road-welcome { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--container-margin); color: var(--ink); cursor: default; animation: road-in 0.35s ease-out; transition: opacity 0.35s ease-out; }
+.road-welcome::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ground); opacity: 0.97; }
+.road-welcome.is-whole { animation: none; }
+.road-welcome.is-going { opacity: 0; pointer-events: none; }
+.road-welcome-mark { width: 5.5rem; height: 5.5rem; color: var(--act); }
+.road-welcome-mark path { stroke-dasharray: 1; animation: road-draw 0.8s ease-in-out both; }
+.road-welcome-mark path:nth-child(n + 3) { animation-delay: 0.2s; }
+.road-welcome-mark path:nth-child(n + 5) { animation-delay: 0.4s; }
+.road-welcome > .road-welcome-words { margin: 0; font-size: clamp(1.6rem, 5vw, 2.1rem); font-weight: var(--weight-regular); line-height: var(--leading-tight); text-align: center; outline: none; animation: road-up 0.45s ease-out 0.55s both; }
+@keyframes road-in { from { opacity: 0; } }
+@keyframes road-up { from { opacity: 0; transform: translateY(var(--space-3)); } }
+@keyframes road-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .road-welcome, .road-welcome > .road-welcome-words, .road-welcome-mark path { animation: none; transition: none; } }

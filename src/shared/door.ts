@@ -13,6 +13,8 @@ export const roadPath = (checkout?: string, link?: InvitationLink): string => {
 export const invitationLinkOf = (value: string | null): InvitationLink | undefined => (value === "elsewhere" || value === "gone" ? value : undefined);
 /** The road's query when 调整 in a person's 账单 opens its plans page. */
 export const PLANS_FROM = "from=billing";
+/** Where on the chat page the plans page was opened from, kept in the tab for its way back. */
+export const PLANS_BACK = "cmx-plans-back";
 /** The door's address names its language under this key, `en` for English and anything else for Chinese, as the site's links name it. */
 export const LANGUAGE_PARAM = "lang";
 /** The door's page in each language, as the platform holds them: Chinese at the door's path, English under a key no address's path can be. */

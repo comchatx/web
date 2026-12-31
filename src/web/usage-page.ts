@@ -2,7 +2,6 @@ import { type AccountMoney, type Awake, type Backend, type Features, type Me, ty
 import { h, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
 import { csvButton } from "./page-save.js";
-import { bankLine, linked, type BoxLine } from "./box-words.js";
 import { againKey, choice, dialog, select, switchButton, tip, wayMark, type Room } from "./forms.js";
 import { extraStep, usedShare, type ExtraWhy } from "./extra-usage.js";
 import { drawChart, drawTable, icon, kindKey, rangeMenu, seriesOf, spanKey, styled, viewOf, type By, type Series, type Shown, type View } from "./spend-chart.js";
@@ -39,8 +38,6 @@ export type UsagePorts = {
   readonly home: () => HTMLElement; readonly base: string;
   /** Whether cx may go on changed here: the page behind the window reads the account again. */
   readonly settled: () => void;
-  /** What settles a bill the card has not paid, as 账单 opens it: a new card, or the bank's own step. `from` is the control pressed. */
-  readonly updateCard: (from: string, w: Writer) => void; readonly confirm: (from: string) => void;
   /** The payment the seller has come back from, whose answer leads the page while it stands. */
   readonly paying: Paying;
   /** An organisation's members as 成员 reads them, for its admin's 用量 to name each one's part and to narrow to one; none outside 组织设置. */
@@ -194,20 +191,13 @@ export class UsagePage {
   draw(w: Writer): readonly Child[] {
     const reads = this.#reads;
     if (reads === undefined) return [];
-    return [...this.#leads(reads, w), ...this.#page(reads, w, true)];
+    return this.#page(reads, w, true);
   }
 
   /** A member's own 用量: their spending alone, with no money of the organization's (Claude's help: "This page shows only your own usage."). */
   spent(w: Writer): readonly Child[] {
     const reads = this.#reads;
     return reads === undefined ? [] : this.#page(reads, w, false);
-  }
-
-  #leads(reads: UsageReads, w: Writer): readonly Child[] {
-    const money = reads.money;
-    // A low or short balance is said by its mark in the balance tile; a free account's reason leads the page.
-    const free = money === undefined ? [] : leadsOf(reads, money, w, this.ports.say, this.ports.paying, reads.me?.organization !== undefined);
-    return [...this.ports.paying.lead(w, this.ports.say), ...free];
   }
 
   #page(reads: UsageReads, w: Writer, own: boolean): readonly Child[] {
@@ -324,7 +314,7 @@ export class UsagePage {
   /**
    * 额外用量, under the balance it goes past: its switch in the head, and off, the sentence of what it does. What the period has used past
    * the balance stands as 花费 does, the figure and the days it counts, then the bar of its limit, and the limit with its key. A bill the
-   * card has not paid stands under them whether the switch is on or off, named with its sum as 账单 names it, with the way to settle it.
+   * card has not paid stands on 账单 alone.
    */
   #extra(reads: UsageReads, w: Writer): HTMLElement | undefined {
     const say = this.ports.say, money = reads.money, extra = money?.extra;
@@ -347,14 +337,10 @@ export class UsagePage {
     const key = h("button", { type: "button", class: `f-btn sw-btn${full ? " primary" : ""}`, "data-key": "extra-limit", onclick: () => this.askExtra(w, "limit") }, say(full ? "xu.raise" : "xu.adjust"));
     const limit = extra.on && extra.limit !== undefined && [h("div", { class: "sw-meter", role: "img", "aria-label": say("xu.used", { n: share }) }, extra.spent > 0 && styled(h("i"), { width: `${share}%` })),
       h("div", { class: "xu-limit" }, h("p", { class: full ? "xu-stop" : undefined }, full ? say("xu.reached") : say("xu.ofLimit", { limit: w.money(extra.limit) })), key)];
-    const unpaid = money.unpaid;
-    const failed = unpaid?.why === "failed" && h("div", { class: "xu-limit" }, h("p", { class: "xu-stop" }, say("xu.failed", { amount: w.money(unpaid.amount) })),
-      h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "card", onclick: () => this.ports.updateCard("card", w) }, say("sw.updateCard")));
-    const line: BoxLine | undefined = unpaid?.why === "confirm" ? bankLine(this.ports.paying.bank, { amount: unpaid.amount, renewal: false }, `${this.ports.base}/billing`, w) : undefined;
     return h("section", { class: "f-card u-tile u-extra", "aria-labelledby": "u-extra" },
       h("div", { class: "u-tile-head" }, h("p", { class: "quiet", id: "u-extra" }, say("xu.title")), turn.element),
       ...(spent === false ? [] : spent), !extra.on && h("p", { class: "xu-does" }, say("xu.off")), ...(limit === false ? [] : limit),
-      failed, line !== undefined && h("p", { class: "xu-stop" }, ...linked(say(line.key, line.values), line.href, line.step === undefined ? undefined : () => this.ports.confirm("line-step"))), this.#extraBad && h("p", { class: "xu-stop", role: "status" }, say("sw.moveFailed")));
+      this.#extraBad && h("p", { class: "xu-stop", role: "status" }, say("sw.moveFailed")));
   }
 
   /** 额外用量's step over the window, turned on or its limit changed; `#/settings/usage/limit` opens it too. */
@@ -362,8 +348,8 @@ export class UsagePage {
     const reads = this.#reads, money = reads?.money, extra = money?.extra;
     if (reads === undefined || money === undefined || extra === undefined) return;
     const from = why === "on" ? "extra" : "extra-limit";
-    // While a bill is open, on would carry cx nowhere: the press settles the bill, and the next one turns it on.
-    if (why === "on" && money.unpaid !== undefined) { if (money.unpaid.why === "failed") this.ports.updateCard(from, w); else this.ports.confirm(from); return; }
+    // While a bill is open, on would carry cx nowhere: the press leads to 账单, which settles it.
+    if (why === "on" && money.unpaid !== undefined) { location.hash = `${this.ports.base}/billing`; return; }
     extraStep(this.ports.home(), this.ports.say, w, { why, money: { ...money, extra }, backend: this.ports.backend, seats: reads.me?.organization !== undefined, ends: reads.subscription?.status === "cancelling",
       taken: async () => { this.ports.settled(); await this.reread(); }, done: () => this.ports.redraw(from), back: () => this.ports.redraw(from) });
   }
@@ -503,27 +489,6 @@ function legend(series: readonly Series[], by: By, w: Writer, say: Say, chart: H
 export function ownModel(reads: Pick<UsageReads, "models">): { readonly name: string } | undefined {
   const current = reads.models?.current, fallback = reads.models?.default;
   return current === undefined || fallback === undefined || (current.provider === fallback.provider && current.id === fallback.id) ? undefined : { name: current.name ?? current.id };
-}
-
-/**
- * What leads 用量, 订阅 and an organization's 账单 where the account is free, after a payment's answer: why it cannot go on. A sign-up
- * turned away has no line here: every direct sign-up is given its trial, so no day's places are spoken of. A membership paid for and yet
- * to start is not told it has none.
- */
-export function leadsOf(reads: Pick<UsageReads, "me" | "subscription">, money: AccountMoney, w: Writer, say: Say, paying: Paying, seats = false): readonly HTMLElement[] {
-  const lead = (words: string): HTMLElement => h("p", { class: "sw-lead floor" }, words);
-  if (money.state !== "free" || paying.starting) return [];
-  const why = money.free?.why;
-  // Credit given by hand carries cx past the trial: with a balance to go on, nothing stops the account.
-  if (why === "trial_ended") return reads.me?.balance?.can_open === true ? [] : [lead(say("sw.leadTrialOver"))];
-  // A renewal the bank wants confirmed has not failed: the line names it and its sum, which 账单's own block says.
-  const retry = reads.subscription?.status === "retrying" ? reads.subscription.retry : undefined;
-  if (retry?.confirm === true) return seats ? [] : [lead(say("xu.renewConfirm", { amount: w.money(retry.amount) }))];
-  if (why !== "membership_ended" || money.free?.ended_on === undefined) return [];
-  const day = { day: w.dayName(money.free.ended_on) };
-  // An organization's lead is its seats' failed charge, as `/me`'s seat state alone says it; with no seats 账单 says so in its plan row.
-  if (seats) return reads.me?.organization?.seats?.state === "retrying" ? [lead(say("bill.leadFailed", day))] : [];
-  return [lead(say(reads.subscription?.status === "retrying" ? "sw.leadLapsedFailed" : "sw.leadLapsed", day))];
 }
 
 /** An account that has never spent, as `/account/money` says it: one whose only lot is today's sign-up lot, untouched. */

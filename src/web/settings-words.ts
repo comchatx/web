@@ -27,9 +27,11 @@ export function writer(words: Words) {
   const zh = language === "zh";
   /** Money as the window writes it: two places, and an amount under half a cent as under a cent. */
   const money = (units: number): string => (units < 0 ? `−${money(-units)}` : units > 0 && units < worth.unitsPerMinor / 2 ? say("sw.under") : formatShown(units, worth, MONEY_AS));
-  const dayName = (day: Day): string => {
+  /** A day in a line of text, with its year where that is not this one, or where `dated` asks for it. */
+  const dayName = (day: Day, dated = false): string => {
     const [y, m, d] = parts(day);
-    return zh ? tie(language, `${y === year ? "" : `${y} 年 `}${m} 月 ${d} 日`) : `${MONTHS_EN[m - 1]!.slice(0, 3)} ${d}${y === year ? "" : `, ${y}`}`;
+    const bare = y === year && !dated;
+    return zh ? tie(language, `${bare ? "" : `${y} 年 `}${m} 月 ${d} 日`) : `${MONTHS_EN[m - 1]!.slice(0, 3)} ${d}${bare ? "" : `, ${y}`}`;
   };
   /** A day without its year, whatever the year, as a chart's axis writes it. */
   const dayShort = (day: Day): string => {
@@ -47,7 +49,10 @@ export function writer(words: Words) {
   const clock = (hour: number, minute = 0): string => `${hour}:${String(minute).padStart(2, "0")}`;
   const between = (from: string, to: string): string => (zh ? `${from}${/\d$/.test(from) ? " 至 " : "至 "}${to}` : `${from} – ${to}`);
   /** Two days, each with its year where the two years differ. */
-  const daysBetween = (from: Day, to: Day): string => (from.slice(0, 4) === to.slice(0, 4) ? between(dayName(from), dayName(to)) : between(dayFull(from), dayFull(to)));
+  const daysBetween = (from: Day, to: Day): string => {
+    const dated = from.slice(0, 4) !== to.slice(0, 4);
+    return between(dayName(from, dated), dayName(to, dated));
+  };
   const at = (day: Day, hour: number, minute = 0): string => (zh ? tie(language, `${dayName(day)} ${clock(hour, minute)}`) : `${dayName(day)}, ${clock(hour, minute)}`);
   const comma = zh ? "，" : ", ";
   return { language, unitsPerMinor: worth.unitsPerMinor, money, dayName, dayShort, dayFull, monthName, monthShort, yearName, clock, between, daysBetween, at, comma };
