@@ -6,6 +6,27 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>亚马逊的 Client secret 到期，可以直接更换</title>
+    <link>https://comchatx.com/changelog/#replace-client-secret</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#replace-client-secret</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在「亚马逊卖家接口」的设置里点击「更换 Client secret」，填入新的即可，不用重新连接店铺。同一个 Client identifier 下有几家店铺的，换一次就行。亚马逊没有通过的不会保存，原来的会留着。组织的由管理员更换。</description>
+  </item>
+  <item>
+    <title>收件箱的卡片不用点开，也能看出说的是什么</title>
+    <link>https://comchatx.com/changelog/#inbox-cards-clearer</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#inbox-cards-clearer</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>新卡片一般用回答的第一行作标题，收起时也能看到表格的前几行。看板上刚有的文件，在卡片上点文件名就能打开，不用刷新页面。cx 正写着回答，帮手做完了或你又发了一条，前后两份回答都会留在卡片上。在「插件 › 我的」更新「看板收件箱」即可。</description>
+  </item>
+  <item>
+    <title>余额用完后，可以开启额外用量继续使用</title>
+    <link>https://comchatx.com/changelog/#extra-usage</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#extra-usage</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在「设置 › 用量」开启「额外用量」并设好每月支出限额，余额用完后 cx 会继续工作，超出的部分从银行卡扣款，每满 $20 扣一次，不满的部分在续费当天扣。默认关闭，Pro 和组织可以开启，组织的由管理员设置。现在不再提供充值，以前充值的余额仍可使用，自到账起 12 个月内有效。</description>
+  </item>
+  <item>
     <title>cx 的工作过程默认收起</title>
     <link>https://comchatx.com/changelog/#work-folded</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#work-folded</guid>

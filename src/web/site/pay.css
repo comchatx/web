@@ -29,6 +29,10 @@
 .sw-row.roomy { flex-wrap: wrap; }
 .sw-row.roomy > .sw-text { flex: 1 1 12rem; }
 .sw-row.roomy > .sw-ctl { margin-left: auto; max-width: 100%; }
+/* A value that must not break, as an address: where it does not fit beside its label, it stands under it with its key. */
+.sw-row.whole { flex-wrap: wrap; }
+.sw-row.whole > .sw-text { flex: 1 0 auto; }
+.sw-row.whole > .sw-ctl { margin-left: auto; max-width: 100%; }
 
 /*
  * A saved card, as Claude's 付款方式 draws it: its network's own coloured card filling a tile at the row's start, level with the card's

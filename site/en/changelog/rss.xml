@@ -6,6 +6,27 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Replace an expired Amazon Client secret in place</title>
+    <link>https://comchatx.com/en/changelog/#replace-client-secret</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#replace-client-secret</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>In Amazon SP-API's settings, press Replace Client secret and enter the new one; you don't need to reconnect your store. If several stores share a Client identifier, you only do it once. If Amazon doesn't accept the new one, it isn't saved and the old one stays. In an organisation, an admin does this.</description>
+  </item>
+  <item>
+    <title>Tell what an Inbox card is about without opening it</title>
+    <link>https://comchatx.com/en/changelog/#inbox-cards-clearer</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#inbox-cards-clearer</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A new card usually takes the first line of the answer as its title, and a closed card shows the first rows of a table. When a file has just come to the board, press its name on a card to open it, with no refresh. If a helper finishes or you send another message while cx is writing its answer, the card keeps both answers. Update Board Inbox in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Turn on extra usage to keep going when your balance runs out</title>
+    <link>https://comchatx.com/en/changelog/#extra-usage</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#extra-usage</guid>
+    <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Turn on Extra usage in Settings › Usage and set a monthly spend limit. When your balance runs out, cx keeps working and your card is charged for the rest: each time it reaches $20, and on your renewal day for whatever is left. It's off by default and available on Pro and in organisations, where an admin sets it. Top-ups are no longer offered; balance you topped up earlier can be spent for 12 months from the day it arrived.</description>
+  </item>
+  <item>
     <title>cx's work is folded by default</title>
     <link>https://comchatx.com/en/changelog/#work-folded</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#work-folded</guid>

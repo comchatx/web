@@ -74,6 +74,8 @@ export type StreamViewPorts = {
   readonly chooseModel?: () => void;
   /** Shows a file cx named on its own tab of the board. Absent, a path the session prints is its words. */
   readonly openFile?: (path: string) => void;
+  /** Whether the board stands to open a file on. Absent or not, the name of a file the person sent takes no press. */
+  readonly opens?: () => boolean;
   /** The asker is the organization's member: a stop whose mending is the admin's says whom to ask after its words. */
   readonly member?: () => boolean;
   /**
@@ -108,7 +110,7 @@ export type StreamViewPorts = {
    * reach — and the send of the person's words again. Absent, no answer carries it.
    */
   readonly again?: { readonly may: () => boolean; readonly send: (words: string) => void };
-  readonly rows?: { readonly board?: (pairs: readonly BoardPair[]) => HTMLElement; readonly quoted: (quotes: readonly Quote[]) => HTMLElement | undefined; readonly filed: (names: readonly string[]) => HTMLElement | undefined; readonly under: (message: RowOf) => HTMLElement; readonly waiting: (message: WaitingOf) => HTMLElement };
+  readonly rows?: { readonly board?: (pairs: readonly BoardPair[]) => HTMLElement; readonly quoted: (quotes: readonly Quote[]) => HTMLElement | undefined; readonly filed: (names: readonly string[], opens?: boolean) => HTMLElement | undefined; readonly under: (message: RowOf) => HTMLElement; readonly waiting: (message: WaitingOf) => HTMLElement };
 };
 
 /** The day the person's messages under it were sent: once per day the view holds, over the first of them. */
@@ -584,9 +586,9 @@ export class StreamView {
       const cancel = mine && this.ports.late?.(item.key) !== true && (reach || (item.kind === "user" && this.ports.holds?.(item.key) === true));
       // The model's name is drawn as the page knows it, which a list read later may change.
       const tooLong = item.kind === "assistant" && item.model !== undefined && tooLongs.has(item.key) ? this.ports.modelName?.(item.model) ?? item.model.id : undefined;
-      // A board card's row is drawn again as the card is read, or changes where it stands.
+      // A board card's row is drawn again as the card is read, or changes where it stands; a sent message, as the board comes or goes.
       const short = item.key === lastAnswer ? this.ports.short?.() : undefined;
-      const cards = `${this.#cardsOf(item)}${short ?? ""}`;
+      const cards = `${this.#cardsOf(item)}${short ?? ""}${item.kind === "user" && this.ports.opens?.() === true ? "opens" : ""}`;
       const names = this.ports.names?.();
       const live = item.kind === "asking" ? this.#dialogCard(state, item.id) : undefined;
       const beneath = item.kind === "user" && (!item.pending || this.ports.beneath?.waits?.(item.key) === true) ? this.ports.beneath?.stamp(item.echo ?? item.key) ?? "" : "";
@@ -963,7 +965,7 @@ export class StreamView {
     const { quotes, files, text } = unquoted(sent);
     const message = said(text);
     const refs = this.ports.rows?.quoted(quotes);
-    const filed = this.ports.rows?.filed(files);
+    const filed = this.ports.rows?.filed(files, this.ports.opens?.() === true);
     if (message.skill === undefined && message.text === undefined && refs === undefined && filed === undefined) return undefined;
     const words = message.text ?? "";
     // A message of quotes alone is named by its first quote's words, as a screen reader needs a name for its row.

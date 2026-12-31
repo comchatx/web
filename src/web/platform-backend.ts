@@ -821,6 +821,8 @@ export class PlatformBackend implements Backend {
    * The person's own token. Asked for `null`, the vendor answers for the account the session is in, which another tab may have moved to an
    * organization: the session is then moved to the person's own account and a token minted anew, and one that still names an organization
    * is refused, as one that does not read is at either ask, so nothing the page sends as the person reaches an organization.
+   * A tab on the person's own account that sends in the second or two between another tab's switch and its own reload so undoes that switch:
+   * the other tab's corner shows it, and a second press mends it.
    */
   async #asPerson(asking: Promise<unknown>): Promise<unknown> {
     const held = word(await asking);

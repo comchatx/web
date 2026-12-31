@@ -15,7 +15,7 @@ export type Seen = {
   /** cx's computer's window, or cx's own card, open at its desk. */
   readonly opened: "computer" | "cx" | undefined;
   readonly power: "off" | "starting" | "on";
-  /** Whether the account holds or waits on any package: none at the start; one once cx Core Bundle's press is written. */
+  /** Whether cx Core Bundle's step is done: held or waiting, by its own press or each on its list alone, or passed by 跳过. Another plugin does not do it. */
   readonly some: boolean;
   /** The install card open over the Plugins page, by what it installs as its address names it (`p:keepa`, `b:amazon-seller`). */
   readonly card: string | undefined;
@@ -43,14 +43,14 @@ export type PartTwo = "2.1" | "2.1′" | "2.2" | "2.3" | "2.4" | "2.5" | "2.6" |
 /** Where the road is: not begun, at a step, or closed for good (`closed`). */
 export type At = Step | "closed" | undefined;
 
-/** Where the road begins at 1.1: the chat with nothing installed and the computer off. */
+/** Where the road begins at 1.1: the chat without cx Core Bundle and the computer off. */
 export function begins(seen: Seen): boolean {
   return seen.page === "chat" && seen.opened === undefined && seen.power === "off" && !seen.some;
 }
 
 /**
  * The step a load takes for an account whose tutorial is due, read from what the page shows, as every draw reads it; no step is kept.
- * Where 1.1 stands it begins there; with nothing held, the step the computer or the Plugins page is at; on the Plugins page with cx Core
+ * Where 1.1 stands it begins there; without cx Core Bundle, the step the computer or the Plugins page is at; on the Plugins page with cx Core
  * Bundle held or waiting and nothing of part two's, 1.9 in the chat; in the chat, part two's step short of its last press, which holds
  * unseen until the Plugins page; with something of part two's, part two's step or the last scene; else the first question, cx's
  * card, 1.9 while the computer starts, or, the computer off, its own first step (1.2), since nothing else can be pressed.

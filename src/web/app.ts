@@ -2,7 +2,7 @@ import { BoardRefused, ComputerOff, ComputerPending, MONEY_AS, isDefault, isMemb
 import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
-import { HELPERS_PACKAGE, holdsAnswer, readCard, type BoardChange, type BoardFileRow, type CardRow } from "../shared/board.js";
+import { answerTitle, HELPERS_PACKAGE, readCard, type BoardChange, type BoardFileRow, type CardRow } from "../shared/board.js";
 import { fileName, isFileKey, tabAddress } from "./board-files.js";
 import { FileNames, type BoardName } from "./paths.js";
 import { lineTone } from "./box-state.js";
@@ -32,13 +32,14 @@ import { accountGroup, firstLetter, inUseName, switchable } from "./account-swit
 const named = <T extends HTMLElement>(control: T): T => tip(control, () => [control.getAttribute("aria-label") ?? ""]);
 import { perFrame, rested } from "./frame.js";
 import { pickLine, NO_VIEW, Picks, cardView, droppedName, type Level } from "./model-card.js";
-import { cardOf, connected, holds, href, installed, pressOf, route as catalogueRoute } from "./plugins-model.js";
+import type { Bundle } from "./catalogue.js";
+import { cardOf, connected, holds, href, installed, installsIn, pressable, pressOf, route as catalogueRoute } from "./plugins-model.js";
 import { packageNamed, type Plugin } from "./catalogue.js";
 import type { CardWords, NoticeHeadings } from "../shared/maker-words.js";
 import { HOME, PENDING_AGAIN_MS, PluginsPage } from "./plugins-page.js";
 import { FeatureCard, featureDue, keepShown, lastShown, pagesOf, putAway, type FeatureWorld } from "./feature-card.js";
 import { FilmFrame, frameKit } from "./film-frame.js";
-import { isOurs } from "../shared/package-names.js";
+import { DEFAULT_PACKAGES, defaultSource, isOurs } from "../shared/package-names.js";
 import { failedUnder, failureUnder, noteWaited, rowKey, unloadedUnder, type QueueRow } from "./plugins-queue.js";
 import { ignoreHeld, twice } from "./press.js";
 import { organizationAddress, SettingsWindow, sectionOf, underOf, windowAddress, type WindowPorts } from "./settings-window.js";
@@ -305,7 +306,7 @@ export class App {
   readonly #picks = new Picks((pick) => this.backend.pick(pick), (_pick, known) => { void (known ? this.#readModels() : this.#visit.look()); });
   #sidebarOpen: boolean;
   /** The corner's button and the account menu it opens, the set's menu (`forms.ts`): one each for the page's life, so a redraw keeps them. */
-  readonly #accountButton = tip(h("button", { type: "button", class: "account-button" }), () => [this.#accountWho]);
+  readonly #accountButton = tip(h("button", { type: "button", class: "account-button" }), () => (this.#menuOpen ? [] : [this.#accountWho]));
   readonly #accountList = h("div", { class: "f-menu account-menu", role: "menu" });
   readonly #accountMenu = menu(this.#accountButton, this.#accountList, { order: ["above", "below"] });
   /** Who the corner names in full, the email where there is one: the button's tip. */
@@ -473,7 +474,7 @@ export class App {
   /** What cx is saying, how it goes, and when a word that goes by itself does. */
   #said: { readonly key: StringKey; readonly stays: Stay; readonly until: number } | undefined;
   #teaching: { readonly step: GuideStep; readonly end: () => void } | undefined;
-  /** The tutorial's first part on this page (guide-road.ts): its step, and the account's packages at the start. */
+  /** The tutorial's first part on this page (guide-road.ts): its step, and whether cx Core Bundle's step is done: held at the start, installed since, or passed by 跳过. */
   #roadAt: At;
   #roadSome: boolean | undefined;
   #roadAsked = false;
@@ -745,7 +746,7 @@ export class App {
       chooseModel: () => this.#chooseModel(),
       balanceOff: (model) => this.#balanceOff(model),
       pluginRows: (names, heard) => this.#catalogue.chatRows(names, heard),
-      ...(backend.boardOpen === undefined ? {} : { openFile: (path: string) => this.#openFile(path, "chat"), names: () => this.#names }),
+      ...(backend.boardOpen === undefined ? {} : { openFile: (path: string) => this.#openFile(path, "chat"), opens: () => this.#column.installed, names: () => this.#names }),
       now: () => Date.now(),
       // The line's seconds are the card's: it is drawn again each time the card's are, from what the card drew.
       ticked: () => { if (this.#lineNow !== undefined) this.#fillLine(Date.now()); },
@@ -2306,13 +2307,16 @@ export class App {
     if (!this.#roadAsked) {
       this.#roadAsked = true;
       // With cx's computer off there is no list: a due account's is read as holding nothing, as a new one does.
-      void this.backend.packages().then((list) => { this.#roadSome = list.packages.length > 0; this.draw(); }, (error: unknown) => { this.#roadSome = !(error instanceof ComputerOff); this.draw(); });
+      void this.backend.packages().then(({ packages, waiting }) => { this.#roadSome = DEFAULT_PACKAGES.every((name) => packages.some((one) => one.name === name) || installsIn(waiting ?? []).includes(defaultSource(name))); this.draw(); }, (error: unknown) => { this.#roadSome = !(error instanceof ComputerOff); this.draw(); });
       if (this.#member) { const read = (): void => { this.#memberRead = true; this.draw(); }; void this.#catalogue.load().then(read, read); }
       return;
     }
     if (this.#roadSome === undefined || (this.#member && !this.#memberRead)) return;
     // A press on a link is read before the page shows what it names; the address's own change reads the road again.
     if (at !== undefined && this.route === "plugins" && this.#catalogue.behind(this.#pageHash)) return;
+    // cx Core Bundle once installed stays done for this page: a seller who then removes it is not asked for it again.
+    const basics = this.#basics();
+    if (basics !== undefined && holds(this.#catalogue.held, basics)) this.#roadSome = true;
     const seen = this.#seen();
     if (at === undefined) {
       const chat = seen.page === "chat";
@@ -2418,6 +2422,8 @@ export class App {
     if (this.#status.parentElement !== this.#bottom) this.#bottom.prepend(this.#status);
   }
 
+  #basics(): Bundle | undefined { return this.#catalogue.held.catalogue.bundles.find((one) => one.id === ESSENTIALS_ID); }
+
   #seen(): Seen {
     // The computer's state read from the visit at each read, not from cx's last drawn scene, which the Plugins
     // page does not draw again (a start that failed there still read 正在开机).
@@ -2428,11 +2434,12 @@ export class App {
     const plugin = (id: string) => held.catalogue.plugins.find((one) => one.id === id);
     // An install in the queue, or that ended well, is the seller's press still, until the list read after it names the package.
     const coming = (id: string): boolean => { const one = plugin(id); return one !== undefined && this.#catalogue.installStands(one) !== undefined; };
-    const landed = this.#catalogue.landed();
     const has = (id: string): boolean => { const one = plugin(id); return (one !== undefined && installed(held, one)) || coming(id); };
     // 安装's press moves the road on as it is made: its key turns the ring then, before any list says so.
     const pressing = (item: string): boolean => this.#pressing(item);
     const seller = held.catalogue.bundles.find((one) => one.id === SELLER_ID);
+    const basics = this.#basics();
+    const listed = basics === undefined ? [] : pressable(held, basics);
     const store = plugin(STORE_ID);
     return {
       card: act === "install" ? card.join(":") : undefined,
@@ -2448,9 +2455,8 @@ export class App {
       installCard: new URLSearchParams(this.#pageHash.split("?")[1] ?? "").get("card") === `install:b:${ESSENTIALS_ID}`,
       opened: this.#opened,
       power: kind === "starting" ? "starting" : kind === "on" || kind === "working" ? "on" : "off",
-      // cx Core Bundle's press as the account's own record keeps it, read with the computer off too.
-      some: this.#roadSome === true || this.#catalogue.queue().length > 0 || this.#catalogue.held.packages.length > 0 || landed.length > 0 || pressing(ESSENTIALS_HREF)
-        || (this.#catalogue.held.pressed?.some((one) => one.bundle === ESSENTIALS_ID) === true),
+      // Each on cx Core Bundle's list installed, or its install waiting or running, by the bundle's press or alone.
+      some: this.#roadSome === true || pressing(ESSENTIALS_HREF) || (listed.length > 0 && listed.every((one) => has(one.id))),
     };
   }
 
@@ -2942,6 +2948,8 @@ export class App {
   #skipRoad(step: Step): void {
     const to = this.#skipTo(step);
     if (to !== "closed") this.#endRoad();
+    // 跳过 at cx Core Bundle's steps passes them for this page: the Plugins page does not ask for it again.
+    if (to === "1.9") this.#roadSome = true;
     // 跳过 at the store's install: the store is left for later, and the road goes on to what part two holds next.
     // So does 跳过 at Keepa API's or the bundle's steps, to the store's 设置; either shuts a card open over the page first,
     // whose key the next step's is not.
@@ -4214,7 +4222,8 @@ export class App {
     const held = this.#cardRows.get(tab)?.get(card.file);
     if (held === undefined || held.state === "new") return computer === "on" ? null : undefined;
     if (held.state === "failed" && computer === "on") return undefined;
-    return held.row !== undefined && held.text !== undefined && holdsAnswer(card.file, held.text, answer.words) ? held.row : undefined;
+    const title = held.text === undefined ? undefined : answerTitle(card.file, held.text, answer.words);
+    return held.row === undefined || title === undefined ? undefined : { ...held.row, title };
   }
 
   /**

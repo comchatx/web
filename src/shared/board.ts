@@ -496,16 +496,22 @@ export function readCard(file: string, text: string): CardRow {
 }
 
 /**
- * Whether a card's file holds an answer whole, as cx-board-tasks writes one: its words, as written, are the end of the answer, and what
- * stands before them is nothing, or is one line, or the start of the words' own first line, that reads as the card's title as written or
- * with its marks off (`titleWords`). Line by line as written: only the ends of lines and the blank lines before and after are put aside,
- * since an indent or a blank line inside can change what Markdown draws.
+ * The title an answer goes by on a card whose file holds it whole, as cx-board-tasks writes one, and none where it does not: its words,
+ * as written, are the end of the answer, and what stands before them is nothing, or is one line, or the start of the words' own first
+ * line, that reads as the card's title as written or with its marks off (`titleWords`). Line by line as written: only the ends of lines
+ * and the blank lines before and after are put aside, since an indent or a blank line inside can change what Markdown draws. A card of
+ * more answers than one holds them between lines of `---`: the first is the card's title's, and one below goes by its own first line.
  */
-export function holdsAnswer(file: string, text: string, answer: string): boolean {
+export function answerTitle(file: string, text: string, answer: string): string | undefined {
   const read = front(text);
   const { title, body } = baseOf(file, read?.body ?? text.replace(/^\uFEFF/, ""), oneLine(read?.fields.get("title") ?? ""));
-  const words = asWritten(body);
-  const whole = asWritten(answer);
+  const whole = asWritten(answer), held = `\n\n${asWritten(body)}`, between = "\n\n---\n\n";
+  const parts = held.split(between);
+  if (parts.some((_, at) => endsIn(whole, asWritten(parts.slice(0, at + 1).join(between)), title))) return title;
+  return `${held}${between}`.includes(`${between}${whole}${between}`) ? titleWords(whole.split("\n", 1)[0]!) || title : undefined;
+}
+/** Whether an answer is these words, with nothing before them or the line their title was read from. */
+function endsIn(whole: string, words: string, title: string): boolean {
   if (!whole.endsWith(words)) return false;
   const before = whole.slice(0, whole.length - words.length);
   if (before === "") return true;

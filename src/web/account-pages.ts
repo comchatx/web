@@ -69,8 +69,8 @@ export type AccountPorts = {
   readonly go: (hash: string) => void;
 };
 
-const row = ({ label, help, ctl, id, helpId, stacked }: { readonly label?: Child; readonly help?: Child; readonly ctl?: readonly Child[] | undefined; readonly id?: string; readonly helpId?: string; readonly stacked?: HTMLElement }): HTMLElement =>
-  h("li", { class: stacked === undefined ? "sw-row" : "sw-row stacked" }, h("div", { class: "sw-text" }, label !== undefined && h("p", { class: "sw-label", id }, label), help !== undefined && h("p", { class: "sw-help quiet", id: helpId }, help)),
+const row = ({ label, help, ctl, id, helpId, stacked, whole }: { readonly label?: Child; readonly help?: Child; readonly ctl?: readonly Child[] | undefined; readonly id?: string; readonly helpId?: string; readonly stacked?: HTMLElement; readonly whole?: true }): HTMLElement =>
+  h("li", { class: stacked !== undefined ? "sw-row stacked" : whole === true ? "sw-row whole" : "sw-row" }, h("div", { class: "sw-text" }, label !== undefined && h("p", { class: "sw-label", id }, label), help !== undefined && h("p", { class: "sw-help quiet", id: helpId }, help)),
     ctl !== undefined && h("div", { class: "sw-ctl" }, ...ctl), stacked);
 const group = (say: Say, title: StringKey | undefined, rows: readonly Child[], rule?: readonly Child[]): HTMLElement => {
   const id = title === undefined ? undefined : `sw-g-${title.slice(3)}`;
@@ -168,7 +168,7 @@ export class AccountPages {
           ctl: [readySwitch(say("sw.ready"), on, blocked, () => { void flip(); })] }),
       ]),
       group(say, "sw.g.yourData", [row({ label: say("sw.dataHandling"), ctl: [away(SITE_PAGES[w.language].privacy, "privacy", "sw.privacy")] })]),
-      group(say, "sw.g.help", [row({ label: say("sw.contact"), ctl: [h("span", { class: "sw-value" }, address), h("a", { class: "f-btn", href: backend.links.help, "data-key": "email-us" }, say("sw.emailUs"))] })]),
+      group(say, "sw.g.help", [row({ label: say("sw.contact"), whole: true, ctl: [h("span", { class: "sw-value" }, address), h("a", { class: "f-btn", href: backend.links.help, "data-key": "email-us" }, say("sw.emailUs"))] })]),
     ];
   }
 

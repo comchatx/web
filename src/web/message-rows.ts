@@ -1,3 +1,4 @@
+import { fileBox } from "./board-files.js";
 import { writtenAt, type BoardPair } from "./board-message.js";
 import { SEND_MARK } from "../shared/message-box.js";
 import { h, svg } from "./dom.js";
@@ -136,10 +137,10 @@ export class MessageRows {
     }));
   }
 
-  /** The files a message names, over its words: each its name beside the file mark. A name takes no press: no page draws the seller's files yet. */
-  filed(names: readonly string[]): HTMLElement | undefined {
+  /** The files a message names, over its words: each its name beside the file mark. Where the board is, a press opens the file on it, as a file cx names. */
+  filed(names: readonly string[], opens = false): HTMLElement | undefined {
     if (names.length === 0) return undefined;
-    return h("div", { class: "file-refs" }, ...names.map((name) => h("span", { class: "file-ref" }, fileIcon(), h("span", { class: "file-ref-name" }, name))));
+    return h("div", { class: "file-refs" }, ...names.map((name) => opens ? fileBox(name, this.ports.say) : h("span", { class: "file-ref" }, fileIcon(), h("span", { class: "file-ref-name" }, name))));
   }
 
   under(message: RowOf): HTMLElement {
