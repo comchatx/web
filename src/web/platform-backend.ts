@@ -308,7 +308,7 @@ export function readDevices(value: unknown): readonly Device[] {
 function readExtra({ extra, unpaid }: Record<string, unknown>, fail: Error): Pick<AccountMoney, "extra" | "unpaid"> {
   const stop = EXTRA_STOPS.find((one) => record(extra) && one === extra["stop"]);
   const optional = (one: unknown): boolean => one === undefined || count(one);
-  if (extra !== undefined && (!record(extra) || typeof extra["on"] !== "boolean" || !optional(extra["limit"]) || ![extra["spent"], extra["due"], extra["step"], extra["charged"], extra["counted"], extra["least"]].every(count) || !day(extra["since"]) || (extra["stop"] !== undefined && stop === undefined) || !optional(extra["began"]))) throw fail;
+  if (extra !== undefined && (!record(extra) || typeof extra["on"] !== "boolean" || !optional(extra["limit"]) || ![extra["spent"], extra["due"], extra["step"], extra["charged"], extra["counted"], extra["least"]].every(count) || !day(extra["since"]) || !record(extra["charged_on"]) || !day(extra["charged_on"]["renewing"]) || !day(extra["charged_on"]["ending"]) || (extra["stop"] !== undefined && stop === undefined) || !optional(extra["began"]))) throw fail;
   if (unpaid !== undefined && (!record(unpaid) || !count(unpaid["amount"]) || (unpaid["why"] !== "failed" && unpaid["why"] !== "confirm") || !optional(unpaid["with_fee"]))) throw fail;
   return { ...(extra === undefined ? {} : { extra: extra as ExtraUsage }), ...(unpaid === undefined ? {} : { unpaid: unpaid as UnpaidExtra }) };
 }
@@ -565,7 +565,7 @@ function readFieldsAnswer(status: number, body: unknown): FieldsCheck | undefine
   return undefined;
 }
 
-function ownOf(value: Record<string, unknown>): Pick<Source, "fields" | "connections" | "connectionFields" | "regions" | "checksFields" | "secretFields" | "grants" | "paired" | "pairs"> {
+function ownOf(value: Record<string, unknown>): Pick<Source, "fields" | "connections" | "connectionFields" | "regions" | "checksFields" | "secretFields" | "grants" | "paired" | "replacesSecret" | "pairs"> {
   const { fields, connections, connection_fields: connectionFields, regions, checks_fields: checksFields, secret_fields: secretFields, grants, paired, pairs } = value;
   const shown = (one: unknown): one is Record<string, string> => record(one) && Object.values(one).every((held) => typeof held === "string" && held !== "");
   const named = (one: unknown): one is string => typeof one === "string" && one !== "";
@@ -580,7 +580,7 @@ function ownOf(value: Record<string, unknown>): Pick<Source, "fields" | "connect
     ...(Array.isArray(connectionFields) ? { connectionFields: connectionFields.flatMap((one) => (record(one) && named(one["name"]) && typeof one["secret"] === "boolean" ? [{ name: one["name"], secret: one["secret"] }] : [])) } : {}),
     ...(grants === true ? { grants: true as const } : {}),
     // A paired source lists its pairs; a pair whose shown fields do not read is listed with none, so its connections still stand under it.
-    ...(paired === true && Array.isArray(pairs) ? { paired: true as const, pairs: pairs.flatMap((one) => (record(one) && named(one["name"]) ? [{ name: one["name"], fields: shown(one["fields"]) ? { ...one["fields"] } : {} }] : [])) } : {}),
+    ...(paired === true && Array.isArray(pairs) ? { paired: true as const, ...(value["replaces_secret"] === true ? { replacesSecret: true as const } : {}), pairs: pairs.flatMap((one) => (record(one) && named(one["name"]) ? [{ name: one["name"], fields: shown(one["fields"]) ? { ...one["fields"] } : {}, ...(one["ended"] === true ? { ended: true as const } : {}) }] : [])) } : {}),
     ...(Array.isArray(regions) ? { regions: regions.filter(named) } : {}),
     ...(checksFields === true ? { checksFields: true as const } : {}),
     ...(Array.isArray(secretFields) ? { secretFields: secretFields.filter(named) } : {}),
@@ -1724,7 +1724,7 @@ export class PlatformBackend implements Backend {
     if (answer.status === 409 && record(body) && body["error"] === "key_required") return { ok: false, words: "" };
     if (answer.ok && record(body) && typeof body["ok"] === "boolean") {
       if (!body["ok"]) return { ok: false, words: typeof body["words"] === "string" ? body["words"] : "", ...(body["reason"] === "no_profiles" ? { none: true as const } : {}) };
-      return { ok: true, ...(typeof body["connection"] === "string" && body["connection"] !== "" ? { connection: body["connection"] } : {}) };
+      return { ok: true, ...(typeof body["connection"] === "string" && body["connection"] !== "" ? { connection: body["connection"] } : {}), ...(body["notYet"] === true ? { notYet: true as const } : {}) };
     }
     throw new Error(!answer.ok && record(body) && typeof body["error"] === "string" ? body["error"] : `connect answered ${answer.status}`);
   }
@@ -1733,6 +1733,9 @@ export class PlatformBackend implements Backend {
   }
   connectUnder(name: string, pair: string, connection: Readonly<Record<string, string>>): Promise<ConnectionCheck> {
     return this.#connect(`/sources/${encodeURIComponent(name)}/connections/new/connect`, { pair, connection });
+  }
+  replaceSecret(name: string, pair: string, fields: Readonly<Record<string, string>>): Promise<ConnectionCheck> {
+    return this.#connect(`/sources/${encodeURIComponent(name)}/pairs/${encodeURIComponent(pair)}/secret`, { fields });
   }
   async removePair(name: string, pair: string): Promise<void> {
     await this.#own(`/sources/${encodeURIComponent(name)}/pairs/${encodeURIComponent(pair)}`, "DELETE");

@@ -760,8 +760,8 @@ it("draws a package of pi's gallery on its own page from what npm says of it: th
   expect(calls).toEqual(['installPackage("npm:pi-web-access",true)']);
 });
 
-it("draws a gallery package from what npm's newest ships, installed or not: its README though npm's record has none, its skills, its templates, and each plugin it depends on, a record or not", async () => {
-  // The platform names in `uses` the plugins alone: ours, and what the gallery lists, whether or not the page holds a record of it.
+it("draws a gallery package from what npm's newest ships, installed or not: its README though npm's record has none, its skills, its templates, and each package its `uses` names, a record or not", async () => {
+  // The page draws what `uses` names as it stands, whether or not it holds a record of it.
   const adapter: NpmPackage = { ...WEB_NPM, name: "pi-mcp-adapter", description: "Adapts MCP servers.", author: "Someone", uses: [] };
   const shipping: NpmPackage = { ...WEB_NPM, readme: "", uses: ["cx-sources", "pi-mcp-adapter", "pi-unanswered"], shipped: {
     readme: "# pi-web-access\n\nSearches the web from its own files.", skills: [{ name: "search", description: "Searches the web." }], prompts: [{ name: "find", description: "Find a page" }], unread: [],

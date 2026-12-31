@@ -326,15 +326,6 @@ export class BoardFrame {
   /** Lets every page go, as when the board is no longer shown. */
   clear(): void { for (const live of this.#lives.values()) live.stop(); this.#lives.clear(); this.hide(); }
 
-  /** Lets one tab's page go, loading nothing in its place. */
-  release(tab: string): void {
-    const live = this.#lives.get(tab);
-    if (live === undefined) return;
-    live.stop();
-    this.#lives.delete(tab);
-    this.#views.forEach((view, at) => { if (view.tab === tab) this.hide(at as 0 | 1); });
-  }
-
   /** Loads the page the board's place shows again, read afresh. */
   reload(): void { this.#reloadIn(this.#views[0]); }
 

@@ -1543,20 +1543,21 @@ describe("the strip's order and the plugins' boards", () => {
     expect([view.tab, document.activeElement === tabNamed("Restock")]).toEqual(["Restock", true]);
   });
 
-  it("lets the page of a board off the strip go, and loads it again when it comes back", async () => {
+  it("keeps the page of a board put away out of sight as it stood and shows it again when it comes back", async () => {
     const { view } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"] });
     await view.read();
     const framed = (): string[] => [...document.querySelectorAll<HTMLIFrameElement>("#board-frame iframe")].map((one) => one.title);
     expect(framed()).toEqual(["Restock"]);
+    const stood = document.querySelector("#board-frame iframe");
     view.showTab("Restock");
     key(tabNamed("Restock"), "Delete");
     await view.read();
-    expect(framed()).toEqual([]);
+    expect([names(), document.querySelector("#board-frame iframe") === stood]).toEqual([[TASKS_TAB], true]);
     view.showTab("Restock");
-    expect(framed()).toEqual(["Restock"]);
+    expect([names(), framed(), document.querySelector("#board-frame iframe") === stood]).toEqual([[TASKS_TAB, "Restock"], ["Restock"], true]);
   });
 
-  it("asks the computer for no page when a plugin's board is closed and put back while it is off, and loads it by the read once it is on", async () => {
+  it("asks the computer for no page when a plugin's board is closed and put back while it is off, its page standing meanwhile", async () => {
     const off = { now: undefined as Off | undefined };
     const { view, page } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"], off });
     await view.read();
@@ -1565,14 +1566,14 @@ describe("the strip's order and the plugins' boards", () => {
     off.now = "off";
     view.showTab("Restock");
     document.querySelector<HTMLButtonElement>(".board-tab-wrap.on .tab-close")!.click();
-    expect(document.querySelectorAll("#board-frame iframe").length).toBe(0);
+    expect(document.querySelectorAll("#board-frame iframe").length).toBe(1);
     plugs().click();
     document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!.click();
     view.showTab("Restock");
     expect([names(), view.tab, page.mock.calls.length]).toEqual([[TASKS_TAB, "Restock"], "Restock", reads]);
     off.now = undefined;
     await view.read();
-    expect(page.mock.calls.length).toBe(reads + 1);
+    expect(page.mock.calls.length).toBe(reads);
   });
 });
 

@@ -1035,7 +1035,7 @@ export class PluginsPage {
       const scroller = this.element.parentElement;
       const shelves = (): number | undefined => this.element.querySelector(".pl-shelf:not(.pl-queue)")?.getBoundingClientRect().top;
       const stood = scroller !== null && scroller.scrollTop > 0 ? shelves() : undefined;
-      this.#home(route); this.element.append(this.#toast.element); holdRows(this.element); this.#barClear(); this.#stick();
+      this.#home(route); if (this.#onRow(this.#toast.element.textContent ?? "")) this.#toast.hide(); this.element.append(this.#toast.element); holdRows(this.element); this.#barClear(); this.#stick();
       // Every row is drawn anew, so the browser has none to hold: scrolled down, the page moves by what the queue above the shelves grew or shrank.
       const now = stood === undefined ? undefined : shelves();
       if (now !== undefined) scroller!.scrollTop += now - stood!;
@@ -1222,7 +1222,14 @@ export class PluginsPage {
     return failureToast(this.ports.say, this.ports.language(), (names) => this.#list(names), this.#held, about, about === undefined ? undefined : this.#doing.failed(about.item), plain);
   }
   /** Says words in the toast for as long as they take to read; words that report a failure or name an act stay longer. */
-  #tell(words: string, asks = false, act?: ToastAct): void { this.#toast.tell(words, asks, act); }
+  #tell(words: string, asks = false, act?: ToastAct): void { if (!this.#onRow(words)) this.#toast.tell(words, asks, act); }
+
+  /** Whether the words are a failed removal's whose own row stands on the list before the seller: the row says it, and no toast does. */
+  #onRow(words: string): boolean {
+    const route = this.#route;
+    return route.kind === "home" && route.view === "yours" && route.filter === "all" && this.#sought.trim() === ""
+      && this.#held.catalogue.plugins.some((plugin) => this.#doing.failed(plugin)?.act === "remove" && words === this.#say("pl.toastNotRemoved", { name: nameIn(plugin, this.ports.language()) }));
+  }
 
   /** A list's own address: its view, kind and order, as the seller left it. */
   #listHref(from: HomeRoute): string {
@@ -2220,9 +2227,9 @@ export class PluginsPage {
     const failed = has && busy === undefined ? this.#doing.failed(plugin) : undefined;
     if (failed?.act === "remove") {
       const again = !member && failureWords(say, language, (names) => names.join(", "), held, plugin, failed).retry;
-      return this.#drawRow(plugin, [...this.#own(plugin, true), ...ways, ...this.#marks(plugin)], line,
-        [h("span", { class: "pl-q-state pl-q-state-bad", role: "alert" }, rowIcon("alert"), h("span", { class: "pl-q-state-word" }, say("pl.fail.remove", { name }))),
-          again && iconAct("again", say("pl.q.retryRemove", { name }), () => void remove(this.#cards(plugin), plugin), { focus: `again ${href.item(plugin)}` }),
+      return this.#drawRow(plugin, [...this.#own(plugin, true), ...ways, ...this.#marks(plugin)], [h("span", { class: "pl-q-line-bad", "aria-hidden": "true" }, say("pl.fail.removeHere")), h("span", { class: "pl-q-line" }, ...line)],
+        [h("span", { class: "pl-q-state pl-q-state-bad", role: "alert" }, rowIcon("alert"), h("span", { class: "pl-q-state-word" }, say("pl.fail.removeHere"))),
+          again && h("button", { type: "button", class: "pl-q-again", "aria-label": say("pl.q.retryRemove", { name }), "data-focus": `again ${href.item(plugin)}`, onclick: () => void remove(this.#cards(plugin), plugin) }, say("status.retry")),
           iconAct("close", say("pl.q.putAway", { name }), () => void this.#putAway(plugin), { focus: `away ${href.item(plugin)}` })]);
     }
     return this.#drawRow(plugin, [...this.#own(plugin, true), ...ways, ...this.#marks(plugin)], line,

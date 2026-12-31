@@ -658,6 +658,7 @@
       "name": "Motif Technologies",
       "providers": [],
       "hosts": [
+        "huggingface",
         "openrouter"
       ]
     },
@@ -873,6 +874,8 @@
       "name": "Subquadratic",
       "providers": [],
       "hosts": [
+        "opencode",
+        "opencode-go",
         "openrouter",
         "vercel-ai-gateway"
       ]
@@ -916,7 +919,8 @@
       "name": "Upstage",
       "providers": [],
       "hosts": [
-        "openrouter"
+        "openrouter",
+        "vercel-ai-gateway"
       ]
     },
     "vercel-ai-gateway": {

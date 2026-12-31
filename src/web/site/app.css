@@ -227,12 +227,13 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tab-close:hover:not(:disabled) { background: var(--shade); color: var(--ink); }
 .tab-close .icon { width: var(--size-small); height: var(--size-small); }
 /* Under a pointer that hovers, a tab not shown whose × works (`.closes`, `board-view.ts`) takes no more room: while the pointer is on it a
-   narrower ×, 16 px, stands over the tab's own end, on the board's ground, its middle left to the tab, where the count or the dot is, or over the name's last letters, so nothing on the
-   strip moves; a touch screen draws the × on the tab shown alone. */
+   narrower ×, 16 px, stands over the tab's own end, on the board's ground, its middle left to the tab, where the dot is, or over the name's last letters, so nothing on the
+   strip moves; after a count the tab keeps the ×'s room at rest too, since the count is what a press goes to. A touch screen draws the × on the tab shown alone. */
 .board-tab-wrap.closes { position: relative; }
 @media (hover: hover) {
   .board-tab-wrap.closes:hover > .tab-close[hidden] { display: inline-flex; position: absolute; top: 50%; right: 0; width: var(--space-6); height: calc(var(--size-small) * var(--leading-small) + var(--space-2)); margin: 0; transform: translateY(-50%); background: var(--ground); }
   .board-tab-wrap.closes:hover > .tab-close[hidden]:hover { background: var(--shade); }
+  .board-tab-wrap.closes > .board-tab:has(> .page-count:not([hidden])) { padding-right: calc(var(--space-6) + var(--space-2)); }
 }
 /* The tabs scroll in a box that would cut a ring drawn outside them, so the ring is drawn inside. */
 .board-tab:focus-visible, .tab-close:focus-visible { outline-offset: -2px; }
@@ -245,6 +246,13 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-page > .f-toast { position: absolute; max-width: calc(100% - 2 * var(--space-6)); }
 .tab-ask h2 { overflow-wrap: anywhere; }
 .board-plugin-menu .f-words { flex: 1 1 auto; }
+/* A page cx made for a plugin, under the plugin's own row, its 删除 at the end. */
+.board-page-row { display: flex; }
+.board-page-row > .f-menu-row:first-child { flex: 1; padding-left: calc(var(--space-4) + var(--space-6)); }
+.board-page-row > .f-menu-row:last-child { flex: none; color: var(--quiet); }
+.board-page-row > .f-menu-row:last-child:is(:hover, :focus-visible) { color: var(--ink); }
+/* One put away, its name quiet, as a hidden sheet's is in Google Sheets' list of all sheets: a press brings it back. */
+.board-plugin-menu .off-strip > .f-words { color: var(--quiet); }
 .board-plugin-menu :is(.page-count, .tab-dot)[hidden] { display: none; }
 /* A tab under a drag: lifted where the pointer holds it, the others stepping aside where it would land. */
 .board-tabs.dragging, .board-tabs.dragging .board-tab { cursor: grabbing; }
@@ -261,9 +269,18 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-pair > .board-tab-wrap:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
 .board-pair > .board-tab-wrap:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); box-shadow: inset 1px 0 0 var(--edge); }
 .board-tab-wrap.beside { color: var(--ink); }
-.board-pair.lifted { z-index: 2; background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); }
-.board-tabs.dragging .board-pair:not(.lifted) { transition: transform var(--motion-quick) var(--ease); }
-@media (prefers-reduced-motion: reduce) { .board-tabs.dragging .board-pair:not(.lifted) { transition: none; } }
+.board-pair.lifted, .board-group.lifted { z-index: 2; background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); }
+.board-tabs.dragging :is(.board-pair, .board-group):not(.lifted) { transition: transform var(--motion-quick) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .board-tabs.dragging :is(.board-pair, .board-group):not(.lifted) { transition: none; } }
+/* A tab and those that came from it (`.board-group`, `board-view.ts`): one line under them, as Chrome's under a group of tabs, a gap between
+   two groups' lines. Each tab draws its part, so one held takes it along, its ends as the drag sets them (`board-strip.ts`), and out of its group has none. */
+.board-group { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); border-radius: var(--radius); }
+.board-group > * { position: relative; }
+.board-group > :not(.out)::before, .board-tabs > .in::before { content: ""; position: absolute; left: var(--line-from, 0); right: var(--line-to, calc(-2 * var(--space-1))); bottom: calc(-1 * var(--space-1)); height: var(--space-1); background: var(--edge); pointer-events: none; }
+.board-group > :first-child { --line-from: var(--space-4); }
+.board-group > :last-child, .board-group:has(> .out:last-child) > :nth-last-child(2) { --line-to: var(--space-4); }
+/* Held, a group is its first tab: the rest fold into it until it lands. */
+.board-group.lifted > :not(:first-child), .board-group.lifted > :first-child::before { display: none; }
 /* A tab held over the board, off the row: its name under the pointer, as the lifted tab is drawn, taking no pointer. */
 .board-tab-ghost { position: fixed; z-index: 9; max-width: 11rem; padding: var(--space-2) var(--space-5); overflow: hidden; border-radius: var(--radius); background: var(--raised); box-shadow: 0 0 0 1px var(--float-edge); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .board-tabs.out, .board-tabs.out .board-tab { cursor: grabbing; }
@@ -285,6 +302,8 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (pointer: coarse), not (min-width: 56rem) {
   .board-tab, .tab-rename { min-height: var(--space-8); }
   .tab-close { width: var(--space-8); height: var(--space-8); margin-right: 0; }
+  /* As high as the keys beside them here, the tabs leave the line under a group no room of the strip's own. */
+  .board-strip { padding-bottom: var(--space-1); }
 }
 @media (pointer: coarse), not (min-width: 56rem) {
   .board-key { min-width: var(--space-8); height: var(--space-8); }
@@ -489,7 +508,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* While the way back stands in a page's row, the row keeps to the top of its side as the page scrolls under it, so the key is in sight
    where a show scrolled far down; with no way back the row scrolls with the page. The pane and its stage then grow to the page, since
    a row keeps only within its pane's box: the frame keeps the height the page tells, so the page's window is as it was. */
-.board-frame > .frame-head:has(> .frame-back) { position: sticky; top: 0; z-index: 1; }
+.board-frame > .frame-head:has(> .frame-back), .file-head:has(> .frame-back) { position: sticky; top: 0; z-index: 1; }
 .board-body > .board-frame:has(> .frame-head > .frame-back), .board-body > .board-frame:has(> .frame-head > .frame-back) > .frame-stage { flex: 1 0 auto; }
 .frame-by { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; }
 .address-box { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: var(--row); display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-small); cursor: default; }
@@ -889,7 +908,8 @@ button.work-line:not(:hover) { background: none; }
 .fd-pages[hidden] { display: none; }
 .fd-cover.fd-reel { display: block; height: auto; aspect-ratio: 9 / 8; padding: 0; overflow: hidden; }
 .fd:has(> .fd-dots) .fd-cover.fd-reel { box-sizing: content-box; padding-bottom: calc(2 * var(--space-6)); }
-.fd-reel > .fd-film { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+/* In its page's own scheme the frame stays see-through: a browser fills one of another scheme with white, which showed at the film's round corners in the dark. */
+.fd-reel > .fd-film { color-scheme: light; position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .fd:has(> .fd-dots) .fd-reel > .fd-film { height: calc(100% - 2 * var(--space-6)); }
 .fd .fd-dot { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border: 0; background: none; }
 /* Every dot is a ring that stays put; the page's fill lies over its ring and is what slides on a turn. */
@@ -2006,6 +2026,9 @@ dialog.pl-tool-dialog .pl-tool-title:has(+ .pl-card-body > .pl-field:first-child
 .pl-setting .pl-after.pl-add-pair { max-width: none; }
 .pl-pair-add { margin: var(--space-5) 0 0; }
 .pl-pair-add > h3 { margin: 0; font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-body); }
+/* A pair's secret typed in the row that says the old one ended: the form stands inset under that line, as a sign-in's does under its row. */
+.pl-way-list .pl-pair-add { margin: 0 var(--space-5) var(--space-5); padding: 0; border: 0; }
+.pl-way-list .pl-pair-add > .pl-store-form { margin-top: var(--space-2); }
 .pl-setting .pl-failed { max-width: 38rem; margin: var(--space-4) 0 0; }
 .pl-store-words { overflow-wrap: anywhere; }
 .pl-card-body > .pl-or { margin: calc(-1 * var(--space-2)) 0; }
@@ -2193,7 +2216,6 @@ section[aria-labelledby="sw-g-pays"] > .sw-more, .sw-devices .sw-more { margin-t
 .sw-xaxis { position: relative; display: grid; grid-column: 2; }
 .sw-xaxis > span { display: flex; justify-content: center; min-width: 0; white-space: nowrap; }
 .sw-xaxis > span.now { color: var(--ink); }
-.sw-span-name { color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); white-space: nowrap; }
 /* A bar's reading in its card under the column: a line for each part, the sum under a rule; the keyboard's place hears the bar's own label. */
 .sw-read { display: flex; align-items: center; gap: var(--space-4); margin: 0; }
 .sw-read .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2288,7 +2310,6 @@ dialog.f-dialog.xu-step { width: min(30rem, calc(100vw - 2 * var(--space-6))); }
 .bl-table .bl-num { text-align: end; font-variant-numeric: tabular-nums; }
 .bl-table .bl-view { text-align: end; }
 /* What a payment paid off is the longest thing said of one: it takes a second line at any width. */
-.bl-owed { white-space: normal; }
 @media not (min-width: 30rem) { .bl-table th, .bl-table td { padding-inline: var(--space-2); } .bl-table :is(th, td):first-child { padding-inline-start: var(--space-4); } .bl-table :is(th, td):last-child { padding-inline-end: var(--space-4); } }
 /* The cancel's step and the reason step: × at the corner, the plan's mark over the title. */
 .f-dialog.bl-dlg { width: min(30rem, calc(100vw - 2 * var(--space-6))); padding-top: var(--space-7); }
@@ -2704,7 +2725,6 @@ a.cz-go:hover .cw-spec { color: var(--ink); }
 .u-flag.low { color: var(--warn); }
 .u-flag.floor { color: var(--bad); }
 .u-flag:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--radius-small); }
-.u-debt { margin: 0; }
 /* The balance's lots under its figure, and the spending's kinds in the same rhythm. */
 .u-lots { display: flex; flex-direction: column; margin-top: var(--space-3); border-top: 1px solid var(--line); }
 .u-lot { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) 0 0; }
@@ -2724,9 +2744,8 @@ a.cz-go:hover .cw-spec { color: var(--ink); }
 .xu-stop { color: var(--bad); }
 /* Where a clause is longer than the box it stands in, keeping Chinese words whole would cut a sum or begin a line with a comma: these turn where Chinese may. */
 :lang(zh) .bl-name { word-break: normal; }
-@media (max-width: 21rem) { :lang(zh) .bl-owed { word-break: normal; } }
 @media (max-width: 24rem) { :lang(zh) #xu-does { word-break: normal; } }
-@media (min-width: 30rem) and (max-width: 46rem) { :lang(zh) :is(.bl-sub, .bl-strip-words p, .bl-owed, .xu-does) { word-break: normal; } }
+@media (min-width: 30rem) and (max-width: 46rem) { :lang(zh) :is(.bl-sub, .bl-strip-words p, .xu-does) { word-break: normal; } }
 @media (min-width: 30rem) and (max-width: 56rem) { :lang(zh) .xu-stop { word-break: normal; } }
 .u-lot .sw-meter:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .u-lot-line { font-size: var(--size-caption); }
@@ -3032,7 +3051,7 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 .board-tabs-more:hover { background: var(--shade, var(--float-hover)); color: var(--ink); }
 .board-tabs-more.start > .icon { transform: rotate(90deg); }
 .board-tabs-more.end > .icon { transform: rotate(-90deg); }
-/* Beside the head's icons the strip keeps at least its two cut edges and a fade's width more, with each button it carries after it; where
+/* Beside the head's icons the strip keeps at least its two cut edges and one whole tab between them, with each button it carries after it, never more than the board is wide; where
    it would have less it takes a line of its own across the board, under the icons. The head is laid from its right, so a line breaks only
    before the strip, and where all fits it reads left to right on one line. */
 .board-head { flex-direction: row-reverse; flex-wrap: wrap; }
@@ -3041,12 +3060,12 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 .board-head > .board-window-open { order: 3; }
 .board-head > .board-strip { order: 4; }
 .board-head > .sidebar-open { order: 5; }
-.board-strip { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6)); }
-.board-strip:has(> .board-add:not([hidden])), .board-strip:has(> .board-plugins:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + (var(--space-2) + var(--space-8))); }
-.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 3 * (var(--space-2) + var(--space-8))); }
-.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):not(:has(> .board-split:not([hidden]))) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 2 * (var(--space-2) + var(--space-8))); }
+.board-strip { min-width: min(100%, calc(2 * (var(--space-7) + var(--space-6)) + 11rem)); }
+.board-strip:has(> .board-add:not([hidden])), .board-strip:has(> .board-plugins:not([hidden])) { min-width: min(100%, calc(2 * (var(--space-7) + var(--space-6)) + 11rem + (var(--space-2) + var(--space-8)))); }
+.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: min(100%, calc(2 * (var(--space-7) + var(--space-6)) + 11rem + 3 * (var(--space-2) + var(--space-8)))); }
+.board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):not(:has(> .board-split:not([hidden]))) { min-width: min(100%, calc(2 * (var(--space-7) + var(--space-6)) + 11rem + 2 * (var(--space-2) + var(--space-8)))); }
 /* A window under 40rem and the edge's 1px draws no 分屏, so its strip keeps no room for it. */
-@media not (min-width: calc(40rem + 1px)) { .board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: calc(2 * (var(--space-7) + var(--space-6)) + var(--space-6) + 2 * (var(--space-2) + var(--space-8))); } }
+@media not (min-width: calc(40rem + 1px)) { .board-strip:has(> .board-add:not([hidden])):has(> .board-plugins:not([hidden])):has(> .board-split:not([hidden])) { min-width: min(100%, calc(2 * (var(--space-7) + var(--space-6)) + 11rem + 2 * (var(--space-2) + var(--space-8)))); } }
 .board-head > .board-strip:has(> .board-tabs-room > .board-tabs[hidden]) { min-width: 0; }
 /* Where the column is the whole window, an organization's two boards lay their heads alike: the strip on a line of its own, so it does not
    jump between one line and two as the keys change boards. */
@@ -3062,7 +3081,7 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 :is(.pc-about, .slash-about) { font-size: var(--size-note); }
 /* What the signed settings window draws at 13, wherever the part is drawn: a figure's card (its label, span of days, legend and lots), the
    line under a step's field, a step's way back, a choice of cores and memory, the choice of a span over a figure, a letter in its circle. */
-:is(.avatar, .sw-back, .sw-refund, .sw-span-name, .u-tile-head > .quiet, .u-lot-head, .u-kind, .u-legend, .u-table, .u-cal-month, .u-cal-grid, .u-record li .when, .u-record-foot, .cz-other, .sw-span-menu > .f-select, .cz-select > .f-select) { font-size: var(--size-note); line-height: var(--leading-note); }
+:is(.avatar, .sw-back, .sw-refund, .u-tile-head > .quiet, .u-lot-head, .u-kind, .u-legend, .u-table, .u-cal-month, .u-cal-grid, .u-record li .when, .u-record-foot, .cz-other, .sw-span-menu > .f-select, .cz-select > .f-select) { font-size: var(--size-note); line-height: var(--leading-note); }
 /* A 12 or 15 px line set on the old 13's 1.5 keeps 1.5: --leading-small is 14's alone. */
 .contents.history .history-found, .contents.history .row-days, .rows .month, .account-menu .f-words > .quiet, .pl-side .pl-part > h2, .u-lot-line,
 .board-file-when, .address-row, .file-row-facts, .board-meta, .board-when, .stream .day-line, .actions, .actions button, .thinking-label, .oc-keys > kbd,
@@ -3083,3 +3102,27 @@ dialog.sw .sw-pane .f-card.cz-fields { gap: 0; padding: 0; margin-top: var(--spa
 .summed > .note { margin-top: var(--space-3); }
 .cw .f-icon.cw-missed { margin-block: calc(-1 * var(--space-2)); color: var(--bad); }
 .stream-failed > .cw-failed { color: var(--ink); }
+
+/* the small grey lines: the few new parts, in the theme's own values */
+.sw-unit { font-size: var(--size-body); color: var(--quiet); }
+.sw-until { color: var(--quiet); }
+.sw-again { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+
+/* Brief 2615, the stock: a state is a mark, its sentence the mark's name. */
+.state-mark { display: inline-flex; flex: none; align-items: center; align-self: center; vertical-align: middle; color: var(--quiet); }
+.state-mark .icon { width: 1.05rem; height: 1.05rem; }
+.state-mark.failed { color: var(--bad); }
+.file-body > .state-mark { align-self: flex-start; }
+.state-mark[hidden] { display: none; }
+.file-ring { width: 1.25rem; height: 1.25rem; fill: none; stroke: var(--line); stroke-width: 3.5; transform: rotate(-90deg); }
+.file-ring-far { stroke: var(--ink); transition: stroke-dasharray 0.3s linear; }
+@media (prefers-reduced-motion: reduce) { .file-ring-far { transition: none; } }
+.pl-q-none { width: 1.5rem; }
+.pl-q-line-bad { display: none; color: var(--bad); }
+.pl-q-again { padding: var(--space-2) var(--space-5); font-size: var(--size-small); line-height: var(--leading-small); }
+@container pl-row (max-width: 24rem) {
+  .pl-q-running .pl-q-state-word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .pl-q-none, .pl-q-turn .pl-spin, .pl-row-end:has(.pl-q-again) .pl-q-state-bad { display: none; }
+  .pl-q-line-bad { display: inline; }
+  .pl-q-line-bad + .pl-q-line { display: none; }
+}

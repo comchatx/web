@@ -202,7 +202,7 @@ describe("a board's page in a frame", () => {
     const { frame, ports } = framed(async () => { throw new Error("/board/page answered 503"); });
     frame.show("Helpers", { kind: "cx" });
     await settle();
-    frame.release("Helpers");
+    frame.keep(new Map());
     await vi.advanceTimersByTimeAsync(FAILED_AFTER_MS);
     expect(ports.read.mock.calls.length).toBe(1);
   });
@@ -659,7 +659,7 @@ describe("what a page asks of the board", () => {
     from(frames[2]!, { cx: "shown" });
     frame.sent("Inbox", "floor.md");
     expect(heard()).toEqual([0, 1, 1]);
-    frame.release("Inbox");
+    frame.keep(new Map(["~other", "~floor"].map((tab) => [tab, reads[tab]!.by] as const)));
     frame.sent("Inbox", "floor.md");
     expect(heard().slice(0, 2)).toEqual([0, 2]);
     frame.element.remove();

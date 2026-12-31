@@ -117,6 +117,8 @@ type FieldsForm = {
   checking: boolean;
   refusal?: { readonly field?: string; readonly words: string } | undefined;
   note?: string | undefined;
+  /** A save that failed, said above the button. */
+  failed?: string | undefined;
 };
 /**
  * A paired source's form, where it stands: `first` with no pair held, `new` below the last pair, else under the pair it names. It asks the
@@ -130,7 +132,11 @@ type PairForm = {
   refusal?: string | undefined;
   none?: boolean;
   note?: string | undefined;
+  /** A save that failed, said above the button. */
+  failed?: string | undefined;
 };
+/** Where the form of a pair's secret alone stands, by the pair: beside the names a pair goes by, none of which holds a space. */
+const secretAt = (pair: string): string => `secret ${pair}`;
 /** The line over a plugin's Settings before it is installed, which each control it disables is described by. */
 const AFTER_INSTALL = "pl-after-install";
 /** What a seller fills, chooses or presses, by its tag. */
@@ -658,7 +664,7 @@ export class ItemPage {
     return this.context.held.served ?? this.#modelReads?.models;
   }
 
-  #noteLine(): Child { return this.#note !== undefined ? h("p", { class: "pl-said", role: "status" }, this.#note) : ""; }
+  #noteLine(): Child { return this.#note !== undefined && this.#note !== "" ? h("p", { class: "pl-said", role: "status" }, this.#note) : ""; }
 
   /**
    * What a click on this record failed to do or found out, under its header, each in the one place: a failure in brick with the step
@@ -1238,6 +1244,7 @@ export class ItemPage {
       help !== undefined && h("p", { class: "quiet" }, h("a", { href: help, target: "_blank", rel: "noopener", "data-focus": "sf-how" }, this.#say("pl.sf.howToGet"), h("span", { class: "pl-sr" }, this.#say("pl.third.outside")))),
       refusal !== undefined && h("p", { class: "pl-failed", role: "alert" }, h("span", { class: "pl-failed-text" }, this.#say("pl.sf.refused"),
         refusal.words.trim() !== "" && " ", refusal.words.trim() !== "" && h("span", { class: "pl-store-words", lang: "en" }, this.#say("signIn.quoted", { words: refusal.words })))),
+      this.#failedLine(form),
       h("p", { class: "quiet pl-field-note", id: "sf-note", role: "status" }, form.note ?? ""),
       h("p", { class: "pl-after" }, form.checking
         ? h("button", { type: "button", class: "pl-busy", "aria-disabled": "true", "aria-busy": "true", "data-focus": "sf-save" }, this.#say("pl.sf.checking"))
@@ -1259,11 +1266,12 @@ export class ItemPage {
     if (form.note !== undefined) { this.again(); placed(this.element, `sf-${empty}`)?.focus(); return; }
     form.checking = true;
     form.refusal = undefined;
+    form.failed = undefined;
     this.context.announce?.(this.#say("pl.sf.checking"));
     this.again();
     placed(this.element, "sf-save")?.focus();
     let check: FieldsCheck = { ok: false, words: "" };
-    const done = await this.#act(async () => { check = await this.context.backend.saveSourceFields(source.name, typed); }, () => { if (check.ok) this.context.tell?.(this.#say("pl.ms.connected")); return undefined; });
+    const done = await this.#act(async () => { check = await this.context.backend.saveSourceFields(source.name, typed); }, () => { if (check.ok) this.context.tell?.(this.#say("pl.ms.connected")); return undefined; }, this.#failedOn(form));
     form.checking = false;
     const answered = check as FieldsCheck;
     if (done && answered.ok) { this.#fieldsForm = undefined; this.again(); placed(this.element, "sf-connected")?.focus(); return; }
@@ -1320,13 +1328,14 @@ export class ItemPage {
   /**
    * What a row says: the names what its last check reached go by, then a line a region, its name and the places in it, in the package's
    * `sells` where it declares one, a place whose region is not known last and alone; then what the last check said where it was no whole
-   * list: a refusal, alone and in the failure's colour; the regions that did not answer; that it listed none. A place's region is the one
+   * list: a refusal, under the names alone and in the failure's colour; the regions that did not answer; that it listed none. A place's region is the one
    * whose host listed it, else its connection's. A connection never checked says nothing of what it reaches, and one of the earlier shape,
    * a store in a region, its region.
    */
   #rowLines(plugin: Plugin, one: StoreConnection): readonly Child[] {
-    if (one.refused === true) return [h("span", { class: "pl-row-failed" }, this.#line(plugin, "refused") ?? "")];
     const names = this.#rowNames([one]);
+    const name = names.length > 0 && h("strong", {}, this.#places(names));
+    if (one.refused === true) return [name, h("span", { class: "pl-row-failed" }, this.#line(plugin, "refused") ?? "")];
     const reached = one.accounts ?? [];
     const regionOf = (reach: GrantAccount): string | undefined => reach.region ?? one.region;
     const regions = [...new Set(reached.map(regionOf))].sort((x, y) => (x === undefined ? 1 : y === undefined ? -1 : 0));
@@ -1336,7 +1345,7 @@ export class ItemPage {
     };
     const silent = one.silent ?? [];
     return [
-      names.length > 0 && h("strong", {}, this.#places(names)),
+      name,
       one.accounts === undefined && one.region !== undefined && h("strong", {}, this.#region(plugin, one.region)),
       ...regions.map((region) => h("span", { class: "quiet" }, [region === undefined ? undefined : this.#region(plugin, region), placesIn(region)].filter((part) => part !== undefined).join(" · "))),
       silent.length > 0 && h("span", { class: "quiet" }, this.#line(plugin, "silent", { regions: this.#places(silent.map((region) => this.#region(plugin, region))) }) ?? ""),
@@ -1384,17 +1393,30 @@ export class ItemPage {
     const opened = (at: string, first: string) => (): void => { this.#pairForm = undefined; this.#pairFormAt(source, at); this.again(); placed(this.element, first)?.focus(); };
     const add = this.#line(plugin, "add");
     const token = this.#tokenFields(source)[0];
+    const secret = this.#secretsOf(source)[0];
+    const replace = this.#say("pl.cl.secret", { field: this.#fieldName(plugin, secret ?? "") });
+    /** The press that opens the form of the pair's secret alone: quiet beside the press that adds, the page's one full press where the supplier no longer takes the old one. */
+    const replacePress = (pair: SourcePair, full: boolean): HTMLElement => {
+      const value = Object.values(pair.fields)[0];
+      return h("button", { type: "button", class: full ? "primary" : undefined, "data-focus": `replace ${pair.name}`, "aria-label": value === undefined ? undefined : `${replace} ${value}`, onclick: opened(secretAt(pair.name), `sp-${secret ?? ""}`) }, replace);
+    };
     const group = (pair: SourcePair): readonly Child[] => {
       const mine = connections.filter((one) => pairOf(one) === pair.name);
       const [field, value] = Object.entries(pair.fields)[0] ?? [];
+      const ended = pair.ended === true, replacing = !member && open === secretAt(pair.name);
+      // That the supplier no longer takes the pair's secret is said once, in the first row under it, for every row under it hangs on it; the press is there, and its form opens in that row.
+      const endedRow = ended && h("li", {}, h("div", { class: "pl-row pl-way-row" }, h("span", { class: "pl-row-text" }, h("span", { class: "pl-row-failed" }, this.#line(plugin, "ended") ?? this.#say("pl.cl.secretEnded", { field: this.#fieldName(plugin, secret ?? "") }))),
+        !member && !replacing && h("span", { class: "pl-way-act" }, replacePress(pair, true))), replacing && this.#pairFormDrawn(plugin, source, this.#pairFormAt(source, secretAt(pair.name)), false, true));
       return [
         h("div", { class: "pl-pair" },
           h("h3", {}, field !== undefined && h("span", {}, this.#fieldName(plugin, field)), field !== undefined && " ", value !== undefined && h("span", { class: "pl-pair-id" }, value)),
           !member && this.#waits.ring(`pair-remove ${source.name}\u0000${pair.name}`, h("button", { type: "button", "data-focus": `remove-pair ${pair.name}`, "data-removes": true,
             "aria-label": value === undefined ? undefined : `${this.#say("pl.cl.remove")} ${value}`, onclick: (event: Event) => { const pressed = event.currentTarget as HTMLElement | undefined; void this.#askRemovePair(plugin, source, pair, mine, (work) => this.#waits.run(`pair-remove ${source.name}\u0000${pair.name}`, work, pressed)); } }, this.#say("pl.cl.remove")))),
-        mine.length > 0 && h("ul", { class: "pl-list pl-way-list" }, ...mine.map(row)),
+        mine.length > 0 && h("ul", { class: "pl-list pl-way-list" }, endedRow, ...mine.map(row)),
         member ? false : open === pair.name ? this.#pairFormDrawn(plugin, source, this.#pairFormAt(source, pair.name), false)
-          : add !== undefined && h("p", { class: "pl-after" }, h("button", { type: "button", "data-focus": `add ${pair.name}`, "aria-label": value === undefined ? undefined : `${add} ${value}`, onclick: opened(pair.name, `sp-${token ?? ""}`) }, add)),
+          : replacing && !ended ? this.#pairFormDrawn(plugin, source, this.#pairFormAt(source, secretAt(pair.name)), false)
+          : add !== undefined && h("p", { class: "pl-after row" }, h("button", { type: "button", "data-focus": `add ${pair.name}`, "aria-label": value === undefined ? undefined : `${add} ${value}`, onclick: opened(pair.name, `sp-${token ?? ""}`) }, add),
+            !ended && source.replacesSecret === true && replacePress(pair, false)),
       ];
     };
     return [h("section", { class: "pl-setting" }, h("h2", {}, this.#line(plugin, "rows") ?? ""), ...pairs.flatMap(group),
@@ -1406,37 +1428,66 @@ export class ItemPage {
    * A paired source's form: with no pair held, a section of its own, as the first visit draws it; under a pair, the refresh token alone,
    * the place saying whose it is; below the last pair, the pair and its first token. The two in the list are put away with Cancel.
    */
-  #pairFormDrawn(plugin: Plugin, source: Source, form: PairForm, first: boolean): HTMLElement {
+  #pairFormDrawn(plugin: Plugin, source: Source, form: PairForm, first: boolean, inRow = false): HTMLElement {
     const tokens = this.#tokenFields(source);
-    const asked = form.at === FIRST_PAIR && first || form.at === "new" ? [...Object.keys(source.fields ?? {}), ...tokens] : tokens;
+    // The pair's secret alone: one field, Save, and Cancel back to the press.
+    const replaces = this.#replaces(source, form);
+    const asked = replaces !== undefined ? this.#secretsOf(source) : form.at === FIRST_PAIR && first || form.at === "new" ? [...Object.keys(source.fields ?? {}), ...tokens] : tokens;
+    const refused = form.refusal !== undefined && h("p", { class: "pl-failed", role: "alert" }, h("span", { class: "pl-failed-text" }, replaces === undefined ? this.#say("pl.sp.refused") : this.#line(plugin, replaces.ended === true ? "notTaken" : "kept") ?? this.#say("pl.sf.refused"),
+      form.refusal.trim() !== "" && " ", form.refusal.trim() !== "" && h("span", { class: "pl-store-words", lang: "en" }, this.#say("signIn.quoted", { words: form.refusal }))));
+    const failed = this.#failedLine(form);
+    const note = h("p", { class: "quiet pl-field-note", id: "pl-store-note", role: "status" }, form.note ?? "");
+    // The secret refused is gone from its field, so what was said of it goes with the next one's first character: taken off where it stands, for a redraw would break off the typing.
+    // The other forms keep what was typed, and with it what was said of it, until the next press.
+    const unsay = (): void => { form.refusal = undefined; form.failed = undefined; form.note = undefined; if (refused !== false) refused.remove(); if (failed !== false) failed.remove(); note.textContent = ""; };
     const field = (key: string): HTMLElement => {
       // Masked unless the source declares the field not secret: one of its own fields its listing names and leaves out of the secret ones.
       const clear = source.secretFields !== undefined && Object.hasOwn(source.fields ?? {}, key) && !source.secretFields.includes(key);
       const input: HTMLInputElement = h("input", { type: clear ? "text" : "password", class: "pl-store-field", autocomplete: "off", spellcheck: "false", "data-focus": `sp-${key}`, "aria-describedby": "pl-store-note", readonly: form.checking ? true : undefined,
-        oninput: () => { form.values[key] = input.value; } });
+        oninput: () => { form.values[key] = input.value; if (replaces !== undefined) unsay(); } });
       input.value = form.values[key] ?? "";
       // A form of one field connects on Enter, as the page's other one-field forms save.
       if (asked.length === 1) input.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#connectPaired(plugin, source, form, asked, tokens); } });
       return h("label", { class: "pl-field" }, h("span", {}, this.#fieldName(plugin, key)), input);
     };
-    const help = plugin.source?.help;
-    const checking = this.#line(plugin, "checking") ?? this.#say("pl.sp.connect");
+    const help = replaces !== undefined ? plugin.source?.renew : plugin.source?.help;
+    const press = this.#say(replaces !== undefined ? "pl.ms.save" : "pl.sp.connect");
+    const checking = this.#line(plugin, "checking") ?? press;
     // Cancel gives the keyboard back to the press that opened the form.
-    const cancel = (): void => { this.#pairForm = undefined; this.again(); placed(this.element, form.at === "new" ? "add-pair" : `add ${form.at}`)?.focus(); };
+    const cancel = (): void => { this.#pairForm = undefined; this.again(); placed(this.element, replaces !== undefined ? `replace ${replaces.name}` : form.at === "new" ? "add-pair" : `add ${form.at}`)?.focus(); };
     const body: readonly Child[] = [
       h("div", { class: "pl-store-form" }, ...asked.map(field)),
       help !== undefined && h("p", { class: "quiet" }, h("a", { href: help, target: "_blank", rel: "noopener", "data-focus": "sp-how" }, this.#say("pl.sp.howToGet"), h("span", { class: "pl-sr" }, this.#say("pl.third.outside")))),
-      form.refusal !== undefined && h("p", { class: "pl-failed", role: "alert" }, h("span", { class: "pl-failed-text" }, this.#say("pl.sp.refused"),
-        form.refusal.trim() !== "" && " ", form.refusal.trim() !== "" && h("span", { class: "pl-store-words", lang: "en" }, this.#say("signIn.quoted", { words: form.refusal })))),
+      refused,
+      failed,
       form.none === true && h("p", { class: "pl-failed", role: "alert" }, h("span", { class: "pl-failed-text" }, this.#line(plugin, "foundNone") ?? "")),
-      h("p", { class: "quiet pl-field-note", id: "pl-store-note", role: "status" }, form.note ?? ""),
+      note,
       h("p", { class: "pl-after row" }, form.checking
         ? h("button", { type: "button", class: "pl-busy", "aria-disabled": "true", "aria-busy": "true", "data-focus": "sp-connect" }, checking)
-        : h("button", { type: "button", class: "primary", "data-focus": "sp-connect", onclick: () => void this.#connectPaired(plugin, source, form, asked, tokens) }, this.#say("pl.sp.connect")),
+        : h("button", { type: "button", class: "primary", "data-focus": "sp-connect", onclick: () => void this.#connectPaired(plugin, source, form, asked, tokens) }, press),
         !first && !form.checking && " ", !first && !form.checking && h("button", { type: "button", "data-focus": "sp-cancel", onclick: cancel }, this.#say("pl.c.cancel"))),
     ];
     if (first) return h("section", { class: "pl-setting" }, h("h2", {}, this.#line(plugin, "connect") ?? ""), h("p", {}, this.#line(plugin, "canChange") ?? ""), ...body);
-    return h("div", { class: "pl-pair-add" }, h("h3", {}, form.at === "new" ? this.#say("pl.cl.add") : this.#line(plugin, "add") ?? ""), ...body);
+    // In the row that says the old one ended, that line heads the form.
+    return h("div", { class: "pl-pair-add" }, !inRow && h("h3", {}, replaces !== undefined ? this.#say("pl.cl.secret", { field: this.#fieldName(plugin, asked[0] ?? "") }) : form.at === "new" ? this.#say("pl.cl.add") : this.#line(plugin, "add") ?? ""), ...body);
+  }
+
+  #failedLine(form: { readonly failed?: string | undefined }): HTMLElement | false {
+    return form.failed !== undefined && h("p", { class: "pl-failed", role: "alert" }, h("span", { class: "pl-failed-text" }, form.failed));
+  }
+  /** What a form's failed save says: on the form while the seller is still at it, and where they are once they left. */
+  #failedOn(form: { failed?: string | undefined }): () => string | undefined {
+    const at = here();
+    return () => { if (here() !== at) return undefined; form.failed = this.#say("pl.st.notSaved"); return ""; };
+  }
+
+  /** The pair whose secret alone a form replaces, where it is that form. */
+  #replaces(source: Source, form: PairForm): SourcePair | undefined {
+    return source.pairs?.find(({ name }) => secretAt(name) === form.at);
+  }
+  /** The fields of a pair the source declares secret: what its supplier can end while the rest of the pair stays good. */
+  #secretsOf(source: Source): readonly string[] {
+    return Object.keys(source.fields ?? {}).filter((key) => source.secretFields?.includes(key) === true);
   }
 
   /**
@@ -1451,6 +1502,7 @@ export class ItemPage {
     if (empty !== undefined) { this.again(); placed(this.element, `sp-${empty}`)?.focus(); return; }
     form.checking = true;
     form.refusal = undefined;
+    form.failed = undefined;
     form.none = false;
     this.context.announce?.(this.#line(plugin, "checking") ?? this.#say("pl.sp.connect"));
     this.again();
@@ -1459,15 +1511,18 @@ export class ItemPage {
     const value = (key: string): string => (form.values[key] ?? "").trim();
     const connection = Object.fromEntries(tokens.map((key) => [key, value(key)]));
     let check: ConnectionCheck = { ok: false, words: "" };
+    const replaces = this.#replaces(source, form);
     const done = await this.#act(async () => {
+      if (replaces !== undefined) { check = await backend.replaceSecret(source.name, replaces.name, Object.fromEntries(asked.map((key) => [key, value(key)]))); return; }
       check = asked.length > tokens.length
         ? await backend.addPair(source.name, { fields: Object.fromEntries(asked.filter((key) => !tokens.includes(key)).map((key) => [key, value(key)])), connection })
         : await backend.connectUnder(source.name, form.at, connection);
     }, () => {
-      const said = check.ok ? this.#line(plugin, "connected") : undefined;
+      const said = !check.ok ? undefined : replaces === undefined ? this.#line(plugin, "connected")
+        : (check.notYet === true ? this.#line(plugin, "notYet") : undefined) ?? this.#say("pl.cl.secretSaved", { field: this.#fieldName(plugin, asked[0] ?? "") });
       if (said !== undefined) this.context.tell?.(said);
       return undefined;
-    });
+    }, this.#failedOn(form));
     form.checking = false;
     const answered = check as ConnectionCheck;
     // A form the seller opened while this one ran is theirs: it keeps what was typed, and the keyboard stays in it.
@@ -1477,14 +1532,18 @@ export class ItemPage {
     if (done && answered.ok) {
       if (mine) this.#pairForm = undefined;
       this.again();
-      if (mine) ((answered.connection === undefined ? undefined : placed(this.element, `row ${answered.connection}`)) ?? this.element.querySelector<HTMLElement>(".pl-tabbody .pl-way-row"))?.focus();
+      if (mine && replaces !== undefined) placed(this.element, `replace ${replaces.name}`)?.focus();
+      else if (mine) ((answered.connection === undefined ? undefined : placed(this.element, `row ${answered.connection}`)) ?? this.element.querySelector<HTMLElement>(".pl-tabbody .pl-way-row"))?.focus();
       else back();
       return;
     }
     if (done && !answered.ok && answered.none === true) form.none = true;
     else if (done && !answered.ok) form.refusal = answered.words;
+    // A secret the supplier did not take is of no more use, and in a hidden field the next one pasted would stand behind it unseen: the field is emptied, with the keyboard in it.
+    const retyped = replaces !== undefined && form.refusal !== undefined ? asked[0] : undefined;
+    if (retyped !== undefined) delete form.values[retyped];
     this.again();
-    if (mine) placed(this.element, "sp-connect")?.focus();
+    if (mine) placed(this.element, retyped === undefined ? "sp-connect" : `sp-${retyped}`)?.focus();
     else back();
   }
 

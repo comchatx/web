@@ -1,10 +1,12 @@
-import { loggedKind, OPENED_MAX } from "../shared/board.js";
+import { loggedKind } from "../shared/board.js";
 import type { DraftStorage } from "./board-drafts.js";
 import { h, svg } from "./dom.js";
 import type { StringKey } from "./strings.js";
 
 /** Where the browser keeps the files open as tabs of the board, one key for each account. */
 export const FILES_PREFIX = "cmx-board-files:";
+/** The files of one group that stay open: a small number, since each is one press away where it was opened. */
+const FILES_KEPT = 5;
 
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
 
@@ -58,15 +60,22 @@ export const pageFileBox = (path: string, say: Say, name = fileName(path)): HTML
   h("button", { type: "button", class: "file-ref", dir: "auto", "data-cx-file": path, "aria-label": say("board.fileOpen", { name }) }, mark(SHEET), h("span", { class: "file-ref-name" }, name)) as HTMLButtonElement;
 
 /**
- * The files open as tabs of the board, by tree path in the order they were opened, for the account signed in:
- * kept in the browser, so a reload keeps them and a second device does not show them. At most `OPENED_MAX`; one more lets the first go.
+ * A file open as a tab: its tree path; its name on the strip as last read, a card's title; the tab shown when it was opened, which closing
+ * it shows again; whether a page there opened it, so that it stands beside that page's tab and has the way back; and when it was last shown.
+ */
+export type OpenFile = { readonly path: string; readonly title?: string; readonly from?: string; readonly page?: true; readonly seen: number };
+const isOpenFile = (one: unknown): one is OpenFile => typeof (one as OpenFile | null)?.path === "string" && !(one as OpenFile).path.startsWith("/");
+
+/**
+ * The files open as tabs of the board, in the order they were opened, for the account signed in: kept in the browser, so a reload keeps
+ * them and a second device does not show them. At most `FILES_KEPT` in a group; one more lets the one of it go that was not shown for the longest.
  */
 export class OpenFiles {
   #account: string | undefined;
-  #held: string[] = [];
+  #held: OpenFile[] = [];
   constructor(readonly storage: Pick<DraftStorage, "read" | "write" | "remove"> | undefined, readonly account: () => string | undefined) {}
 
-  #paths(): string[] {
+  #files(): OpenFile[] {
     const account = this.account();
     if (account !== this.#account) {
       this.#account = account;
@@ -74,7 +83,7 @@ export class OpenFiles {
       if (account === undefined) return this.#held;
       try {
         const kept = JSON.parse(this.storage?.read(`${FILES_PREFIX}${account}`) ?? "[]") as unknown;
-        if (Array.isArray(kept)) this.#held = [...new Set(kept.filter((one): one is string => typeof one === "string" && one !== "" && !one.startsWith("/")))].slice(-OPENED_MAX);
+        if (Array.isArray(kept)) this.#held = kept.filter(isOpenFile);
       } catch { /* none kept */ }
     }
     return this.#held;
@@ -89,32 +98,40 @@ export class OpenFiles {
   /** Another window of the browser changed the list: the next look reads it again. */
   forget(): void { this.#account = undefined; this.#held = []; }
 
-  get all(): readonly string[] { return [...this.#paths()]; }
-  has(path: string): boolean { return this.#paths().includes(path); }
+  get all(): readonly string[] { return this.#files().map((one) => one.path); }
+  has(path: string): boolean { return this.of(path) !== undefined; }
+  of(path: string): OpenFile | undefined { return this.#files().find((one) => one.path === path); }
 
-  /** Opens a file's tab after the others; the one opened first goes where there is no room. */
-  add(path: string): void {
-    const paths = this.#paths();
-    if (paths.includes(path)) return;
-    paths.push(path);
-    if (paths.length > OPENED_MAX) paths.shift();
+  /** Opens a file's tab from the tab shown, `page` where a page there asked for it; the one of its group not shown for the longest goes where there is no room. */
+  add(path: string, from?: string, page = false, groupOf: (path: string) => string = () => ""): void {
+    if (this.has(path)) return;
+    this.#held = [...this.#files(), { path, ...(from === undefined ? {} : { from }), ...(page ? { page } : {}), seen: Date.now() }];
+    const beside = this.#held.filter((one) => groupOf(one.path) === groupOf(path));
+    if (beside.length > FILES_KEPT) this.remove(beside.reduce((least, one) => (one.seen < least.seen ? one : least)).path);
     this.#keep();
   }
+
+  /** What is newly known of an open file: that its tab is shown now, or the title it was read under. */
+  note(path: string, what: Pick<OpenFile, "seen" | "title"> | { readonly title: string }): void { this.#held = this.#files().map((one) => (one.path === path ? { ...one, ...what } : one)); this.#keep(); }
 
   /** A file that went elsewhere keeps its tab's place under its new path. */
   rename(from: string, to: string): void {
-    const paths = this.#paths();
-    const at = paths.indexOf(from);
-    if (at === -1 || paths.includes(to)) return;
-    paths[at] = to;
-    this.#keep();
+    if (!this.has(from) || this.has(to)) return;
+    this.#held = this.#files().map((one) => (one.path === from ? { ...one, path: to } : one));
+    this.renamed(fileKey(from), fileKey(to));
   }
+  /** A tab under a new key: the files opened from it go with it. */
+  renamed(from: string, to: string): void { this.#held = this.#files().map((one) => (one.from === from ? { ...one, from: to } : one)); this.#keep(); }
 
+  /** Closes a file's tab; the files opened from it came from where it did. */
   remove(path: string): void {
-    const paths = this.#paths();
-    const at = paths.indexOf(path);
-    if (at === -1) return;
-    paths.splice(at, 1);
+    const gone = this.of(path);
+    if (gone === undefined) return;
+    this.#held = this.#files().filter((one) => one !== gone).map((one) => {
+      if (one.from !== fileKey(path)) return one;
+      const { from: _, ...rest } = one;
+      return gone.from === undefined ? rest : { ...rest, from: gone.from };
+    });
     this.#keep();
   }
 }

@@ -266,6 +266,8 @@ export type ExtraUsage = {
   readonly charged: number; readonly counted: number; readonly least: number;
   /** The first day of the period `spent` counts. */
   readonly since: Day;
+  /** The day the card is asked for `due`: where the plan goes on, and where it is cancelled. */
+  readonly charged_on: { readonly renewing: Day; readonly ending: Day };
   readonly stop?: ExtraStop;
   /** When the period first went past the balance, in milliseconds: said until the person's next message after it, so that one who was away while it began reads it too. */
   readonly began?: number;
@@ -430,11 +432,13 @@ export type Source = Told & {
   readonly grants?: true;
   /** Present where the source's own fields are held as client pairs, any number to the account, each connection under one. */
   readonly paired?: true;
+  /** Present where a pair held takes a new secret in the old one's place. */
+  readonly replacesSecret?: true;
   /** At such a source, the pairs held, `first` first, each by the name the platform made and the values of its fields that are not secret. */
   readonly pairs?: readonly SourcePair[];
 };
 /** A client pair as `/sources` lists it: its name, never shown, and the value of each of its fields that is not secret, such as its Client identifier. */
-export type SourcePair = { readonly name: string; readonly fields: Readonly<Record<string, string>> };
+export type SourcePair = { readonly name: string; readonly fields: Readonly<Record<string, string>>; /** The supplier no longer takes the pair's secret, so nothing under it answers. */ readonly ended?: true };
 /** The pair a connection of a paired source belongs to where `/sources` names none: the account's first. */
 export const FIRST_PAIR = "first";
 /**
@@ -454,7 +458,7 @@ export type StoreConnection = {
  * What the supplier said to the one read a saved connection is checked with: that it works, or its refusal in its own words. `none` is
  * a connection that works and reaches nothing in any region.
  */
-export type ConnectionCheck = { readonly ok: true; /** The name the platform made for the connection, where it made one. */ readonly connection?: string } | { readonly ok: false; readonly words: string; readonly none?: true };
+export type ConnectionCheck = { readonly ok: true; /** The name the platform made for the connection, where it made one. */ readonly connection?: string; /** A new secret saved that the supplier still refuses, as Amazon may for five minutes. */ readonly notYet?: true } | { readonly ok: false; readonly words: string; readonly none?: true };
 /**
  * What a save of a source's own fields came to: the check passed; the supplier refused it, in its words; the gate refused one field's
  * value by its rule, `field` naming it, in the gate's words, which name the field and never the value; or a field is not saved yet.
@@ -652,8 +656,8 @@ export type NpmSection = "pi" | "comchatx";
 export type NpmList = { readonly packages: readonly NpmListed[]; readonly total: number; readonly read_at: string };
 /**
  * A package's own page as npm's record has it: the version, where its code is, its README and whether npm cut that, and whether it is
- * ours; what it ships at that version, read from its files (`shipped`); and `uses`, what it depends on that is a plugin, ours or the
- * gallery's, by npm name.
+ * ours; what it ships at that version, read from its files (`shipped`); and `uses`, the packages of ours it depends on, by npm
+ * name.
  */
 export type NpmPackage = NpmListed & {
   readonly version: string; readonly readme: string; readonly readme_cut: boolean; readonly ours: boolean;
@@ -962,6 +966,11 @@ export interface Backend {
   addPair(name: string, sent: { readonly fields: Readonly<Record<string, string>>; readonly connection: Readonly<Record<string, string>> }): Promise<ConnectionCheck>;
   /** At a paired source: a connection under a pair the account holds, saved under a name the platform makes, then the check; the pair's fields are not sent again. */
   connectUnder(name: string, pair: string, connection: Readonly<Record<string, string>>): Promise<ConnectionCheck>;
+  /**
+   * At a paired source, the pair's secret alone. The supplier is asked with it first, and it takes the old one's place only where the
+   * supplier takes it; the pair's other fields and every connection under it stay as they are. Nothing saved is read back.
+   */
+  replaceSecret(name: string, pair: string, fields: Readonly<Record<string, string>>): Promise<ConnectionCheck>;
   /** At a paired source: a pair removed with every connection under it. */
   removePair(name: string, pair: string): Promise<void>;
   /** The chat's model menu: a row for each installed card and each of its ways that is on, the seller's own ways first, then the balance. */

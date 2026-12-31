@@ -278,11 +278,11 @@ export class SettingsWindow {
     this.#billing = new BillingView({ backend: ports.backend, say: this.#say, features: ports.features, paying: this.paying, reads: () => this.#usage.reads, redraw, home: () => this.element, base: this.#base,
       ...(this.#kind === "organization" ? { organization: () => ({ seats: this.#usage.reads?.me?.organization?.seats, name: this.#usage.reads?.me?.organization?.name }),
         seats: { ask: (w, at) => this.#org.askSeats(w, at), lead: (w) => this.#org.paidLead(w) } } : ports.plans === undefined ? {} : { plans: ports.plans }),
-      reread: async () => { if (await this.#reread()) this.#readWhilePaying(); },
+      reread: async () => { if (await this.#reread()) this.#readWhilePaying(); }, again: () => this.#usage.again(),
       settled: () => ports.settled?.(), go: (hash) => this.#go(hash, "pane") });
     this.#account = new AccountPages({ backend: ports.backend, say: this.#say, language: ports.language, appearance: ports.appearance, ready: ports.ready, paying: this.paying, redraw,
       email: () => ports.me()?.email, organization: () => ports.me()?.organization !== undefined, reads: () => this.#usage.reads,
-      reread: async () => { await this.#reread(); }, money: () => this.#need("money").then(() => this.#usage.reads?.money), signOutEverywhere: ports.signOutEverywhere, signOutHere: ports.signOutHere,
+      reread: async () => { await this.#reread(); }, again: () => this.#usage.again(), money: () => this.#need("money").then(() => this.#usage.reads?.money), signOutEverywhere: ports.signOutEverywhere, signOutHere: ports.signOutHere,
       deleted: ports.deleted, home: () => this.element, history: () => this.#history,
       name: () => this.#named ?? ports.me()?.name,
       changed: (name) => { if (name !== undefined) this.#named = name; ports.changed(name); },

@@ -3,7 +3,7 @@ import { firstLetter } from "./account-switch.js";
 import type { Backend, Coupon, Device, Invitations } from "./backend.js";
 import { deleteAt, owedAtEnd } from "./extra-usage.js";
 import { h, svg, type Child } from "./dom.js";
-import { choice, giveBack, menu, menuRow, switchButton, tip } from "./forms.js";
+import { againKey, choice, giveBack, menu, menuRow, switchButton, tip } from "./forms.js";
 import { localDay } from "./settings-words.js";
 import { keepRows, Waits } from "./waiting.js";
 import { LANGUAGE_NAMES, type Language, type StringKey } from "./strings.js";
@@ -45,6 +45,8 @@ export type AccountPorts = {
   /** The balance as this opening read it, read once whichever pane or question asks first. */
   /** The window's reads taken anew: 账单 and 用量 hold the sum the question asks about. */
   readonly reread: () => Promise<void>;
+  /** The opening's reads again, for a sheet that could not be drawn. */
+  readonly again: () => Promise<void>;
   readonly money: () => Promise<UsageReads["money"]>;
   readonly paying: Paying;
   readonly signOutEverywhere: () => Promise<unknown>;
@@ -162,10 +164,10 @@ export class AccountPages {
         row({ label: say("sw.look"), ctl: [seg("look", say("sw.look"), (["system", "light", "dark"] as const).map((one) => [one, say(`sw.look.${one}`)] as const), this.ports.appearance(), (value) => this.ports.setAppearance(value))] }),
       ]),
       group(say, "sw.g.notify", [
-        row({ label: say("sw.ready"), id: "sw-ready", helpId: "sw-ready-help", help: say(blocked ? "sw.readyBlocked" : "sw.readyHelp"),
+        row({ label: say("sw.ready"), id: "sw-ready", helpId: "sw-ready-help", help: blocked ? say("sw.readyBlocked") : undefined,
           ctl: [readySwitch(say("sw.ready"), on, blocked, () => { void flip(); })] }),
       ]),
-      group(say, "sw.g.yourData", [row({ label: say("sw.dataHandling"), help: say("sw.dataHandlingHelp"), ctl: [away(SITE_PAGES[w.language].privacy, "privacy", "sw.privacy")] })]),
+      group(say, "sw.g.yourData", [row({ label: say("sw.dataHandling"), ctl: [away(SITE_PAGES[w.language].privacy, "privacy", "sw.privacy")] })]),
       group(say, "sw.g.help", [row({ label: say("sw.contact"), ctl: [h("span", { class: "sw-value" }, address), h("a", { class: "f-btn", href: backend.links.help, "data-key": "email-us" }, say("sw.emailUs"))] })]),
     ];
   }
@@ -199,8 +201,8 @@ export class AccountPages {
     pick.addEventListener("change", () => { const file = pick.files?.[0]; pick.value = ""; if (file !== undefined) void this.#setPhoto(file); });
     const why = this.#photoSaid;
     const line = why !== undefined ? h("p", { class: "sw-help f-line bad", id: "sw-photo-line", role: "alert" }, say(why))
-      : h("p", { class: "sw-help quiet", id: "sw-photo-line" }, say("sw.avatarHint"));
-    const photo = this.#waits.ring("photo", h("button", { type: "button", class: "sw-photo", "data-key": "photo", "aria-labelledby": "sw-photo-label", "aria-describedby": "sw-photo-line" },
+      : false;
+    const photo = this.#waits.ring("photo", h("button", { type: "button", class: "sw-photo", "data-key": "photo", "aria-labelledby": "sw-photo-label", "aria-describedby": why === undefined ? undefined : "sw-photo-line" },
       avatar(this.ports.name() ?? this.ports.email() ?? "", kept)));
     if (!this.#waits.has("photo")) {
       if (kept === undefined) photo.addEventListener("click", () => pick.click());
@@ -444,7 +446,7 @@ export class AccountPages {
     const terms = this.ports.reads()?.terms;
     const title = h("h2", { class: "sw-title", id: "sw-page-title" }, say("sw.invite"));
     // Whether the account is a member decides which sheet it is, so an unread account draws neither.
-    if (invitations === undefined || terms === undefined || reads?.money === undefined) return [title, h("p", { class: "sw-figure unread" }, say("sw.unread")), h("p", { class: "sw-help quiet" }, say("sw.retry"))];
+    if (invitations === undefined || terms === undefined || reads?.money === undefined) return [title, h("p", { class: "sw-figure unread sw-again" }, say("sw.unread"), againKey(say, () => Promise.all([this.readInvitations(), this.ports.again()]), this.ports.redraw))];
     const friendRow = (one: Coupon): HTMLElement => row({
       label: one.friend !== undefined ? h("bdi", { class: "sw-friend" }, one.friend) : undefined,
       help: one.reward === "landed" ? say("sw.inviteLanded", { day: w.dayName(one.rewarded_on!), ends: w.dayName(one.reward_ends_on!) })

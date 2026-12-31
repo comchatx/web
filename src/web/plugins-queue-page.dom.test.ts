@@ -269,7 +269,7 @@ it("draws what waits while cx's computer is off or starting as waiting, nothing 
   page.heard();
   await vi.advanceTimersByTimeAsync(REREAD_MS);
   await settle();
-  expect([rows(page), cancels(), page.installing()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [true, false], { name: "Listing writer", act: "install" }]);
+  expect([rows(page), cancels(), page.installing()]).toEqual([["Listing writer 正在安装", "Keyword planner 等待安装"], [false], { name: "Listing writer", act: "install" }]);
 });
 
 it("draws an install pressed while cx's computer is off or starting as waiting from the press, with what it needs, offers neither again, over an older failure too, and writes each down once when the computer is on; one that does not come on leaves what stood before", async () => {

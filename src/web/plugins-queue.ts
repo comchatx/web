@@ -133,7 +133,8 @@ export function queueRow(context: QueueContext, row: QueueRow): HTMLElement {
   const update = row.act === "update";
   const name = nameIn(row.plugin, language);
   const drawn = iconAct("close", say(update ? "pl.q.cancelUpdate" : "pl.q.cancelInstall", { name }), () => context.cancel(row), { off: row.stands === "running" || (row.stands === "turn" && row.id === undefined), focus: cancelPlace(row) });
-  const cancel = context.cancelling?.(row, drawn) ?? drawn;
+  // × stands only on a row that can be called off; the running one keeps its room, so the words of the queue stand in one line.
+  const cancel = row.stands === "running" ? h("span", { class: "pl-q-none", "aria-hidden": "true" }) : context.cancelling?.(row, drawn) ?? drawn;
   const word = (words: string): HTMLElement => h("span", { class: "pl-q-state-word" }, words);
   const waits = context.busy?.(row.plugin);
   const end: readonly Child[] = row.stands === "failed"
@@ -141,7 +142,7 @@ export function queueRow(context: QueueContext, row: QueueRow): HTMLElement {
       context.member !== true && (waits !== undefined ? h("button", { type: "button", class: "f-icon", "aria-disabled": "true", "aria-busy": "true", "aria-label": doingName(say, language, row.plugin, waits), "data-focus": retryPlace(row) }, spinner()) : iconAct("again", say(update ? "pl.q.retryUpdate" : "pl.q.retryInstall", { name }), () => context.retry(row), { focus: retryPlace(row) })), cancel]
     : [h("span", { class: "pl-q-state", role: row.stands === "running" ? "status" : undefined }, h("span", { class: row.stands === "running" ? "pl-spin" : "pl-spin pl-still", "aria-hidden": "true" }), word(standsWords(say, row))), (context.member !== true || row.stands === "running") && cancel];
   const head = context.head(row.plugin, `queue ${row.act} ${row.source}`);
-  return h("li", { class: "pl-row-item pl-q-row", "data-source": row.source },
+  return h("li", { class: `pl-row-item pl-q-row pl-q-${row.stands}`, "data-source": row.source },
     h("div", { class: "pl-row" }, head.tile,
       h("span", { class: "pl-row-text" }, head.name, h("span", { class: "quiet pl-row-line" }, head.line))),
     h("span", { class: "pl-row-end f-marks" }, ...end));

@@ -21,6 +21,11 @@ const withWords = (words: boolean): Catalogue => ({
   plugins: CATALOGUE.plugins.map((plugin): Plugin => (plugin.id !== "amazon-ads" ? plugin : { ...plugin, source: words ? (ADS_SOURCE_WORDS as unknown as NonNullable<Plugin["source"]>) : { name: "amazon-ads", help: ADS_SOURCE_WORDS.help } })),
 });
 
+/** The catalogue with more lines on Amazon Ads' source, as a package that declares them has. */
+const withLines = (catalogue: Catalogue, lines: Readonly<Record<string, string>> | undefined): Catalogue => (lines === undefined ? catalogue : {
+  ...catalogue, plugins: catalogue.plugins.map((plugin): Plugin => (plugin.id !== "amazon-ads" ? plugin : { ...plugin, source: { ...plugin.source!, lines: { ...plugin.source!.lines, ...Object.fromEntries(Object.entries(lines).map(([key, en]) => [key, { en, zh: en }])) } } })),
+});
+
 /** The catalogue with Amazon Ads' record selling the source by another name, as a second paired source would. */
 const named = (catalogue: Catalogue, name: string): Catalogue => (name === "amazon-ads" ? catalogue : {
   ...catalogue, plugins: catalogue.plugins.map((plugin): Plugin => (plugin.id !== "amazon-ads" ? plugin : { ...plugin, source: { ...plugin.source!, name } })),
@@ -32,7 +37,7 @@ const named = (catalogue: Catalogue, name: string): Catalogue => (name === "amaz
  * check listed. A pair added with its first grant is kept only where the check passes; a pair's last grant takes the pair with it. Amazon's
  * answer and what it lists are the test's to give.
  */
-function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConnection[]; installed?: boolean; language?: "en" | "zh"; words?: boolean; removing?: Promise<void>; removal?: "fails"; name?: string; paired?: false; secret?: readonly string[] | null } = {}) {
+function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConnection[]; installed?: boolean; language?: "en" | "zh"; words?: boolean; removing?: Promise<void>; removal?: "fails"; name?: string; replaces?: true; lines?: Readonly<Record<string, string>>; member?: true; paired?: false; secret?: readonly string[] | null } = {}) {
   const calls: string[] = [];
   let pairs = [...(over.pairs ?? [])];
   let rows = [...(over.rows ?? [])];
@@ -49,7 +54,7 @@ function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConne
     name, supplier: "Amazon-Ads", nativeUnit: "requests", enabled: rows.length > 0, spent: 0, month: { since: Date.parse("2026-10-01"), spent: 0 },
     fields: { client_id: pairs.length > 0, client_secret: pairs.length > 0 }, connections: [...rows], regions: ["na", "eu", "fe"], grants: true,
     connectionFields: [{ name: "refresh_token", secret: true }],
-    ...(over.paired === false ? {} : { paired: true, pairs: [...pairs] }), ...(over.secret === null ? {} : { secretFields: [...(over.secret ?? ["client_secret"])] }),
+    ...(over.paired === false ? {} : { paired: true, pairs: [...pairs], ...(over.replaces === true ? { replacesSecret: true } : {}) }), ...(over.secret === null ? {} : { secretFields: [...(over.secret ?? ["client_secret"])] }),
   }) as unknown as Source;
   const connect = async (pair: string, fresh: boolean, fields: Readonly<Record<string, string>>): Promise<ConnectionCheck> => {
     made += 1;
@@ -64,11 +69,16 @@ function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConne
   const box = clickStub([pack("cx-sources"), ...(over.installed === false ? [] : [pack("amazon-ads")])]);
   const backend = {
     features: FIRST_RELEASE, links: { signIn: "#in", account: "#account", help: "#help" }, readme: async () => undefined,
-    sells: async () => ({}), catalogue: async () => named(withWords(over.words !== false), name), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); },
+    sells: async () => ({}), catalogue: async () => withLines(named(withWords(over.words !== false), name), over.lines), npmPackages: async () => ({ packages: [], total: 0, read_at: "2026-10-17T00:00:00.000Z" }), npmPackage: async () => { throw new Error("unknown_package"); },
     packages: box.packages, sources: async () => [ads()],
     modelPlugins: async () => [], models: async () => ({ current: undefined, available: [] }), providers: async () => [], accounts: async () => [],
     now: () => Date.parse("2026-10-02"),
     addPair: record("addPair", (_: string, sent: { readonly fields: Readonly<Record<string, string>> }) => connect(pairs.length === 0 ? "first" : `p-${String(made + 1).padStart(8, "0")}`, true, sent.fields)),
+    replaceSecret: record("replaceSecret", async (_: string, pair: string) => {
+      const check = await answer();
+      if (check.ok) pairs = pairs.map((one) => (one.name === pair ? { name: one.name, fields: one.fields } : one));
+      return check;
+    }),
     connectUnder: record("connectUnder", (_: string, pair: string) => connect(pair, false, {})),
     removeConnection: record("removeConnection", (_: string, store: string) => {
       if (over.removal === "fails") throw new Error("/sources answered 503");
@@ -81,7 +91,7 @@ function world(over: { pairs?: readonly SourcePair[]; rows?: readonly StoreConne
     installPackage: box.installPackage, setPackage: box.setPackage,
   } as unknown as Backend;
   const fresh = (): PluginsPage => {
-    const page = new PluginsPage({ say: (key, values) => text(over.language ?? "en", key as StringKey, values), language: () => over.language ?? "en", backend, me: () => signedIn, ask: vi.fn(), announce: vi.fn(), changed: async () => {} });
+    const page = new PluginsPage({ say: (key, values) => text(over.language ?? "en", key as StringKey, values), language: () => over.language ?? "en", backend, me: () => (over.member === true ? { ...signedIn, organization: { id: "org_x", name: "Example Org", role: "member" } } as unknown as typeof signedIn : signedIn), ask: vi.fn(), announce: vi.fn(), changed: async () => {} });
     document.body.append(page.element);
     return page;
   };
@@ -370,4 +380,67 @@ it("draws a connection the listing names no pair for under the first Client iden
   const { view } = world({ pairs: one.pairs, rows: [{ store: "na", region: "na" }, { store: "c-lost", pair: "p-gone", accounts: OUTDOOR }] });
   await opened(view);
   expect([heads(view), rows(view), at(view, "remove na") !== undefined, at(view, "remove-pair p-gone") !== undefined]).toEqual([[`Client identifier ${CLIENT}`, ""], ["North America", "Example OutdoorNorth America · United States"], true, true]);
+});
+
+const LINES = { ended: "Amazon no longer accepts this Client secret.", notTaken: "Amazon did not accept this Client secret.", kept: "Amazon did not accept this Client secret. The old one is still in use.", notYet: "Client secret replaced. Amazon may take a few minutes to accept it." };
+const failedLines = (view: PluginsPage): readonly string[] => words(body(view), ".pl-failed");
+
+it("replaces a pair's secret alone from its press beside the one that adds: refused, it says the old one is still in use and empties the field; what was said goes with the next character; taken, it says so and the keyboard is on the press", async () => {
+  const { view: drawn, calls, answers } = world({ ...one, replaces: true, lines: LINES });
+  const view = await drawn;
+  await opened(view);
+  expect(at(view, "replace first")?.textContent).toBe("Replace Client secret");
+  await press(at(view, "replace first"));
+  expect(all(body(view), ".pl-pair-add input")).toHaveLength(1);
+  expect((at(view, "sp-client_secret") as HTMLInputElement).type).toBe("password");
+  answers(async () => ({ ok: false, words: "invalid_client" }));
+  type(view, "sp-client_secret", "wrong");
+  await press(at(view, "sp-connect"));
+  expect(failedLines(view)[0]).toContain(LINES.kept);
+  expect([(at(view, "sp-client_secret") as HTMLInputElement).value, focused()]).toEqual(["", "sp-client_secret"]);
+  type(view, "sp-client_secret", "n");
+  expect(failedLines(view)).toEqual([]);
+  answers(async () => ({ ok: true }));
+  type(view, "sp-client_secret", " new ");
+  await press(at(view, "sp-connect"));
+  expect(calls.at(-1)).toBe('replaceSecret("amazon-ads","first",{"client_secret":"new"})');
+  expect(focused()).toBe("replace first");
+  expect(rows(view)).toHaveLength(2);
+});
+
+it("says once over a pair's rows that the supplier no longer takes its secret, with the press there; a member reads the line and has no press; a package without the lines has the general sentence", async () => {
+  const over = { ...one, pairs: [{ name: "first", fields: { client_id: CLIENT }, ended: true as const }], replaces: true as const };
+  const mine = await world({ ...over, lines: LINES }).view;
+  await opened(mine);
+  expect(words(body(mine), ".pl-row-failed")).toEqual([LINES.ended]);
+  await press(at(mine, "replace first"));
+  expect(all(body(mine), ".pl-way-row + .pl-pair-add")).toHaveLength(1);
+  document.body.replaceChildren();
+  const plain = await world(over).view;
+  await opened(plain);
+  expect(words(body(plain), ".pl-row-failed")).toEqual(["Your provider no longer accepts this Client secret."]);
+  document.body.replaceChildren();
+  const member = await world({ ...over, lines: LINES, member: true }).view;
+  await opened(member);
+  expect(words(body(member), ".pl-row-failed")).toEqual([LINES.ended]);
+  expect(at(member, "replace first")).toBeUndefined();
+});
+
+it("offers no new secret where the listing does not take one", async () => {
+  const view = await world(one).view;
+  await opened(view);
+  expect(at(view, "replace first")).toBeUndefined();
+});
+
+it("says a save that failed above the form's button, not at the head of the page, and keeps what was typed", async () => {
+  const { view: drawn, answers } = world({ ...one, replaces: true });
+  const view = await drawn;
+  await opened(view);
+  answers(async () => { throw new Error("/sources answered 503"); });
+  await press(at(view, "replace first"));
+  type(view, "sp-client_secret", "new");
+  await press(at(view, "sp-connect"));
+  expect(failedLines(view)).toEqual([text("en", "pl.st.notSaved")]);
+  expect(view.element.querySelector(".pl-said")).toBeNull();
+  expect((at(view, "sp-client_secret") as HTMLInputElement).value).toBe("new");
 });

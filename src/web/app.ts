@@ -324,6 +324,8 @@ export class App {
   #unsent = false;
   /** Nobody answered the message given back, so the page cannot say it was not sent: the line says it cannot connect. */
   #unanswered = false;
+  /** A message whose answer was lost, by its id, and the box as it came back alone: cx may have it, which its record says. Let go at any change of the box. */
+  #lost: { readonly id: string; readonly box: string } | undefined;
   /**
    * pi's own words for the message it refused, drawn after the line that says it was not sent, at most a line's worth; or the box's word
    * that the chosen model is gone, which the page says in its own words.
@@ -417,7 +419,7 @@ export class App {
   readonly #cxMark = h("span", { class: "cx-nosignal", "aria-hidden": "true", hidden: true }, noSignal());
   /** A choice of 自动关机 that was not saved, heard of after its window was shut. */
   #unsaved = false;
-  #undone: "awake" | "close" | "restart" | undefined;
+  #undone: "failed" | "awake" | "close" | "restart" | undefined;
   readonly #cxPlace = h("div", { class: "cx-place" }, this.#cxSlot, this.#cxBubble, this.#cxMark, this.#cxTip);
   readonly #cx = CxCharacter.mount(this.#cxSlot, { size: CX_SIZE, state: "sleeping", scene: true });
   /** The window of cx's computer, which a press on the computer opens, and what it reads as it opens. */
@@ -936,6 +938,7 @@ export class App {
       this.#wasRunning = running;
       this.#catalogue.powered();
       this.#answered(); if (what === "stream") this.#drawStream(); else this.draw();
+      this.#lostLanded();
       this.#noticeWaits();
       this.#window.followPower();
       this.#watchLoad();
@@ -976,19 +979,20 @@ export class App {
       heard: () => { this.#lives++; void this.#readModels(); this.#catalogue.heard(); },
       life: () => { this.#lives++; void this.#readModels(); },
       spoke: () => { void this.#catalogue.spoke().then(() => { this.#drawSidebar(); }, () => undefined); },
-      giveBack: (given, how, why) => {
+      giveBack: (given, how, why, id) => {
         // A board's page's message comes back as its words, without the marker naming the board.
         const messages = given.map((message) => readFromBoard(message)?.text ?? message);
         // A board's page's message given back is a draft of that page's again: sent from the box, it names its board and card as before.
         const from = given.map((message) => readFromBoard(message)).find((read) => read !== undefined);
         this.#drafted = from === undefined ? undefined : { tab: from.board, ...(from.card === undefined ? {} : { card: from.card }) };
-        const held = this.#draft.value;
+        const held = this.#draft.value, mixed = held !== "" || this.#quoteBox.held.length > 0;
         // A message comes back as the person wrote it: its quotes to their cards, its words to the message box. The message is the
         // record of what was not sent, so its markers are the quotes; whose words and when are the quoted entry's, read from where a
         // sent quote's time is.
         for (const message of messages) for (const quote of unquoted(message).quotes) this.#returned(quote);
         for (const message of messages) this.#uploads.returned(unquoted(message).files);
         this.#draft.value = [...messages.map((message) => unquoted(message).text).filter((words) => words !== ""), ...(held === "" ? [] : [held])].join("\n\n");
+        this.#lost = id === undefined || mixed || this.#uploads.cards.length > 0 ? undefined : { id, box: this.#boxNow() };
         this.#keepDraft();
         // One the person took back themselves was not lost: nothing is said of it, and they go on writing it. One that came back
         // because the computer did not start is cx's to say, and the status line says nothing of it.
@@ -1832,10 +1836,12 @@ export class App {
     const asleepOr = this.#writing !== undefined ? { ...played, out: true } : played;
     // A switch-off or a restart that did not happen: the computer carries the mark until the account says otherwise, or the next press.
     const undone = (asleepOr.kind === "on" || asleepOr.kind === "working") && (visit.failed === "close" || visit.failed === "restart") ? visit.failed : this.#unsaved && (asleepOr.kind === "on" || asleepOr.kind === "working") ? "awake" as const : undefined;
+    const mark = undone ?? (asleepOr.kind === "failed" ? "failed" as const : undefined);
     const drawn = undone === undefined ? asleepOr : { ...asleepOr, cards: { ...asleepOr.cards, computer: { ...asleepOr.cards.computer, undone: undone === "awake" ? this.#say("sw.moveFailed") : this.#say("cx.failed", { action: this.#say(ASKED_WORDS[undone]) }) } } };
-    if (undone !== this.#undone) {
-      this.#undone = undone;
-      fill(this.#cxMark, undone === undefined ? noSignal() : failedMark());
+    if (mark !== this.#undone) {
+      this.#undone = mark;
+      fill(this.#cxMark, mark === undefined ? noSignal() : failedMark());
+      if (mark === "failed") this.#hear(this.#words(drawn.cards.computer.title));
       if (undone !== undefined) this.#hear(drawn.cards.computer.undone ?? "");
     }
     this.#scene = drawn;
@@ -1880,7 +1886,7 @@ export class App {
       this.#cxBubble.classList.toggle("go", newer);
       this.#cxBubble.classList.toggle("quiet", !newer && (said === undefined || drawn.out));
     }
-    keep(this.#cxMark, "hidden", !drawn.mark && undone === undefined);
+    keep(this.#cxMark, "hidden", !drawn.mark && mark === undefined);
     for (const name of CX_TARGETS) {
       const target = this.#cxTarget(name);
       keepAttribute(target, "aria-controls", this.#surface(name).id);
@@ -2465,6 +2471,8 @@ export class App {
       if (to === "closed") { this.#closeRoad(); return; }
       step = to;
     }
+    // A seller who has sent a question of their own needs no last scene to send one: the tutorial ends in its place.
+    if (step === "2.8" && this.#visit.stream.items.some((one) => one.kind === "user")) { this.#closeRoad(); return; }
     // Back in the chat with nothing of part two held, part one's end stands as it was left: its line is not said again.
     if (step === "1.13" && this.#roadSaid.has("1.11′")) step = "1.11′";
     // A step that stands elsewhere is led to first, with no jump and no words: its own lines, its question
@@ -3646,7 +3654,7 @@ export class App {
       // A Summarise refused for a gone model said cx could not answer: a message taken says otherwise. Any other failure stays.
       if (this.#visit.failedWhy === MODEL_GONE) this.#visit.failed = undefined;
       this.#replaced = undefined;
-      this.#drafted = undefined;
+      this.#drafted = this.#lost = undefined;
       this.#draft.value = "";
       this.#keepDraft();
       this.#slash.close();
@@ -4438,7 +4446,7 @@ export class App {
 
   /**
    * The column opened, or gone to, on the board a page asked for: never by the seller's hand, so it changes no door. Beside the chat the
-   * keyboard stays where it was; under a sheet it goes to the board's icon, where the icon's own press would leave it. A screen reader is
+   * keyboard stays where it was; under a sheet it goes to the tab in view, where the icon's own press would leave it. A screen reader is
    * told the board opened.
    */
   #openAsked(tab: string): void { this.#columnTo(() => this.#board.showTab(tab), () => this.#boardShown()); }
@@ -4457,7 +4465,7 @@ export class App {
     const held = document.activeElement;
     show();
     if (!this.#column.open) { this.#doorOpening = true; try { this.#column.set(true); } finally { this.#doorOpening = false; } }
-    if (this.#column.over) (this.#showing === "organization" ? this.#column.organizationKey : this.#column.icon).focus({ preventScroll: true });
+    if (this.#column.over) this.#board.landing.focus({ preventScroll: true });
     else if (held instanceof HTMLElement && held !== document.body && document.activeElement !== held) held.focus({ preventScroll: true });
     this.#announce.textContent = said();
   }
@@ -4816,12 +4824,26 @@ export class App {
     return me?.kind === "signed_in" && me.email !== undefined ? JSON.stringify([me.email, me.account, me.organization?.id ?? null]) : undefined;
   }
 
+  #boxNow(): string { return JSON.stringify([this.#draft.value, this.#quoteBox.quotes, this.#uploads.cards.length]); }
+
+  /** The chat holds the record of the message whose answer was lost: cx has it, so it leaves the box, unless the box has changed since. */
+  #lostLanded(): void {
+    const lost = this.#lost;
+    if (lost === undefined || lost.box !== this.#boxNow() || !this.#visit.stream.items.some((item) => item.kind === "user" && !item.pending && item.id === lost.id)) return;
+    this.#unsent = false;
+    this.#drafted = this.#lost = undefined;
+    this.#draft.value = "";
+    this.#quoteBox.clear();
+    this.#drawComposer();
+  }
+
   /** The box's words and quotes kept for a reload of this tab, or the entry let go once the box is empty. A store that refuses keeps nothing. */
   #keepDraft(): void {
+    if (this.#lost?.box !== this.#boxNow()) this.#lost = undefined;
     const at = this.#draftPlace();
     if (at === undefined) return;
     const words = this.#draft.value, quotes = this.#quoteBox.held;
-    try { if (words.trim() === "" && quotes.length === 0 && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, quotes, refused: [...this.#refused] })); } catch { /* not kept */ }
+    try { if (words.trim() === "" && quotes.length === 0 && this.#refused.size === 0) sessionStorage.removeItem(DRAFT_KEY + at); else sessionStorage.setItem(DRAFT_KEY + at, JSON.stringify({ words, quotes, refused: [...this.#refused], lost: this.#lost?.id })); } catch { /* not kept */ }
   }
 
   /**
@@ -4832,7 +4854,7 @@ export class App {
     const at = this.#draftPlace();
     if (at === undefined || this.#draftSought) return;
     this.#draftSought = true;
-    let kept: { readonly at?: string; readonly words: string; readonly quotes?: readonly Held[]; readonly refused?: readonly string[] };
+    let kept: { readonly at?: string; readonly words: string; readonly quotes?: readonly Held[]; readonly refused?: readonly string[]; readonly lost?: string };
     try { kept = JSON.parse(sessionStorage.getItem(DRAFT_KEY + at) ?? sessionStorage.getItem(DRAFT_KEY) ?? '{"words":""}'); } catch { return; }
     // An entry of the version before stood alone, its owner in it: it is theirs once.
     if (kept.at !== undefined && kept.at !== at) return;
@@ -4840,6 +4862,8 @@ export class App {
     if (kept.words !== "") this.#drafted = undefined;
     this.#draft.value = [kept.words, this.#draft.value].filter((words) => words !== "").join("\n\n");
     this.#quoteBox.restore(kept.quotes ?? []);
+    if (kept.lost !== undefined && this.#draft.value === kept.words && this.#quoteBox.held.length === (kept.quotes ?? []).length) this.#lost = { id: kept.lost, box: this.#boxNow() };
+    this.#lostLanded();
     if (kept.refused !== undefined && kept.refused.length > 0) this.#visit.ports.giveBack(kept.refused);
   }
 

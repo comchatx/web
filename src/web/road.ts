@@ -224,6 +224,7 @@ class Road {
       backend: ports.backend, say, paying, features: () => ports.backend.features, home: () => root, base: "#/settings",
       reads: () => ({ money, me, subscription: undefined, record: undefined, spending: undefined, models: undefined, terms: undefined, kept: undefined }),
       reread: async () => undefined,
+      again: async () => undefined,
       // The form is drawn again after a choice: the choice made keeps the focus, as it does in 账单.
       redraw: (key) => { this.draw("pay"); if (key !== undefined) root.querySelector<HTMLElement>(`[data-key='${key}']`)?.focus(); },
       // The one address 订阅's page sends the window to is 账单, once a payment is made: on the road the name stands there; from 账单, 账单.

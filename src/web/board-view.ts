@@ -1,7 +1,7 @@
-import { BOARD_MAX_FILES, BOARD_PART, BOARD_ROOT, fileKind, listedName, PAGE_KINDS, readEntry, TASKS_PACKAGE, TASKS_TAB, titleShown, todoOrder, writeCursor, type BoardChange, type BoardSaid, type BoardEntry, type BoardLabel, type PageMaker } from "../shared/board.js";
+import { BOARD_MAX_FILES, BOARD_PART, BOARD_ROOT, fileKind, listedName, PAGE_FILE, PAGE_KINDS, readEntry, TASKS_PACKAGE, TASKS_TAB, titleShown, todoOrder, writeCursor, type BoardChange, type BoardSaid, type BoardEntry, type BoardLabel, type PageMaker } from "../shared/board.js";
 import { BoardRefused, type Backend, type BoardPageRead, type OpenedFrom, type OpenRead } from "./backend.js";
 import { FILE_ADDRESS, FILES_PREFIX, fileBox, fileKey, fileMark, fileName, isFileKey, kindMark, OpenFiles } from "./board-files.js";
-import { dragAlong, ORDER_PREFIX, StripPlaces, UNPINNED_PREFIX, type Half } from "./board-strip.js";
+import { dragAlong, ORDER_PREFIX, OUT_PREFIX, StripPlaces, UNPINNED_PREFIX, type Half, type Places } from "./board-strip.js";
 import { Pairs, PAIRS_PREFIX } from "./board-pairs.js";
 import { SIDE_LEAST_REM, splitIcon, wireEdge } from "./board-split.js";
 import { boardIcon } from "./board-column.js";
@@ -101,6 +101,9 @@ type FileRead = {
 };
 /** The line a file's tab draws where it shows no file. */
 const FILE_LINES = { large: "board.tooLarge", gone: "board.gone", off: "cx.computer.off", unreadable: "board.unreadable" } as const satisfies Readonly<Record<string, StringKey>>;
+/** One of the strip's places: a tab, or two joined, the left one first. */
+type Unit = readonly [string] | readonly [string, string];
+
 /**
  * Where the strip goes when the tab it shows leaves it, in this window or another (sheet 3's one rule): the next tab of the strip as it
  * stood that is still on it, else the one before, else none.
@@ -204,7 +207,7 @@ export class BoardView {
   /** 插件看板, after the plus: a row for each board a plugin's page draws, on the strip or taken off it; none where no plugin gives one. */
   readonly #plugins: HTMLButtonElement;
   readonly #pluginList = h("div", { class: "f-menu board-plugin-menu", role: "menu" });
-  readonly #pluginRows = new Map<string, HTMLButtonElement>();
+  readonly #pluginRows = new Map<string, HTMLElement>();
   /** The strip's order as the seller set it, and the plugins' boards taken off it. */
   readonly #places: StripPlaces;
   /** A read named the board's tabs: an empty list then means no board, not a read that did not say. */
@@ -225,8 +228,10 @@ export class BoardView {
   /** The boards a page's ask marked, the door having kept it waiting or refused it. */
   readonly #doorMarked = new Set<string>();
   readonly #title = h("h2", { class: "board-title unseen", id: "board-title" });
-  /** The tab a page's show left and where its side stood, while one key in the head goes back to it: one step, never a history. */
-  #back: { readonly tab: string; readonly scroll: number; readonly at: string } | undefined;
+  /** The tab a page's show left, while one key in the head goes back to it: one step, never a history. */
+  #back: { readonly tab: string; readonly at: string } | undefined;
+  /** Where each tab's side stood when it was last shown, by its key: shown again, it stands there. */
+  readonly #stood = new Map<string, number>();
   /** The way back's key: the arrow alone, as the create-organisation page's 返回 draws it, in the landing tab's address row; no tip. */
   readonly #backKey = h("button", { type: "button", class: "page-icon f-icon frame-back", "data-key": "board-back", onclick: () => this.#goBack() },
     svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: "M19 12H5M11 18l-6-6 6-6" })));
@@ -331,7 +336,7 @@ export class BoardView {
     this.#counts = new PageCounts(ports.backend.boardCount === undefined ? undefined : (tab, n, words) => ports.backend.boardCount!(tab, n, words));
     this.#seen = new SeenBoards(ports.store, () => ports.account?.());
     this.#add = tip(h("button", { type: "button", class: "page-icon f-icon board-add", hidden: true, onclick: () => { void this.#make(); } }, plusIcon()) as HTMLButtonElement, () => [ports.say("base.newBoard")]);
-    this.#places = new StripPlaces(ports.store, () => ports.account?.());
+    this.#places = new StripPlaces(ports.store, () => ports.account?.(), () => (this.#model.shown === true ? this.#allOrder() : undefined));
     this.#plugins = tip(h("button", { type: "button", class: "page-icon f-icon board-plugins", hidden: true }, puzzleIcon(), h("span", { class: "page-dot", "aria-hidden": "true", hidden: true })) as HTMLButtonElement, () => [ports.say("board.plugins")]);
     menu(this.#plugins, this.#pluginList);
     const asks = ports.frame?.asks;
@@ -339,7 +344,7 @@ export class BoardView {
     this.#openFiles = new OpenFiles(ports.store, () => ports.account?.());
     // Two windows of the browser keep one strip: the files open, their order and the boards taken off; each keeps the tab it shows.
     addEventListener("storage", (event) => {
-      if (event.key !== null && ![FILES_PREFIX, ORDER_PREFIX, UNPINNED_PREFIX, PAIRS_PREFIX].some((prefix) => event.key!.startsWith(prefix))) return;
+      if (event.key !== null && ![FILES_PREFIX, ORDER_PREFIX, UNPINNED_PREFIX, OUT_PREFIX, PAIRS_PREFIX].some((prefix) => event.key!.startsWith(prefix))) return;
       const order = this.#stripOrder();
       const shown = this.#shownKey();
       this.#openFiles.forget();
@@ -359,7 +364,8 @@ export class BoardView {
     // A file's tab is drawn by the page its read gave, kept here; any other tab's page is read by the frame.
     this.#frame = pages === undefined ? undefined : new BoardFrame({ ...pages, root: () => this.#root, read: (tab) => (isFileKey(tab) ? this.#filePage(tab) : pages.read(tab)), say: ports.say, name: (tab) => (isFileKey(tab) ? this.#fileTitle(tab.slice(1)) : this.label(tab)), ...(asks === undefined ? {} : { asks: { ...asks, count: (tab, n, words) => { if (this.#framed().has(tab) && this.#counts.set(tab, n, words)) { this.draw(); this.ports.changed(); } },
       // A press in the page beside the one in use takes it into use, as Chrome's split view and Claude's panes do.
-      pressed: (tab) => { this.#took(tab); asks.pressed(tab); }, refused: () => this.#notice.tell(ports.say("sw.moveFailed")) } }) });
+      // A page put away lives on out of sight: its own ask to be shown neither brings it back nor marks the board.
+      pressed: (tab) => { this.#took(tab); asks.pressed(tab); }, show: (tab, name) => { if (!this.#offStrip(tab)) asks.show(tab, name); }, refused: () => this.#notice.tell(ports.say("sw.moveFailed")) } }) });
     const [left, right] = this.#sides;
     if (this.#frame !== undefined) { left.body.append(this.#frame.element); right.body.append(this.#frame.beside); }
     // A second board in the page names its parts apart, so each board's labels and controls name its own.
@@ -461,7 +467,7 @@ export class BoardView {
     // brings it into sight.
     this.#strip.addEventListener("focusin", (event) => { if (event.target instanceof Element && event.target.matches(":focus-visible")) queueMicrotask(() => this.#chosenInSight()); });
     // A drag chooses nothing: once it ends, the keyboard is on the tab shown, so a key moves the tab it is on.
-    dragAlong(this.#strip, { fade: () => this.#fade(), cut: () => this.#cut(), moved: (keys) => { this.#places.set(this.#allOrder(), keys); this.draw(); },
+    dragAlong(this.#strip, { fade: () => this.#fade(), cut: () => this.#cut(), places: (held) => this.#around(held), moved: (places, to, inside) => this.#placed(places, to, inside),
       // A drag begun on a × drawn under the pointer leaves the keyboard on the page once the × goes: it comes to the tab shown too.
       ended: () => { if (this.#strip.contains(document.activeElement) || document.activeElement === document.body) this.#shownButton()?.focus({ preventScroll: true }); },
       // Down into the board, a tab not shown there is set beside what is: the half under the pointer is marked, and taken where it is let go.
@@ -472,11 +478,12 @@ export class BoardView {
 
   /**
    * The tab the strip last brought into sight, and whether its name was a field then, so a draw that keeps both leaves where the seller
-   * scrolled the strip; a name field closing redraws the tab at its own width, which is brought into sight again.
+   * scrolled the strip; a name field closing redraws the tab at its own width, which is brought into sight again. Its place on the row too:
+   * a tab before it that grows, by a count that comes, would push it under the fade.
    */
   #inSight: string | undefined;
   #stripWidth = 0;
-  #sight(): string { const file = this.#shownFile(); const wrap = file === undefined ? this.#tabParts.get(this.tab)?.wrap : this.#fileTabs.get(file)?.wrap; return `${this.#shownKey()}\n${this.#renaming === this.tab ? "editing" : ""}\n${wrap?.offsetWidth ?? 0}`; }
+  #sight(): string { const file = this.#shownFile(); const wrap = file === undefined ? this.#tabParts.get(this.tab)?.wrap : this.#fileTabs.get(file)?.wrap; return `${this.#shownKey()}\n${this.#renaming === this.tab ? "editing" : ""}\n${wrap?.offsetWidth ?? 0}\n${wrap?.offsetLeft ?? 0}`; }
   /** The strip fades at an edge where tabs lie past it (`cut-start`, `cut-end`). */
   #cut(): void {
     const strip = this.#strip;
@@ -570,7 +577,7 @@ export class BoardView {
    * Whether a board of the base's own holds something the seller has not seen, or a page's ask the door kept waiting or refused marks its
    * board: the icon's dot, while it carries no number.
    */
-  get fresh(): boolean { return this.#model.shown === true && (this.#fileFresh.size > 0 || this.#model.tabs.some((tab) => this.#fresh(tab) || this.#doorMarked.has(tab))); }
+  get fresh(): boolean { return this.#model.shown === true && [...[...this.#fileFresh].map(fileKey), ...this.#model.tabs.filter((tab) => this.#fresh(tab) || this.#doorMarked.has(tab))].some((key) => !this.#offStrip(key)); }
 
   /**
    * A page asked for its board and the door kept it waiting or refused it (round 9, "The door, and what bounds it"): its tab carries the
@@ -637,7 +644,7 @@ export class BoardView {
   drawsPage(tab: string): boolean | undefined { return this.#pagesSaid ? this.#framed().has(tab) : undefined; }
 
   /** Whether a tab's page can hold a card the app draws there: a package's page that has not failed to load; none until a read has said. */
-  lends(tab: string): boolean | undefined { const drawn = this.drawsPage(tab); return drawn === true ? this.#plugin(tab) && !this.#frame!.failed.includes(tab) : drawn; }
+  lends(tab: string): boolean | undefined { const drawn = this.drawsPage(tab); return drawn === true ? this.#pages.get(tab)?.kind !== "cx" && !this.#frame!.failed.includes(tab) : drawn; }
 
   /** What is asked changed: each page's places are given their cards again. */
   lentAgain(): void { this.#frame?.lentAgain(); }
@@ -696,7 +703,7 @@ export class BoardView {
   get shownName(): string | undefined { const key = this.shownKey; return key === undefined ? undefined : this.#keyName(key); }
 
   /** Shows a tab: one the board does not hold yet is shown once a read brings it; a plugin's board taken off the strip comes back to its place. */
-  showTab(tab: string): void { this.#places.putBack(tab); this.#tab = tab; this.#file = undefined; this.#reloadPages(); this.draw(); }
+  showTab(tab: string): void { this.#putBack(tab); this.#tab = tab; this.#file = undefined; this.#reloadPages(); this.draw(); }
 
   /**
    * The pages the strip holds loaded where the computer is on; while it is off a page is read from nothing, and the read that follows its
@@ -710,23 +717,97 @@ export class BoardView {
   /** The tab shown, as the strip orders it: a file's by its key, else the folder's name. */
   #shownKey(): string { const file = this.#shownFile(); return file === undefined ? this.tab : fileKey(file); }
   #shownButton(): HTMLButtonElement | undefined { const file = this.#shownFile(); return file === undefined ? this.#stripButtons.get(this.tab) : this.#fileTabs.get(file)?.button; }
-  /** Every tab that may stand on the strip, in the seller's order: the board's folders, then the files open as they were opened, where the seller moved none. */
-  #allOrder(): readonly string[] { return this.#places.ordered([...this.#model.tabs, ...this.#openFiles.all.map(fileKey)]); }
-  /** The strip's tabs in order: every tab but the plugins' boards taken off it. */
-  #stripOrder(): readonly string[] { return this.#allOrder().filter((key) => isFileKey(key) || !this.#offStrip(key)); }
-  /** A board a plugin's page draws: its × takes it off the strip, and 插件看板 lists it. */
-  #plugin(tab: string): boolean { const by = this.#framed().get(tab); return by !== undefined && by.kind !== "cx"; }
-  #offStrip(tab: string): boolean { return this.#places.isOff(tab) && this.#plugin(tab); }
+  /**
+   * Every tab that may stand on the strip, in the seller's order. Where the seller moved none, a tab stands right after the one it came from,
+   * the newest first: a page cx made after its plugin's board, a file after the page that opened it; any other file at the end.
+   */
+  #allOrder(): readonly string[] {
+    const pages = this.#model.tabs.filter((tab) => this.#homeOf(tab) !== undefined);
+    const keys = this.#model.tabs.filter((tab) => !pages.includes(tab));
+    const put = (key: string, by: string | undefined): void => { const at = by === undefined ? -1 : keys.indexOf(by); keys.splice(at === -1 ? keys.length : at + 1, 0, key); };
+    for (const tab of pages.reverse()) put(tab, this.#homeOf(tab));
+    for (const path of this.#openFiles.all) { const file = this.#openFiles.of(path)!; put(fileKey(path), file.page === true ? file.from : undefined); }
+    return this.#places.ordered(keys);
+  }
+  /** The strip's tabs in order: every tab but the plugins' boards taken off it, and what stood in their groups. */
+  #stripOrder(): readonly string[] { return [...this.#groups().values()].flat(2); }
+  /**
+   * The group a tab stands in, by its first tab: the one it came from, up through what opened what. Its own key for a tab that came from
+   * none that is there, or that the seller moved out by hand (`out`); "" for what the chat opened, a group with no line that stands apart.
+   */
+  #group(key: string, out = this.#places.isOut(key)): string {
+    const file = isFileKey(key) ? this.#openFiles.of(key.slice(1)) : undefined;
+    const from = file === undefined ? this.#homeOf(key) : file.page === true ? file.from : "";
+    if (out || from === undefined) return key;
+    return from === "" ? "" : isFileKey(from) || this.#model.tabs.includes(from) ? this.#group(from) : key;
+  }
+  /**
+   * The tab a place stands on the strip by. Of two joined, a group's first tab, so its group stays whole; else the one from the group they stand in,
+   * told by the tab before them; else the one that is of no group. The other is a guest there, and goes back to its own group once the two part.
+   */
+  #lead(unit: Unit): string {
+    const order = this.#allOrder(), before = order[order.findIndex((key) => unit.includes(key)) - 1] ?? "", group = (key: string): string => this.#group(key);
+    if (unit.length === 1) return unit[0];
+    return unit.find((key) => order.some((one) => one !== key && group(one) === key)) ?? unit.find((key) => group(key) === group(before)) ?? unit.find((key) => group(key) === key) ?? unit[0];
+  }
+  /** The strip's places by the group they stand in: a group where its first tab stands, that tab at its head, nothing else between; one in none by itself. */
+  #groups(): ReadonlyMap<string, readonly Unit[]> {
+    const units = this.#units(this.#allOrder().filter((key) => !this.#offStrip(key))), of = (unit: Unit): string => this.#group(this.#lead(unit));
+    const head = (unit: Unit): Unit | undefined => units.find((one) => one.includes(of(unit)) && of(one) === of(unit));
+    return new Map(units.filter((unit) => (head(unit) ?? unit) === unit).map((unit) => [head(unit) === unit ? of(unit) : unit[0], [unit, ...units.filter((one) => one !== unit && head(one) === unit)]]));
+  }
+  /** The group the place a tab stands in came from, whether it stands there or was moved out; none for a group's first tab, and for a tab that came from none. */
+  #home(key: string): string | undefined {
+    const unit = this.#units(this.#stripOrder()).find((one) => one.includes(key)), home = unit && this.#group(this.#lead(unit), false);
+    return home === undefined || unit!.includes(home) ? undefined : home;
+  }
+  /** The strip as a tab moves along it, by the pointer or the keyboard: the group it came from stands open to it, any other is one place, and a group's first tab moves the group. */
+  #around(key: string): Places {
+    const groups = this.#groups(), own = groups.get(this.#home(key) ?? ""), mine = (unit: readonly string[]): boolean => unit.includes(key);
+    const all = [...groups.values()].flatMap((group): Places["all"] => (group === own ? group : [group.flat()])), first = own === undefined ? -1 : all.filter((unit) => !mine(unit)).indexOf(own[0]!);
+    return { all, at: all.findIndex(mine), inside: own?.some(mine) === true, home: own && [first, first + own.filter((unit) => !mine(unit)).length] };
+  }
+  /** A place moved by hand to `to` among the others: out of its group a tab is the seller's own, which nothing but its × closes; `inside` it, it belongs again. The strip's new order. */
+  #placed({ all, at, home }: Places, to: number, inside = home !== undefined && to > home[0] && to <= home[1]): readonly string[] {
+    const unit = all[at]!, from = this.#home(unit[0]!), order = all.toSpliced(at, 1).toSpliced(to, 0, unit).flat();
+    for (const key of unit) if (this.#group(key, false) === from) this.#places.out(key, !inside);
+    this.#places.set(this.#allOrder(), order);
+    this.draw();
+    return order;
+  }
+  /** A board a plugin's page draws, or a page cx made for one: its × takes it off the strip, and 插件看板 lists it. */
+  #plugin(tab: string): boolean { const by = this.#framed().get(tab); return by !== undefined && (by.kind !== "cx" || this.#homeOf(tab) !== undefined); }
+  /** The plugin's board a page cx made belongs to, as the page names it; none for any other tab, nor where no plugin draws that board now. */
+  #homeOf(tab: string): string | undefined { const by = this.#framed().get(tab), of = by?.kind === "cx" ? by.of : undefined; return of !== undefined && (this.#framed().get(of)?.kind ?? "cx") !== "cx" ? of : undefined; }
+  /** Of a page cx made for a plugin, that the plugin goes on without it; nothing of any other board. */
+  #keeps(tab: string): string {
+    const home = this.#homeOf(tab), by = this.#framed().get(home ?? tab);
+    return home === undefined || by === undefined || by.kind === "cx" ? "" : this.ports.say("base.delPage", { plugin: this.ports.frame?.plugin?.(by.kind === "ours" ? by.package ?? by.name : by.name) ?? this.label(home) });
+  }
+  /**
+   * The tab shown in place of one that leaves the strip: the other of the two shown side by side, else the one it came from, else the tab
+   * after it in the strip as it stood, else the one before.
+   */
+  #next(key: string): string | undefined {
+    const order = this.#stripOrder();
+    const from = isFileKey(key) ? this.#openFiles.of(key.slice(1))?.from : this.#homeOf(key), stays = (one: string): boolean => one !== key && this.#group(one) !== key;
+    return [this.#leaving(key), from, successor(order, key, stays)].find((one) => one !== undefined && order.includes(one) && stays(one));
+  }
+  /** A plugin's board taken off the strip takes the tabs of its group with it, and brings them back. */
+  #offStrip(key: string): boolean { const group = this.#group(key); return (this.#places.isOff(key) && this.#plugin(key)) || (group !== key && group !== "" && this.#offStrip(group)); }
+  #putBack(key: string): void { for (const one of [key, this.#group(key)]) this.#places.putBack(one); }
   #keyName(key: string): string { return isFileKey(key) ? fileName(key.slice(1)) : this.label(key); }
 
   /**
-   * 插件看板, after the plus: a row for each plugin's board, its count or its dot as its tab carries them, shown where there is one. The
-   * button carries a dot while a board off the strip has something new.
+   * 插件看板, after the plus: a row for each plugin's board, its count or its dot as its tab carries them, shown where there is one, and
+   * under it the pages cx made for it, each with its 删除; one off the strip has its name quiet. The button carries a dot while a board
+   * off the strip has something new.
    */
   #drawPlugins(live: boolean): void {
     const say = this.ports.say;
     // In the seller's order, the boards off the strip where they stood.
-    const boards = this.#allOrder().filter((one) => !isFileKey(one) && this.#plugin(one));
+    const listed = this.#allOrder().filter((one) => !isFileKey(one) && this.#plugin(one));
+    const boards = listed.filter((one) => this.#homeOf(one) === undefined).flatMap((one) => [one, ...listed.filter((page) => this.#homeOf(page) === one)]);
     this.#plugins.hidden = !live || boards.length === 0;
     const comma = this.language() === "zh" ? "，" : ", ";
     let fresh = false;
@@ -738,12 +819,17 @@ export class BoardView {
       const off = this.#offStrip(tab);
       const dotted = this.#doorMarked.has(tab) || (off && this.#seen.fresh(tab, this.#newest(tab)));
       if (off && dotted) fresh = true;
-      let row = this.#pluginRows.get(tab);
-      if (row === undefined) {
-        row = menuRow(name, () => this.#bringBack(tab));
-        row.append(h("span", { class: "page-count", "aria-hidden": "true" }), h("span", { class: "tab-dot", "aria-hidden": "true" }));
-        this.#pluginRows.set(tab, row);
+      let line = this.#pluginRows.get(tab);
+      if (line === undefined) {
+        const made = menuRow(name, () => this.#bringBack(tab));
+        made.append(h("span", { class: "page-count", "aria-hidden": "true" }), h("span", { class: "tab-dot", "aria-hidden": "true" }));
+        line = this.#homeOf(tab) === undefined ? made : h("div", { class: "board-page-row", role: "none" }, made, menuRow(say("base.del"), () => this.#askDelete(tab)));
+        this.#pluginRows.set(tab, line);
       }
+      const row = line.matches(".f-menu-row") ? line : line.querySelector<HTMLElement>(".f-menu-row")!;
+      row.classList.toggle("off-strip", off);
+      const del = row === line ? null : line.lastElementChild as HTMLButtonElement;
+      if (del !== null) { del.hidden = !this.#own(tab) || this.#off?.off !== undefined; del.setAttribute("aria-label", say("base.delNamed", { name })); del.firstElementChild!.textContent = say("base.del"); }
       row.querySelector(".f-words")!.textContent = name;
       const count = row.querySelector<HTMLElement>(".page-count")!;
       count.hidden = share === undefined;
@@ -752,7 +838,7 @@ export class BoardView {
       if (dotted) row.setAttribute("aria-label", say("frame.tabNew", { name }));
       else if (share !== undefined) row.setAttribute("aria-label", share.words === undefined ? say("frame.tabNew", { name }) : `${name}${comma}${share.words}`);
       else row.removeAttribute("aria-label");
-      return row;
+      return line;
     });
     for (const tab of [...this.#pluginRows.keys()]) if (!boards.includes(tab)) this.#pluginRows.delete(tab);
     place(this.#pluginList, rows);
@@ -764,31 +850,23 @@ export class BoardView {
   /** A tab moved one place along the strip by the keyboard, which stays on it; the move is said with its place. */
   #move(key: string, by: number): void {
     // Two joined move as one place, as Chrome's strip moves a split view's two tabs.
-    const units = [...this.#units(this.#stripOrder())];
-    const at = units.findIndex((unit) => unit.includes(key)), to = at + by;
-    if (at === -1 || to < 0 || to >= units.length) return;
-    const [unit] = units.splice(at, 1);
-    units.splice(to, 0, unit!);
-    const order = units.flat();
-    this.#places.set(this.#allOrder(), order);
-    this.draw();
+    const places = this.#around(key), to = places.at + by;
+    if (places.at === -1 || to < 0 || to >= places.all.length) return;
+    const order = this.#placed(places, to);
     (isFileKey(key) ? this.#fileTabs.get(key.slice(1))?.button : this.#stripButtons.get(key))?.focus({ preventScroll: true });
     this.#tell(this.ports.say("board.moved", { name: this.#keyName(key), place: order.indexOf(key) + 1, total: order.length }));
   }
 
   /**
-   * A plugin's board off the strip, asking nothing and deleting nothing: where it was shown, the tab after it shows, else the one before,
-   * and the keyboard goes there, or with none left to 插件看板.
+   * A plugin's board off the strip, asking nothing and deleting nothing: where it was shown, `#next` says what shows, and the keyboard
+   * goes there, or with none left to 插件看板.
    */
   #takeOff(tab: string): void {
-    const order = this.#stripOrder();
-    const shown = this.#shownFile() === undefined && this.tab === tab;
-    const partner = this.#leaving(tab);
+    const shown = this.#shownKey();
+    const next = this.#next(tab);
     this.#places.takeOff(tab);
-    // Its page goes, and nothing is loaded for it: closing changes this browser's strip alone.
-    this.#frame?.release(tab);
-    if (!shown) { this.draw(); this.ports.changed(); this.#shownButton()?.focus({ preventScroll: true }); return; }
-    this.#select(partner ?? successor(order, tab, (key) => key !== tab));
+    if (!this.#offStrip(shown)) { this.draw(); this.ports.changed(); this.#shownButton()?.focus({ preventScroll: true }); return; }
+    this.#select(next);
     this.draw();
     this.ports.changed();
     const button = this.#shownButton();
@@ -797,7 +875,7 @@ export class BoardView {
 
   /** A board from 插件看板: back on the strip where it stood, and shown, the keyboard on its tab once the menu has closed. */
   #bringBack(tab: string): void {
-    this.#places.putBack(tab);
+    this.#putBack(tab);
     this.#reloadPages();
     this.#setTab(tab);
     this.draw();
@@ -807,12 +885,13 @@ export class BoardView {
   }
 
   /**
-   * A file of the tree shown on its own tab: made at the press after the tabs there are, or the tab it has shown
-   * again. A tab whose file was never read, changed, did not show, or is drawn by another page than its owner now calls for is read
+   * A file of the tree shown on its own tab: made at the press, right after the page that asked, or at the end where the chat did, or the
+   * tab it has shown again. A tab whose file was never read, changed, did not show, or is drawn by another page than its owner now calls for is read
    * afresh; one drawn is shown as it stands.
    */
   openFile(path: string, from: OpenedFrom, owner?: FileOwner): void {
-    this.#openFiles.add(path);
+    this.#openFiles.add(path, this.shownKey, from !== "chat", (one) => this.#group(fileKey(one)));
+    this.#putBack(fileKey(path));
     if (owner !== undefined) this.#owners.set(path, owner);
     for (const held of [...this.#fileReads.keys()]) if (!this.#openFiles.has(held)) this.#forget(held);
     const read = this.#fileReads.get(path);
@@ -827,6 +906,8 @@ export class BoardView {
     this.#frame?.keep(this.#allFramed());
     this.draw();
     this.ports.changed();
+    // The page that asked is out of sight now, and the keyboard was in it. No ring: a press by the pointer brings it here too, and the next key shows it.
+    if (from !== "chat") this.#shownButton()?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }
 
   /** The seller's own press on a file's tab, as `#setTab` is on a board's. */
@@ -838,12 +919,8 @@ export class BoardView {
     this.#fileFresh.delete(path);
     if (read === undefined || read.stale === true || read.state === "off" || read.state === "unreadable") void this.#readFile(path, read?.from ?? "page");
     this.draw();
-    this.#top(fileKey(path));
     this.ports.changed();
   }
-
-  /** The side showing a key goes back to its top. */
-  #top(key: string): void { const side = this.#sides.find((one) => one.key === key); if (side !== undefined) side.body.scrollTop = 0; }
 
   /** A file this page knows went elsewhere: its tab follows it where it stands, and reads it there when shown. */
   #follow(from: string, to: string): void {
@@ -855,7 +932,7 @@ export class BoardView {
     if (shown) { this.#file = to; void this.#readFile(to, read?.from ?? "page"); }
   }
 
-  #forget(path: string): void { this.#owners.delete(path); this.#fileReads.delete(path); this.#fileTurns.delete(path); this.#fileFresh.delete(path); this.#fileTabs.delete(path); }
+  #forget(path: string): void { this.#owners.delete(path); this.#fileReads.delete(path); this.#fileTurns.delete(path); this.#fileFresh.delete(path); this.#fileTabs.delete(path); this.#places.forget(fileKey(path)); this.#stood.delete(fileKey(path)); }
 
   /**
    * The strip's tab to show in place of one that left it, a file's read where it was not: drawn by the caller. With none, nothing stays
@@ -870,24 +947,23 @@ export class BoardView {
     if (read === undefined || read.stale === true || read.state === "off" || read.state === "unreadable") void this.#readFile(this.#file, read?.from ?? "page");
   }
 
-  /** Closes a file's tab, asking nothing: the tab after it in the strip is shown in its place where it was shown, else the one before. */
-  #closeFile(path: string): void {
-    const order = this.#stripOrder();
+  /** Closes a file's tab, asking nothing: where it was shown, `to`, or what `#next` says, is shown in its place. */
+  #closeFile(path: string, to?: string): void {
     const shown = this.#shownFile() === path;
-    const partner = this.#leaving(fileKey(path));
+    const next = this.#next(fileKey(path));
     this.#openFiles.remove(path);
     this.#forget(path);
-    if (shown) this.#select(partner ?? successor(order, fileKey(path), (key) => key !== fileKey(path)));
+    if (shown) this.#select(to ?? next);
     this.#frame?.keep(this.#allFramed());
     this.draw();
     this.ports.changed();
     this.#shownButton()?.focus({ preventScroll: true });
   }
 
-  /** Every tab drawn by a page that stands on the strip: the board's, but those taken off it, and the open files a page draws. */
+  /** Every tab drawn by a page, the board's and the open files'. Off the strip none is loaded; one that lives as it is taken off stays, out of sight, so what was typed in it stands when it comes back. */
   #allFramed(): ReadonlyMap<string, PageMaker> {
     const files = [...this.#fileReads].flatMap(([path, read]) => (read.state === "page" && read.page !== undefined ? [[fileKey(path), read.page.by] as const] : []));
-    return new Map([...[...this.#framed()].filter(([tab]) => !this.#offStrip(tab)), ...files]);
+    return new Map([...this.#framed(), ...files].filter(([key]) => !this.#offStrip(key) || this.#frame?.living.includes(key) === true));
   }
 
   /** The page a file's tab is drawn by, as its last read gave it. */
@@ -906,6 +982,7 @@ export class BoardView {
     try { read = await this.#fileOf(path, from); } catch (error) { read = { from, state: error instanceof BoardRefused && error.reason === "box_not_running" ? "off" : "unreadable" }; }
     if (this.#fileTurns.get(path) !== turn || !this.#openFiles.has(path)) return;
     this.#fileReads.set(path, read);
+    if (read.title !== undefined) this.#openFiles.note(path, { title: read.title });
     const key = fileKey(path);
     const opened = read.page?.opened;
     if (this.#frame !== undefined && read.page !== undefined && opened !== undefined && this.#frame.living.includes(key)) {
@@ -933,7 +1010,7 @@ export class BoardView {
   }
 
   /** A file's tab's name: a card's title, else the file's name. */
-  #fileTitle(path: string): string { return this.#fileReads.get(path)?.title ?? fileName(path); }
+  #fileTitle(path: string): string { return this.#fileReads.get(path)?.title ?? this.#openFiles.of(path)?.title ?? fileName(path); }
 
   /** One read of a file: an HTML file as its own page; a kind a viewer declares, by that viewer; any other kind, its size and time. */
   async #fileOf(path: string, from: OpenedFrom): Promise<FileRead> {
@@ -1002,9 +1079,8 @@ export class BoardView {
    */
   focusCard(tab: string, file: string, fromPage = false): void {
     const left = fromPage && this.#shownFile() === undefined ? this.tab : undefined;
-    const scroll = this.#sides.find((one) => one.key === left)?.body.scrollTop ?? 0;
     this.showTab(tab);
-    if (left !== undefined && left !== this.tab) { this.#back = { tab: left, scroll, at: this.tab }; this.#drawBack(); }
+    if (left !== undefined && left !== this.tab) { this.#back = { tab: left, at: this.tab }; this.#drawBack(); }
     if (this.#framed().has(tab)) { this.#tabOf(tab).button.focus({ preventScroll: true }); this.#frame!.focus(tab, file); return; }
     const at = `b:${tab}/`;
     const card = [...this.#cards].find(([key]) => key.startsWith(at) && key.slice(at.length).replace(/^[^/]*\//, "") === file)?.[1];
@@ -1012,28 +1088,37 @@ export class BoardView {
     card?.focus({ preventScroll: true });
   }
 
-  /** The key back to the tab a page's show left: its side at the place it stood, the keyboard on its tab where it was on the key. */
+  /** The key back to the tab a page's show left, or the page a file was opened from, whose tab it closes; the keyboard on its tab where it was on the key. */
   #goBack(): void {
-    const back = this.#back;
-    if (back === undefined) return;
+    const to = this.#backTo();
+    if (to === undefined) return;
     const keyboard = document.activeElement === this.#backKey;
+    const file = this.#shownFile();
     this.#back = undefined;
-    this.ports.chose?.(back.tab);
-    this.#file = undefined;
-    this.#tab = back.tab;
+    this.ports.chose?.(to);
+    if (file !== undefined) { this.#closeFile(file, to); return; }
+    this.#tab = to;
     this.draw();
-    const side = this.#sides.find((one) => one.key === back.tab);
-    if (side !== undefined) side.body.scrollTop = back.scroll;
     if (keyboard) this.#shownButton()?.focus({ preventScroll: true });
   }
 
-  /** The way back lives exactly while the board shows the tab the page's show brought forward, and its own tab is still on the strip. */
+  /** Where the key goes back to: from a file, the page that opened it; from a board, the tab the page's show left; none once that is off the strip. */
+  #backTo(): string | undefined {
+    const file = this.#openFiles.of(this.#shownFile() ?? "");
+    const to = file === undefined ? this.#back?.tab : file.page === true && !this.#places.isOut(fileKey(file.path)) ? file.from : undefined;
+    return to !== undefined && this.#stripOrder().includes(to) ? to : undefined;
+  }
+
+  /** The way back lives exactly while the board shows the tab the page's show brought forward, or a file a page opened, and its own tab is still on the strip. */
   #drawBack(): void {
-    const back = this.#back;
-    if (back !== undefined && (back.at !== this.tab || this.#shownFile() !== undefined || !this.#model.tabs.includes(back.tab) || this.#offStrip(back.tab))) this.#back = undefined;
-    if (this.#back !== undefined) this.#backKey.setAttribute("aria-label", this.ports.say("card.backTo", { vendor: this.label(this.#back.tab) }));
-    // A landing tab with no address row (a tab of cards, a file that fills its tab) draws no key.
-    if (this.#frame !== undefined) this.#frame.lead(this.#backKey, this.#back === undefined ? undefined : this.tab); else this.#backKey.remove();
+    const file = this.#shownFile();
+    if (this.#back !== undefined && (this.#back.at !== this.tab || file !== undefined || this.#backTo() === undefined)) this.#back = undefined;
+    const to = this.#backTo();
+    if (to !== undefined) this.#backKey.setAttribute("aria-label", this.ports.say("card.backTo", { vendor: isFileKey(to) ? this.#fileTitle(to.slice(1)) : this.label(to) }));
+    // First in the address row, a file's own or the page's; a landing tab with none (a tab of cards, a file that fills its tab) draws no key.
+    const head = file === undefined || to === undefined ? undefined : this.#sides.find((side) => side.key === fileKey(file))?.fileHead;
+    if (head !== undefined) { if (head.firstChild !== this.#backKey) head.prepend(this.#backKey); }
+    else if (this.#frame !== undefined) this.#frame.lead(this.#backKey, to === undefined ? undefined : this.tab); else this.#backKey.remove();
   }
 
   #setTab(tab: string): void {
@@ -1043,7 +1128,6 @@ export class BoardView {
     if (this.tab === tab && !fromFile) return;
     this.#tab = tab;
     this.draw();
-    this.#top(tab);
   }
   /** Packages updated, by npm name: each living page of the board's that one of them made is loaded again, as its reload button does. */
   updated(packages: readonly string[]): void {
@@ -1328,7 +1412,7 @@ export class BoardView {
   #tabOf(name: string): TabParts {
     const held = this.#tabParts.get(name);
     if (held !== undefined) return held;
-    const button = h("button", { type: "button", class: "board-tab", role: "tab", id: this.#idOf("tab", name), dir: "auto", onclick: () => this.#setTab(name), ondblclick: () => this.#startRename(name) },
+    const button = h("button", { type: "button", class: "board-tab", role: "tab", id: this.#idOf("tab", name), dir: "auto", onclick: () => this.#setTab(name) },
       h("span", { class: "tab-label" }, name), h("span", { class: "page-count", "aria-hidden": "true", hidden: true }), h("span", { class: "tab-dot", "aria-hidden": "true", hidden: true })) as HTMLButtonElement;
     const field = h("input", { type: "text", class: "tab-rename", dir: "auto", maxlength: "64", autocomplete: "off", spellcheck: "false", hidden: true }) as HTMLInputElement;
     field.addEventListener("input", () => this.#drawNote(name));
@@ -1342,7 +1426,7 @@ export class BoardView {
     field.addEventListener("dblclick", (event) => event.stopPropagation());
     const close = h("button", { type: "button", class: "tab-close", tabindex: "-1", hidden: true, onclick: () => { if (this.#plugin(name)) this.#takeOff(name); else this.#askDelete(name); } }, crossIcon()) as HTMLButtonElement;
     const dot = button.querySelector<HTMLElement>(".tab-dot")!;
-    const parts = { wrap: h("span", { class: "board-tab-wrap", role: "presentation" }, button, field, close), button, field, close, dot };
+    const parts = { wrap: h("span", { class: "board-tab-wrap", role: "presentation", ondblclick: () => this.#startRename(name) }, button, field, close), button, field, close, dot };
     this.#stripButtons.set(name, button);
     this.#tabParts.set(name, parts);
     return parts;
@@ -1545,8 +1629,10 @@ export class BoardView {
   #renamed(from: string, to: string): void {
     const others = new Map([...this.#model.others].map(([tab, entries]) => [tab === from ? to : tab, tab === from ? entries.filter((entry) => entry.readable || entry.box === undefined) : entries] as const));
     this.#model = { ...this.#model, tabs: this.#model.tabs.map((one) => (one === from ? to : one)).sort(), others };
+    this.#pages = new Map([...this.#pages].map(([tab, by]) => [tab === from ? to : tab, by] as const));
     this.#seen.moved(from, to);
     this.#places.rename(from, to);
+    this.#openFiles.renamed(from, to);
     // A board renamed stays beside the tab it was joined to.
     this.#pairs.rename(from, to);
     const parts = this.#tabParts.get(from);
@@ -1571,9 +1657,11 @@ export class BoardView {
     const parts = this.#tabOf(tab);
     // Asked from the × of a tab not shown, the keyboard goes back to the tab shown, which stays shown.
     const inUse = this.#shownFile() === undefined && this.tab === tab;
-    const from = !inUse ? this.#shownButton() ?? parts.button : parts.wrap.contains(document.activeElement) ? document.activeElement as HTMLElement : parts.button;
+    const from = this.#pluginRows.has(tab) ? this.#plugins : !inUse ? this.#shownButton() ?? parts.button : parts.wrap.contains(document.activeElement) ? document.activeElement as HTMLElement : parts.button;
     const say = this.ports.say;
-    const counted = (n: number): string => (n === 0 ? "" : n === 1 ? say("base.delCard") : say("base.delCards", { n }));
+    // The page cx wrote is the board itself: what is counted is what lies beside it.
+    const paged = this.#entriesOf(tab).some((one) => one.file === PAGE_FILE) ? 1 : 0;
+    const counted = (all: number): string => { const n = all - paged; return n < 1 ? "" : n === 1 ? say("base.delCard") : say("base.delCards", { n }); };
     const told = refused?.told ?? { n: this.#entriesOf(tab).length, newest: this.#newest(tab) };
     const line = h("p", { id: "board-del-what", role: "status" });
     const write = (words: string): void => { line.textContent = words; line.hidden = words === ""; };
@@ -1600,11 +1688,7 @@ export class BoardView {
       }
       this.#deleting.delete(tab);
       this.#moved++;
-      // The tab after it on the strip as the seller ordered it, a file's among them, else the one before.
-      const order = this.#stripOrder();
-      const at = order.indexOf(tab);
-      const rest = order.filter((one) => one !== tab);
-      const next = this.#leaving(tab) ?? rest[Math.min(at, rest.length - 1)];
+      const next = this.#next(tab);
       const stood = { tab, at: this.#model.tabs.indexOf(tab), entries: this.#model.others.get(tab), page: this.#pages.get(tab) };
       this.#model = { ...this.#model, tabs: this.#model.tabs.filter((one) => one !== tab), others: new Map([...this.#model.others].filter(([one]) => one !== tab)) };
       this.#pages = new Map([...this.#pages].filter(([one]) => one !== tab));
@@ -1623,7 +1707,7 @@ export class BoardView {
     const no = h("button", { type: "button", onclick: shut }, say("base.cancel"));
     const yes = h("button", { type: "button", onclick: () => { void go(); } }, say("base.del"));
     card.append(h("h2", { id: "board-del-ask", dir: "auto" }, say("base.delTitle", { name: tab })), line, h("div", { class: "f-acts tab-ask-acts" }, no, yes));
-    write(refused?.words ?? counted(told.n));
+    write(refused?.words ?? [counted(told.n), this.#keeps(tab)].filter((one) => one !== "").join(this.language() === "zh" ? "" : " "));
     card.addEventListener("close", () => { if (card.isConnected) shut(); });
     this.head.ownerDocument.body.append(card);
     dialog(card, no)(from);
@@ -1641,9 +1725,9 @@ export class BoardView {
   }
 
   /** The strip's places in order: a tab alone, or two joined, the left one first, where both stand on the strip. */
-  #units(order: readonly string[]): readonly (readonly [string] | readonly [string, string])[] {
+  #units(order: readonly string[]): readonly Unit[] {
     const seen = new Set<string>();
-    const units: (readonly [string] | readonly [string, string])[] = [];
+    const units: Unit[] = [];
     for (const key of order) {
       if (seen.has(key)) continue;
       const pair = this.#pairs.of(key);
@@ -1653,15 +1737,13 @@ export class BoardView {
     return units;
   }
 
-  /** The block two joined tabs stand in on the strip, kept by the pair, which the strip's drag moves whole. */
+  /** The block two joined tabs stand in on the strip, or a group in its first place's name, which the strip's drag moves whole. */
   readonly #blocks = new Map<string, HTMLElement>();
-  #block(a: string, b: string): HTMLElement {
-    const id = `${a}\u0000${b}`;
+  #block(a: string, b?: string): HTMLElement {
+    const id = `${a}\u0000${b ?? ""}`;
     let block = this.#blocks.get(id);
-    if (block === undefined) { block = h("span", { class: "board-pair", role: "presentation" }); this.#blocks.set(id, block); }
+    if (block === undefined) { block = h("span", { class: b === undefined ? "board-group" : "board-pair", role: "presentation" }); this.#blocks.set(id, block); }
     block.dataset["key"] = a;
-    block.dataset["pair"] = b;
-    for (const [one] of [...this.#blocks]) if (one !== id && !this.#strip.contains(this.#blocks.get(one)!)) this.#blocks.delete(one);
     return block;
   }
 
@@ -1679,6 +1761,7 @@ export class BoardView {
     for (const key of keys) if (!taken.has(key)) taken.set(key, this.#sides.find((one) => free(one) && (one.key === undefined || !keys.includes(one.key))) ?? this.#sides.find(free)!);
     for (const side of this.#sides) {
       const key = [...taken].find(([, one]) => one === side)?.[0];
+      if (side.key !== undefined && side.key !== key) this.#stood.set(side.key, side.body.scrollTop);
       side.key = key;
       side.body.hidden = key === undefined;
       if (key === undefined) this.#frame?.hide(side.at);
@@ -2006,7 +2089,7 @@ export class BoardView {
     });
     const wraps = new Map([...folders, ...files].map((wrap) => [wrap.dataset["key"]!, wrap] as const));
     const order = this.#stripOrder();
-    place(this.#strip, this.#units(order).flatMap((unit) => {
+    const made = (unit: Unit): readonly HTMLElement[] => {
       const [a, b] = unit;
       const one = wraps.get(a);
       if (one === undefined) return [];
@@ -2016,7 +2099,19 @@ export class BoardView {
       place(block, [one, wraps.get(b)!]);
       block.classList.toggle("both", this.#both !== undefined && this.#both[0] === a);
       return [block];
+    };
+    const keyboard = this.#strip.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+    // A tab and those that came from it stand in one block, the line under them the stylesheet's.
+    place(this.#strip, [...this.#groups().values()].flatMap((units) => {
+      const tabs = units.flatMap(made);
+      if (tabs.length < 2) return tabs;
+      const group = this.#block(units[0]![0]);
+      place(group, tabs);
+      return [group];
     }));
+    for (const [id, block] of [...this.#blocks]) if (!this.#strip.contains(block)) this.#blocks.delete(id);
+    // A tab moved into a block or out of it as it stands loses the keyboard, and gets it back.
+    if (keyboard?.isConnected === true && document.activeElement !== keyboard) keyboard.focus({ preventScroll: true });
     this.#drawPlugins(this.#model.shown === true);
     for (const path of [...this.#fileTabs.keys()]) if (!this.#openFiles.has(path)) this.#fileTabs.delete(path);
     for (const name of [...this.#stripButtons.keys()]) if (!this.#model.tabs.includes(name)) { this.#stripButtons.delete(name); this.#tabParts.delete(name); }
@@ -2028,6 +2123,7 @@ export class BoardView {
     const noneOpen = file === undefined && this.#model.shown === true && (this.#model.tabs.length > 0 || this.#tabsSaid) && !order.some((key) => !isFileKey(key));
     // What each side shows: the tab in use, and beside it the other of its pair. A side that held a tab keeps it, so no page moves.
     const keys = this.#both ?? [inUse];
+    const before = this.#sides.map((side) => side.key);
     this.#placeSides(keys);
     // Under the glass (way C), each side the board the page still holds: 待办 as last read or kept, a board of the base's read this visit, a
     // page that came; else the board's shape. One glass lies over both; where neither holds, the place draws the shape over both. With less
@@ -2044,6 +2140,12 @@ export class BoardView {
       if (parted) { const reading = this.#unreadKey(side.key); this.#drawSide(side, reading ? "reading" : undefined, undefined, noneOpen, card, reading); }
       else { const cold = under === "last" && held.get(side.key) !== true; this.#drawSide(side, whole, cold ? "shape" : under, noneOpen, card, cold); }
     }
+    this.#sides.forEach((side, at) => {
+      if (side.key === undefined || side.key === before[at]) return;
+      side.body.scrollTop = this.#stood.get(side.key) ?? 0;
+      // A file counts as looked at as it comes into sight, in either half: one that stands beside a page outlasts the tabs opened from there.
+      if (isFileKey(side.key)) this.#openFiles.note(side.key.slice(1), { seen: Date.now() });
+    });
     this.#frame?.pressable(off === undefined);
     const two = this.#both !== undefined;
     this.#views.classList.toggle("both", two);

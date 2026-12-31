@@ -2,7 +2,7 @@ import { dots } from "./account-pages.js";
 import type { Backend, Member, Members, Organization, WaitingInvitation } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
 import { csvButton } from "./page-save.js";
-import { choice, dialog, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
+import { againKey, choice, dialog, giveBack, menu, menuRow, searchBox, select, tip, toast } from "./forms.js";
 import { inviteStep } from "./invite-step.js";
 import { confirmStep } from "./pay-step.js";
 import { localDay, type Writer } from "./settings-words.js";
@@ -94,7 +94,7 @@ export class MembersPage {
       inviting && h("div", { class: "iv-head-acts" },
         csvButton(this.ports.backend, say, this.ports.backend.membersFile(), { class: "f-btn sw-btn", "data-key": "export" }, say("inv.export")),
         h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "invite", onclick: () => this.#invite() }, say("members.invite"))));
-    if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty", role: "status" }, say("sw.unread")), h("p", { class: "quiet" }, say("sw.retry")))];
+    if (this.#read === undefined) return [h("section", { class: "sw-group", "aria-labelledby": "sw-g-members" }, head, h("p", { class: "f-empty sw-again", role: "status" }, say("sw.unread"), againKey(say, () => this.read(), this.ports.redraw)))];
     this.#leadLine = lead === undefined ? undefined : h("div", { class: "sw-leads" },
       lead.sent !== undefined && h("p", { class: "sw-lead answer", role: "status" }, lead.sent === 1 ? say("inv.sent1") : say("inv.sent", { n: String(lead.sent) })));
     return [
@@ -154,7 +154,7 @@ export class MembersPage {
       h("table", { class: `pl-table iv-table${pending ? " iv-pending" : ""}` },
         h("thead", {}, h("tr", {}, ...heads.map(([words, cls]) => h("th", { scope: "col", class: cls }, words)), h("td", { class: "iv-act" }))),
         h("tbody", {}, ...body)),
-      ...(rows.length > 0 ? [this.#foot(first, shown.length, rows.length, pages)] : []));
+      ...(pages > 1 ? [this.#foot(first, shown.length, rows.length, pages)] : []));
     if (focus !== undefined) {
       const usable = (key: string | undefined): HTMLElement | undefined => {
         const to = key === undefined ? undefined : this.ports.home().querySelector<HTMLButtonElement>(`[data-key='${CSS.escape(key)}']`);

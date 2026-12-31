@@ -43,7 +43,7 @@ export type VisitPorts = {
   /** Awaited before each message goes out, so it follows what the person chose before sending it. */
   readonly beforeSend?: () => Promise<void>;
   /** Messages that did not reach the session go back where they were written; `asked` when the person took one back themselves. */
-  readonly giveBack: (messages: readonly string[], how?: "asked" | "unanswered", why?: string) => void;
+  readonly giveBack: (messages: readonly string[], how?: "asked" | "unanswered", why?: string, id?: string) => void;
   /** The ids of this tab's messages that wait, kept across a reload: the words are the computer's line's alone. */
   readonly sentHere?: { readonly read: () => readonly string[]; readonly write: (ids: readonly string[]) => void };
 };
@@ -881,7 +881,7 @@ export class Visit {
     const messages = waiting;
     if (messages.length === 0) return;
     this.stream = messages.reduce((held, one) => withdrawn(held, one.key), this.stream);
-    this.ports.giveBack(messages.map((one) => one.message), unanswered ? "unanswered" : undefined, why);
+    this.ports.giveBack(messages.map((one) => one.message), unanswered ? "unanswered" : undefined, why, unanswered && messages.length === 1 ? messages[0]!.id : undefined);
     this.ports.changed("all");
   }
 

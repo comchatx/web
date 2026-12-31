@@ -3,6 +3,7 @@ import { h, type Child } from "./dom.js";
 import { invitationAddress } from "../shared/invitation-address.js";
 import { dialog, select } from "./forms.js";
 import { processing } from "./pay-step.js";
+import { dueLabel } from "./seats-step.js";
 import type { Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
 
@@ -107,9 +108,8 @@ export function inviteStep(ask: InviteAsk, place?: InvitePlace): HTMLElement {
     // The seats missing, bought here: 管理席位's second step, its sums, its line and its press, as the platform prices them.
     const read = price !== undefined && price !== "failed" ? price : undefined;
     body.replaceChildren(...[
-      buy && sums([[say("seats.now"), String(held)], [say("seats.after"), String(held + need)], [say("seats.dueToday"), read === undefined ? "" : w.money(read.due)],
+      buy && sums([[say("seats.now"), String(held)], [say("seats.after"), String(held + need)], [read === undefined ? say("seats.dueToday") : dueLabel(say, w, read.at, ask.lastDay), read === undefined ? "" : w.money(read.due)],
         read?.next !== undefined && [say("seats.next"), say("seats.nextSum", { amount: w.money(read.next) })]]),
-      buy && read !== undefined && ask.lastDay !== undefined && h("p", { class: "quiet st-help" }, say("seats.addHelp", { amount: w.money(read.due), day: w.dayName(ask.lastDay) })),
       buy && price === "failed" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.moveFailed")),
       buy && run === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, declinedWith ?? say("sw.cardDeclined"), " ",
         h("a", { href: "#", class: "f-link", "data-key": "to-card", onclick: (event: Event) => { event.preventDefault(); close(); ask.toCard(); } }, say("sw.updateCard"))),

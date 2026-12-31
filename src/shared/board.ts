@@ -152,7 +152,7 @@ export type BoardPart = {
   /** The person's tabs, by name, as the box read them with the part. */
   readonly tabs?: readonly string[];
   /** The tabs that hold a page, who wrote each, and the name in each language a package gives its tab, as the box read them with the part. */
-  readonly pages?: readonly { readonly tab: string; readonly by: BoardPageBy; readonly name?: BoardLabel }[];
+  readonly pages?: readonly { readonly tab: string; readonly by: BoardPageBy; readonly of?: string; readonly name?: BoardLabel }[];
 };
 
 /** A tab's name in each language, as a package gives it (`comchatx.board.name`): drawn for its tab in place of the folder's name. */
@@ -282,9 +282,10 @@ export type BoardPage = { readonly html: string; readonly by: BoardPageBy; reado
 export type BoardPagePart = { readonly owner: string; readonly name: string; readonly js: string };
 /**
  * Who made a page, as its caption names it: cx, a plugin of ours by its name without our scope, where the page holds no record of its
- * package to name it by, or any other plugin by its npm name.
+ * package to name it by, or any other plugin by its npm name. Of one cx wrote, `of` is the tab of the plugin it belongs to, as its own head
+ * names it (`<meta name="board" content="…">`).
  */
-export type PageMaker = { readonly kind: "cx" } | { readonly kind: "ours"; readonly name: string; readonly package?: string } | { readonly kind: "third"; readonly name: string };
+export type PageMaker = { readonly kind: "cx"; readonly of?: string } | { readonly kind: "ours"; readonly name: string; readonly package?: string } | { readonly kind: "third"; readonly name: string };
 export const pageMaker = (by: BoardPageBy): PageMaker =>
   by === "cx" ? { kind: "cx" } : isOurs(by.package) ? { kind: "ours", name: by.package.startsWith(`${NPM_SCOPE}/`) ? by.package.slice(NPM_SCOPE.length + 1) : by.package, package: by.package } : { kind: "third", name: by.package };
 const readPageBy = (value: unknown): BoardPageBy | undefined => (value === "cx" ? "cx" : record(value) && typeof value["package"] === "string" && PLUGIN_NAME.test(value["package"]) ? { package: value["package"] } : undefined);
@@ -338,10 +339,11 @@ export function readBoardPage(value: unknown): BoardPage | undefined {
   const head = readPageHead(value);
   return head === undefined ? undefined : { html: value["html"], ...head };
 }
+const readOf = (value: unknown): { readonly of?: string } => (typeof value === "string" && BOARD_TAB.test(value) ? { of: value } : {});
 /** A page's maker as the platform answered it to the page. */
 export function readPageMaker(value: unknown): PageMaker | undefined {
   if (!record(value)) return undefined;
-  if (value["kind"] === "cx") return { kind: "cx" };
+  if (value["kind"] === "cx") return { kind: "cx", ...readOf(value["of"]) };
   return (value["kind"] === "ours" || value["kind"] === "third") && typeof value["name"] === "string" && value["name"] !== "" ? { kind: value["kind"], name: value["name"], ...(value["kind"] === "ours" && typeof value["package"] === "string" ? { package: value["package"] } : {}) } : undefined;
 }
 
@@ -689,7 +691,7 @@ export function readBoardPart(value: unknown): BoardPart | undefined {
   const pages = Array.isArray(value["pages"]) ? value["pages"].flatMap((one) => {
     const by = record(one) && typeof one["tab"] === "string" && BOARD_TAB.test(one["tab"]) ? readPageBy(one["by"]) : undefined;
     const name = by === undefined ? undefined : readBoardLabel((one as Record<string, unknown>)["name"]);
-    return by === undefined ? [] : [{ tab: (one as Record<string, unknown>)["tab"] as string, by, ...(name === undefined ? {} : { name }) }];
+    return by === undefined ? [] : [{ tab: (one as Record<string, unknown>)["tab"] as string, by, ...(by === "cx" ? readOf((one as Record<string, unknown>)["of"]) : {}), ...(name === undefined ? {} : { name }) }];
   }) : undefined;
   return {
     place, entries: value["entries"].flatMap((one) => readOne(one, place) ?? []), ...(next === undefined ? {} : { next }), ...(named === undefined ? {} : { tabs: [...new Set(named)].sort() }),

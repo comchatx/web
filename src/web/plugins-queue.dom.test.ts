@@ -79,9 +79,9 @@ describe("a row of the queue", () => {
     row.querySelector<HTMLButtonElement>(".pl-row-end button")!.click();
     expect(made.cancel).toHaveBeenCalledTimes(1);
   });
-  it("turns the ring while it runs, its × in its place and taking no press", () => {
+  it("turns the ring while it runs, with no key, and keeps the room its × has while it waits", () => {
     const row = queueRow(context(), { plugin: plugin("kp", "Keyword planner"), act: "update", stands: "running", source: "npm:kp", id: "e1" });
-    expect([ends(row), row.querySelector(".pl-q-state")?.getAttribute("role")]).toEqual([["ring 正在更新", "取消更新 Keyword planner (off)"], "status"]);
+    expect([ends(row)[0], row.querySelector(".pl-row-end button"), row.querySelector(".pl-row-end > :last-child")?.className, row.querySelector(".pl-q-state")?.getAttribute("role")]).toEqual(["ring 正在更新", null, "pl-q-none", "status"]);
   });
   it("says a failure as 安装失败。 by the alert mark with no reason, and ends in the retry mark and ×", () => {
     const made = context();

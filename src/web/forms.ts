@@ -620,6 +620,10 @@ export interface SwitchOptions {
   readonly refuse?: () => void;
 }
 
+/** 重试 beside a part of the window that could not be read: it reads that part again, and the page is drawn with what came. */
+export const againKey = (say: (key: "status.retry") => string, read: () => Promise<unknown>, redraw: (key?: string) => void): HTMLElement =>
+  h("button", { type: "button", class: "f-btn sw-btn", "data-key": "again", onclick: () => { void read().then(() => redraw("again")); } }, say("status.retry"));
+
 /**
  * A switch: the action colour when on, faded whole when it cannot be turned; busy, it is not pressed; one that holds shakes at a press
  * and stays as it was. No word beside it says its state.

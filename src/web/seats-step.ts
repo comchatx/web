@@ -2,8 +2,12 @@ import { SeatsRefused, type Backend, type Day, type Seats, type SeatsPrice } fro
 import { h, type Child } from "./dom.js";
 import { dialog } from "./forms.js";
 import { processing } from "./pay-step.js";
-import type { Writer } from "./settings-words.js";
+import { localDay, type Writer } from "./settings-words.js";
 import type { Say } from "./stream-view.js";
+
+/** 今日应付 for seats added within a period, with the days the sum is for. */
+export const dueLabel = (say: Say, w: Writer, at: number, lastDay: Day | undefined): string =>
+  lastDay === undefined ? say("seats.dueToday") : say("seats.dueFor", { days: say("seats.dueDays", { from: w.dayName(localDay(at)), to: w.dayName(lastDay) }) });
 
 /** What the step asks of the platform: a raise's price before it is made, and the count set. */
 export type SeatsBackend = Pick<Backend, "seatsPrice" | "setSeats">;
@@ -104,14 +108,13 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
   let bad: "declined" | "failed" | undefined;
   let declinedWith: string | undefined;
   const stepped = seatCount({ least, most, from: ask.from ?? (bare ? least : now), say,
-    field: { class: "st-num", "data-key": "count", "aria-labelledby": "st-count", "aria-describedby": "st-each st-least st-notes" },
+    field: { class: "st-num", "data-key": "count", "aria-labelledby": "st-count", "aria-describedby": "st-each st-notes" },
     button: (which) => ({ class: "f-btn", "data-key": which }),
     changed: (past) => { bound = past === "least" && least > seats.least ? "taken" : past === "most" ? "most" : undefined; bad = undefined; paint(); } });
   const { field: num, fewer, more } = stepped;
   const count = h("div", { class: "st-count" },
     h("div", {}, h("p", { class: "st-label", id: "st-count" }, say("hive.seats.count")),
-      ask.price !== undefined && h("p", { class: "quiet st-each", id: "st-each" }, say("hive.seats.each", { price: w.money(ask.price) })),
-      h("p", { class: "quiet st-each", id: "st-least" }, say("seats.minimum", { least: String(seats.least) }))),
+      ask.price !== undefined && h("p", { class: "quiet st-each", id: "st-each" }, say("hive.seats.each", { price: w.money(ask.price) }))),
     h("div", { class: "st-stepper", role: "group", "aria-labelledby": "st-count" }, fewer, num, more));
   const notes = h("div", { class: "st-notes", id: "st-notes", role: "status" });
   const body = h("div", { class: "st-body" });
@@ -154,13 +157,13 @@ export function seatsStep(ask: SeatsAsk): HTMLDialogElement {
     count.hidden = confirm; notes.hidden = confirm;
     notes.replaceChildren(...(bound === "taken" ? [h("p", {}, say("seats.taken"))] : bound === "most" ? [h("p", {}, say("seats.most", { n: String(most) }))] : []));
     const raise = to > held;
-    const help = !confirm ? undefined : raise ? (price === undefined || ask.lastDay === undefined ? undefined : say("seats.addHelp", { amount: w.money(price.due), day: w.dayName(ask.lastDay) })) : to === held ? undefined : say("seats.dropHelp");
+    const help = !confirm ? undefined : raise || to === held ? undefined : say("seats.dropHelp");
     const declined: Child = bad === "declined" && h("p", { class: "sw-card-bad", role: "alert" }, declinedWith ?? say("sw.cardDeclined"), " ",
       h("a", { href: "#", class: "f-link", "data-key": "to-card", onclick: (event: Event) => { event.preventDefault(); box.close(); ask.toCard(); } }, say("sw.updateCard")));
     const failed: Child = bad === "failed" && h("p", { class: "sw-card-bad", role: "alert" }, say("sw.moveFailed"));
     body.replaceChildren(...[
       confirm && sums([[say("seats.now"), String(held)], [say("seats.after"), String(to)],
-        [say("seats.dueToday"), w.money(price?.due ?? 0)],
+        [raise && price !== undefined ? dueLabel(say, w, price.at, ask.lastDay) : say("seats.dueToday"), w.money(price?.due ?? 0)],
         // The next bill is the platform's own figure, drawn where it gives one: none while a cut already waits.
         price?.next !== undefined && [say("seats.next"), say("seats.nextSum", { amount: w.money(price.next) })]]),
       help !== undefined && h("p", { class: "quiet st-help" }, help), declined, failed,

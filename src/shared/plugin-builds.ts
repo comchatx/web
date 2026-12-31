@@ -10,7 +10,7 @@ export type Need = "required" | "optional";
 export type Link = { readonly on: string; readonly need: Need };
 /** The least a walk reads of a plugin: its id and what it builds on. */
 export type Linked = { readonly id: string; readonly builds: readonly Link[] };
-/** The least the reader reads of a package of ours as npm serves it: its name, the packages it depends on that are pi's, and its own field. */
+/** The least the reader reads of a package of ours as npm serves it: its name, the packages of ours it depends on, and its own field. */
 export type OurPackage = { readonly name: string; readonly uses: readonly string[]; readonly comchatx?: Readonly<Record<string, unknown>> | undefined; readonly library?: true | undefined };
 
 /**
@@ -49,7 +49,7 @@ export function idsOf(ours: readonly Pick<OurPackage, "name" | "comchatx" | "lib
 }
 
 /**
- * What a package of ours builds on: each package it depends on that is pi's, required, then each its `comchatx.builds` names that those
+ * What a package of ours builds on: each package of ours it depends on, required, then each its `comchatx.builds` names that those
  * do not — a package by its npm name, as `uses` names one, or a record that is no package by its id — `required` where it says no need.
  * Each `builds` entry keeps what else it says (its `why`) for the page. A `builds` that does not read — not a list, an entry neither a
  * name nor a record, or a need neither word — gives nothing: the page then leaves the whole field out and draws the package from npm's

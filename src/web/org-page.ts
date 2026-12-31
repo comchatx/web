@@ -181,11 +181,11 @@ export class OrgPage {
     const say = this.ports.say;
     // 管理 starts from the count held: with that unread there is nothing to change it from.
     const manage = (): readonly Child[] => seats?.thisPeriod === undefined ? [] : [this.#answer("seats"), h("button", { type: "button", class: "f-btn sw-btn", "data-key": "seats", "aria-label": say("seats.manageName"), onclick: () => this.askSeats(w, "seats") }, say("seats.manage"))];
-    if (seats?.state === "none") return this.#row(say("orgs.noSeats"), [say("seats.noneHelp")], [h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "seats", onclick: () => this.askSeats(w, "seats") }, say("seats.buy"))]);
+    if (seats?.state === "none") return this.#row(say("orgs.noSeats"), [], [h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "seats", onclick: () => this.askSeats(w, "seats") }, say("seats.buy"))]);
     const used = seats?.inUse === undefined || seats.state === undefined ? say("sw.unread") : say("seats.used", { n: String(seats.inUse) });
     const day = (on: string | undefined): string => (on === undefined ? "" : w.dayName(on));
     switch (seats?.state) {
-      case "cut_pending": return this.#row(used, seats.nextPeriod === undefined ? [] : [say("seats.pending", { day: day(seats.nextPeriod.from) })], manage());
+      case "cut_pending": return this.#row(used, seats.nextPeriod === undefined ? [] : [say("seats.pending", { day: day(seats.nextPeriod.from), was: say("seats.planRow", { n: String(seats.thisPeriod ?? "") }), will: say("seats.planRow", { n: String(seats.nextPeriod.seats) }) })], manage());
       case "cancelling": return this.#row(used, seats.on === undefined ? [] : [say("sw.plan.cancelled", { day: day(seats.on) })], [], { under: true });
       case "retrying": return this.#row(used, seats.on === undefined ? [] : [say("sw.retryLine", { day: day(seats.on) })],
         [this.ports.cardSaid("card"), h("button", { type: "button", class: "f-btn primary sw-btn", "data-key": "card", onclick: () => this.ports.updateCard("card", w) }, say("sw.updateCard"))], { under: true });

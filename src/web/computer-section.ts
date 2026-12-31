@@ -1,6 +1,6 @@
 import { USAGE_SPANS, isMember, type Me, type Offered, type Parts, type Size, type Usage, type UsageBar, type UsageSpan } from "./backend.js";
 import { h, svg, type Child } from "./dom.js";
-import { choice, dialog, select, tip } from "./forms.js";
+import { againKey, choice, dialog, select, tip } from "./forms.js";
 import { localDay, type Writer } from "./settings-words.js";
 import { coresOf, memoryOf, memoryStops, nearest, nextUp, sizeOf } from "./size-mix.js";
 import { boxHourPrice, hourCostUnits } from "../shared/box-price.js";
@@ -201,11 +201,11 @@ export class ComputerSection {
       take: (index) => { const next = USAGE_SPANS[index]!; if (next === this.#span) return; this.#span = next; this.#usage = undefined; this.#step = undefined; if (this.ports.shown()) this.ports.redraw("span"); void this.#read(next).then(() => { if (this.ports.shown()) this.ports.redraw("span"); }); } });
     span.button.dataset["key"] = "span";
     const usage = this.#usage;
-    const top = h("div", { class: "cz-load-top cz-range-row" }, usage !== undefined && usage !== "unread" && usage.bars.length > 0 && h("span", { class: "sw-span-name cz-range" }, this.#range(usage, w)), h("span", { class: "cz-select" }, span.button, span.list));
+    const top = h("div", { class: "cz-load-top cz-range-row" }, h("span", { class: "cz-select" }, span.button, span.list));
     const group = h("section", { class: "sw-group cz-loads", "data-key": "loads" }, top);
     // A failed read and a span with no reading are a line under the row with no card: there is no chart for a card to hold, and the usage
     // page draws its own failed read with no chart card either.
-    if (usage === "unread") group.append(h("div", { class: "sw-empty", role: "status" }, h("p", {}, say("sw.unread")), h("p", { class: "quiet" }, say("sw.retry"))));
+    if (usage === "unread") group.append(h("div", { class: "sw-empty", role: "status" }, h("p", { class: "sw-again" }, say("sw.unread"), againKey(say, () => this.#read(this.#span), this.ports.redraw))));
     else if (usage !== undefined && usage.bars.every((bar) => METRICS.every(([metric]) => bar[metric] === undefined))) group.append(h("p", { class: "f-empty" }, say("cw.off")));
     else if (usage !== undefined) group.append(this.#card(usage, me, w));
     // A span chosen and not yet answered draws the card's shape breathing, not the last span's lines under the new name.
@@ -215,16 +215,6 @@ export class ComputerSection {
       group.append(block(h("div", { class: "f-card cz-card", "data-key": "loads-reading" }), h("div", { class: "cz-body" }, ...shape)));
     }
     return group;
-  }
-
-  #range(usage: Usage, w: Writer): string {
-    const step = usage.stepS * 1000;
-    const from = usage.bars[0]!.at - step;
-    const to = Math.min(this.ports.now(), usage.bars[usage.bars.length - 1]!.at);
-    if (usage.stepS >= 86_400) return w.daysBetween(localDay(from), localDay(to));
-    const when = (time: number): string => { const d = new Date(time); return w.at(localDay(time), d.getHours(), d.getMinutes()); };
-    const clock = (time: number): string => { const d = new Date(time); return w.clock(d.getHours(), d.getMinutes()); };
-    return w.between(when(from), localDay(from) === localDay(to) ? clock(to) : when(to));
   }
 
   /** A bar's span in words: its day, its minute, or the clock it starts at to the one it ends at. */
@@ -481,7 +471,7 @@ export class ComputerSection {
     // While the kind the computer does not have is shown, the size in force stands beside the key with its kind: no card here is it, and one may
     // have its numbers.
     const now = h("p", { class: "cz-now", id: "cz-now", hidden: "" });
-    const turn = (): void => { const at = side(); what.textContent = say(at === "shared" ? "cz.sharedWhat" : "cz.dedicatedWhat"); for (const radio of radios) radio.label.hidden = split && radio.one.kind !== at; now.hidden = held === undefined || at === held.kind; now.replaceChildren(...(now.hidden ? [] : [h("span", { class: "quiet" }, `${say("cz.current")}${w.comma === "，" ? "：" : ":"}`), w.comma === "，" ? "" : " ", h("span", {}, kindSize(held!, say))])); paintMix(); };
+    const turn = (): void => { const at = side(); what.hidden = at !== "shared"; what.textContent = say("cz.sharedWhat"); for (const radio of radios) radio.label.hidden = split && radio.one.kind !== at; now.hidden = held === undefined || at === held.kind; now.replaceChildren(...(now.hidden ? [] : [h("span", { class: "quiet" }, `${say("cz.current")}${w.comma === "，" ? "：" : ":"}`), w.comma === "，" ? "" : " ", h("span", {}, kindSize(held!, say))])); paintMix(); };
     const kind = split ? h("div", { class: "cz-kind" }, h("div", { class: "cz-kind-row" }, choice({ label: say("cw.size"), role: "tablist", held: kinds.indexOf(side()),
       values: kinds.map((one) => ({ name: say(one === "performance" ? "cw.dedicated" : "cz.shared"), key: `kind:${one}` })), take: (index) => { this.#side = kinds[index]!; delete draft.wants; turn(); } }).element, now), what) : reads ? undefined : what;
     // Any other pair: the cores and the memory each counted as the seats are (seats-step.ts, seatCount) — −, the figure typed, + — held to
@@ -552,7 +542,7 @@ export class ComputerSection {
     this.#done = undefined;
     if (done !== undefined) setTimeout(() => { status.textContent = done; }, 50);
     const why = said?.unfit !== undefined ? h("p", { class: "quiet cz-why", role: "status" }, say("cz.unfit", { size: kindSize(said.unfit, say) }))
-      : said?.unread === true && !never ? h("div", { role: "status" }, h("p", { class: "sw-said asks cz-refused" }, say("sw.unread")), h("p", { class: "quiet cz-why" }, say("sw.retry")))
+      : said?.unread === true && !never ? h("div", { role: "status" }, h("p", { class: "sw-said asks cz-refused" }, say("sw.unread")), againKey(say, () => this.ports.reread(), this.ports.redraw))
       : said?.refused !== undefined && !never ? h("p", { class: "sw-said asks cz-refused", role: "status" }, say("sw.moveFailed"))
       // A restart not back on is said here as the chat says it.
       : said?.down === true && !never && h("p", { class: "sw-said asks cz-down", role: "status" }, say("cx.failed", { action: say("sw.restart") }));

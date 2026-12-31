@@ -219,11 +219,12 @@ it("says the store's package's line where Amazon's check finds no store for the 
   }
 });
 
-it("says a store Amazon refused later in its package's line, alone and in the failure's colour", async () => {
+it("says a store Amazon refused later in its package's line, in the failure's colour, under the store's name where its check reached one, in place of where it sells", async () => {
   for (const language of ["en", "zh"] as const) {
-    const { view } = world({ language, connections: [...STORE, { store: "c-dead", region: "eu", accounts: [], refused: true }] });
+    const { view } = world({ language, connections: [...STORE.map((one) => ({ ...one, refused: true as const })), { store: "c-dead", region: "eu", accounts: [], refused: true }] });
     await opened(view, "amazon-sp-api", "settings");
-    expect([words(body(view), ".pl-row-failed"), words(body(view), ".pl-way-row .pl-row-text").at(-1)]).toEqual([[SP_SOURCE_WORDS.lines.refused[language]], SP_SOURCE_WORDS.lines.refused[language]]);
+    const refused = SP_SOURCE_WORDS.lines.refused[language];
+    expect([...body(view).querySelectorAll(".pl-way-row .pl-row-text")].map((row) => [...row.children].map((line) => [line.className, line.textContent]))).toEqual([[["", FOUND[0]!.name], ["pl-row-failed", refused]], [["pl-row-failed", refused]]]);
     document.body.replaceChildren();
   }
 });
@@ -245,7 +246,7 @@ it("says a write the platform refused as not saved, and leaves the form as it wa
   fill(view, { client_id: "amzn1.id", client_secret: "s", refresh_token: "t" });
   await press(at(view, "sp-connect"));
   expect(calls).toEqual(['addPair("amazon-sp-api",{"fields":{"client_id":"amzn1.id","client_secret":"s"},"connection":{"refresh_token":"t"}})']);
-  expect([view.element.querySelector(".pl-said")?.textContent, focused(), (at(view, "sp-refresh_token") as HTMLInputElement).value, body(view).querySelector(".pl-failed")]).toEqual(["Not saved. Try again.", "sp-connect", "t", null]);
+  expect([body(view).querySelector(".pl-failed")?.textContent, focused(), (at(view, "sp-refresh_token") as HTMLInputElement).value, view.element.querySelector(".pl-said")]).toEqual(["Not saved. Try again.", "sp-connect", "t", null]);
 });
 
 it("says not saved where the check fails outright, the platform having removed the store and its pair again, and keeps the first form", async () => {
@@ -255,7 +256,7 @@ it("says not saved where the check fails outright, the platform having removed t
   fill(view, { client_id: "amzn1.id", client_secret: "s", refresh_token: "t" });
   await press(at(view, "sp-connect"));
   expect(calls).toEqual(['addPair("amazon-sp-api",{"fields":{"client_id":"amzn1.id","client_secret":"s"},"connection":{"refresh_token":"t"}})']);
-  expect([view.element.querySelector(".pl-said")?.textContent, words(body(view), ".pl-way-row strong"), words(body(view), ".pl-field > span"), focused()])
+  expect([body(view).querySelector(".pl-failed")?.textContent, words(body(view), ".pl-way-row strong"), words(body(view), ".pl-field > span"), focused()])
     .toEqual(["Not saved. Try again.", [], ["Client identifier", "Client secret", "Refresh token"], "sp-connect"]);
 });
 

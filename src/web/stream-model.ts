@@ -312,14 +312,14 @@ function entry(state: StreamState, data: Record<string, unknown>, id: string | u
   if (body["role"] === "user") {
     // pi's record of a message this page sent takes its echo's place, in pi's words — a skill, a template or an extension rewrites what
     // was sent — whether the box sends it as it happens or the store brings it in a batch. Any other lands where it arrives.
-    // The record of a message pi's queue held names it by its id, live or replayed; only a run's first message is found by its stamp.
+    // The record of a message pi's queue held names it by its id, live or replayed, as does a run's first from a box that says so; from an older one that is found by its stamp.
     const at = typeof body["timestamp"] === "number" ? body["timestamp"] : undefined;
     const read = typeof data["read"] === "string" ? data["read"] : undefined;
     const echo = read !== undefined ? state.items.findIndex((item) => item.kind === "user" && item.pending && item.id === read) : at === undefined ? -1 : echoOf(state.items, at, state.inPi ?? []);
     // One the platform kept was said when it was written, not when the box could hand it to pi.
     const kept = state.items[echo];
     const said = kept?.kind === "user" && kept.held === true && kept.at !== undefined ? kept.at : at;
-    const item: Item = { kind: "user", key, ...entryIdOf(data), text: contentText(body["content"], ""), pending: false, at: said, ...(kept?.kind === "user" ? { echo: kept.key, ...(kept.id === undefined ? {} : { id: kept.id }) } : {}) };
+    const item: Item = { kind: "user", key, ...entryIdOf(data), text: contentText(body["content"], ""), pending: false, at: said, ...(read === undefined ? {} : { id: read }), ...(kept?.kind === "user" ? { echo: kept.key, ...(kept.id === undefined ? {} : { id: kept.id }) } : {}) };
     return { ...next, items: echo === -1 ? landed(state.items, item) : state.items.map((other, at) => (at === echo ? item : other)) };
   }
   if (body["role"] === "tool_result") {
@@ -517,11 +517,14 @@ function step(state: StreamState, incoming: StreamEvent): StreamState {
   return state;
 }
 
+/** How pi's own notice of the MCP servers that did not start begins: it asks for a command a seller has no place to type, so no page draws it. */
+const MCP_NOTICE = "MCP servers need attention:";
+
 /** A package's request as the box sent it: a dialog or a notice is held once, by its id, and any other request draws nothing. */
 function asked(state: StreamState, data: Record<string, unknown>): StreamState {
   const read = readUiRequest(data["id"], data["body"]);
   if (read === undefined) return state;
-  if (read.method === "notify") return state.notices.some((one) => one.id === read.id) ? state : { ...state, notices: [...state.notices, read] };
+  if (read.method === "notify") return read.message.startsWith(MCP_NOTICE) || state.notices.some((one) => one.id === read.id) ? state : { ...state, notices: [...state.notices, read] };
   return state.dialogs.some((one) => one.id === read.id) || hasFold(state, read.id) || answeredAsking(state, read) ? state : { ...state, dialogs: withAsked(state.dialogs, [read]) };
 }
 

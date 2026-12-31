@@ -32,15 +32,16 @@ export type FieldWords = { readonly label: Words; readonly help?: Words };
  * A paired source's own lines on its Settings, which only its package knows: the first form's heading and the line under it, the list's
  * heading, the press that adds a connection under a pair, the connect's wait, its alert when the token reaches nothing, the line after
  * one connects, the card's line on what a pair's removal takes (`{names}`), a connection's lines on the supplier's last check: refused,
- * none listed, and the regions that did not answer (`{regions}`), and the places a region's line names (`{places}`). The page fills each
+ * none listed, and the regions that did not answer (`{regions}`), and the places a region's line names (`{places}`); and a pair's secret:
+ * the supplier no longer takes it, a new one refused with the old one ended or still good, and one saved it does not take yet. The page fills each
  * placeholder and adds no word of its own.
  */
-export const SOURCE_LINES = ["connect", "canChange", "rows", "add", "checking", "foundNone", "connected", "removedWith", "refused", "none", "silent", "sells"] as const;
+export const SOURCE_LINES = ["connect", "canChange", "rows", "add", "checking", "foundNone", "connected", "removedWith", "refused", "none", "silent", "sells", "ended", "notTaken", "kept", "notYet"] as const;
 export type SourceLine = (typeof SOURCE_LINES)[number];
 /** The placeholder each line holds, in both languages, and the only one it holds. */
 const LINE_HOLDS: Readonly<Record<SourceLine, string | undefined>> = {
   connect: undefined, canChange: undefined, rows: undefined, add: undefined, checking: undefined, foundNone: undefined, connected: undefined,
-  removedWith: "names", refused: undefined, none: undefined, silent: "regions", sells: "places",
+  removedWith: "names", refused: undefined, none: undefined, silent: "regions", sells: "places", ended: undefined, notTaken: undefined, kept: undefined, notYet: undefined,
 };
 /**
  * A prompt template the package ships, one Try it card: run as `/<name>`, its words its description and the Chinese of it where the
@@ -94,10 +95,10 @@ export type Plugin = {
    * A data source: the name the gate lists it under, and each kind of purchase in a seller's words. `baseWhy` is the sentence why it
    * needs what it builds on, for a link that gives none of its own. `each` estimates how many supplier units one item costs and
    * names that item in both languages. `help` is the supplier's page on getting what the source's
-   * Settings ask the person for. `fields` words each field the source's Settings ask for by the gate's name for it: its label, and the
+   * Settings ask the person for, `renew` its page on making a new secret for a pair. `fields` words each field the source's Settings ask for by the gate's name for it: its label, and the
    * line under it where it says more than the label.
    */
-  readonly source?: { readonly name: string; readonly each?: { readonly units: number; readonly of: Words }; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
+  readonly source?: { readonly name: string; readonly each?: { readonly units: number; readonly of: Words }; readonly baseWhy?: Words; readonly ownKey?: Words; readonly help?: string; readonly renew?: string; readonly fields?: Readonly<Record<string, FieldWords>>; readonly lines?: Readonly<Partial<Record<SourceLine, Words>>>; readonly regions?: Readonly<Record<string, Words>> };
   /**
    * A model maker: who makes the models, whether they answer in chat, and the ways the maker can be reached; `subscription` is the plans the
    * maker's subscription is sold as, where they are not the maker's name. `keys` and `accounts` are the providers, in the platform's own lists,
@@ -318,7 +319,7 @@ function readPlugin(value: Value, at: string): Plugin {
       if (typeof units !== "number" || !Number.isFinite(units) || units <= 0) throw new Unreadable(`${at}.source.each.units must be positive`);
       return Object.freeze({ units, of: words(e["of"], `${at}.source.each.of`) });
     });
-    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(each === undefined ? {} : { each }), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
+    return Object.freeze({ name: str(s["name"], `${at}.source.name`), ...(each === undefined ? {} : { each }), ...(s["baseWhy"] === undefined ? {} : { baseWhy: words(s["baseWhy"], `${at}.source.baseWhy`) }), ...(s["ownKey"] === undefined ? {} : { ownKey: words(s["ownKey"], `${at}.source.ownKey`) }), ...(s["help"] === undefined ? {} : { help: str(s["help"], `${at}.source.help`) }), ...(s["renew"] === undefined ? {} : { renew: str(s["renew"], `${at}.source.renew`) }), ...(fields === undefined ? {} : { fields }), ...(lines === undefined ? {} : { lines }), ...(regions === undefined ? {} : { regions }) });
   });
   const model = optional(given["model"], (one) => {
     const m = obj(one, `${at}.model`);
@@ -457,7 +458,7 @@ export function ourRecord(pkg: NpmPackage, on: (name: string) => string | undefi
   return withNpm(ourRecordOf(pkg, on, dropped), pkg);
 }
 /** What the page reads of a package's source: each key of it, and each of its lines. */
-const SOURCE_KEYS: readonly string[] = ["name", "each", "baseWhy", "ownKey", "help", "fields", "lines", "regions"];
+const SOURCE_KEYS: readonly string[] = ["name", "each", "baseWhy", "ownKey", "help", "renew", "fields", "lines", "regions"];
 
 /**
  * A package's source, less each key and each line the page does not read, each named with a sentence: a package that says more than

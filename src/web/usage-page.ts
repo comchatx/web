@@ -3,7 +3,7 @@ import { h, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
 import { csvButton } from "./page-save.js";
 import { bankLine, linked, type BoxLine } from "./box-words.js";
-import { choice, dialog, select, switchButton, tip, wayMark, type Room } from "./forms.js";
+import { againKey, choice, dialog, select, switchButton, tip, wayMark, type Room } from "./forms.js";
 import { extraStep, usedShare, type ExtraWhy } from "./extra-usage.js";
 import { drawChart, drawTable, icon, kindKey, rangeMenu, seriesOf, spanKey, styled, viewOf, type By, type Series, type Shown, type View } from "./spend-chart.js";
 import { localDay, tie, type Writer } from "./settings-words.js";
@@ -146,6 +146,11 @@ export class UsagePage {
     await Promise.all((["money", "me", "subscription", "record"] as const).map((read) => this.read(read)));
   }
 
+  /** 重试's read where a part drawn from the opening's reads could not be drawn: those of a move, and the opening's others that failed. */
+  async again(): Promise<void> {
+    await Promise.all([this.reread(), ...(["terms", "models"] as const).filter((read) => this.#reads?.[read] === undefined).map((read) => this.read(read))]);
+  }
+
   /** The money a payment's answer carried, read with the credit it names; written as a read numbered `n` of the money is. */
   landed(money: AccountMoney, n: number): void {
     if (this.#reads === undefined || !this.#latest.take("money", n)) return;
@@ -245,7 +250,7 @@ export class UsagePage {
       icon(MARKS.download)), say("sw.export"), { at: "before" });
     const groupMenu = h("span", { class: "sw-span-menu" }, group.button, group.list);
     const tools = !never && answer !== undefined && h("div", { class: "u-tools" }, who === false ? groupMenu : h("span", { class: "u-picks" }, h("span", { class: "sw-span-menu" }, who.button, who.list), groupMenu), exported);
-    const tiles = h("div", { class: "u-tiles" }, own && h("div", { class: "u-held" }, this.#balance(reads, w), this.#extra(reads, w)), this.#spendTile(reads, w, never, view?.range));
+    const tiles = h("div", { class: "u-tiles" }, own && h("div", { class: "u-held" }, this.#balance(reads, w), this.#extra(reads, w)), this.#spendTile(reads, w, never));
     return [top, tools, tiles, answer !== undefined && view !== undefined && this.#card(answer, view, series, w, never)];
   }
 
@@ -267,7 +272,7 @@ export class UsagePage {
     const head = (...marks: readonly Child[]): HTMLElement => h("div", { class: "u-tile-head" }, h("p", { class: "quiet", id: "u-balance" }, say("sw.balance")), h("div", { class: "u-marks" }, ...marks));
     if (money === undefined) {
       return h("section", { class: "f-card u-tile u-balance", "aria-labelledby": "u-balance" }, head(record(false)),
-        h("div", { class: "u-figure-line" }, h("p", { class: "u-figure unread" }, say("sw.unread"))), h("p", { class: "quiet u-debt" }, say("sw.retry")));
+        h("div", { class: "u-figure-line" }, h("p", { class: "u-figure unread" }, say("sw.unread")), againKey(say, () => this.again(), this.ports.redraw)));
     }
     const own = ownModel(reads) !== undefined;
     // With extra usage on, a balance used up stops nothing, and where cx is stopped with it on, its own card says why.
@@ -279,7 +284,6 @@ export class UsagePage {
     const figure = own ? money.model_figure : money.figure;
     return h("section", { class: "f-card u-tile u-balance", "aria-labelledby": "u-balance" }, head(record(false)),
       h("div", { class: "u-figure-line" }, h("p", { class: "u-figure" }, amount(figure, w)), flag),
-      money.debt > 0 && h("p", { class: "quiet u-debt" }, ...around(say, "sw.debtHelp", "amount", amount(money.debt, w))),
       this.#lots(reads, money, w));
   }
 
@@ -289,7 +293,7 @@ export class UsagePage {
       const day = w.dayName(lot.ends_on);
       if (lot.kind === "included") return say("sw.lotIncludedEnds", { day });
       if (lot.kind === "sign_up") return say("sw.lotEnds", { day });
-      return lot.days_left === 0 ? say("sw.lotEndsToday") : lot.days_left <= SOON_DAYS ? say("sw.lotEndsSoon", { day, span: say(lot.days_left === 1 ? "sw.day" : "sw.days", { n: lot.days_left }) }) : say("sw.lotEnds", { day });
+      return lot.days_left === 0 ? say("sw.lotEndsToday") : say("sw.lotEnds", { day });
     };
     const given = money.lots.filter((lot) => lot.kind !== "top_up");
     // Given credit that is the whole balance holds the same sum as the figure over it, so the sum stands there alone.
@@ -333,8 +337,13 @@ export class UsagePage {
     } });
     turn.element.dataset["key"] = "extra";
     const full = extra.on && extra.stop === "limit", share = usedShare(extra);
-    const days = money.member === undefined ? undefined : w.daysBetween(extra.since, money.member.last_day);
-    const spent = (extra.on || extra.spent > 0) && [h("div", { class: "u-figure-line" }, h("p", { class: "u-figure" }, amount(extra.charged, w))), days !== undefined && h("p", { class: "quiet u-range-line" }, days)];
+    // Off with money still open, the tile says what the card is asked for and when: no day where the plan's state is not read, or its fee is tried again.
+    // A plan that has just ended reads as none until its credit ends too. A whole step is asked for in minutes, not on either day.
+    const open = !extra.on && extra.due > 0, plan = reads.me?.organization === undefined ? reads.subscription?.status : reads.me.organization.seats?.state;
+    const charged = extra.due >= extra.step ? undefined : plan === "active" || plan === "seats" || plan === "cut_pending" ? extra.charged_on.renewing : plan === "cancelling" || plan === "none" ? extra.charged_on.ending : undefined;
+    const days = open ? charged && say("xu.chargedOn", { day: w.dayName(charged) })
+      : money.member === undefined ? undefined : w.daysBetween(extra.since, money.member.last_day);
+    const spent = (extra.on || extra.spent > 0) && [h("div", { class: "u-figure-line" }, h("p", { class: "u-figure" }, amount(open ? extra.due : extra.charged, w))), days !== undefined && h("p", { class: "quiet u-range-line" }, days)];
     const key = h("button", { type: "button", class: `f-btn sw-btn${full ? " primary" : ""}`, "data-key": "extra-limit", onclick: () => this.askExtra(w, "limit") }, say(full ? "xu.raise" : "xu.adjust"));
     const limit = extra.on && extra.limit !== undefined && [h("div", { class: "sw-meter", role: "img", "aria-label": say("xu.used", { n: share }) }, extra.spent > 0 && styled(h("i"), { width: `${share}%` })),
       h("div", { class: "xu-limit" }, h("p", { class: full ? "xu-stop" : undefined }, full ? say("xu.reached") : say("xu.ofLimit", { limit: w.money(extra.limit) })), key)];
@@ -367,15 +376,15 @@ export class UsagePage {
     if (this.ports.shown()) this.ports.redraw("extra");
   }
 
-  /** 花费: the span's total, its days under it, and the five kinds, each with its mark and amount, the most first. */
+  /** 花费: the span's total, and the five kinds, each with its mark and amount, the most first. */
   // Displayed bin totals can differ from the platform total after rounding.
-  #spendTile(reads: UsageReads, w: Writer, never: boolean, range: string | undefined): HTMLElement {
+  #spendTile(reads: UsageReads, w: Writer, never: boolean): HTMLElement {
     const say = this.ports.say;
     const answer = reads.spending;
     const head = h("div", { class: "u-tile-head" }, h("p", { class: "quiet", id: "u-spent" }, say("sw.spending")));
     if (answer === undefined) {
       return h("section", { class: "f-card u-tile", "aria-labelledby": "u-spent" }, head,
-        h("div", { class: "u-figure-line" }, h("p", { class: "u-figure unread" }, say("sw.unread"))), h("p", { class: "quiet u-debt" }, say("sw.retry")));
+        h("div", { class: "u-figure-line" }, h("p", { class: "u-figure unread" }, say("sw.unread")), againKey(say, () => this.read("spending"), this.ports.redraw)));
     }
     // A member's own spending has no computer, nor has one member's an admin narrowed to: its hours, storage and what it sends are the organization's.
     const member = reads.me?.organization?.role === "member" || this.#person !== null;
@@ -392,7 +401,6 @@ export class UsagePage {
         amount(units, w)));
     return h("section", { class: "f-card u-tile", "aria-labelledby": "u-spent" }, head,
       h("div", { class: "u-figure-line" }, h("p", { class: "u-figure" }, amount(never ? 0 : answer.total, w))),
-      typeof this.#span === "string" && !never && range !== undefined && h("p", { class: "quiet u-range-line" }, range),
       h("div", { class: "u-lots u-kinds" }, ...rows));
   }
 
@@ -446,7 +454,6 @@ export class UsagePage {
     };
     const line = (entry: RecordEntry): readonly Child[] => [w.dayName(entry.landed_on),
       entry.invited?.by !== undefined && ` · ${say("sw.entryInviter", { who: entry.invited.by })}`,
-      ...(entry.debt_repaid > 0 ? [" · ", ...around(say, "sw.entryOwed", "owed", amount(entry.debt_repaid, w))] : []),
       ...(entry.paid_from_balance && price !== undefined ? [" · ", ...around(say, "sw.entryFeeBalance", "price", amount(price, w))] : []),
       gone(entry) !== undefined && ` · ${gone(entry)}`];
     const title = h("h2", { id: "u-record-title", tabindex: "-1" }, say("sw.record"));
@@ -455,7 +462,7 @@ export class UsagePage {
     const close = tip(h("button", { type: "button", class: "f-icon", "aria-label": say("sw.closeSheet"), "data-key": "record-close", onclick: () => box.close() }, icon(MARKS.cross)), say("sw.closeSheet"), { at: "beside" });
     box.append(h("div", { class: "u-record-head" }, title, close),
       // A record that could not be read is not an empty one: it says so and offers no file. It is read as Settings opens, not as this opens.
-      ...(reads.record === undefined ? [h("p", { class: "unread" }, say("sw.unread"))] : [h("ul", {}, ...entries.map((entry) => h("li", {}, h("div", {}, h("p", {}, say(seats && entry.kind === "included" ? "sw.entryIncludedSeats" : `sw.entry.${entry.kind}`)), h("p", { class: "when" }, ...line(entry))), amount(entry.units, w))))]),
+      ...(reads.record === undefined ? [h("p", { class: "unread" }, say("sw.unread"))] : [h("ul", {}, ...entries.flatMap((entry) => [entry.debt_repaid > 0 && h("li", {}, h("div", {}, h("p", {}, say("sw.entryOwedRow")), h("p", { class: "when" }, w.dayName(entry.landed_on))), amount(-entry.debt_repaid, w)), h("li", {}, h("div", {}, h("p", {}, say(seats && entry.kind === "included" ? "sw.entryIncludedSeats" : `sw.entry.${entry.kind}`)), h("p", { class: "when" }, ...line(entry))), amount(entry.units, w))]))]),
       h("div", { class: "u-record-foot" }, termsLink(say, w, "sw.lotsRules", "balance"),
         entries.length > 0 && csvButton(backend, say, backend.recordFile(), { class: "f-btn", "data-key": "record-download" }, say("board.download"))));
     box.addEventListener("close", () => box.remove());
@@ -507,7 +514,8 @@ export function leadsOf(reads: Pick<UsageReads, "me" | "subscription">, money: A
   const lead = (words: string): HTMLElement => h("p", { class: "sw-lead floor" }, words);
   if (money.state !== "free" || paying.starting) return [];
   const why = money.free?.why;
-  if (why === "trial_ended") return [lead(say("sw.leadTrialOver"))];
+  // Credit given by hand carries cx past the trial: with a balance to go on, nothing stops the account.
+  if (why === "trial_ended") return reads.me?.balance?.can_open === true ? [] : [lead(say("sw.leadTrialOver"))];
   // A renewal the bank wants confirmed has not failed: the line names it and its sum, which 账单's own block says.
   const retry = reads.subscription?.status === "retrying" ? reads.subscription.retry : undefined;
   if (retry?.confirm === true) return seats ? [] : [lead(say("xu.renewConfirm", { amount: w.money(retry.amount) }))];

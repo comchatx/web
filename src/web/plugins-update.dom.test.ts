@@ -158,7 +158,7 @@ for (const language of ["en", "zh"] as const) {
     await yours(page);
     await press(page, "update-all");
     expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([["update", "npm:cx-keepa"], ["update", `npm:${CHANNELS}`]]);
-    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring", `${say("pl.q.cancelUpdate", { name: NAME.keepa[language] })} (off)`], [CHANNELS, say("pl.q.turnUpdate"), say("pl.q.cancelUpdate", { name: CHANNELS })]]);
+    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring"], [CHANNELS, say("pl.q.turnUpdate"), say("pl.q.cancelUpdate", { name: CHANNELS })]]);
     // One sentence for the press; the shelf's Update, Update all and the dots go while the queue holds them.
     expect([toast(page), lines(page), ends(page), dot(page)]).toEqual([say("pl.q.added"), [], [], ""]);
     box.release();
@@ -177,7 +177,7 @@ for (const language of ["en", "zh"] as const) {
     page.element.querySelector<HTMLButtonElement>(`[data-focus="cancel update npm:${CHANNELS}"]`)!.click();
     await settle();
     // The page keeps no running of its own: the list read after the answer still says it waits, and so does the row, its × live.
-    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring", `${say("pl.q.cancelUpdate", { name: NAME.keepa[language] })} (off)`], [CHANNELS, say("pl.q.turnUpdate"), `${say("pl.q.cancelUpdate", { name: CHANNELS })}`]]);
+    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring"], [CHANNELS, say("pl.q.turnUpdate"), `${say("pl.q.cancelUpdate", { name: CHANNELS })}`]]);
     expect(document.activeElement?.getAttribute("data-focus")).toBe(`queue update npm:${CHANNELS}`);
   });
 
@@ -352,7 +352,7 @@ for (const language of ["en", "zh"] as const) {
     box.world.hold = true;
     row.querySelector<HTMLButtonElement>('[data-focus^="retry "]')!.click();
     await settle(); await settle();
-    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring", `${say("pl.q.cancelUpdate", { name: NAME.keepa[language] })} (off)`]]);
+    expect(queue(page)).toEqual([[NAME.keepa[language], say("pl.q.updating"), "ring"]]);
     expect([toast(page), document.activeElement?.getAttribute("data-focus")]).toEqual([say("pl.q.added"), "queue update npm:cx-keepa"]);
     expect(box.world.sent.map((click) => [click.op, click.source])).toEqual([["update", "npm:cx-keepa"], ["update", "npm:cx-keepa"]]);
     box.release();

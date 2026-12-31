@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "settings": { "navigation": { "disableChildFrameNavigation": true } } }
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { OPENED_MAX, TASKS_TAB, type BoardEntry, type OpenedFile } from "../shared/board.js";
+import { TASKS_TAB, type BoardEntry, type OpenedFile } from "../shared/board.js";
 import { BoardRefused, type BoardRead, type BoardViewer, type OpenedFrom, type OpenRead } from "./backend.js";
 import { FILES_PREFIX, fileBox, OpenFiles, pageFileBox } from "./board-files.js";
 import { BoardView } from "./board-view.js";
@@ -33,21 +33,19 @@ const settle = async (): Promise<void> => { for (let n = 0; n < 10; n++) await P
 const memory = () => { const kept = new Map<string, string>(); return { kept, read: (key: string) => kept.get(key) ?? null, write: (key: string, value: string) => { kept.set(key, value); }, remove: (key: string) => { kept.delete(key); }, keys: () => [...kept.keys()] }; };
 
 describe("the files open as tabs, kept in the browser", () => {
-  it("keeps them for the account in the order opened, once each, and the first goes past the most", () => {
+  it("keeps them for the account in the order opened, once each", () => {
     const store = memory();
     let account = "a";
     const files = new OpenFiles(store, () => account);
     files.add("reports/w46.md");
     files.add("data/sales.csv");
     files.add("reports/w46.md");
-    expect([files.all, store.kept.get(`${FILES_PREFIX}a`)]).toEqual([["reports/w46.md", "data/sales.csv"], '["reports/w46.md","data/sales.csv"]']);
+    expect([files.all, store.kept.get(`${FILES_PREFIX}a`)]).toEqual([["reports/w46.md", "data/sales.csv"], expect.stringContaining('"path":"reports/w46.md"')]);
     // A reload reads them back; another account has its own.
     expect(new OpenFiles(store, () => "a").all).toEqual(["reports/w46.md", "data/sales.csv"]);
     account = "b";
     expect(files.all).toEqual([]);
     account = "a";
-    for (let n = 0; n < OPENED_MAX; n++) files.add(`many/${n}.md`);
-    expect([files.all.length, files.has("reports/w46.md"), files.has("data/sales.csv"), files.all[0]]).toEqual([OPENED_MAX, false, false, "many/0.md"]);
     for (const path of files.all) files.remove(path);
     expect(store.kept.has(`${FILES_PREFIX}a`)).toBe(false);
   });
@@ -195,6 +193,7 @@ describe("a file of the computer on its own tab of the board", () => {
   const MARKDOWN: BoardViewer = { html: "<p>viewer</p>", by: { kind: "ours", name: "cx-board", package: "@comchatx/cx-board" }, kit: { css: "k", js: "j" } };
   const PICTURE: BoardViewer = { ...MARKDOWN, bytes: true };
   const strip = (): string[] => [...document.querySelectorAll<HTMLElement>(".board-tabs [role=tab]")].map((tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}${tab.querySelector("svg") === null ? "" : "#"}`);
+  const on = (): string | undefined => strip().find((one) => one.includes("*"));
   const shown = (selector: string): boolean => { const one = document.querySelector<HTMLElement>(selector); return one !== null && !one.hidden; };
   const head = (): string[] => [...document.querySelectorAll(".file-head .address-where, .file-head .address-facts")].map((one) => one.textContent ?? "");
   const frame = (): HTMLIFrameElement | null => document.querySelector<HTMLIFrameElement>("#board-frame iframe:not([hidden])");
@@ -420,7 +419,7 @@ describe("a file of the computer on its own tab of the board", () => {
     await view.read();
     view.openFile(CARD, "card");
     await settle();
-    expect([strip().at(-1), backend.boardViewer.mock.calls, page.mock.calls.map((call) => (call as unknown[])[0])]).toEqual(["补货 YM-10-BLU*#", [], [TASKS_TAB, TASKS_TAB]]);
+    expect([on(), backend.boardViewer.mock.calls, page.mock.calls.map((call) => (call as unknown[])[0])]).toEqual(["补货 YM-10-BLU*#", [], [TASKS_TAB, TASKS_TAB]]);
     const one = frame();
     expect(one?.title).toBe("补货 YM-10-BLU");
     ready(one);
@@ -450,7 +449,7 @@ describe("a file of the computer on its own tab of the board", () => {
     // A Markdown file of another tab is the viewer's, as before.
     view.openFile("board/user_2abc/Reports/w46.md", "chat");
     await settle();
-    expect([strip().at(-1), backend.boardViewer.mock.calls]).toEqual(["w46.md*#", [["md"]]]);
+    expect([on(), backend.boardViewer.mock.calls]).toEqual(["w46.md*#", [["md"]]]);
   });
 
   /** 待办 drawn by its package's page, one card listed in it, and a board whose names are the test's to move. */
@@ -504,7 +503,7 @@ describe("a file of the computer on its own tab of the board", () => {
     await settle();
     const one = frame()!;
     ready(one);
-    expect([strip().at(-1), backend.boardViewer.mock.calls, handed(one)[1]]).toEqual(["补货 YM-10-BLU*#", [], { cx: "file", file: expect.objectContaining({ tab: TASKS_TAB, file: "todo/restock.md" }) }]);
+    expect([on(), backend.boardViewer.mock.calls, handed(one)[1]]).toEqual(["补货 YM-10-BLU*#", [], { cx: "file", file: expect.objectContaining({ tab: TASKS_TAB, file: "todo/restock.md" }) }]);
   });
 
   it("draws a card whole where 待办's listing names a file already open as a plain Markdown tab, the file unchanged, and reads nothing again for it after", async () => {
@@ -573,7 +572,7 @@ describe("a file of the computer on its own tab of the board", () => {
     expect(backend.boardOpen.mock.calls.length).toBe(calls + 1);
   });
 
-  it("closes with no question at its cross or Delete, showing the tab after it, else the one before, the keyboard going with it", async () => {
+  it("closes with no question at its cross or Delete, showing the tab it was opened over, the keyboard going with it", async () => {
     const { view } = board({ "a/one.md": { kind: "file", size: 1, modified: 1, text: "1" }, "a/two.md": { kind: "file", size: 1, modified: 1, text: "2" } }, { md: MARKDOWN });
     await view.read();
     view.openFile("a/one.md", "chat");
@@ -586,9 +585,10 @@ describe("a file of the computer on its own tab of the board", () => {
     const cross = document.querySelector<HTMLButtonElement>(".file-tab.on .tab-close")!;
     expect([cross.getAttribute("aria-label"), cross.title, document.querySelectorAll(".file-tab .tab-close:not([hidden])").length]).toEqual(["Close “one.md”", "Close “one.md”", 1]);
     cross.click();
-    expect([strip(), document.activeElement?.textContent]).toEqual([["Helpers", "Reports", "two.md*#"], "two.md"]);
+    expect([strip(), document.activeElement?.textContent]).toEqual([["Helpers*", "Reports", "two.md#"], "Helpers"]);
+    tabs()[2]!.click();
     tabs()[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
-    expect([strip(), document.activeElement?.textContent, view.file]).toEqual([["Helpers", "Reports*"], "Reports", undefined]);
+    expect([strip(), document.activeElement?.textContent, view.file]).toEqual([["Helpers*", "Reports"], "Helpers", undefined]);
   });
 
   it("closes a file's tab not shown at the × a hovering pointer draws on it, the tab shown staying shown with the keyboard", async () => {

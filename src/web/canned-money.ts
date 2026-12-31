@@ -438,7 +438,7 @@ function extraOf(fee: Fee, owes: number, over: readonly { readonly on: Day; read
   const rest = Math.min(spent, limit ?? spent) - billed;
   const stop = on ? fee.unpaid?.[1] ?? (spent >= (limit ?? 0) ? "limit" as const : undefined) : undefined;
   const counted = spent + (on ? 0 : owes);
-  return { on, ...(limit === undefined ? {} : { limit }), spent, charged: Math.min(spent, limit ?? spent), counted, least: (Math.floor(counted / cents(1)) + 1) * cents(1), due: rest < cents(EXTRA_LEAST) ? 0 : rest, step: EXTRA_STEP, since, ...(stop === undefined ? {} : { stop }),
+  return { on, ...(limit === undefined ? {} : { limit }), spent, charged: Math.min(spent, limit ?? spent), counted, least: (Math.floor(counted / cents(1)) + 1) * cents(1), due: rest < cents(EXTRA_LEAST) ? 0 : rest, step: EXTRA_STEP, since, charged_on: { renewing: renews, ending: renews }, ...(stop === undefined ? {} : { stop }),
     ...(fee.began === true && moved.said !== true ? { began: now } : {}) };
 }
 
