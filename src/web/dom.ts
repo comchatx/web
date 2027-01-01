@@ -62,13 +62,15 @@ export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Re
 
 /**
  * What a reader holds in an element, kept through its replacement by a new drawing of the same thing: the control with the focus, the
- * one of its `roving` controls that is the Tab stop, and words selected in its `written` text. Each is found again by its place, and only where
- * the new drawing has the same place. Called before the replacement; what it returns is called after.
+ * one of its `roving` controls that is the Tab stop, words selected in its `written` text, and how far its tables are scrolled to the
+ * side. Each is found again by its place, and only where the new drawing has the same place. Called before the replacement; what it
+ * returns is called after.
  */
 export function carried(old: HTMLElement, fresh: HTMLElement, roving: string, written: string): () => void {
   const stops = [...old.querySelectorAll<HTMLElement>(roving)];
   const stop = stops.findIndex((one) => one.tabIndex === 0);
   const focused = stops.indexOf(document.activeElement as HTMLElement);
+  const aside = [...old.querySelectorAll<HTMLElement>("table")].map((one) => one.scrollLeft);
   const selection = typeof getSelection === "function" ? getSelection() : null;
   /** A point of the selection as the text it is in and how many characters into it; one outside the item stays where it is. */
   const point = (node: Node | null, offset: number): { readonly node: Node; readonly offset: number } | { readonly text: number; readonly chars: number } | undefined => {
@@ -86,6 +88,7 @@ export function carried(old: HTMLElement, fresh: HTMLElement, roving: string, wr
   const anchor = held ? point(selection.anchorNode, selection.anchorOffset) : undefined;
   const focus = held ? point(selection.focusNode, selection.focusOffset) : undefined;
   return () => {
+    for (const [at, one] of [...fresh.querySelectorAll<HTMLElement>("table")].entries()) if ((aside[at] ?? 0) > 0) one.scrollLeft = aside[at]!;
     const next = [...fresh.querySelectorAll<HTMLElement>(roving)];
     if (next.length === stops.length && stop >= 0) for (const [at, one] of next.entries()) one.tabIndex = at === stop ? 0 : -1;
     if (next.length === stops.length && focused >= 0) next[focused]!.focus({ preventScroll: true });

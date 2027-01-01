@@ -1043,6 +1043,12 @@ describe("a file the board cannot draw", () => {
     expect([line("big.md", ".board-unshown"), line("locked.md", ".board-unshown"), line("old.md", ".board-unshown"), line("f.md", ".board-unshown")]).toEqual(["This file is too large to show.", "This file can't be read.", null, null]);
     expect(document.querySelector('[data-file="big.md"] .board-unshown')!.previousElementSibling!.classList.contains("board-entry-title")).toBe(true);
   });
+
+  it("draws a card too large to show as a file's box, where the box says its path", async () => {
+    const base = world({ todo: [unshown("big.md", 10, "large", { box: "board/me/todo/big.md" }), unshown("locked.md", 9, "unreadable")] });
+    await base.view.read();
+    expect([document.querySelector('.board-file[data-file="big.md"] .file-ref') !== null, line("big.md", ".board-unshown"), line("locked.md", ".board-unshown")]).toEqual([true, null, "This file can't be read."]);
+  });
 });
 
 describe("the board while cx's computer is off", () => {

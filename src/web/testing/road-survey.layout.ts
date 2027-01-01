@@ -37,6 +37,8 @@ async function drawn(language: "zh" | "en", second: boolean): Promise<string> {
   const root = document.createElement("div");
   root.id = "road";
   document.body.append(root);
+  // Each drawing starts in a fresh tab: a reload after taking the trial opens at the name instead.
+  sessionStorage.clear();
   await openRoad(root, { backend, language, year: 2026, go: vi.fn(), skip: vi.fn(), cx: () => document.createElementNS("http://www.w3.org/2000/svg", "svg"), storage: sessionStorage });
   await settled();
   root.querySelector<HTMLButtonElement>(".trial button")!.click();

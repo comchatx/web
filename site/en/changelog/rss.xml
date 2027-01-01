@@ -6,6 +6,34 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>The board opens at half, and closed files are easy to find again</title>
+    <link>https://comchatx.com/en/changelog/#board-half</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#board-half</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>The board now takes half the space beside the chat; drag the line between them to change that. Boards and files, at the end of the tabs, lists what is open and the files you closed last, and a click takes you back. Your browser's Back and Forward work on the board too. Update Flex Board in Plugins › Yours, and numbers in table files line up on the right.</description>
+  </item>
+  <item>
+    <title>Helpers can set up their own scheduled tasks</title>
+    <link>https://comchatx.com/en/changelog/#helpers-own-tasks</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helpers-own-tasks</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>Tell a helper what to do and when, and it sets up the task itself. It can also change, switch off and delete its own tasks, without cx doing it. They are listed on Background tasks on the board and on the helper's card. Just press Update all in Plugins › Yours.</description>
+  </item>
+  <item>
+    <title>Choose where your organisation's receipts are sent</title>
+    <link>https://comchatx.com/en/changelog/#org-receipt-email</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#org-receipt-email</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>An organisation's receipts used to go only to whoever paid first, even after that person had left. Admins can now change the address under Billing email in Organisation settings › Billing, for example to your accountant's.</description>
+  </item>
+  <item>
+    <title>A helper's result goes onto the card of your request</title>
+    <link>https://comchatx.com/en/changelog/#helper-result-same-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#helper-result-same-card</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>The Inbox used to show two cards: one saying a helper had been asked, and one with the result. Now there is one, and the result is its title. A message you send while cx is busy gets its own card too, with the latest on top. Just update Board Inbox and Question Cards in Plugins › Yours.</description>
+  </item>
+  <item>
     <title>Subscribe mid-chat and pick up where you left off</title>
     <link>https://comchatx.com/en/changelog/#subscribe-back-to-chat</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#subscribe-back-to-chat</guid>

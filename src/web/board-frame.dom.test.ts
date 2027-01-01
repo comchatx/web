@@ -481,6 +481,21 @@ describe("what a page asks of the board", () => {
     return { frame, one, asks: answered, ask };
   }
 
+  it("holds a card's answer for as long as its page asks, and takes it back; refused with no card or past the bound", async () => {
+    const holding = { ...asks(), hold: vi.fn(async (): Promise<"held" | "sent" | "drafted"> => "held"), unsend: vi.fn(async () => true) };
+    const { ask } = await asking("Restock", undefined, holding);
+    expect((await ask(1, { verb: "send", text: "Yes", card: "a.md", hold: 10_000 }))?.[0]).toEqual({ cx: "answer", id: 1, ok: true, value: "held" });
+    expect((await ask(2, { verb: "unsend", card: "a.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: true, value: true });
+    expect([holding.hold.mock.calls, holding.unsend.mock.calls, holding.send.mock.calls]).toEqual([[["Restock", "Yes", "a.md", 10_000]], [["Restock", "a.md"]], []]);
+    for (const [at, data] of [{ hold: 10_000 }, { card: "a.md", hold: 30_001 }, { card: "a.md", hold: 0 }].entries()) expect((await ask(3 + at, { verb: "send", text: "Yes", ...data }))?.[0]).toMatchObject({ ok: false, reason: "malformed" });
+  });
+
+  it("sends an answer at once where the board can hold none, and has none to take back", async () => {
+    const plain = await asking();
+    expect((await plain.ask(1, { verb: "send", text: "Yes", card: "a.md", hold: 10_000 }))?.[0]).toEqual({ cx: "answer", id: 1, ok: true, value: "sent" });
+    expect((await plain.ask(2, { verb: "unsend", card: "a.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: true, value: false });
+  });
+
   it("answers each ask by its id, to the second site alone, for the tab whose page asks", async () => {
     const { asks: answered, ask } = await asking();
     expect(await ask(1, { verb: "draft", text: "停止后台任务“补货”。" })).toEqual([{ cx: "answer", id: 1, ok: true, value: "drafted" }, PAGES]);
@@ -513,7 +528,23 @@ describe("what a page asks of the board", () => {
     await ask(2, { verb: "rows", after: "3:a.md", n: 500 });
     await ask(3, { verb: "rows", n: 5 });
     expect(rows.mock.calls).toEqual([["Restock", undefined, 20], ["Restock", "3:a.md", 20], ["Restock", undefined, 5]]);
-    for (const [at, data] of [{ verb: "rows", after: "../b.md" }, { verb: "rows", after: "3:../b.md" }, { verb: "rows", after: "a.md" }, { verb: "rows", tab: "待办" }].entries()) expect((await ask(10 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
+    for (const [at, data] of [{ verb: "rows", after: "../b.md" }, { verb: "rows", after: "3:../b.md" }, { verb: "rows", after: "a.md" }].entries()) expect((await ask(10 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
+  });
+
+  it("answers the files a page names from one request, at most twenty, each by its path inside the tab, and refuses any other plainly", async () => {
+    const { asks: answered, ask } = await asking();
+    const rows = vi.fn(async (_tab: string, _after: string | undefined, _n: number, files?: readonly string[]) => ({ rows: (files ?? []).slice(0, 1).map((file) => ({ file, modified: 2, text: "# A" })) }));
+    Object.assign(answered, { rows });
+    const twenty = Array.from({ length: 20 }, (_, n) => `done/${n}.md`);
+    expect((await ask(1, { verb: "rows", files: twenty }))?.[0]).toEqual({ cx: "answer", id: 1, ok: true, value: { rows: [{ file: "done/0.md", modified: 2, text: "# A" }] } });
+    expect(rows.mock.calls).toEqual([["Restock", undefined, 20, twenty]]);
+    expect((await ask(2, { verb: "rows", files: [...twenty, "one-more.md"] }))?.[0]).toEqual({ cx: "answer", id: 2, ok: false, reason: "too_many" });
+    for (const [at, data] of [{ files: [] }, { files: "a.md" }, { files: ["a.md", "../b.md"] }, { files: ["a.md", 3] }, { files: ["a.md"], n: 5 }, { files: ["a.md"], after: "3:a.md" }].entries()) expect((await ask(10 + at, { verb: "rows", ...data }))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
+    expect(rows).toHaveBeenCalledTimes(1);
+    // The computer off is said once; until the board's next word a page that asks again sends nothing out.
+    rows.mockRejectedValueOnce(new BoardRefused("box_not_running"));
+    for (const id of [20, 21]) expect((await ask(id, { verb: "rows", files: ["a.md"] }))?.[0]).toEqual({ cx: "answer", id, ok: false, reason: "box_not_running" });
+    expect(rows).toHaveBeenCalledTimes(2);
   });
 
   it("answers a page's model card with what was chosen, as a press; put away unchanged it is an answer and no press", async () => {
@@ -551,12 +582,12 @@ describe("what a page asks of the board", () => {
     expect((await ask(2, { verb: "show", tab: "待办", file: "listings/B0C1.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: true });
     expect(card).toHaveBeenCalledWith("待办", "listings/B0C1.md");
     // A write or a list of a tab the page does not reach is refused, and a read of one with no press.
-    for (const [at, data] of [{ verb: "write", tab: "待办", file: "listings/B0C1.md", text: "x" }, { verb: "list", tab: "待办" }, { verb: "read", tab: "待办", file: "a.md" }, { verb: "read", tab: "待办", file: "a.md", pressed: false }].entries()) {
+    for (const [at, data] of [{ verb: "write", tab: "待办", file: "listings/B0C1.md", text: "x" }, { verb: "list", tab: "待办" }, { verb: "rows", tab: "待办" }, { verb: "rows", tab: "待办", files: ["a.md"] }, { verb: "read", tab: "待办", file: "a.md" }, { verb: "read", tab: "待办", file: "a.md", pressed: false }].entries()) {
       expect((await ask(30 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 30 + at, ok: false, reason: data.verb === "read" ? "no_press" : "no_reach" });
     }
     // No other ask names another tab; nor does a tab out of the board, as another person's is.
     for (const [at, data] of [
-      { verb: "count", tab: "待办", n: 1 }, { verb: "rows", tab: "待办" }, { verb: "save", tab: "待办", file: "a.md" }, { verb: "open", tab: "待办", file: "a.md" },
+      { verb: "count", tab: "待办", n: 1 }, { verb: "save", tab: "待办", file: "a.md" }, { verb: "open", tab: "待办", file: "a.md" },
       { verb: "read", tab: "../acct-2/待办", file: "a.md" }, { verb: "read", tab: ".pi", file: "a.md" }, { verb: "read", tab: "待办" }, { verb: "read", tab: 3, file: "a.md" },
       { verb: "show", tab: "待办" }, { verb: "show", tab: "acct-2/待办", file: "a.md" },
     ].entries()) expect((await ask(10 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
@@ -572,6 +603,11 @@ describe("what a page asks of the board", () => {
     expect(told?.context?.reaches).toEqual(["帮手", "后台任务"]);
     expect((await ask(1, { verb: "list", tab: "帮手" }))?.[0]).toEqual({ cx: "answer", id: 1, ok: true, value: [{ file: "a.json", modified: 2, size: 3 }] });
     expect(answered.files).toHaveBeenLastCalledWith("帮手");
+    const rows = vi.fn(async (): Promise<{ rows: [] }> => ({ rows: [] }));
+    Object.assign(answered, { rows });
+    await ask(40, { verb: "rows", tab: "帮手", files: ["jobs/a.md"] });
+    await ask(41, { verb: "rows", tab: "帮手", n: 5 });
+    expect(rows.mock.calls).toEqual([["帮手", undefined, 20, ["jobs/a.md"]], ["帮手", undefined, 5]]);
     expect((await ask(2, { verb: "read", tab: "后台任务", file: "jobs/a.md" }))?.[0]).toEqual({ cx: "answer", id: 2, ok: true, value: "结果" });
     expect(answered.read).toHaveBeenLastCalledWith("后台任务", "jobs/a.md");
     expect((await ask(3, { verb: "write", tab: "帮手", file: "jobs/a.md", text: "x" }))?.[0]).toEqual({ cx: "answer", id: 3, ok: true, value: { file: "jobs/a.md", modified: 5, size: 1 } });
@@ -592,9 +628,35 @@ describe("what a page asks of the board", () => {
       expect((await ask(25 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 25 + at, ok: false, reason: "malformed" });
     }
     // Nothing but a list, a read and a write names a tab it reaches, besides a send's or a quote's card.
-    for (const [at, data] of [{ verb: "count", tab: "帮手", n: 1 }, { verb: "rows", tab: "帮手" }, { verb: "save", tab: "帮手", file: "a.md" }, { verb: "open", tab: "帮手", file: "a.md" }, { verb: "write", tab: "帮手", text: "x" }].entries()) {
+    for (const [at, data] of [{ verb: "count", tab: "帮手", n: 1 }, { verb: "save", tab: "帮手", file: "a.md" }, { verb: "open", tab: "帮手", file: "a.md" }, { verb: "write", tab: "帮手", text: "x" }].entries()) {
       expect((await ask(10 + at, data))?.[0], JSON.stringify(data)).toEqual({ cx: "answer", id: 10 + at, ok: false, reason: "malformed" });
     }
+  });
+
+  it("tells every page that saw the wait of its refusal before the wait disappears, and no other page", async () => {
+    const by = { kind: "third", name: "inbox" } as const;
+    const answer = { tab: "Inbox", card: "a.md", words: "Restock", until: 10_000 };
+    let held = [answer];
+    const frame = new BoardFrame({ origin: PAGES, appOrigin: APP, say, who: () => ({ people: [], held }),
+      read: async (tab) => ({ html: "<p>page</p>", by, reaches: tab === "List" ? ["Inbox"] : [],
+        ...(tab === "~card" ? { opened: { path: "board/acct-1/a.md", name: "a.md", size: 1, modified: 1, tab: "Inbox", file: "a.md" } } : {}) }) });
+    document.body.append(frame.element);
+    const pages: HTMLIFrameElement[] = [];
+    for (const tab of ["Inbox", "List", "~card", "Other"]) {
+      frame.show(tab, by); await settle();
+      const one = shownFrame()!; pages.push(one);
+      from(one, { cx: "ready" }); await settle(); from(one, { cx: "shown" });
+    }
+    frame.told();
+    frame.refused("Inbox", "a.md");
+    held = [];
+    frame.told();
+    for (const [at, one] of pages.entries()) {
+      const events = posted(one).map(([data]) => data as { cx: string; context?: { held: unknown[] } })
+        .filter(({ cx }) => cx === "context" || cx === "refused").map((one) => one.context?.held ?? one);
+      expect(events.slice(at === 3 ? -2 : -3)).toEqual(at === 3 ? [[], []] : [[answer], { cx: "refused", tab: "Inbox", card: "a.md" }, []]);
+    }
+    frame.element.remove();
   });
 
   it("tells the one page whose press put the words in the message box that they went, so its words are in the card, and the tab's own page once that one is gone or loaded again", async () => {

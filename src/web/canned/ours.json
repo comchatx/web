@@ -54,14 +54,14 @@
       ],
       "author": "ComChatX",
       "updated": "2026-09-24T08:00:00.000Z",
-      "version": "0.1.11",
+      "version": "0.2.4",
       "repository": "https://github.com/comchatx/cx-topics",
       "readme": "Each time you start something new, it gets a title in History, in your own words, and when the work changes, so does its title. When you quote a message, cx reads it with the ones around it before it answers.\n\n## What it costs\n\nJev tells whether a message starts something new, paid from your balance or with your own TypeSafe API key. The model you chat on writes the titles, billed as your chat is.\n",
       "readme_cut": false,
       "ours": true,
       "comchatx": {
         "name": "Chat Chapters",
-        "nameZh": "随题话章",
+        "nameZh": "对话目录",
         "about": "每件事都有标题，引用旧消息时 cx 连前后一起读。",
         "mark": {
           "on": "cx",
@@ -82,13 +82,31 @@
         "order": 100,
         "builds": [
           "jev"
-        ]
+        ],
+        "prompts": {
+          "holiday-promo": {
+            "zh": "为【商品】规划亚马逊的节日促销"
+          },
+          "sales-by-asin": {
+            "zh": "逐个 ASIN，对比我店铺这个月和上个月的销量"
+          }
+        }
       },
       "shipped": {
         "readme": "Each time you start something new, it gets a title in History, in your own words, and when the work changes, so does its title. When you quote a message, cx reads it with the ones around it before it answers.\n\n## What it costs\n\nJev tells whether a message starts something new, paid from your balance or with your own TypeSafe API key. The model you chat on writes the titles, billed as your chat is.\n",
         "readme_zh": "你每开始一件新事，「历史」里就会多一个标题，用的是你的话，方便以后找回；事情变了，标题也跟着改。你引用一条消息时，cx 会连同它前后的几条一起读，再回答你。\n\n## 费用\n\n判断一条消息是不是一件新事，用的是 Jev，按用量从余额扣费，也可以使用你自己的 TypeSafe API Key。标题由你对话所用的模型来写，和对话一样计费。\n",
         "skills": [],
-        "prompts": [],
+        "prompts": [
+          {
+            "name": "holiday-promo",
+            "description": "Plan the holiday promotion for [product] on Amazon",
+            "hint": "<product>"
+          },
+          {
+            "name": "sales-by-asin",
+            "description": "Compare my store's sales this month with last month, ASIN by ASIN"
+          }
+        ],
         "unread": []
       },
       "uses": [

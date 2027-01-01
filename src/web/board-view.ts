@@ -7,7 +7,7 @@ import { SIDE_LEAST_REM, splitIcon, wireEdge } from "./board-split.js";
 import { boardIcon } from "./board-column.js";
 import { addressBox, bytesOf, copyButton, copyPicture, downloadButton, reloadButton } from "./board-address.js";
 import { chevron, dialog, menu, menuRow, tip, toast } from "./forms.js";
-import { sizeOf } from "./quote-box.js";
+import { sizeOf } from "./file-card.js";
 import type { DraftStorage } from "./board-drafts.js";
 import { iconName, PageCounts } from "./board-counts.js";
 import { fall } from "./board-fall.js";
@@ -637,6 +637,8 @@ export class BoardView {
   tabOf(name: string): string | undefined { return pageTab(this.#pages, name); }
   /** The module's tab, the one a read naming no tab reads: the tab its package draws its page on, else 待办, where it stands at 0.2.x. */
   get tasksTab(): string { return this.tabOf(TASKS_PACKAGE) ?? TASKS_TAB; }
+  /** Whether the board's read names a tab's files by their path from it: all but 待办 drawn by no page, whose list names its cards in its own way. */
+  pathNamed(tab: string): boolean { return tab !== TASKS_TAB || this.#pages.has(tab) || this.tabOf(TASKS_PACKAGE) !== undefined; }
   #newest(tab: string): number { return this.#entriesOf(tab).reduce((most, one) => Math.max(most, one.modified), 0); }
 
   /** A board of the base's own the seller may make, rename and delete: on a box that answered itself, not one a package's page is drawn on. */
@@ -1162,6 +1164,7 @@ export class BoardView {
 
   /** The tab's pages told that words their send drafted went from the message box. */
   sent(tab: string, card?: string): void { this.#frame?.sent(tab, card); }
+  refused(tab: string, card: string): void { this.#frame?.refused(tab, card); }
 
   /**
    * The board shown at one of a tab's cards: a tab that holds a page tells it which, the keyboard on the tab's button as after a press on

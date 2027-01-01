@@ -1,14 +1,9 @@
-import { UPLOAD_MAX_BYTES } from "../shared/upload.js";
-import { fill, h, svg } from "./dom.js";
-import { rowIcon } from "./plugins-row.js";
+import { fill, h } from "./dom.js";
+import { fileCard, fileSaid, uploaded } from "./file-card.js";
 import { hideTipWithin, tip } from "./forms.js";
 import type { FileCard } from "./file-uploads.js";
-import { fileIcon, retryIcon } from "./message-rows.js";
 import { opening, sameQuote, type Held, type Quote } from "./quote.js";
 import type { StringKey } from "./strings.js";
-
-/** A file's name, which its card may cut: a drawn tip shows it whole where the card does cut it. */
-const cutName = (name: HTMLElement, words: string): HTMLElement => tip(name, () => (name.scrollWidth > name.clientWidth + 1 ? [words] : []));
 
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
 
@@ -23,26 +18,6 @@ export type QuoteBoxPorts = {
   /** The files in the box, drawn after the quotes in the same row, and what their cards' controls do. */
   readonly files?: { readonly cards: () => readonly FileCard[]; readonly remove: (id: string) => void; readonly retry: (id: string) => void };
 };
-
-/** A file's size counted in 1,024s, as the limit is: one decimal under 10, whole above. */
-export function sizeOf(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB"] as const;
-  let n = bytes;
-  let at = 0;
-  while (n >= 1024 && at < units.length - 1) { n /= 1024; at += 1; }
-  return `${at === 0 || n >= 10 ? Math.round(n) : Math.round(n * 10) / 10} ${units[at]}`;
-}
-
-const uploaded = (card: FileCard): number => (card.size === undefined || card.size === 0 ? 0 : Math.floor((card.received / card.size) * 100));
-
-/** What a file's card says under its name: how far it has gone up, why it cannot go, or that its name was taken; with nothing to say, its size. */
-export function fileSaid(card: FileCard, say: Say): string | undefined {
-  if (card.state === "uploading") return say("composer.uploading", { n: card.size === undefined || card.size === 0 ? 0 : Math.floor((card.received / card.size) * 100) });
-  if (card.state === "large") return say("composer.tooLarge", { limit: sizeOf(UPLOAD_MAX_BYTES) });
-  if (card.state === "failed") return say(card.why ?? "composer.uploadFailed");
-  if (card.saved !== undefined && card.saved !== card.name) return say("composer.renamed");
-  return card.size === undefined ? undefined : sizeOf(card.size);
-}
 
 const DESCRIBED = "quoted-now";
 
@@ -129,38 +104,11 @@ export class QuoteBox {
               quote.from !== undefined ? h("span", { class: "when from", dir: "auto" }, quote.from.label) : quote.time !== undefined && h("span", { class: "when" }, when(quote))),
             tip(h("button", { type: "button", class: "remove", "aria-label": remove, onclick: () => { this.#quotes = this.#quotes.filter((held) => held !== quote); this.draw(); draft.focus({ preventScroll: true }); this.ports.changed(); } }, "×"), remove));
         }),
-        ...files.map((card) => this.#fileCard(card)));
+        ...files.map((card) => fileCard(card, `${DESCRIBED}-${card.id}`, say, {
+          remove: () => { this.ports.files!.remove(card.id); draft.focus({ preventScroll: true }); },
+          retry: () => { this.ports.files!.retry(card.id); this.element.querySelector<HTMLElement>(`[data-card="${card.id}"] .remove`)?.focus({ preventScroll: true }); },
+        })));
     if (heldCard !== undefined && (sameQuotes || !heldCard.startsWith("quote-"))) this.element.querySelector<HTMLElement>(`[data-card="${heldCard}"] .${heldControl}`)?.focus({ preventScroll: true });
     draft.setAttribute("aria-describedby", [...this.element.querySelectorAll(".quote-body, .file-body")].map((body) => body.id).join(" "));
-  }
-
-  /**
-   * A file's card: its picture, or the file mark, its name as it stands in the seller's files, and at its foot what the card has to say.
-   * Try again is a mark named by its word and described by the card it stands on, so two failed files are told apart.
-   */
-  /** Whether the card shows its state by a mark: how far it has gone up, and a failure that is neither about money nor of a page that reaches nothing. */
-  #shown(card: FileCard): boolean { return card.state === "uploading" || (card.state === "failed" && card.why !== "cx.say.balance" && card.why !== "status.unreachable"); }
-
-  /** How far the file has gone up, as a ring that fills. */
-  #ring(card: FileCard): SVGElement {
-    return svg("svg", { class: "file-ring", viewBox: "0 0 20 20", "aria-hidden": "true" }, svg("circle", { cx: "10", cy: "10", r: "8" }),
-      svg("circle", { class: "file-ring-far", cx: "10", cy: "10", r: "8", pathLength: "100", "stroke-dasharray": `${Math.max(4, uploaded(card))} 100` }));
-  }
-
-  #fileCard(card: FileCard): HTMLElement {
-    const { say, draft } = this.ports;
-    const port = this.ports.files!;
-    const shown = card.saved ?? card.name;
-    const said = fileSaid(card, say);
-    const body = `${DESCRIBED}-${card.id}`;
-    const remove = say("composer.removeFile", { name: shown });
-    const retry = say("status.retry");
-    // A picture the browser cannot draw keeps the mark every other file has.
-    const picture = card.image === undefined ? fileIcon() : h("img", { src: card.image, alt: "", onerror: (event: Event) => (event.target as HTMLElement).replaceWith(fileIcon()) });
-    return h("div", { class: `quote-card file-card ${card.state}`, "data-card": card.id, ...(card.state === "failed" && card.why !== undefined ? { "data-why": "" } : {}) },
-      h("span", { class: "file-thumb", "aria-hidden": "true" }, picture),
-      h("div", { class: "file-body", id: body }, cutName(h("span", { class: "file-name" }, shown), shown), said !== undefined && h("span", { class: this.#shown(card) ? "file-said unseen" : "file-said" }, said), this.#shown(card) && (card.state === "failed" ? tip(h("span", { class: "state-mark failed", "aria-hidden": "true" }, rowIcon("alert")), said ?? "") : this.#ring(card))),
-      tip(h("button", { type: "button", class: "remove", "aria-label": remove, onclick: () => { port.remove(card.id); draft.focus({ preventScroll: true }); } }, "×"), remove),
-      card.state === "failed" && tip(h("button", { type: "button", class: "retry", "aria-label": retry, "aria-describedby": body, onclick: () => { port.retry(card.id); this.element.querySelector<HTMLElement>(`[data-card="${card.id}"] .remove`)?.focus({ preventScroll: true }); } }, retryIcon()), retry));
   }
 }

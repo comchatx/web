@@ -1,4 +1,4 @@
-import { BoardRefused, ComputerOff, ComputerPending, MONEY_AS, isDefault, isMember, type Unloaded, type Account, type Member, type OrganizationBoard, type Awake, type AccountMoney, type Backend, type Me, type MenuRow, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription, type Size } from "./backend.js";
+import { BoardRefused, Unanswered, ComputerOff, ComputerPending, MONEY_AS, isDefault, isMember, type Unloaded, type Account, type Member, type OrganizationBoard, type Awake, type AccountMoney, type Backend, type Me, type MenuRow, type OpenedFrom, type Models, type Parts, type Provider, type Source, type Spaces, type Subscription, type Size } from "./backend.js";
 import { makerOf, PROVIDERS } from "../shared/model-makers.js";
 import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
@@ -62,10 +62,12 @@ import { cardFor, PageCard, readCardFacts, type Chosen } from "./page-card.js";
 import { saveFile } from "./page-save.js";
 import { BoardView, type FileOwner } from "./board-view.js";
 import { offOf, type Off } from "./board-off.js";
-import { FileUploads, type FileCard, type UploadWhy } from "./file-uploads.js";
+import { FileUploads, type FileCard, type FileUploadsPorts, type UploadWhy } from "./file-uploads.js";
 import { addIcon, MessageRows, sendIcon, stopIcon, type Said } from "./message-rows.js";
 import { boardSource, sentWith, unquoted, type Held, type Quote, type QuoteFrom } from "./quote.js";
-import { fileSaid, QuoteBox } from "./quote-box.js";
+import { BoxFiles } from "./box-files.js";
+import { fileSaid } from "./file-card.js";
+import { QuoteBox } from "./quote-box.js";
 import { SlashList } from "./slash-list.js";
 import { lastThinkingRecord, type Thinking } from "./thinking-level.js";
 import { markWords, QuotePick, wordsIn } from "./quote-pick.js";
@@ -79,7 +81,7 @@ import { StreamView, type Asking, type ChatCardRow, type Say, type Settled } fro
 import { HELPERS, LineClock, atWork, drawnLine, lineOf, sentOf, stepsUnderWay, type Line } from "./step-line.js";
 import { boardCard, stepTime, type BoardCard } from "./chat-model.js";
 import { preferredLanguage, sayAround, STRINGS as STRINGS_BY_KEY, text, type Language, type StringKey } from "./strings.js";
-import { fitsOneCommand, Visit, type Asked, type Connection } from "./visit.js";
+import { fitsOneCommand, Visit, type Asked, type Connection, holdId, prompt } from "./visit.js";
 import { avatar, inviting, type ReadyPort } from "./account-pages.js";
 import { ownModel } from "./usage-page.js";
 import { messageBox } from "../shared/message-box.js";
@@ -224,6 +226,8 @@ type Broken = { readonly at: Unloaded; plugin?: Plugin | undefined; read: boolea
 /** A card the chat holds: its row as last read, the file's time it was read at, whether it was read, and how often a write told it since. */
 /** A page's answer or a card naming the organization's board carries its tab so: a tab's name holds no "/", so none is misread. */
 const ORGANIZATION_TAB = "@org/";
+/** How long after a held answer's time the account is read: its window has taken it by then. */
+const HELD_READ_MS = 700;
 /** The prefix the organization's board keeps its browser-stored state under, apart from the member's own board. */
 const ORGANIZATION_STORE = "org:";
 /** Where the browser keeps the board the column showed last. */
@@ -251,6 +255,9 @@ export function boardWindowKey(hash: string): string | undefined {
 
 /** How long a page hidden asks its stream again when shown: a sleep or a network that changed meanwhile can leave it silent. */
 const AWAY_MS = 60_000;
+
+/** An answer a page had held: the platform's id for it, its tab as a message names it, its card, until when, and since when this page knows it. */
+type HeldAnswer = { readonly id: string; readonly tab: string; readonly card: string; readonly words: string; readonly until: number; readonly since: number };
 
 export class App {
   language: Language;
@@ -542,6 +549,13 @@ export class App {
   readonly #refused = new Set<string>();
   /** The board's tab, and the card, whose page's send put words in the box that could not go then: the box's send names them, until the box is emptied or another draft replaces them. */
   #drafted: { readonly tab: string; readonly card?: string } | undefined;
+  /** The answers pages had held that have not gone to cx: each by its board's tab and its card, the platform's id for it, until when, and since when this page knows it. */
+  #held: readonly HeldAnswer[] = [];
+  /** Those taken back here: an account read asked for before that may still name them. */
+  readonly #takenBack = new Set<string>();
+  /** The cards whose answer the platform was asked to hold: a second page's ask for one is refused. With an id, no answer came, and the next account read frees it. */
+  readonly #holding = new Map<string, string | undefined>();
+  #heldTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #keyWatch = new MutationObserver(() => this.#roadLater());
   /** The history's list, drawn again as it is read, while a bubble stands at 对话, its last row: the bubble goes with it, as cx does. */
   readonly #entryWatch = new MutationObserver(() => this.#besideSoon());
@@ -617,18 +631,28 @@ export class App {
   /** Whether cx's computer ran when the / list was last drawn: a change asks an open list again. */
   #slashAwake = false;
   /** The files in the message box, each going up to the top of the seller's files as it is added. */
-  readonly #uploads = new FileUploads({
+  readonly #filePorts = {
     command: (command) => this.backend.command(command),
     wake: () => this.#visit.wake(),
     // Stopped by more than the balance, the line beside cx says why, and the file only that it did not go up.
     why: () => { const why = this.#offWhy(); return why === "cx.say.balance" && this.#shortLine() !== undefined ? undefined : why; },
     found: () => this.#visit.found,
     notThere: (found) => this.#visit.notThere(found),
-    changed: () => { this.#quoteBox.draw(); this.#streamView.resized(); this.#placeSoon(); this.#drawControl(); },
     tell: (cards) => this.#tellFiles(cards),
     picture: (file) => thumbnail(file),
+  } satisfies Omit<FileUploadsPorts, "changed">;
+  readonly #uploads = new FileUploads({ ...this.#filePorts, changed: () => { this.#quoteBox.draw(); this.#streamView.resized(); this.#placeSoon(); this.#drawControl(); } });
+  /** The files in the boxes the board's pages ask for. */
+  readonly #boxFiles = new BoxFiles({ ...this.#filePorts, say: this.#say, pasted: (file) => this.#pastedName(file) });
+  /** The message box: its keys, and the files chosen with its picker or pasted into it. */
+  readonly #box = messageBox(document, {
+    field: this.#draft, send: () => this.#send(), before: (event) => this.#slash.key(event),
+    files: {
+      take: (files, pasted) => { this.#uploads.add(files as readonly File[], pasted ? (file) => this.#pastedName(file) : undefined); this.#filesAdded(); },
+      words: (event) => this.#longPaste(event as ClipboardEvent),
+    },
   });
-  readonly #picker = h("input", { type: "file", multiple: true, hidden: true, tabindex: "-1", "aria-hidden": "true" });
+  readonly #picker = this.#box.picker as unknown as HTMLInputElement;
   /** + at the box's lower left: a press opens the system's file picker. */
   readonly #add = named(h("button", { type: "button", class: "add f-icon", onclick: () => this.#picker.click() }, addIcon()));
   /** Over the box while files are dragged over the conversation. */
@@ -803,7 +827,7 @@ export class App {
       account: () => me()?.account,
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), ...this.#autoOff(), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
+      ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), ...this.#heldOn(""), ...this.#autoOff(), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       chose: (tab) => this.#chose(tab),
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "own",
@@ -842,7 +866,7 @@ export class App {
       drew: (back) => { if (this.#showing === "organization") this.#boardHistory.drawn(back); },
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
-      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), ...this.#autoOff(), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
+      ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), ...this.#heldOn(ORGANIZATION_TAB), ...this.#autoOff(), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
       chose: (tab) => this.#chose(tab),
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "organization",
@@ -989,6 +1013,8 @@ export class App {
         // With no names, or at a new life, every page that lives hears that its files may have changed, and the boards are read whole.
         this.#ownBoard.filesChanged(); this.#orgBoard?.filesChanged();
         if (said === "board") this.#staleCards();
+        // A board update can be the first news that an answer went after its computer came back.
+        if (this.#held.length > 0) void this.#readAccount().catch(() => undefined);
         const read = this.#readBoards();
         if (said === "board") this.#namesDue(read.then(() => this.#readNames()));
       },
@@ -1083,8 +1109,6 @@ export class App {
     new ResizeObserver(() => this.#roomForReason()).observe(this.#closed);
     this.#composer.addEventListener("submit", (event) => { event.preventDefault(); this.#send(); });
     this.#wireFiles();
-    // A key held down is one send, and none where it was pressed on a control that then moved the focus here: its repeats send nothing.
-    messageBox(document, { field: this.#draft, send: () => this.#send(), before: (event) => this.#slash.key(event) });
     // The control changes from Send to Stop under the key that pressed it: held, that key sends once and stops nothing.
     ignoreHeld(this.#control);
     this.#sidebar.addEventListener("click", (event) => { if (!this.#wide.matches && event.target instanceof Element && event.target.closest("a") !== null) this.#setSidebar(false); });
@@ -1334,7 +1358,10 @@ export class App {
       const spaces = this.backend.spaces().catch(() => undefined);
       // A person signed out is answered as `/me` says so, the balance's read not waited on.
       const balance = this.backend.accountMoney().catch(() => undefined);
-      const me = await this.backend.me();
+      const began = Date.now(), unsure = [...this.#holding].filter(([, id]) => id !== undefined);
+      const read = await this.backend.me();
+      // An answer that waits for its time alone is its card's to show: the chat draws what waits for the computer.
+      const me = read.kind === "signed_in" && read.held !== undefined ? { ...read, held: read.held.filter((one) => one.left === undefined) } : read;
       const money = me.kind === "signed_out" ? undefined : await balance;
       // An answer older than one already taken would draw a balance that has since moved.
       if (order < this.#accountTaken) return this.#me;
@@ -1347,6 +1374,17 @@ export class App {
       if (first && me.kind === "signed_in") this.backend.draw?.(me.organization?.id ?? null);
       if (this.#me?.kind === "signed_in" && this.#me.balance?.can_open === false && me.kind === "signed_in" && me.balance?.can_open !== false) this.#reopened = true;
       this.#me = me;
+      if (read.kind === "signed_in" && read.held !== undefined) {
+        const refused = read.held.filter((one) => one.refused !== undefined && this.#held.some(({ id }) => id === one.id));
+        for (const one of refused) this.#visit.returnRefused(one);
+        const refusedIds = refused.map((one) => one.id);
+        const newer = this.#held.filter((one) => one.since >= began && !refusedIds.includes(one.id));
+        this.#heldAre([...newer, ...read.held.flatMap(({ id, message, left }) => {
+          const from = left === undefined || this.#takenBack.has(id) || newer.some((one) => one.id === id) ? undefined : readFromBoard(message);
+          return from?.card === undefined ? [] : [{ id, tab: from.board, card: from.card, words: from.text, until: this.#held.find((one) => one.id === id)?.until ?? Date.now() + left!, since: began }];
+        })], refusedIds);
+      }
+      if (read.kind === "signed_in") for (const [key, id] of unsure) if (this.#holding.get(key) === id) this.#holding.delete(key);
       // A removal the read gives is said once, by the same line as a deletion.
       if (me.kind === "signed_in" && me.removedFrom !== undefined && !this.#toldRemoved) { this.#toldRemoved = true; this.#tell(this.#say("orgs.removed", { org: me.removedFrom })); }
       this.#draftBack();
@@ -3728,27 +3766,17 @@ export class App {
     else this.#ownBoard.sent(drafted.tab, drafted.card);
   }
 
-  /** + opens the picker; a paste with files and no words adds them; files dropped on the conversation or the box join it. */
+  /** Words pasted that the message would then not carry in one command go whole as a file instead, as one added goes. */
+  #longPaste(event: ClipboardEvent): void {
+    const text = event.clipboardData!.getData("text/plain"), box = this.#draft;
+    if (fitsOneCommand(this.#message(box.value.slice(0, box.selectionStart) + text + box.value.slice(box.selectionEnd)))) return;
+    event.preventDefault();
+    this.#uploads.add([new File([text], `${this.#say("composer.pastedText", { when: pastedWhen() })}.txt`, { type: "text/plain" })]);
+    this.#filesAdded();
+  }
+
+  /** Files dropped on the conversation or the box join it. */
   #wireFiles(): void {
-    this.#picker.addEventListener("change", () => { this.#uploads.add([...(this.#picker.files ?? [])]); this.#picker.value = ""; this.#filesAdded(); });
-    // Words on the clipboard are pasted as words, and win: a range copied from a spreadsheet carries a picture of itself beside its text.
-    // Words the message would then not carry in one command go whole as a file instead, as one added goes.
-    this.#draft.addEventListener("paste", (event) => {
-      const data = event.clipboardData;
-      if (data?.types.includes("text/plain") === true) {
-        const text = data.getData("text/plain"), box = this.#draft;
-        if (fitsOneCommand(this.#message(box.value.slice(0, box.selectionStart) + text + box.value.slice(box.selectionEnd)))) return;
-        event.preventDefault();
-        this.#uploads.add([new File([text], `${this.#say("composer.pastedText", { when: pastedWhen() })}.txt`, { type: "text/plain" })]);
-        this.#filesAdded();
-        return;
-      }
-      const files = [...(data?.files ?? [])];
-      if (files.length === 0) return;
-      event.preventDefault();
-      this.#uploads.add(files, (file) => this.#pastedName(file));
-      this.#filesAdded();
-    });
     const carries = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes("Files");
     const takes = (): boolean => this.route === "stream" && this.#composer.isConnected;
     const dropping = (on: boolean): void => { this.#composer.classList.toggle("dropping", on); this.#dropSaid.hidden = !on; };
@@ -4110,6 +4138,8 @@ export class App {
       // A board in a window of its own has no message box to put a sentence in.
       ...(this.#boardWindowed ? {} : { draft: (_tab: string, text: string) => { this.#drafted = undefined; this.#draftFromPage(text); } }),
       send: (tab, text, card, stay) => this.#sendFromPage(tab, text, card, stay),
+      boxFiles: (...all) => this.#boxFiles.ask(...all),
+      ...this.#holdAsks(""),
       // A board in a window of its own has no Plugins page beside it.
       ...(this.#boardWindowed ? {} : { settings: (by: string, plugin: string) => { const one = this.#catalogue.namedBy(by).find((named) => named.box?.package === plugin); if (one !== undefined) this.#openSettings(`${href.item(one)}/settings`); return one !== undefined; } }),
       // The computer's window stands over the chat, which a board in a window of its own has not.
@@ -4127,7 +4157,7 @@ export class App {
         if (why !== undefined) throw new BoardRefused(why);
       },
       files: (tab) => backend.boardFiles?.(tab) ?? refused(),
-      rows: (tab, after, n) => this.#ownBoard.rows(tab, after, n),
+      rows: (tab, after, n, files) => (!this.#ownBoard.pathNamed(tab) ? refused() : files === undefined ? this.#ownBoard.rows(tab, after, n) : backend.boardRows?.(tab, files) ?? refused()),
       read: (tab, file) => backend.boardFile?.(tab, file) ?? refused(),
       write: (tab, file, text, at) => ((at === undefined ? backend.boardWrite?.(tab, file, text) : backend.boardWrite?.(tab, file, text, at)) ?? refused()).then((done) => { this.#wroteCard(tab, file, text, done.modified); return done; }),
       count: () => {},
@@ -4253,15 +4283,94 @@ export class App {
     this.#drawComposer();
   }
 
+  /** The files a card's message takes with it, out of the card's boxes; refused while one is not up yet. */
+  #filesOf(tab: string, card: string | undefined): readonly string[] {
+    if (card === undefined) return [];
+    if (!this.#boxFiles.ready(tab, card)) throw new BoardRefused("files");
+    return this.#boxFiles.take(tab, card);
+  }
+
   /**
    * A page's message, sent as the seller's own through the ordinary send, naming the board it came from; the proxy lets it through only at
    * a real press. One that cannot go now is a draft.
    */
   #sendFromPage(tab: string, text: string, card?: string, stay = false): "sent" | "drafted" {
-    if (!this.#sendBoard(fromBoard(text, tab, card))) { this.#draftFromPage(text); this.#drafted = { tab, ...(card === undefined ? {} : { card }) }; return "drafted"; }
+    const files = this.#filesOf(tab, card);
+    if (!this.#sendBoard(fromBoard(sentWith([], text, files), tab, card))) { this.#draftFromPage(text); this.#uploads.returned(files); this.#drafted = { tab, ...(card === undefined ? {} : { card }) }; return "drafted"; }
     // An answer sent from a card leaves the board open where it lies over the chat (18 A), and so does one the page says to stay for; any other message closes it, so it is seen.
     if (card === undefined && !stay && this.#column.over && !this.#column.full) this.#column.set(false);
     return "sent";
+  }
+
+  /** An answer held for a page, and taken back, where the platform can hold one: `board` is what leads the tab's name in a message. */
+  #holdAsks(board: string): Pick<FrameAsks, "hold" | "unsend"> {
+    const { backend } = this;
+    if (backend.holdAnswer === undefined) return {};
+    /** What the platform holds now, or undefined where it does not say. */
+    const listed = async () => { const read = await backend.me().catch(() => undefined); return read?.kind === "signed_in" ? read.held ?? [] : undefined; };
+    const kept = (tab: string, card: string) => this.#held.find((one) => one.tab === `${board}${tab}` && one.card === card);
+    return {
+      hold: async (tab, text, card, ms) => {
+        if (this.#boxFiles.has(`${board}${tab}`, card)) throw new BoardRefused("files");
+        // Two pages of one card may ask at once: the card is taken before the platform is asked, and free again where it refuses.
+        const key = `${board}${tab}/${card}`, id = holdId();
+        if (this.#holding.has(key) || kept(tab, card) !== undefined) throw new BoardRefused("unavailable");
+        this.#holding.set(key, undefined);
+        let unsure = false;
+        try {
+          const left = await backend.holdAnswer!(prompt(fromBoard(text, `${board}${tab}`, card), id), id, ms).catch(async (error: unknown) => {
+            if (!(error instanceof Unanswered)) throw error;
+            // No answer is no refusal: the platform may hold it, and what it holds says so under this id.
+            const waits = await listed();
+            unsure = waits === undefined;
+            const one = waits?.find((each) => each.id === id);
+            // Not listed, it never came or has already gone: the page cannot tell which.
+            if (one?.left === undefined) throw new BoardRefused("unanswered");
+            return one.left;
+          });
+          if (left === undefined) return "sent";
+          this.#heldAre([...this.#held, { id, tab: `${board}${tab}`, card, words: text, until: Date.now() + left, since: Date.now() }]);
+          return "held";
+        } finally { if (unsure) this.#holding.set(key, id); else this.#holding.delete(key); }
+      },
+      unsend: async (tab, card) => {
+        const one = kept(tab, card);
+        if (one === undefined) return false;
+        // The platform's plain word alone says it is back: where none comes nobody knows, and the page follows what the next account read lists.
+        // Until that word is here, no account read says anything of this answer: one that lists it no more may only be faster than the word.
+        const heard = (since: number): void => { this.#held = this.#held.map((held) => (held.id === one.id ? { ...held, since } : held)); };
+        heard(Infinity);
+        const back = await backend.takeBack(one.id).catch(() => { heard(one.since); void this.refresh().catch(() => {}); throw new BoardRefused("unanswered"); }) === "back";
+        if (back) this.#takenBack.add(one.id);
+        this.#heldAre(this.#held.filter((held) => held.id !== one.id));
+        return back;
+      },
+    };
+  }
+
+  /** A refusal must reach every page that saw the wait before disappearance can be read as delivery. */
+  #heldAre(held: readonly HeldAnswer[], refused: readonly string[] = []): void {
+    const ended = this.#held.filter((one) => !this.#takenBack.has(one.id) && !held.some((each) => each.id === one.id));
+    const same = ended.length === 0 && held.length === this.#held.length && held.every((one) => this.#held.some((each) => each.id === one.id));
+    this.#held = held;
+    clearTimeout(this.#heldTimer);
+    // Its time up, the platform is asked: an answer whose computer or window is away waits on, with nothing left to take back.
+    const next = Math.min(...held.map((one) => one.until).filter((until) => until > Date.now()));
+    if (next !== Infinity) this.#heldTimer = setTimeout(() => void this.refresh().catch(() => {}), next - Date.now() + HELD_READ_MS);
+    if (same) return;
+    for (const { id, tab, card } of ended) {
+      if (!refused.includes(id)) continue;
+      if (tab.startsWith(ORGANIZATION_TAB)) this.#orgBoard?.refused(tab.slice(ORGANIZATION_TAB.length), card);
+      else this.#ownBoard.refused(tab, card);
+    }
+    this.#ownBoard.whoChanged(); this.#orgBoard?.whoChanged();
+    for (const one of ended) if (!refused.includes(one.id)) this.#tellSent(one);
+  }
+
+  /** What waits of one board's, as its pages are told it. */
+  #heldOn(board: string): Pick<Who, "held"> {
+    if (this.backend.holdAnswer === undefined) return {};
+    return { held: this.#held.flatMap(({ tab, card, words, until }) => (tab.startsWith(ORGANIZATION_TAB) === (board !== "") ? [{ tab: tab.slice(board.length), card, words, until }] : [])) };
   }
 
   /**
@@ -4545,8 +4654,10 @@ export class App {
     return {
       ...own,
       send: (tab, text, card, stay) => this.#sendFromPage(`${ORGANIZATION_TAB}${tab}`, text, card, stay),
+      boxFiles: (tab, ...more) => own.boxFiles!(`${ORGANIZATION_TAB}${tab}`, ...more),
+      ...this.#holdAsks(ORGANIZATION_TAB),
       files: (tab) => organization.boardFiles(tab),
-      rows: (tab, after, n) => this.#orgBoard?.rows(tab, after, n) ?? Promise.reject(new BoardRefused("no_board")),
+      rows: (tab, after, n, files) => { const board = this.#orgBoard; return board === undefined ? Promise.reject(new BoardRefused("no_board")) : !board.pathNamed(tab) ? Promise.reject(new BoardRefused("unavailable")) : files === undefined ? board.rows(tab, after, n) : organization.boardRows(tab, files); },
       read: (tab, file) => organization.boardFile(tab, file),
       write: (tab, file, text, at) => (at === undefined ? organization.boardWrite(tab, file, text) : organization.boardWrite(tab, file, text, at)).then((done) => { this.#readOrgRow(`${tab}/${file}`); return done; }),
       command: (tab, by, name, text, person) => organization.boardCommand(tab, by, name, text, person),

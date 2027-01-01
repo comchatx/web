@@ -6,6 +6,34 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>看板和聊天各占一半，关掉的文件也能找回来</title>
+    <link>https://comchatx.com/changelog/#board-half</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#board-half</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>打开看板，它和聊天各占一半；想宽一点，拖中间那条线就行。标签页那一排末尾的「看板和文件」，列出正打开的和最近关闭的文件，点一下就能回去。浏览器的后退和前进，在看板上也能用了。在「插件 › 我的」更新「灵动看板」，表格文件里的数字会靠右对齐。</description>
+  </item>
+  <item>
+    <title>帮手可以自己设定时任务</title>
+    <link>https://comchatx.com/changelog/#helpers-own-tasks</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helpers-own-tasks</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>告诉帮手要做什么、什么时候做，它会自己设好，也能自己改、关掉和删除，不用再由 cx 代设。这些任务列在看板的「后台任务」页和帮手的卡片上。在「插件 › 我的」点击「全部更新」即可。</description>
+  </item>
+  <item>
+    <title>组织可以设定收据寄到哪个邮箱</title>
+    <link>https://comchatx.com/changelog/#org-receipt-email</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#org-receipt-email</guid>
+    <pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>
+    <description>以前，组织的收据只寄给第一次付款的人，他离开组织后也一样。现在管理员可以在「组织设置 › 账单」的「收据邮箱」里，改成别的邮箱，例如公司财务的。</description>
+  </item>
+  <item>
+    <title>帮手做完的结果，写回你提要求的那张卡片</title>
+    <link>https://comchatx.com/changelog/#helper-result-same-card</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#helper-result-same-card</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>以前收件箱里会有两张卡片，一张说已经请了帮手，一张是结果。现在只有一张，标题就是结果。cx 忙着时你又发的消息，也会有自己的卡片，最新的在最上面。在「插件 › 我的」更新「看板收件箱」和「提问卡」即可。</description>
+  </item>
+  <item>
     <title>聊到一半去订阅，付完接着聊</title>
     <link>https://comchatx.com/changelog/#subscribe-back-to-chat</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#subscribe-back-to-chat</guid>

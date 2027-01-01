@@ -14,6 +14,7 @@ import { OFFICIAL_BUNDLES, type OfficialBundle } from "../shared/bundles.js";
 import { readDrawnMark } from "../shared/drawn-mark.js";
 import { catalogueWith, sourceWords, type Catalogue } from "./catalogue.js";
 import { readWaitingEntry, sendableSource, type BundleBeside } from "../shared/package-request.js";
+import type { BoardRows } from "./board-frame.js";
 import { BOARD_ROOT, BOARD_TAB, ORGANIZATION_BOARD, PERSON, readBoardFiles, readBoardLabel, readBoardPart, readFileHead, readOpenedFiles, readPageMaker, readParts, readReaches, type BoardFileRow, type OpenedFile } from "../shared/board.js";
 import { base64 } from "./file-uploads.js";
 import type { DialogAnswer } from "../shared/dialog.js";
@@ -217,7 +218,7 @@ function readBalance(value: unknown): Balance | undefined {
 /** A message the platform keeps for the box, as `/me` lists it; one that breaks the shape is left out. */
 const readHeld = (value: unknown): HeldMessage | undefined =>
   record(value) && typeof value["id"] === "string" && typeof value["message"] === "string" && typeof value["at"] === "number"
-    ? { id: value["id"], message: value["message"], at: value["at"], ...(typeof value["refused"] === "string" ? { refused: value["refused"] } : {}) }
+    ? { id: value["id"], message: value["message"], at: value["at"], ...(typeof value["refused"] === "string" ? { refused: value["refused"] } : {}), ...(count(value["left"]) ? { left: value["left"] } : {}) }
     : undefined;
 
 /**
@@ -964,6 +965,16 @@ export class PlatformBackend implements Backend {
     return { kind: "failed", step: "session", status: session.status, reason: error, ...(path !== undefined && words !== undefined && path !== STEWARD_EXTENSION ? { unloaded: { path, words } } : {}) };
   }
 
+  async holdAnswer(command: Readonly<Record<string, unknown>>, id: string, hold: number): Promise<number | undefined> {
+    const answer = await this.#post({ command, hold_id: id, hold, tz: zoneOrNone(this.ports.zone ?? browserZone) }).catch((error: unknown) => { throw new Unanswered(String(error)); });
+    const body = await answerBody(answer);
+    if (!answer.ok) throw answer.status === 502 || answer.status === 504 ? new Unanswered(`command answered ${answer.status}`) : new Error(`command answered ${answer.status}`);
+    const left = record(body["held"]) ? readHeld(body["held"])?.left : undefined;
+    // An answer cut short says neither that it waits nor that it went.
+    if (left === undefined && body["success"] !== true) throw new Unanswered("hold answered nothing");
+    return left;
+  }
+
   async takeBack(id: string): Promise<"back" | "taken"> {
     const answer = await this.#post({ take_back: id });
     const body = answer.ok ? (await drop(answer), {}) : await answerBody(answer);
@@ -1194,6 +1205,7 @@ export class PlatformBackend implements Backend {
     boardPage: (tab: string) => this.#boardPage(ON_ORGANIZATION, tab),
     boardFiles: (tab: string) => this.#boardFiles(ON_ORGANIZATION, tab),
     boardFile: (tab: string, file: string) => this.#boardFile(ON_ORGANIZATION, tab, file),
+    boardRows: (tab: string, files: readonly string[]) => this.#boardRows(ON_ORGANIZATION, tab, files),
     boardWrite: (tab: string, file: string, text: string, at?: number) => this.#boardWrite(ON_ORGANIZATION, tab, file, text, at),
     boardCommand: (tab: string, by: string, name: string, text: string, person?: string) => this.#boardCommand(ON_ORGANIZATION, tab, by, name, text, person),
     boardCount: (tab: string, n: number, words: string | undefined) => this.#boardCount(ON_ORGANIZATION, tab, n, words),
@@ -1303,6 +1315,15 @@ export class PlatformBackend implements Backend {
     const at = text?.indexOf("\n") ?? -1;
     if (text === undefined || at === -1) throw new BoardRefused("unreadable");
     return text.slice(at + 1);
+  }
+
+  boardRows(tab: string, files: readonly string[]): Promise<BoardRows> { return this.#boardRows(ON_OWN, tab, files); }
+
+  async #boardRows(on: BoardOn, tab: string, files: readonly string[]): Promise<BoardRows> {
+    const body = await this.#boardAsk(await this.#call(`/board?${new URLSearchParams({ ...on, tab, files: JSON.stringify(files) })}`));
+    const part = record(body) && body["shown"] === true ? readBoardPart(body) : undefined;
+    if (part === undefined) throw new BoardRefused(record(body) && body["shown"] === false ? "no_board" : "unreadable");
+    return { rows: part.entries.filter((one) => files.includes(one.file)).map(({ file, modified, text }) => ({ file, modified, ...(text === undefined ? {} : { text }) })) };
   }
 
   boardWrite(tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }> { return this.#boardWrite(ON_OWN, tab, file, text, at); }

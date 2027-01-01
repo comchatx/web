@@ -330,16 +330,20 @@ describe("the window of cx's computer", () => {
     afterEach(() => { vi.useRealTimers(); });
     const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
     const mark = (): string | null | undefined => document.querySelector(".cw-missed")?.getAttribute("aria-label");
-    const refuse = async (one: Made): Promise<void> => { for (const ms of [0, 1_000, 2_000, 5_000]) { await pass(ms); one.answer(false); await pass(0); } };
+    const refuse = async (one: Made): Promise<void> => {
+      const read = vi.spyOn(one.window.ports, "readAwake");
+      one.answer(false);
+      await pass(0);
+      expect(read).toHaveBeenCalledTimes(1);
+    };
 
-    it("is asked three times more, after 1, 2 and 5 seconds, then goes back to the time in force with a mark whose name says so, till the next choice", async () => {
-      const one = made({}, "en", true);
+    it("checks once, marks the time in force and waits for a press instead of writing again", async () => {
+      const one = made({}, "en", true, { on: false, minutes: 10 });
       option("60").click();
-      const seen: unknown[] = [];
-      for (const ms of [0, 1_000, 2_000, 5_000]) { await pass(ms); one.answer(false); await pass(0); seen.push([one.written.length, chosen(), document.querySelector(".cw-trying") !== null, mark()]); }
-      expect(seen).toEqual([[1, "60", true, undefined], [2, "60", true, undefined], [3, "60", true, undefined], [4, "10", false, text("en", "sw.moveFailed")]]);
+      await refuse(one);
+      expect([chosen(), mark()]).toEqual(["10", text("en", "sw.moveFailed")]);
       await pass(60_000);
-      expect([one.written.length, one.heard, help()]).toEqual([4, [text("en", "sw.moveFailed")], undefined]);
+      expect([one.written, one.heard, help()]).toEqual([[[false, 60]], [text("en", "sw.moveFailed")], undefined]);
       option("30").click();
       expect([chosen(), mark()]).toEqual(["30", undefined]);
     });
@@ -347,19 +351,19 @@ describe("the window of cx's computer", () => {
     it("is asked no more once a newer choice is made", async () => {
       const one = made({}, "en", true);
       option("60").click();
+      option("30").click();
       one.answer(false);
       await pass(0);
-      option("30").click();
       one.answer(true);
       await pass(60_000);
       expect([one.written, mark(), one.heard]).toEqual([[[false, 60], [false, 30]], undefined, []]);
     });
 
-    it("stands where the account says it holds though every answer was lost", async () => {
+    it("stands where the account says it holds though the write's answer was lost", async () => {
       const one = made({}, "en", true, { on: false, minutes: 60 });
       option("60").click();
       await refuse(one);
-      expect([one.written.length, mark(), one.heard]).toEqual([4, undefined, []]);
+      expect([one.written.length, mark(), one.heard]).toEqual([1, undefined, []]);
     });
 
     it("is told on the computer where its window was shut meanwhile", async () => {
@@ -377,6 +381,22 @@ describe("the window of cx's computer", () => {
     const keys = [...document.querySelectorAll<HTMLElement>("[data-act]")].filter((one) => one.classList.contains("cw-failed"));
     expect(keys.map((one) => one.dataset["act"])).toEqual(marked);
     expect([keys[0]!.textContent, keys[0]!.getAttribute("aria-description")]).toEqual([text("en", failed === "off" ? "cx.off" : "sw.restart"), text("en", "cx.failed", { action: text("en", failed === "off" ? "cx.off" : "sw.restart") })]);
+  });
+
+  it("opens 自定义 from a known 永不 without changing the timer until a time is entered", () => {
+    const one = made({ awake: { on: true, minutes: 30 } });
+    option("custom").click();
+    expect([chosen(), (at(".cw-num") as HTMLInputElement)?.value, one.written]).toEqual(["custom", "30", []]);
+    one.window.close();
+    one.window.open();
+    expect([chosen(), one.written]).toEqual(["never", []]);
+    option("custom").click();
+    option("10").click();
+    expect([chosen(), one.written]).toEqual(["10", [[false, 10]]]);
+    option("never").click();
+    option("custom").click();
+    typeIn("45");
+    expect(one.written).toEqual([[false, 10], [true, 10], [false, 45]]);
   });
 
   it("opens 自定义 on the time in force, takes a typed time on Enter, and refuses one outside 5 to 480 in words, the time in force kept", async () => {

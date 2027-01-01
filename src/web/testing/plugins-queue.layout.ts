@@ -66,7 +66,7 @@ async function drawn(language: "en" | "zh", state: string): Promise<string> {
   return html;
 }
 
-type Laid = { readonly document: readonly number[]; readonly rows: number; readonly count: string; readonly out: readonly string[]; readonly under: readonly boolean[]; readonly said: boolean; readonly corners: readonly (readonly number[])[]; readonly dead: readonly (readonly string[])[] };
+type Laid = { readonly document: readonly number[]; readonly rows: number; readonly count: string; readonly out: readonly string[]; readonly under: readonly boolean[]; readonly said: boolean; readonly corners: readonly (readonly number[])[]; readonly running: readonly boolean[] };
 
 for (const language of ["zh", "en"] as const) for (const state of Object.keys(STATES)) {
   for (const [width, height] of [[320, 760], [360, 760], [1280, 800]] as const) {
@@ -90,9 +90,10 @@ for (const language of ["zh", "en"] as const) for (const state of Object.keys(ST
         const said = rows.some((li) => li.textContent.includes("E404"));
         // Discover's and a record's ring, still or turning: in its card's corner, inside the card.
         const corners = [...document.querySelectorAll(".pl-queued, .pl-act-doing")].map((one) => { const at = one.getBoundingClientRect(), card = (one.closest(".pl-card") ?? one.closest(".pl-head")).getBoundingClientRect(); return [at.left - card.left, card.right - at.right, at.width]; });
-        // A running row's ×, which takes no press: how it is drawn, the button's own strength, its mark's, and the pointer over it.
-        const dead = rows.filter((li) => li.querySelector(".pl-spin:not(.pl-still)") !== null).map((li) => { const x = li.querySelector(".pl-row-end button:disabled"); return x === null ? ["none"] : [getComputedStyle(x).opacity, getComputedStyle(x.querySelector("svg")).opacity, getComputedStyle(x).cursor]; });
-        return { dead, document: [doc.scrollWidth, doc.clientWidth], rows: rows.length, count: document.querySelector(".pl-queue h2 .count")?.textContent ?? "", out, under, said, corners };
+        // Only a waiting install can be cancelled. The running row leaves the space empty.
+        const running = rows.filter((li) => li.querySelector(".pl-spin:not(.pl-still)")).map((li) =>
+          !li.querySelector(".pl-row-end button") && !!li.querySelector('.pl-q-none[aria-hidden="true"]:empty'));
+        return { running, document: [doc.scrollWidth, doc.clientWidth], rows: rows.length, count: document.querySelector(".pl-queue h2 .count")?.textContent ?? "", out, under, said, corners };
       })()`);
       if (shots !== undefined && language === "zh" && width !== 320) await chrome.shot(join(shots, `queue-${state}-${language}-${width}.png`));
       expect(laid.document[0]).toBe(laid.document[1]);
@@ -102,8 +103,7 @@ for (const language of ["zh", "en"] as const) for (const state of Object.keys(ST
       // Retry and × stand at the row's end at every width, and the row says no reason.
       expect(laid.under.filter(Boolean)).toEqual([]);
       expect(laid.said).toBe(false);
-      // A running row's × keeps its place and looks as a key that takes no press does: its mark faded, no pointer.
-      expect(laid.dead).toEqual(laid.dead.map(() => ["1", "0.45", "default"]));
+      expect(laid.running).toEqual(STATES[state]!.route === undefined && STATES[state]!.list.waiting?.length ? [true] : []);
       for (const [left, right, size] of laid.corners) { expect(left).toBeGreaterThan(0); expect(right).toBeGreaterThanOrEqual(0); expect(size).toBeGreaterThan(0); }
       if (STATES[state]!.route !== undefined) expect(laid.corners.length).toBe(state === "discover" ? 3 : 1);
     });

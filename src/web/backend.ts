@@ -8,6 +8,7 @@ import type { DialogAnswer } from "../shared/dialog.js";
 import type { SignInStep } from "../shared/sign-in.js";
 import type { Shipped as Files } from "../shared/shipped.js";
 import type { BoardEntry, BoardFileRow, BoardLabel, BoardPagePart, OpenedFile, PageMaker } from "../shared/board.js";
+import type { BoardRows } from "./board-frame.js";
 import type { Why } from "../shared/cancel-why.js";
 import type { BoxRates } from "../shared/box-price.js";
 import type { BundleBeside } from "../shared/package-request.js";
@@ -131,6 +132,7 @@ export type OrganizationBoard = {
   boardPage(tab: string): Promise<BoardPageRead>;
   boardFiles(tab: string): Promise<readonly BoardFileRow[]>;
   boardFile(tab: string, file: string): Promise<string>;
+  boardRows(tab: string, files: readonly string[]): Promise<BoardRows>;
   boardWrite(tab: string, file: string, text: string, at?: number): Promise<{ readonly modified: number; readonly size: number }>;
   boardCommand(tab: string, by: string, name: string, text: string, person?: string): Promise<void>;
   boardCount(tab: string, n: number, words: string | undefined): Promise<void>;
@@ -154,7 +156,8 @@ export const isMember = (me: { readonly organization?: Organization } | undefine
  * A message the platform keeps for the box until the box takes it: its id there, its words, and when it was written. One that ended
  * without pi taking it — pi refused it, or the computer will not start — is `refused`, with pi's words, empty where there are none.
  */
-export type HeldMessage = { readonly id: string; readonly message: string; readonly at: number; readonly refused?: string };
+/** `left`, the milliseconds before it goes, on an answer a page had held that its sender may still take back: the box is there, and it waits for its time alone. */
+export type HeldMessage = { readonly id: string; readonly message: string; readonly at: number; readonly refused?: string; readonly left?: number };
 
 export type Opened =
   | { readonly kind: "open" }
@@ -840,6 +843,11 @@ export interface Backend {
   /** One file of a page's own tab, its words, as `GET /board/file` answers it; rejects with `BoardRefused` naming why. */
   boardFile?(tab: string, file: string): Promise<string>;
   /**
+   * The named files of a tab, at most `BOARD_PART`, in one request: each that is there with its time, and a Markdown file within
+   * `ENTRY_MAX_BYTES` with its whole text. One not there is left out. Rejects with `BoardRefused` naming why.
+   */
+  boardRows?(tab: string, files: readonly string[]): Promise<BoardRows>;
+  /**
    * One file written in a page's own tab, as `POST /board/write` does it; rejects with `BoardRefused` naming why, the box asleep among them.
    * With `at`, the file's time as the page read it (0: none there), a file found at another time is not written: `moved`, with it as it is now.
    */
@@ -867,6 +875,11 @@ export interface Backend {
    * `hold` is the page's id for a message, under which the platform keeps it if the box is not there.
    */
   command(command: Readonly<Record<string, unknown>>, hold?: string): Promise<unknown>;
+  /**
+   * A page's answer, a message's command, kept by the platform for `hold` milliseconds before it goes: how many are left, or nothing where it went at once. Absent
+   * where the platform cannot. `takeBack` takes it out again.
+   */
+  readonly holdAnswer?: ((command: Readonly<Record<string, unknown>>, id: string, hold: number) => Promise<number | undefined>) | undefined;
   /** Takes a message the platform keeps out of its keeping: `back` when it was still there, `taken` when the box had taken it. */
   takeBack(id: string): Promise<"back" | "taken">;
   sources(): Promise<readonly Source[]>;

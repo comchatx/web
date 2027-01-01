@@ -420,11 +420,12 @@ export const UNSHOWN: readonly Unshown[] = ["large", "unreadable"];
 
 /**
  * One file read as the board draws it: every one a card of the base, and its kind and the rest from its front matter where all of that is
- * there. `text` is undefined for a file the board could not read, or one over `ENTRY_MAX_BYTES`: its name is its title, with no words.
+ * there. `text` is undefined for a file the board could not read, or one over `ENTRY_MAX_BYTES`: its name is its title, with no words, and
+ * the one too large is a file to open, as a file that is no card is.
  */
 export function readEntry(file: string, place: BoardPlace, text: string | undefined, modified: number, unshown?: Unshown, tree?: string): BoardEntry {
   if (!CARD_FILE.test(file)) return { file, place, modified, readable: false, title: file.slice(file.lastIndexOf("/") + 1), body: "", ...(tree === undefined ? {} : { box: tree }) };
-  if (text === undefined) return { file, place, modified, readable: false, title: nameTitle(file), body: "", ...(unshown === undefined ? {} : { unshown }) };
+  if (text === undefined) return { file, place, modified, readable: false, title: nameTitle(file), body: "", ...(unshown === undefined ? {} : { unshown }), ...(unshown === "large" && tree !== undefined ? { box: tree } : {}) };
   const read = front(text);
   const done = read?.fields.get("done");
   const doneAt = time(read?.fields.get("doneAt"));

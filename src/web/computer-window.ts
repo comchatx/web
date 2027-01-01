@@ -137,8 +137,6 @@ export function typedMinutes(raw: string): number | undefined {
 }
 
 type Choice = "never" | "custom" | number;
-/** How long the window waits before each try, after the first, to save a choice of 自动关机. */
-const AGAIN_MS = [1_000, 2_000, 5_000] as const;
 
 /**
  * The window of cx's computer: a title bar, rows as wide as the window — the three parts, 开机时间, the money row, 插件 and 自动关机 — and
@@ -165,7 +163,7 @@ export class ComputerWindow {
   #offered: string | undefined;
   /** The option chosen while it is written, the time typed and refused, and a choice that was not written down. */
   #choosing: { readonly on: boolean; readonly minutes: number } | undefined;
-  #custom = false;
+  #customFromOn: boolean | undefined;
   #typed: string | undefined;
   #trying = false;
   #missed = false;
@@ -190,7 +188,7 @@ export class ComputerWindow {
     // Shut, its status says nothing, so a screen reader is not left on a state that has moved on.
     this.#state.textContent = "";
     this.#newer.textContent = "";
-    this.#custom = false;
+    this.#customFromOn = undefined;
     this.#typed = undefined;
     this.ports.unsaved(false);
     this.#picture?.destroy();
@@ -210,8 +208,10 @@ export class ComputerWindow {
 
   #chosen(): Choice {
     const held = this.#held();
+    // A press after Never was read opens the editor; Never arriving during an edit takes it away.
+    if (this.#customFromOn === held.on) return "custom";
     if (held.on) return "never";
-    return this.#custom || !(IDLE_MINUTES.offered as readonly number[]).includes(held.minutes) ? "custom" : held.minutes;
+    return (IDLE_MINUTES.offered as readonly number[]).includes(held.minutes) ? held.minutes : "custom";
   }
 
   #draw(): void {
@@ -231,7 +231,7 @@ export class ComputerWindow {
     this.#drawPicture(view);
     const focused = document.activeElement instanceof HTMLElement && this.#rows.contains(document.activeElement) ? document.activeElement.getAttribute("data-key") : null;
     // A drawing with no typed field drops what was typed in it and not entered, and with it the line about its range.
-    if (BARE.has(view.kind) || this.#chosen() !== "custom") { this.#typed = undefined; this.#custom = false; }
+    if (BARE.has(view.kind) || this.#chosen() !== "custom") { this.#typed = undefined; this.#customFromOn = undefined; }
     const rows = BARE.has(view.kind) ? [] : this.#rowsOf(view).filter((one): one is HTMLElement => one instanceof HTMLElement);
     // With no rows, the window is its title bar and its band.
     this.#body.hidden = rows.length === 0;
@@ -417,12 +417,12 @@ export class ComputerWindow {
     this.#typed = undefined;
     if (what === "custom") {
       // 自定义 holds the time in force until one is typed; a press goes on into its field, the arrows pass through it.
-      this.#custom = true;
+      this.#customFromOn = this.#held().on;
       this.#draw();
       if (pressed) { const field = this.#rows.querySelector<HTMLInputElement>(".cw-num"); field?.focus({ preventScroll: true }); field?.select(); }
       return;
     }
-    this.#custom = false;
+    this.#customFromOn = undefined;
     const held = this.#held();
     void this.#write(what === "never" ? { on: true, minutes: held.minutes } : { on: false, minutes: what });
   }
@@ -434,6 +434,7 @@ export class ComputerWindow {
     if (minutes === undefined && !this.opened) return;
     if (minutes === undefined) { this.#typed = raw; this.#draw(); return; }
     this.#typed = undefined;
+    if (this.#customFromOn) this.#customFromOn = false;
     void this.#write({ on: false, minutes });
   }
 
@@ -442,19 +443,13 @@ export class ComputerWindow {
     this.#trying = false;
     if (this.#missed) { this.#missed = false; this.ports.unsaved(false); }
     this.#draw();
-    let written = false;
-    for (const wait of [0, ...AGAIN_MS]) {
-      if (wait > 0) await new Promise((done) => { setTimeout(done, wait); });
-      if (this.#choosing !== choice) return;
-      written = await this.ports.setAwake(choice.on, choice.minutes).then(() => true, () => false);
-      if (written || this.#choosing !== choice) break;
-      this.#trying = true;
-      if (this.opened) this.#draw();
-    }
+    let written = await this.ports.setAwake(choice.on, choice.minutes).then(() => true, () => false);
     // An older choice's answer leaves a newer one shown: the next press builds on what the seller last chose.
     if (this.#choosing !== choice) return;
     // An answer that was lost may have been a write: the account says which of the two holds, before the setting springs back.
     if (!written) {
+      this.#trying = true;
+      if (this.opened) this.#draw();
       const awake = await this.ports.readAwake();
       if (this.#choosing !== choice) return;
       written = awake !== undefined && (awake.on ?? awake.waiting ?? false) === choice.on && (choice.on || awake.minutes === choice.minutes);
@@ -462,7 +457,7 @@ export class ComputerWindow {
     this.#choosing = undefined;
     this.#trying = false;
     this.#missed = !written;
-    if (!written) this.#custom = false;
+    if (!written) this.#customFromOn = undefined;
     if (this.opened) this.#draw();
     // The option springs back to the one that holds: seen by its move, and heard, since a move is not.
     if (!written && !this.opened) this.ports.unsaved(true);

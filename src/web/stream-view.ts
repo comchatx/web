@@ -574,6 +574,8 @@ export class StreamView {
     const reach = this.ports.reachable?.() !== false;
     let parent: HTMLElement = this.#before;
     let next: ChildNode | null = this.#before.firstChild;
+    // The draft drawn last that this drawing no longer holds.
+    let drafted = [...this.#rendered].find(([key, one]) => one.item.kind === "assistant" && one.item.draft && !keyed.some((each) => each.key === key))?.[1].element;
     keyed.forEach(({ key, item }, at) => {
       if (at === split) { parent = this.element; next = this.#before.nextSibling; }
       const held = this.#rendered.get(key);
@@ -604,6 +606,10 @@ export class StreamView {
       else if (item.kind === "assistant" && held === undefined && this.#drafting) this.#watched.add(key);
       const became = this.#watched.has(key) && held !== undefined && held.element !== element && held.element.isConnected && element.querySelector(".answer-card") !== null && held.element.querySelector(".answer-card") === null;
       const was = became ? held.element.getBoundingClientRect().height : 0;
+      // An answer written whole takes the place of its draft, under a key of its own: what the reader holds in the draft goes with it.
+      const wrote = held === undefined && item.kind === "assistant" && !item.draft ? drafted : undefined;
+      const handed = wrote === undefined ? undefined : carried(wrote, element, "[data-rove]", ":scope > .markdown");
+      if (wrote !== undefined) drafted = undefined;
       if (held !== undefined && held.element !== element) {
         // What follows is placed against the drawing now in the page, not the one that left it.
         if (next === held.element) next = element;
@@ -614,6 +620,7 @@ export class StreamView {
       }
       if (element === next) next = element.nextSibling;
       else parent.insertBefore(element, next);
+      handed?.();
       // What the chat says under a message stands after it as a block of its own, across the column, never inside what the person wrote.
       const under = beneath === "" || item.kind !== "user" ? undefined
         : held?.beneath === beneath && held.under !== undefined ? held.under : h("div", { class: "item-under", "data-under": key }, ...(this.ports.beneath?.draw(item.echo ?? item.key) ?? []));

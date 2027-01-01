@@ -8,6 +8,7 @@ import { h, svg } from "./dom.js";
 import { tip } from "./forms.js";
 import { pageFileBox } from "./board-files.js";
 import type { FileNames } from "./paths.js";
+import type { BoxFilesAsk, BoxFilesDrawn } from "./box-files.js";
 import { renderMarkdown } from "./markdown.js";
 import type { StringKey } from "./strings.js";
 
@@ -23,6 +24,8 @@ export const ASK_AGAIN_MS = 2_000;
 export const SAID_MAX = 2_000;
 /** The most a page's quote holds in UTF-8 bytes, what a card's own read holds (`ENTRY_MAX_BYTES`): a whole card's text, or an excerpt with its card's title. */
 export const QUOTE_MAX_BYTES = ENTRY_MAX_BYTES;
+/** The longest a page may have an answer held before it goes to cx. */
+const HOLD_MAX_MS = 30_000;
 /** The longest words a page gives with its number, and the longest name it gives what changed. */
 export const WORDS_MAX = 80;
 /** The largest number a page puts on the board's icon. */
@@ -69,13 +72,22 @@ export type FrameAsks = {
    * With `stay` the board stays open where it lies over the chat.
    */
   readonly send: (tab: string, text: string, card?: string, stay?: boolean) => "sent" | "drafted";
+  /** The files of a box that answers a card, `box` its name on the card: what the seller did with them, answered with how they stand, and told again at each change. Absent, a page's boxes take none. */
+  readonly boxFiles?: (tab: string, card: string, box: string, asked: BoxFilesAsk, viewer: object, told: (drawn: BoxFilesDrawn) => boolean) => BoxFilesDrawn;
+  /**
+   * Sends the sentence as `send` does, but holds it `ms` first, by the platform's clock, in which `unsend` takes it back: `held`, or what `send`
+   * answers where it could not be held. Absent, it is sent at once.
+   */
+  readonly hold?: (tab: string, text: string, card: string, ms: number) => Promise<"held" | "sent" | "drafted">;
+  /** Takes back the answer that waits for a card: false where none does, as one that went to cx. */
+  readonly unsend?: (tab: string, card: string) => Promise<boolean>;
   /** Opens the Settings of a plugin the page's package names, or its page where it is not installed; false where there is none to open. */
   readonly settings?: (by: string, plugin: string) => boolean;
   /** Opens the window of cx's computer, where 自动关机 is chosen beside the price of an hour. */
   readonly computer?: () => void;
   readonly files: (tab: string) => Promise<readonly BoardFileRow[]>;
-  /** A part of the tab's rows, at most `n`, after `after` (a part's `next`), with each Markdown file's whole text where the board's read holds it. */
-  readonly rows?: (tab: string, after: string | undefined, n: number) => Promise<BoardRows>;
+  /** A part of the tab's rows, at most `n`, after `after` (a part's `next`), with each Markdown file's whole text where the board's read holds it. With `files`, those alone, read from the computer as they stand; one not there is left out. */
+  readonly rows?: (tab: string, after: string | undefined, n: number, files?: readonly string[]) => Promise<BoardRows>;
   readonly read: (tab: string, file: string) => Promise<string>;
   readonly write: (tab: string, file: string, text: string, at?: number) => Promise<{ readonly modified: number; readonly size: number }>;
   readonly count: (tab: string, n: number, words: string | undefined) => void;
@@ -151,6 +163,8 @@ export type Person = { readonly person: string; readonly name?: string; readonly
 export type Who = { readonly person?: string; readonly people: readonly Person[]; readonly organization?: { readonly letter: string }; readonly board?: "own" | "organization";
   /** While cx is at work, the seller's messages in it that pages of this board sent, each by its tab and the card it answers, never its words; a page is told those of its own tab and of the tabs it reaches. */
   readonly work?: readonly { readonly tab: string; readonly card?: string }[];
+  /** The answers sent from pages of this board that wait before they go to cx, each until when, in this browser's time; a page is told those of its own tab and of the tabs it reaches. Absent where none can be held. */
+  readonly held?: readonly { readonly tab: string; readonly card: string; readonly words: string; readonly until: number }[];
   /** 自动关机: the minutes idle after which cx's computer goes off, null for 永不, and whether this person may change it; absent until read. */
   readonly autoOff?: { readonly minutes: number | null; readonly mayChange: boolean } };
 
@@ -158,7 +172,7 @@ export type Who = { readonly person?: string; readonly people: readonly Person[]
  * What a page is told of where it stands: the theme and its values, the language, the width it is given, the name the chat gives its Send,
  * for the box a page asks for, who looks at it among the people who share its board, and the tabs it reaches.
  */
-export type FrameContext = { readonly theme: "light" | "dark"; readonly locale: "zh" | "en"; readonly width: number; readonly values: Readonly<Record<string, string>>; readonly send: string; readonly draft: boolean; readonly quote: boolean; readonly opened?: { readonly tab: string; readonly file: string }; readonly reaches: readonly string[]; readonly again?: boolean; readonly connected?: Readonly<Record<string, boolean>> } & Who;
+export type FrameContext = { readonly theme: "light" | "dark"; readonly locale: "zh" | "en"; readonly width: number; readonly values: Readonly<Record<string, string>>; readonly send: string; readonly draft: boolean; readonly quote: boolean; readonly files: boolean; readonly addFiles: string; readonly opened?: { readonly tab: string; readonly file: string }; readonly reaches: readonly string[]; readonly again?: boolean; readonly connected?: Readonly<Record<string, boolean>> } & Who;
 
 const reloadIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
   ...["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v4.5H15"].map((d) => svg("path", { d })));
@@ -365,6 +379,14 @@ export class BoardFrame {
     this.renew([...new Set(changed?.filter((one) => one.file === PAGE_FILE).map((one) => one.tab))]);
   }
 
+  #sees(live: Live, tab: string): boolean { return (live.page?.opened?.tab ?? live.tab) === tab || reachOf(live.page).includes(tab); }
+
+  refused(tab: string, card: string): void {
+    for (const live of this.#lives.values()) {
+      if (live.ready && live.page !== undefined && this.#sees(live, tab)) this.#post(live, { cx: "refused", tab, card });
+    }
+  }
+
   /** Who looks and who shares the board changed: every page living is told its context again. */
   told(): void { for (const live of this.#lives.values()) this.#tell(live); }
 
@@ -480,7 +502,7 @@ export class BoardFrame {
     const width = Math.round(view.element.clientWidth);
     if (width > 0) view.width = width;
     // A page out of sight in a view not drawn is told the width the board's place last had.
-    return { theme: root.dataset["theme"] === "dark" ? "dark" : "light", locale: root.lang.startsWith("zh") ? "zh" : "en", width: view.width || this.#views[0].width, values, send: this.ports.say("composer.send"), draft: this.ports.asks?.draft !== undefined, quote: this.ports.asks?.quote !== undefined, ...(this.ports.again === undefined ? {} : { again: this.ports.again() }), ...(this.ports.who?.() ?? { people: [] }) };
+    return { theme: root.dataset["theme"] === "dark" ? "dark" : "light", locale: root.lang.startsWith("zh") ? "zh" : "en", width: view.width || this.#views[0].width, values, send: this.ports.say("composer.send"), draft: this.ports.asks?.draft !== undefined, quote: this.ports.asks?.quote !== undefined, files: this.ports.asks?.boxFiles !== undefined, addFiles: this.ports.say("composer.addFiles"), ...(this.ports.again === undefined ? {} : { again: this.ports.again() }), ...(this.ports.who?.() ?? { people: [] }) };
   }
 
   #post(live: Live, data: Readonly<Record<string, unknown>>): void { live.frame.contentWindow?.postMessage(data, this.ports.origin); }
@@ -490,10 +512,10 @@ export class BoardFrame {
   /** The context as a page is told it, for the side it is on: a page drawn for one file of its tab is told which, from its start. */
   #contextOf(live: Live): FrameContext {
     const opened = live.page?.opened, by = live.page === undefined ? undefined : makerPackage(live.page.by);
-    const reaches = reachOf(live.page), { work, ...told } = this.#context(this.#home(live));
+    const reaches = reachOf(live.page), { work, held, ...told } = this.#context(this.#home(live));
     // Words sent from a tab the page neither is on nor reaches are something else to it, their tab and card not named.
-    const own = work?.filter((one) => one.tab === (opened?.tab ?? live.tab) || reaches.includes(one.tab));
-    return { ...told, ...(own === undefined ? {} : { work: own }), ...(by === undefined || this.ports.connected === undefined ? {} : { connected: this.ports.connected(by) }), ...(opened?.tab === undefined || opened.file === undefined ? {} : { opened: { tab: opened.tab, file: opened.file } }), reaches };
+    const near = (one: { readonly tab: string }): boolean => this.#sees(live, one.tab), own = work?.filter(near), waits = held?.filter(near);
+    return { ...told, ...(own === undefined ? {} : { work: own }), ...(waits === undefined ? {} : { held: waits }), ...(by === undefined || this.ports.connected === undefined ? {} : { connected: this.ports.connected(by) }), ...(opened?.tab === undefined || opened.file === undefined ? {} : { opened: { tab: opened.tab, file: opened.file } }), reaches };
   }
 
   #send(live: Live): void {
@@ -590,13 +612,13 @@ export class BoardFrame {
     const heard = <T>(asked: Promise<T>): Promise<T> => asked.catch((error: unknown) => { if (error instanceof BoardRefused && error.reason === "box_not_running") this.#refused = Math.max(this.#refused, under); throw error; });
     const asks = this.ports.asks;
     if (asks === undefined) { answer(false, undefined, "unavailable"); return; }
-    const { verb, text, file, n, words, name, card, path, title, whole, person, after, at } = data;
+    const { verb, text, file, n, words, name, card, path, title, whole, person, after, at, files, hold } = data;
     const mark = verb === "mark" ? readDrawnMark(data["mark"]) : undefined;
     // Another tab is named only to read one of its files, or to show it at a card; and a tab the page reaches, to list, read and write it,
     // and to name one of its cards to a send or a quote, as the page names its own.
     const other = typeof data["tab"] === "string" && BOARD_TAB.test(data["tab"]) ? data["tab"] : undefined;
-    const naming = verb === "send" || verb === "quote" ? boardFilePath(card) : verb === "list" || boardFilePath(file);
-    if (data["tab"] !== undefined && (!["read", "show", "list", "write", "send", "quote"].includes(String(verb)) || other === undefined || !naming)) { answer(false, undefined, "malformed"); return; }
+    const naming = verb === "send" || verb === "unsend" || verb === "quote" || verb === "files" ? boardFilePath(card) : verb === "list" || verb === "rows" || boardFilePath(file);
+    if (data["tab"] !== undefined && (!["read", "show", "list", "rows", "write", "send", "unsend", "quote", "files"].includes(String(verb)) || other === undefined || !naming)) { answer(false, undefined, "malformed"); return; }
     if (other !== undefined && live.page?.opened !== undefined && live.page.opened.tab === undefined && verb !== "show") { answer(false, undefined, "no_tab"); return; }
     const reached = other !== undefined && reachOf(live.page).includes(other);
     // A read of a tab not reached is the one-file read at a press it always was; any other naming of one is refused.
@@ -618,11 +640,20 @@ export class BoardFrame {
       else if (asks.quote === undefined) answer(false, undefined, "unavailable");
       else now(() => { asks.quote!(other ?? tab, { text, ...(card === undefined ? {} : { card }), ...(typeof title === "string" && title.trim() !== "" ? { title: title.trim() } : {}), whole: whole === true }); return "quoted"; });
     }
-    else if (verb === "send" && said(text) && (card === undefined || boardFilePath(card))) now(() => {
+    // Held, an answer is its card's: one a card, which is what takes it back.
+    else if (verb === "send" && hold !== undefined && asks.hold !== undefined && said(text) && boardFilePath(card) && typeof hold === "number" && hold > 0 && hold <= HOLD_MAX_MS) settle(asks.hold(other ?? tab, text, card, hold).then((went) => { if (went === "drafted") this.#put = { live, tab: other ?? tab, card }; return went; }));
+    else if (verb === "unsend" && boardFilePath(card)) settle(asks.unsend?.(other ?? tab, card) ?? Promise.resolve(false));
+    else if (verb === "send" && (hold === undefined || (asks.hold === undefined && card !== undefined)) && said(text) && (card === undefined || boardFilePath(card))) now(() => {
       const went = data["stay"] === true ? asks.send(other ?? tab, text, card, true) : asks.send(other ?? tab, text, card);
       if (went === "drafted") this.#put = { live, tab: other ?? tab, card };
       return went;
     });
+    else if (verb === "files" && boardFilePath(card) && typeof words === "string" && words.length <= WORDS_MAX) {
+      const given = Array.isArray(data["files"]) ? data["files"].filter((one): one is File => one instanceof File) : [], id = typeof title === "string" ? title : "";
+      const asked: BoxFilesAsk = name === "add" || name === "paste" ? { op: name, files: given } : name === "remove" || name === "retry" ? { op: name, id } : { op: "read" };
+      if (asks.boxFiles === undefined) answer(false, undefined, "unavailable");
+      else now(() => asks.boxFiles!(other ?? tab, card, words, asked, live, (drawn) => { const lives = this.#lives.get(key) === live; if (lives) this.#post(live, { cx: "box", ...(other === undefined ? {} : { tab: other }), card, box: words, drawn }); return lives; }));
+    }
     else if (verb === "settings" && typeof name === "string") { const by = live.page === undefined ? undefined : makerPackage(live.page.by); if (by !== undefined && asks.settings?.(by, name) === true) answer(true); else answer(false, undefined, "unavailable"); }
     else if (verb === "computer") { if (asks.computer === undefined) answer(false, undefined, "unavailable"); else now(() => asks.computer!()); }
     else if (verb === "answer" && boardFilePath(card) && (text === undefined || typeof text === "string")) {
@@ -635,10 +666,15 @@ export class BoardFrame {
     else if (verb === "mark" && mark !== undefined) answer(true, drawMark(mark).outerHTML);
     // Refused once as the computer is not on, nothing more leaves the browser until the board's next word, which each start of the computer
     // brings: a page may ask again every few seconds, in each part it draws, for as long as it stays open.
-    else if ((verb === "list" || verb === "read") && this.#refused === this.#said) answer(false, undefined, "box_not_running");
+    else if ((verb === "list" || verb === "read" || (verb === "rows" && files !== undefined)) && this.#refused === this.#said) answer(false, undefined, "box_not_running");
     else if (verb === "list") settle(heard(asks.files(other ?? tab)).then((rows) => rows.map((row) => ({ file: row.file, modified: row.modified, size: row.size }))));
     else if (verb === "read" && boardFilePath(file)) settle(heard(asks.read(other ?? tab, file)));
-    else if (verb === "rows" && (after === undefined || (typeof after === "string" && /^\d{1,15}:/.test(after) && boardFilePath(after.slice(after.indexOf(":") + 1))))) settle(asks.rows?.(tab, after, Number.isSafeInteger(n) && (n as number) > 0 ? Math.min(n as number, BOARD_PART) : BOARD_PART) ?? Promise.reject(new BoardRefused("unavailable")));
+    else if (verb === "rows" && files !== undefined) {
+      if (!Array.isArray(files) || files.length === 0 || !files.every(boardFilePath) || after !== undefined || n !== undefined) answer(false, undefined, "malformed");
+      else if (files.length > BOARD_PART) answer(false, undefined, "too_many");
+      else settle(heard(asks.rows?.(other ?? tab, undefined, BOARD_PART, files) ?? Promise.reject(new BoardRefused("unavailable"))));
+    }
+    else if (verb === "rows" && (after === undefined || (typeof after === "string" && /^\d{1,15}:/.test(after) && boardFilePath(after.slice(after.indexOf(":") + 1))))) settle(asks.rows?.(other ?? tab, after, Number.isSafeInteger(n) && (n as number) > 0 ? Math.min(n as number, BOARD_PART) : BOARD_PART) ?? Promise.reject(new BoardRefused("unavailable")));
     else if (verb === "write" && boardFilePath(file) && typeof text === "string" && (at === undefined || (typeof at === "number" && Number.isFinite(at) && at >= 0))) settle((at === undefined ? asks.write(other ?? tab, file, text) : asks.write(other ?? tab, file, text, at as number)).then((done) => ({ file, modified: done.modified, size: done.size })));
     else if (verb === "count" && typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= COUNT_MAX && (words === undefined || (typeof words === "string" && words.length <= WORDS_MAX))) { asks.count(tab, n, typeof words === "string" && words.trim() !== "" ? words.trim() : undefined); answer(true); }
     else if (verb === "show" && other !== undefined && boardFilePath(file)) { if (asks.card === undefined) answer(false, undefined, "unavailable"); else now(() => { asks.card!(other, file); return undefined; }); }

@@ -77,3 +77,34 @@ it("with a control of its own, keeps it off while the field holds only blanks, n
   expect([states, sent, made.control.type, made.control.getAttribute("aria-label"), made.control.title, [...made.control.querySelectorAll("path")].map((one) => one.getAttribute("d")), made.element.children.length])
     .toEqual([[true, true, false], 1, "button", "Send", "Send", [...SEND_MARK], 2]);
 });
+
+it("takes files chosen, pasted and dropped on it, pastes words as words, and sends with a file whole and no words, never with one on its way", () => {
+  const took: [readonly string[], boolean][] = [], worded: string[] = [];
+  let held = { any: false, whole: true }, sent = 0;
+  const box = messageBox(document, {
+    send: () => { sent += 1; }, control: { name: "Send", mark: SEND_MARK },
+    files: { take: (files, pasted) => { took.push([files.map((one: File) => one.name), pasted]); }, words: () => { worded.push("words"); }, ready: () => held, add: { name: "Add files", mark: ["M12 5v14", "M5 12h14"] } },
+  }) as unknown as { element: HTMLElement; field: HTMLTextAreaElement; control: HTMLButtonElement; picker: HTMLInputElement; update: () => void };
+  document.body.append(box.element);
+  const file = (name: string): File => new File(["x"], name);
+  let opened = 0;
+  box.picker.click = () => { opened += 1; };
+  box.element.querySelector<HTMLButtonElement>("[aria-label='Add files']")!.click();
+  Object.defineProperty(box.picker, "files", { value: [file("a.csv"), file("b.csv")], configurable: true });
+  box.picker.dispatchEvent(new Event("change"));
+  const fire = (type: string, over: EventTarget, data: object, key: string): boolean => { const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { [key]: data }); over.dispatchEvent(event); return event.defaultPrevented; };
+  expect([
+    fire("paste", box.field, { types: ["Files"], files: [file("image.png")] }, "clipboardData"),
+    fire("paste", box.field, { types: ["text/plain", "Files"], files: [file("image.png")] }, "clipboardData"),
+    fire("dragover", box.field, { types: ["Files"], files: [] }, "dataTransfer"),
+    fire("drop", box.field, { types: ["Files"], files: [file("c.pdf")] }, "dataTransfer"),
+    fire("drop", box.field, { types: ["text/plain"], files: [] }, "dataTransfer"),
+  ]).toEqual([true, false, true, true, false]);
+  expect([opened, took, worded]).toEqual([1, [[["a.csv", "b.csv"], false], [["image.png"], true], [["c.pdf"], false]], ["words"]]);
+  const at = (any: boolean, whole: boolean, words: string): unknown[] => { held = { any, whole }; box.field.value = words; box.update(); const before = sent; key(box.field, {}); return [box.control.disabled, sent - before]; };
+  expect([at(false, true, " "), at(true, true, ""), at(true, false, "words"), at(false, true, "words")]).toEqual([[true, 0], [false, 1], [true, 0], [false, 1]]);
+  // With no control of its own Enter is the page's, blank or not, but never with a file on its way.
+  const bare = messageBox(document, { send: () => { sent += 1; }, files: { take: () => {}, ready: () => held, add: { name: "Add files", mark: [] } } }) as unknown as { field: HTMLTextAreaElement };
+  const enter = (whole: boolean): number => { held = { any: true, whole }; const before = sent; key(bare.field, {}); return sent - before; };
+  expect([enter(false), enter(true)]).toEqual([0, 1]);
+});

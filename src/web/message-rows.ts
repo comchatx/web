@@ -1,6 +1,6 @@
 import { fileBox } from "./board-files.js";
 import { writtenAt, type BoardPair } from "./board-message.js";
-import { SEND_MARK } from "../shared/message-box.js";
+import { ADD_MARK, SEND_MARK } from "../shared/message-box.js";
 import { h, svg } from "./dom.js";
 import { redrawTip, tip } from "./forms.js";
 import { ignoreHeld, twice } from "./press.js";
@@ -61,7 +61,7 @@ const copyIcon = (): SVGElement => icon("M9 9h10v11H9z", "M5 15V4h10");
 const doneIcon = (): SVGElement => icon("M5 12.5l4.5 4.5L19 7.5");
 const cancelIcon = (): SVGElement => icon("M6.5 6.5l11 11", "M17.5 6.5l-11 11");
 /** Add files is a plus. */
-export const addIcon = (): SVGElement => icon("M12 5v14", "M5 12h14");
+export const addIcon = (): SVGElement => icon(...ADD_MARK);
 /** One mark for every kind of file: the page keeps no list of kinds. */
 export const fileIcon = (): SVGElement => icon("M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z", "M14 3v4h4");
 export const retryIcon = (): SVGElement => icon("M20.8 5.6v4.8H16", "M18.8 14.4a7.2 7.2 0 1 1-1.7-7.49L20.8 10.4");

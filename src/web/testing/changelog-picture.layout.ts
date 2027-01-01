@@ -20,11 +20,11 @@ const PLACED = `(document.querySelectorAll(".cl-day, .cl-post").forEach((one) =>
 })))`;
 
 for (const [path, language] of PAGES) for (const theme of ["light", "dark"] as const) {
-  it(`draws each of the 42 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
+  it(`draws each of the 43 changelog pictures whole and 16:9, edge to edge in its place, on ${path}, ${theme}, at 320, 390, 768 and 1,280 px`, async () => {
     for (const width of [320, 390, 768, 1280]) {
       await chrome.open(join(process.cwd(), path), width, 900);
       await chrome.evaluate(`(document.documentElement.dataset.theme = ${JSON.stringify(theme)}, true)`);
-      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(42).fill([0, 0, 0, 0, 178, false]));
+      expect(await chrome.evaluate(PLACED), `${language}, ${theme}, ${String(width)} px`).toEqual(Array(43).fill([0, 0, 0, 0, 178, false]));
     }
   });
 }
@@ -32,24 +32,24 @@ for (const [path, language] of PAGES) for (const theme of ["light", "dark"] as c
 /** Claude's grounds, as their pictures carry them. */
 const GROUNDS = ["#ebc9b7", "#cbcadb", "#dedcd1", "#bcd1ca"];
 /**
- * A file's own drawing: its shape, its corners' colours, the piece's margins, found along the middle row and column as the first lighter
- * than the ground, and how dark the ground is just under the piece and at the picture's foot, against the bare ground.
+ * A file's own drawing: its shape, its corners' colours, the piece's margins, found along the middle row and a column right of the middle, where
+ * a piece may have a line between its halves, as the first lighter than the ground, and how dark the ground is just under the piece and at the picture's foot, against the bare ground.
  */
 const drawn = (png: string): string => `(async () => {
   const img = new Image(); img.src = "data:image/png;base64,${png}"; await img.decode();
   const w = img.naturalWidth, h = img.naturalHeight, canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }), pen = canvas.getContext("2d");
   pen.drawImage(img, 0, 0);
-  const at = (x, y) => [...pen.getImageData(x, y, 1, 1).data].slice(0, 3), light = (x, y) => at(x, y).reduce((sum, one) => sum + one, 0) / 3, bare = light(0, 0);
+  const at = (x, y) => [...pen.getImageData(x, y, 1, 1).data].slice(0, 3), light = (x, y) => at(x, y).reduce((sum, one) => sum + one, 0) / 3, bare = light(0, 0), column = Math.round(w * 5 / 8);
   const first = (n, read) => { for (let k = 0; k < n; k++) if (read(k) > bare + 8) return k; return n; };
-  const top = first(h, (k) => light(w >> 1, k)), foot = first(h, (k) => light(w >> 1, h - 1 - k));
+  const top = first(h, (k) => light(column, k)), foot = first(h, (k) => light(column, h - 1 - k));
   return { shape: w * 9 === h * 16, corners: [...new Set([[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([x, y]) => "#" + at(x, y).map((one) => one.toString(16).padStart(2, "0")).join("")))],
-    left: first(w, (k) => light(k, h >> 1)), right: first(w, (k) => light(w - 1 - k, h >> 1)), top, foot, under: bare - light(w >> 1, h - foot + 3), far: bare - light(w >> 1, h - 1) };
+    left: first(w, (k) => light(k, h >> 1)), right: first(w, (k) => light(w - 1 - k, h >> 1)), top, foot, under: bare - light(column, h - foot + 3), far: bare - light(column, h - 1) };
 })()`;
 
 it("holds each file on one of Claude's flat grounds, 16:9, its piece whole and centred, with a soft shadow under it", async () => {
   await chrome.open(join(process.cwd(), PAGES[0][0]), 390, 900);
   const files = readdirSync(join(process.cwd(), "site/assets/changelog")).filter((file) => file.endsWith(".png"));
-  expect(files.length).toBe(84);
+  expect(files.length).toBe(86);
   for (const file of files) {
     const one = await chrome.evaluate<{ shape: boolean; corners: string[]; left: number; right: number; top: number; foot: number; under: number; far: number }>(drawn(readFileSync(join(process.cwd(), "site/assets/changelog", file)).toString("base64")));
     expect([one.shape, one.corners.length, GROUNDS.includes(one.corners[0]!)], file).toEqual([true, 1, true]);

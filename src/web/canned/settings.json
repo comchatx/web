@@ -267,7 +267,7 @@
     },
     {
       "name": "@comchatx/cx-topics",
-      "version": "0.1.11",
+      "version": "0.2.4",
       "source": "npm:@comchatx/cx-topics",
       "about": {
         "en": "Lets cx title your work in History and read the messages you quote.",
@@ -549,7 +549,7 @@
     {
       "name": "@comchatx/cx-topics",
       "source": "npm:@comchatx/cx-topics",
-      "version": "0.1.11"
+      "version": "0.2.4"
     },
     {
       "name": "@comchatx/cx-board",

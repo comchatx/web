@@ -264,8 +264,9 @@ export class BillingView {
     if (money === undefined) return [...this.#leads(w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
     const organization = this.ports.organization?.();
     if (organization !== undefined) return this.#seatsBilling(reads, money, organization.seats, organization.name, w);
-    // A person's renewal is always priced; an answer without it reads as one not read.
-    if (!priced(money)) return [...this.#leads(w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
+    // A person's renewal is always priced; an answer without it reads as one not read. So does a plan whose subscription was not read: whether it
+    // renews or ends, or a failed charge is tried again, would be a guess. A trial, and a payment just made, do not turn on it.
+    if (!priced(money) || (reads.subscription === undefined && money.state !== "trial" && !paying.starting)) return [...this.#leads(w), this.#unread(), ...(offers ? [...this.#methods(w), ...this.#pays(w)] : [])];
     const status = reads.subscription?.status;
     const member = money.state === "member", live = member && status === "active", cancelling = member && status === "cancelling";
     const retrying = money.state === "free" && status === "retrying" && reads.subscription?.retry !== undefined;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UPLOAD_MAX_BYTES, UPLOAD_PIECE_BYTES, UPLOAD_VERB } from "../shared/upload.js";
 import { NotRunning } from "./backend.js";
 import { base64, FileUploads, type FileCard, type UploadWhy } from "./file-uploads.js";
-import { fileSaid } from "./quote-box.js";
+import { fileSaid } from "./file-card.js";
 import { text } from "./strings.js";
 
 type Command = Readonly<Record<string, unknown>>;

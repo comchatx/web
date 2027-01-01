@@ -107,11 +107,11 @@ const heldOf = (body: unknown): HeldMessage | undefined => {
  * The page's id for a message: the platform keeps one sent to a box that was not there under it, so it can be taken back while the box
  * starts, and the box names it so in pi's queue.
  */
-const holdId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+export const holdId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 /** The name a page gives itself to the platform, one for each page load. */
 export const clientId = (): string => `web-${crypto.randomUUID()}`;
 /** A message's command to the box. */
-const prompt = (message: string, id: string): Readonly<Record<string, unknown>> => ({ type: "prompt", message, streamingBehavior: "steer", [MESSAGE_ID]: id });
+export const prompt = (message: string, id: string): Readonly<Record<string, unknown>> => ({ type: "prompt", message, streamingBehavior: "steer", [MESSAGE_ID]: id });
 /** Whether a message goes in one command: the body the platform reads, with ids as long as those the page sends, within its bound. */
 export const fitsOneCommand = (message: string): boolean =>
   new TextEncoder().encode(JSON.stringify({ client_id: clientId(), command: prompt(message, holdId()), hold_id: holdId() })).length <= MAX_COMMAND_BYTES;
@@ -480,6 +480,19 @@ export class Visit {
     this.ports.changed("all");
   }
 
+  /** A card's deadline can refresh the account outside a visit's look. Both reads return the same words only once. */
+  returnRefused(one: HeldMessage): void {
+    if (one.refused === undefined) return;
+    const key = [...this.#heldIds].find(([, id]) => id === one.id)?.[0];
+    if (key !== undefined && this.#posting.has(key)) return;
+    if (!this.#givenBack.has(one.id)) {
+      this.#givenBack.add(one.id);
+      if (key !== undefined) { this.#heldIds.delete(key); this.stream = withdrawn(this.stream, key); }
+      this.ports.giveBack([one.message], undefined, one.refused === "" ? undefined : one.refused);
+    }
+    this.#clearGiven(one.id);
+  }
+
   /**
    * The messages the platform keeps for the box, drawn waiting once each: a reload or another tab reads them from there. One the page drew
    * as kept that the platform no longer lists was taken back in another tab, or taken by the box, whose record then lands as its own: no
@@ -487,17 +500,7 @@ export class Visit {
    * takes it out of the platform; one on its way there comes back with its own answer.
    */
   #drawHeld(held: readonly HeldMessage[], kept: readonly (readonly [string, string])[], knew: readonly (readonly [string, string])[]): void {
-    for (const one of held) {
-      if (one.refused === undefined) continue;
-      const key = [...this.#heldIds].find(([, id]) => id === one.id)?.[0];
-      if (key !== undefined && this.#posting.has(key)) continue;
-      if (!this.#givenBack.has(one.id)) {
-        this.#givenBack.add(one.id);
-        if (key !== undefined) { this.#heldIds.delete(key); this.stream = withdrawn(this.stream, key); }
-        this.ports.giveBack([one.message], undefined, one.refused === "" ? undefined : one.refused);
-      }
-      this.#clearGiven(one.id);
-    }
+    for (const one of held) this.returnRefused(one);
     const listed = new Set(held.map((one) => one.id));
     for (const [key, id] of kept) {
       if (listed.has(id) || this.#heldIds.get(key) !== id || this.#posting.has(key) || this.#withdrawing.has(key)) continue;
