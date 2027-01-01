@@ -6,6 +6,13 @@
   <description>New features and improvements across ComChatX.</description>
   <language>en</language>
   <item>
+    <title>Subscribe mid-chat and pick up where you left off</title>
+    <link>https://comchatx.com/en/changelog/#subscribe-back-to-chat</link>
+    <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#subscribe-back-to-chat</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Click Subscribe in the chat, choose a plan and pay, and you're back in the chat with your half-written message still in the box. Files you've uploaded but not sent are still there too, and they now stay when you refresh the page.</description>
+  </item>
+  <item>
     <title>Open a file you sent to cx by clicking its name</title>
     <link>https://comchatx.com/en/changelog/#sent-files-open</link>
     <guid isPermaLink="true">https://www.comchatx.com/en/changelog/#sent-files-open</guid>

@@ -296,9 +296,12 @@ export class SettingsWindow {
       price: () => this.#usage.reads?.terms?.seat_price, lastDay: () => this.#usage.reads?.money?.member?.last_day,
       reread: async () => { await this.#reread(); }, membersChanged: ports.membersChanged, toCard: () => this.#go(`${this.#base}/billing`, "pane") });
     this.#pane.addEventListener("scroll", () => this.#side.classList.toggle("scrolled", this.#pane.scrollTop > 0));
+    const leaves = (): boolean => (this.#section === "billing" ? this.#billing.leaveField() : this.#section === "org" && this.#org.leaveField());
     // Escape closes the window, as a press on the dimmed page does: an open menu takes its own Escape first.
-    // The window's own cancel, Escape, shuts it; a file picker's cancel bubbles here too, and is the picker's alone.
-    this.element.addEventListener("cancel", (event) => { if (event.target !== this.element) return; event.preventDefault(); this.shut(); });
+    // The window's own cancel, Escape, closes the name or the address being changed, or else shuts it; a file picker's cancel bubbles here too, and is the picker's alone.
+    this.element.addEventListener("cancel", (event) => { if (event.target !== this.element) return; event.preventDefault(); if (!leaves()) this.shut(); });
+    // The key itself is taken where a field takes it: a browser lets a page refuse only the first of two cancels in a row.
+    this.element.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229 && leaves()) { event.preventDefault(); event.stopPropagation(); } });
     scrimCloses(this.element, () => this.shut());
     this.element.addEventListener("click", (event) => {
       const away = (event.target as Element).closest?.<HTMLAnchorElement>(`a[href^='#/']:not([href^='${this.#base}'])`);

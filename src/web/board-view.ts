@@ -686,10 +686,13 @@ export class BoardView {
     return this.#model.tabs.includes(tab) && !this.#offStrip(tab) ? tab : undefined;
   }
 
+  /** The open file whose mark a window's address holds (`tabAddress`); none where no file open here has it. */
+  marked(address: string): string | undefined { return address.startsWith(FILE_ADDRESS) ? this.#openFiles.all.find((one) => fileMark(one) === address.slice(FILE_ADDRESS.length)) : undefined; }
+
   /** Shows a tab by its key on the strip, a file's among them, as a window of its own opens on the one shown where it was asked. */
   show(key: string): void {
     // A window's address names a file by its mark, found among the files open; an address from before named it by its path, as the key does.
-    const marked = key.startsWith(FILE_ADDRESS) ? this.#openFiles.all.find((one) => fileMark(one) === key.slice(FILE_ADDRESS.length)) ?? "" : undefined;
+    const marked = key.startsWith(FILE_ADDRESS) ? this.marked(key) ?? "" : undefined;
     if (marked === undefined && !isFileKey(key)) { this.showTab(key); this.ports.changed(); return; }
     const path = marked ?? key.slice(1);
     if (!this.#openFiles.has(path)) return;

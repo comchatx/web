@@ -6,6 +6,13 @@
   <description>ComChatX 的新功能和改进。</description>
   <language>zh-CN</language>
   <item>
+    <title>聊到一半去订阅，付完接着聊</title>
+    <link>https://comchatx.com/changelog/#subscribe-back-to-chat</link>
+    <guid isPermaLink="true">https://www.comchatx.com/changelog/#subscribe-back-to-chat</guid>
+    <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+    <description>在对话里点击「订阅」，选方案、付款，付完就回到对话，写了一半的话还在输入框里。已经传好、还没发的文件也在；平常刷新页面，它们也不会丢。</description>
+  </item>
+  <item>
     <title>你发给 cx 的文件，点文件名就能打开</title>
     <link>https://comchatx.com/changelog/#sent-files-open</link>
     <guid isPermaLink="true">https://www.comchatx.com/changelog/#sent-files-open</guid>

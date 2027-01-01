@@ -1,13 +1,9 @@
-import { DOOR_LANGUAGES, LANGUAGE_KEY, type DoorLanguage } from "./door-words.js";
 import { liveBackend, ROAD_SKIPPED } from "./live-ports.js";
-import { openRoad } from "./road.js";
+import { openRoad, roadLanguage } from "./road.js";
 import { INVITATION_PARAM, invitationLinkOf } from "../shared/door.js";
 import { createdOf, PLANS_BACK, PLANS_FROM } from "../shared/door.js";
-import { preferredLanguage } from "./strings.js";
 
-// The language the person chose last, as the door and the pages keep it, else the browser's.
-const kept = ((): string | null => { try { return localStorage.getItem(LANGUAGE_KEY); } catch { return null; } })();
-const language: DoorLanguage = DOOR_LANGUAGES.find((one) => one === preferredLanguage(kept, navigator.languages)) ?? "zh";
+const language = roadLanguage(((): Storage | undefined => { try { return localStorage; } catch { return undefined; } })(), location.search, navigator.languages);
 document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
 const figure = document.querySelector<HTMLTemplateElement>("#road-cx")!;
 // The payment provider's way back, carried here from the chat page's address: read once, and taken off the address.

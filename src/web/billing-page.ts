@@ -1,4 +1,4 @@
-import { priced, type AccountMoney, type Backend, type CheckoutAsk, type ExtraUsage, type Features, type PayForm, type Payments, type PayWay, type Priced, type Retry, type SavedCard, type Seats, type UnpaidExtra } from "./backend.js";
+import { AddressRefused, priced, type AccountMoney, type Backend, type CheckoutAsk, type ExtraUsage, type Features, type PayForm, type Payments, type PayWay, type Priced, type Retry, type SavedCard, type Seats, type UnpaidExtra } from "./backend.js";
 import { h, type Child } from "./dom.js";
 import { Latest } from "./latest.js";
 import { againKey, dialog } from "./forms.js";
@@ -8,6 +8,7 @@ import { cardMark, cardNumber, cardWords } from "./card-marks.js";
 import { planMark, tickMark } from "./plan-marks.js";
 import { ANY_LIST, PRO_LIST, roadSay } from "./road-words.js";
 import { MORE_MOST, WHYS, type Why } from "../shared/cancel-why.js";
+import { invitationAddress } from "../shared/invitation-address.js";
 import { OFFER } from "./box-words.js";
 import type { Paid, Paying } from "./paying.js";
 import { localDay, type Writer } from "./settings-words.js";
@@ -15,7 +16,7 @@ import type { Say } from "./stream-view.js";
 import { termsLink, type UsageReads } from "./usage-page.js";
 
 /** What 账单 and its pages ask of the platform. */
-export type BillingBackend = Pick<Backend, "accountMoney" | "cards" | "payments" | "payIn" | "payForm" | "saveCard" | "cardPaid" | "cancelRenewal" | "resumeRenewal" | "cancelReason" | "confirmCharge" | "seatsPrice" | "now">;
+export type BillingBackend = Pick<Backend, "accountMoney" | "cards" | "payments" | "receiptsTo" | "setReceiptsTo" | "payIn" | "payForm" | "saveCard" | "cardPaid" | "cancelRenewal" | "resumeRenewal" | "cancelReason" | "confirmCharge" | "seatsPrice" | "now">;
 export type BillingPorts = {
   readonly backend: BillingBackend; readonly say: Say; readonly paying: Paying; readonly features: () => Features;
   /** What this opening read of the account, shared with 用量. */
@@ -46,7 +47,7 @@ const DAY_MS = 86_400_000;
 /** A long list shows its first rows and folds the rest. */
 const SHOWN = 3;
 
-const GROUPS = { method: "sw.g.method", cancel: "sw.g.cancel" } as const;
+const GROUPS = { method: "sw.g.method", receipts: "sw.g.receipts", cancel: "sw.g.cancel" } as const;
 type Said = { readonly what: "methodUpdated" | "methodAdded" | "resumed" | "cancelled" | "moveFailed"; readonly at: string };
 
 /**
@@ -57,8 +58,13 @@ type Said = { readonly what: "methodUpdated" | "methodAdded" | "resumed" | "canc
 export class BillingView {
   #cards: readonly SavedCard[] | undefined;
   #payments: Payments | undefined;
-  /** The cards and the payments in the order their reads set out: one older than the one standing is dropped as it lands. */
-  readonly #latest = new Latest<"cards" | "payments">();
+  /** Where the provider mails the receipts; not read, or with no payer yet, nothing of it is drawn. */
+  #to: string | undefined;
+  /** That address's field is open, holding what is typed; and why the last 保存 did not keep it: no address, or one the provider would not take, or no answer. */
+  #typing: string | undefined;
+  #unkept: "refused" | "failed" | undefined;
+  /** The cards, the payments and that address in the order their reads set out: one older than the one standing is dropped as it lands. */
+  readonly #latest = new Latest<"cards" | "payments" | "to">();
   /** The number of the read the payments drawn came from: 查看全部 extends that read, and stands only while nothing newer has landed. */
   #paymentsAt = 0;
   #said: Said | undefined;
@@ -73,7 +79,7 @@ export class BillingView {
   /** Each opening that shows 账单 reads the cards and the payments afresh, the terms being 用量's read of the same opening. */
   async open(): Promise<void> {
     this.forget();
-    await Promise.all([this.readCards(), this.#readPayments()]);
+    await Promise.all([this.readCards(), this.#readPayments(), this.#readTo()]);
   }
 
   /** The saved cards alone, read as the road's payment page opens: a card on file is offered as its row; none, or a failed read, leaves the fields. */
@@ -82,6 +88,14 @@ export class BillingView {
     const cards = await this.ports.backend.cards().catch(() => undefined);
     if (!this.#latest.take("cards", n)) return;
     this.#cards = cards === undefined ? undefined : [...cards].sort((a, b) => Number(b.default) - Number(a.default));
+  }
+
+  /** An organization's alone: a person's receipts go to the address they sign in with. */
+  async #readTo(): Promise<void> {
+    if (this.ports.organization === undefined) return;
+    const n = this.#latest.ask();
+    const to = await this.ports.backend.receiptsTo().catch(() => undefined);
+    if (this.#latest.take("to", n)) this.#to = to;
   }
 
   async #readPayments(): Promise<void> {
@@ -94,7 +108,7 @@ export class BillingView {
 
   /** The cards and payments again after a move; the terms do not move. A payment's answer is the window's to settle, for its opening. */
   async reread(): Promise<void> {
-    await Promise.all([this.readCards(), this.#readPayments()]);
+    await Promise.all([this.readCards(), this.#readPayments(), this.#readTo()]);
   }
 
   draw(w: Writer): readonly Child[] {
@@ -106,6 +120,8 @@ export class BillingView {
   /** A move to another page or section meets 账单 as an opening does, short of the reads: no answer, no pick, the record folded. */
   forget(): void {
     this.#said = undefined;
+    this.#typing = undefined;
+    this.#unkept = undefined;
     this.#paysOpen = false;
     this.#paysReading = undefined;
   }
@@ -372,7 +388,7 @@ export class BillingView {
         then: () => this.ports.redraw(retrying ? "seats" : "resume", true) });
     };
     const held = seats?.state !== "none" && seats?.state !== "cancelling" && (n !== undefined || retrying);
-    return [...(this.ports.seats?.lead(w) ?? []), ...this.#leads(w), top, strip, offers && seats?.state !== "none" ? this.#owed(money.unpaid, reads, retrying, w) : undefined, ...(offers ? [...this.#methods(w), ...this.#pays(w)] : []), offers && held ? this.#cancelGroup(cancel) : undefined];
+    return [...(this.ports.seats?.lead(w) ?? []), ...this.#leads(w), top, strip, offers && seats?.state !== "none" ? this.#owed(money.unpaid, reads, retrying, w) : undefined, ...(offers ? [...this.#methods(w), ...this.#receipts(w), ...this.#pays(w)] : []), offers && held ? this.#cancelGroup(cancel) : undefined];
   }
 
   /** 付款方式: the cards the provider keeps, the default first, each its network's mark, four dots and its last digits, read as its words. 更新 and 添加付款方式 open the card form; an added card becomes the default. */
@@ -385,6 +401,75 @@ export class BillingView {
     // No card kept, no 付款方式: a card is asked for where it pays.
     if (cards.length === 0) return [];
     return [this.#group("method", cards.map(row), [this.#answered("methodAdded", "method-add"), this.#button("method-add", say("sw.methodAdd"), () => this.#saveCard(false, "method-add", w))])];
+  }
+
+  /**
+   * 收据邮箱, between the card that pays and the record of what it paid, as the provider's own customer page has it: the address, and 更新,
+   * which opens the field with the address chosen, as 组织's 名称 does; 保存, or Enter, keeps it and closes the field. An address left as
+   * it was, or emptied, closes the field and says nothing; one not kept stays in it, and the line under it says why.
+   */
+  #receipts(w: Writer): readonly Child[] {
+    const say = this.ports.say, to = this.#to;
+    if (to === undefined) return [];
+    if (this.#typing === undefined) return [this.#group("receipts", [this.#row({ label: to, ctl: [this.#answered("methodUpdated", "receipts-update"),
+      h("button", { type: "button", class: "f-btn sw-btn", "data-key": "receipts-update", "aria-label": say("sw.receiptsUpdateName"), onclick: () => this.#openTo(to) }, say("sw.methodUpdate"))] })])];
+    const field = this.#waits.hold("to", h("input", { type: "text", inputmode: "email", autocomplete: "email", spellcheck: "false", autocapitalize: "off", class: "sw-name-field", "data-key": "receipts-field", value: this.#typing,
+      "aria-labelledby": "sw-g-receipts", "aria-invalid": this.#unkept === "refused" ? "true" : undefined, "aria-describedby": this.#unkept === undefined ? undefined : "sw-receipts-bad" }));
+    field.addEventListener("input", () => {
+      this.#typing = field.value;
+      if (this.#unkept === undefined) return;
+      // The line goes with the first key, the field and its caret staying as they are.
+      this.#unkept = undefined;
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+      field.closest("li")?.querySelector("#sw-receipts-bad")?.remove();
+    });
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void this.#saveTo(); } });
+    const bad = this.#unkept === undefined ? undefined : h("p", { class: "sw-help f-line bad", id: "sw-receipts-bad", role: "alert" }, this.#unkept === "refused" ? roadSay(w.language)("door.emailBad") : say("sw.moveFailed"));
+    return [this.#group("receipts", [h("li", { class: "sw-row" }, h("div", { class: "sw-text" }, h("p", { class: "sw-label" }, field), bad),
+      h("div", { class: "sw-ctl" }, this.#waits.ring("to", h("button", { type: "button", class: "f-btn sw-btn", "data-key": "receipts-save", onclick: () => { void this.#saveTo(); } }, say("sw.cardSave")))))])];
+  }
+  #openTo(to: string): void {
+    this.#typing = to;
+    this.#said = undefined;
+    this.ports.redraw("receipts-field");
+    this.#toField()?.select();
+  }
+  /** Escape while the address is being changed closes its field alone, and leaves one being kept as it is: whether it was this page's to take. */
+  leaveField(): boolean {
+    if (this.#typing === undefined) return false;
+    if (this.#waits.has("to")) return true;
+    this.#typing = undefined;
+    this.#unkept = undefined;
+    this.ports.redraw("receipts-update");
+    return true;
+  }
+  #toField(): HTMLInputElement | null { return this.ports.home().querySelector<HTMLInputElement>("[data-key='receipts-field']"); }
+  /** What was typed was no address: it stays in the field, the caret after it. */
+  #refuseTo(): void {
+    this.#unkept = "refused";
+    this.ports.redraw("receipts-field");
+    const field = this.#toField();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }
+  async #saveTo(): Promise<void> {
+    if (this.#typing === undefined || this.#waits.has("to")) return;
+    const typed = this.#typing.trim(), email = invitationAddress(typed);
+    this.#unkept = undefined;
+    if (typed === "" || typed === this.#to) { this.#typing = undefined; this.ports.redraw("receipts-update"); return; }
+    if (email === undefined) { this.#refuseTo(); return; }
+    let refused = false;
+    const saved = this.#waits.run("to", () => this.ports.backend.setReceiptsTo(email).then((kept) => {
+      // The address kept is the newest there is: a read that set out before it was brings an older one, and is dropped as it lands.
+      this.#latest.take("to", this.#latest.ask());
+      this.#to = kept;
+      this.#typing = undefined;
+      this.#said = { what: "methodUpdated", at: "receipts-update" };
+    }, (error: unknown) => { if (error instanceof AddressRefused) refused = true; else this.#unkept = "failed"; }));
+    // Drawn at once: what the last 保存 left under the field goes as this one is sent.
+    this.ports.redraw("receipts-save");
+    await saved;
+    if (refused) this.#refuseTo(); else this.ports.redraw(this.#typing === undefined ? "receipts-update" : "receipts-save");
   }
 
   /** 付款记录: each payment the ledger was credited for, newest first, as Claude's table: the day, what it paid for, the sum, and its receipt, the one place a seller leaves our pages. */

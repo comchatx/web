@@ -7,17 +7,17 @@ import { fill, h, svg, type Child } from "./dom.js";
 import { hideTipWithin, menu, ORDER, tip, toast } from "./forms.js";
 // cx is a classic script that sets one global; imported here so the bundle carries it (`cx.d.ts`).
 import "./cx.js";
-import type { DoorLanguage } from "./door-words.js";
+import { LANGUAGE_KEY, type DoorLanguage } from "./door-words.js";
 import { AMAZON_SELLER } from "./guide-lines.js";
 import { Paying } from "./paying.js";
 import { ANY_LIST, PRO_LIST, roadSay, type RoadSay } from "./road-words.js";
 import { writer } from "./settings-words.js";
 import { SITE_PAGES } from "./site-pages.js";
-import { text } from "./strings.js";
+import { preferredLanguage, text } from "./strings.js";
 import { SOON_MS, WAIT_MS } from "./visit.js";
 import type { PlatformBackend } from "./platform-backend.js";
 import { LINE_MAX, SHOPS, WANTS, type SurveyAnswers } from "../shared/survey.js";
-import { createdPath, DOOR_PATH, type InvitationLink } from "../shared/door.js";
+import { createdPath, DOOR_PATH, LANGUAGE_PARAM, type InvitationLink } from "../shared/door.js";
 import { planMark } from "./plan-marks.js";
 import { greet, greeting, welcome } from "./welcome.js";
 
@@ -65,6 +65,19 @@ const tick = (): SVGSVGElement => icon("M3.5 8.5l3 3 6-7");
 /** The road's ←, in the 24-unit box its head draws its marks in. */
 const backArrow = (): SVGSVGElement => svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" }, svg("path", { d: "M19 12H5M11 18l-6-6 6-6" }));
 // The door holds a sum with what it is a sum of (「$5.00 试用余额」) and lets the line break before it, and keeps a note's last words whole.
+
+/**
+ * The language the person chose last, as the door and the pages keep it. Where nothing is kept, an account just made keeps the language of
+ * the page it was made on, which its way here names; anyone else reads the browser's.
+ */
+export function roadLanguage(store: Pick<Storage, "getItem" | "setItem"> | undefined, search: string, browser: readonly string[]): DoorLanguage {
+  let kept: string | null = null;
+  try { kept = store?.getItem(LANGUAGE_KEY) ?? null; } catch { /* a browser that keeps nothing */ }
+  const named = new URLSearchParams(search).get(LANGUAGE_PARAM);
+  if (kept !== null || (named !== "zh" && named !== "en")) return preferredLanguage(kept, browser);
+  try { store?.setItem(LANGUAGE_KEY, named); } catch { /* the road alone is in it */ }
+  return named;
+}
 
 /**
  * Opens the road on `root`: reads where the person stands and draws that page, or leaves for the chat page or the door. A read that does

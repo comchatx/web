@@ -1,4 +1,4 @@
-import { CREATE_PATH, DOOR_PATH, doorReason, doorWork, LANGUAGE_PARAM, ROAD_PATH, STYLE_NONCE_META, type DoorReason } from "../shared/door.js";
+import { CREATE_PATH, DOOR_PATH, doorReason, doorWork, LANGUAGE_PARAM, newcomerPath, STYLE_NONCE_META, type DoorReason } from "../shared/door.js";
 import { formatShown } from "./backend.js";
 import { dollars } from "../shared/money.js";
 import { VENDOR_WORDS, LANGUAGE_KEY, SUPPORT, say, type DoorLanguage } from "./door-words.js";
@@ -140,7 +140,7 @@ export function openDoor(win: DoorWindow, features: DoorFeatures = FEATURES): Do
   const doc = win.document;
   const storage = ((): Storage | undefined => { try { return win.localStorage; } catch { return undefined; } })();
   const language: DoorLanguage = doc.documentElement.lang.toLowerCase().startsWith("en") ? "en" : "zh";
-  // Opening keeps nothing: a press on the language menu is the one choice the door keeps, so the product follows the browser until then.
+  // Opening keeps nothing: a press on the language menu is kept here, and the page an account is made on by the road (`roadLanguage`).
   for (const pick of doc.querySelectorAll<HTMLAnchorElement>(".lang-menu a[hreflang]")) {
     const picked: DoorLanguage = pick.hreflang.toLowerCase().startsWith("en") ? "en" : "zh";
     pick.addEventListener("click", () => { try { storage?.setItem(LANGUAGE_KEY, picked); } catch { /* a browser that keeps nothing opens the product in its default */ } });
@@ -208,7 +208,7 @@ export function openDoor(win: DoorWindow, features: DoorFeatures = FEATURES): Do
         ...(kept === "" ? {} : { initialValues: { emailAddress: kept } }),
         // Google opens in its own window beside the door, which stays where it is; "auto" would choose that only inside a frame. An
         // account just made has no computer: it goes to the road, which reads the account before it draws, not through the chat page.
-        withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: work === undefined ? `/${wanted}` : CREATE_PATH, signUpFallbackRedirectUrl: work === undefined ? ROAD_PATH : CREATE_PATH,
+        withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: work === undefined ? `/${wanted}` : CREATE_PATH, signUpFallbackRedirectUrl: newcomerPath(language, work !== undefined),
         appearance: { options: { socialButtonsPlacement: "top" }, variables: themed(win), elements: FOOT, captcha: { theme: doc.documentElement.dataset.theme === "dark" ? "dark" : "light", language: language === "zh" ? "zh-cn" : "en", size: captchaSize() } },
       });
       // The vendor gives its first field no keyboard while a social button stands beside it; the door opens with the keyboard there, once, unless

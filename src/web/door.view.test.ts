@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STYLE_NONCE_META } from "../shared/door.js";
 import { noteFor, openDoor, readInvitation, screenOf, type DoorWindow } from "./door.js";
 import { VENDOR_WORDS, LANGUAGE_KEY, say } from "./door-words.js";
+import { roadLanguage } from "./road.js";
 import { preferredLanguage } from "./strings.js";
 
 const BODY = /<body[^>]*>([\s\S]*)<\/body>/.exec(readFileSync(join(import.meta.dirname, "site", "login.html"), "utf8"))![1]!;
@@ -56,7 +57,7 @@ it("loads the vendor with its UI, the response's nonce, the language's words and
   expect(vendor.load.mock.calls).toEqual([[{ ui: { ClerkUI: ui }, nonce: "AAAAAAAAAAAAAAAAAAAAAA==", localization: VENDOR_WORDS.zh, appearance: { theme: "simple", cssLayerName: "vendor" }, signInUrl: "/login", signUpUrl: "/login" }]]);
   const [[node, props]] = vendor.mountSignIn.mock.calls as [[HTMLElement, Record<string, unknown>]];
   expect(node).toBe(document.getElementById("door-card"));
-  expect(props).toMatchObject({ withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: "/", signUpFallbackRedirectUrl: "/start", appearance: { options: { socialButtonsPlacement: "top" }, captcha: { theme: "dark", language: "zh-cn", size: "compact" } } });
+  expect(props).toMatchObject({ withSignUp: true, routing: "hash", oauthFlow: "popup", fallbackRedirectUrl: "/", signUpFallbackRedirectUrl: "/start?lang=zh", appearance: { options: { socialButtonsPlacement: "top" }, captcha: { theme: "dark", language: "zh-cn", size: "compact" } } });
   expect(props.appearance).not.toHaveProperty("layout");
   // The foot's option is a link as the door's others are: the vendor is asked for no underline, at rest or under the pointer.
   expect((props.appearance as { elements: { footerActionLink: unknown } }).elements.footerActionLink).toMatchObject({ textDecoration: "none" });
@@ -72,7 +73,7 @@ it("takes a page of the product's own out of the address before the card is put 
     vendor.load.mockImplementation(async () => { stood = location.hash; });
     await openDoor(win).mount();
     expect([stood, location.pathname, location.search], hash).toEqual(["", "/login", ""]);
-    expect(vendor.mountSignIn.mock.calls[0]![1], hash).toMatchObject({ fallbackRedirectUrl: to, signUpFallbackRedirectUrl: "/start" });
+    expect(vendor.mountSignIn.mock.calls[0]![1], hash).toMatchObject({ fallbackRedirectUrl: to, signUpFallbackRedirectUrl: "/start?lang=zh" });
   }
 });
 
@@ -92,7 +93,7 @@ it("sends no way to sign in or up off this origin: every address the vendor is g
   const given = [loaded(vendor), vendor.mountSignIn.mock.calls[0]![1] as Record<string, unknown>].flatMap((options) => Object.entries(options));
   const addresses = given.filter(([key]) => /url$/i.test(key));
   expect(addresses.map(([key]) => key).sort()).toEqual(["fallbackRedirectUrl", "signInUrl", "signUpFallbackRedirectUrl", "signUpUrl"]);
-  for (const [, address] of addresses) expect(address).toMatch(/^\/(login|start)?$/);
+  for (const [, address] of addresses) expect(address).toMatch(/^\/(login|start\?lang=zh)?$/);
 });
 
 it("passes the Chinese door every key the drawing's Chinese holds, and the English door the same keys", async () => {
@@ -211,6 +212,33 @@ it("opens the page an address names, the page's own ways in among them, and keep
         .toEqual([address, kept, address.includes("lang=en") ? "en" : "zh", kept, preferredLanguage(kept, browser)]);
     }
   }
+});
+
+it("sends an account just made to the road in its page's language, which the product then keeps and opens in, unless the person chose one before", async () => {
+  for (const page of ["zh", "en"] as const) {
+    for (const [kept, browser] of STARTS) {
+      expect(visit(`/login?lang=${page}`, kept, browser)).toEqual({ page, kept });
+      for (const search of ["", "?work=chen%40trading.example"]) {
+        localStorage.clear();
+        if (kept !== null) localStorage.setItem(LANGUAGE_KEY, kept);
+        const vendor = vendorOf();
+        await openDoor(doorWindow({ vendor, search }).win).mount();
+        const { fallbackRedirectUrl, signUpFallbackRedirectUrl } = vendor.mountSignIn.mock.calls[0]![1] as { readonly fallbackRedirectUrl: string; readonly signUpFallbackRedirectUrl: string };
+        const road = new URL(signUpFallbackRedirectUrl, "https://comchatx.com");
+        expect([road.pathname, road.searchParams.get("create"), fallbackRedirectUrl]).toEqual(["/start", search === "" ? null : "work", search === "" ? "/" : "/start?create=work"]);
+        const opened = kept ?? page;
+        expect([page, kept, browser, roadLanguage(localStorage, road.search, browser), preferredLanguage(localStorage.getItem(LANGUAGE_KEY), browser)]).toEqual([page, kept, browser, opened, opened]);
+      }
+    }
+  }
+});
+
+it("leaves the road in the browser's language, and keeps nothing, for anyone who does not come from signing up", () => {
+  for (const search of ["", "?from=billing", "?create=work", "?lang=fr"]) {
+    localStorage.clear();
+    expect([search, roadLanguage(localStorage, search, ["zh-CN"]), roadLanguage(localStorage, search, ["en-US"]), localStorage.getItem(LANGUAGE_KEY)]).toEqual([search, "zh", "en", null]);
+  }
+  expect(roadLanguage(undefined, "?lang=zh", ["en-US"])).toBe("zh");
 });
 
 it("keeps the language pressed on the door's menu, over whatever was kept and whatever the browser says, and the app opens in it", () => {

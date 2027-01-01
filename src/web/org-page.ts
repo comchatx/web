@@ -163,6 +163,15 @@ export class OrgPage {
     const field = this.ports.home().querySelector<HTMLInputElement>("[data-key='name-field']");
     field?.select();
   }
+  /** Escape while the name is being changed closes its field alone, and leaves one being kept as it is: whether it was this page's to take. */
+  leaveField(): boolean {
+    if (this.#naming === undefined) return false;
+    if (this.#waits.has("name")) return true;
+    this.#naming = undefined;
+    this.#said = undefined;
+    this.ports.redraw("name-update");
+    return true;
+  }
   /** A name changed is kept by the platform, then said beside 更新; one left as it was, or emptied, closes the field and says nothing. */
   async #save(): Promise<void> {
     if (this.#naming === undefined || this.#waits.has("name")) return;

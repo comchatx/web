@@ -1096,6 +1096,8 @@ export const STRINGS = Object.freeze({
   "sw.methodUpdated": { en: "Updated", zh: "已更新" },
   "sw.methodAdd": { en: "Add payment method", zh: "添加付款方式" },
   "sw.methodAdded": { en: "Added", zh: "已添加" },
+  "sw.g.receipts": { en: "Billing email", zh: "收据邮箱" },
+  "sw.receiptsUpdateName": { en: "Update billing email", zh: "更新收据邮箱" },
   "sw.g.pays": { en: "Invoices", zh: "付款记录" },
   "sw.receipt": { en: "Receipt", zh: "收据" },
   "sw.receiptName": { en: "Receipt, {day}", zh: "收据，{day}" },

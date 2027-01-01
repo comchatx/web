@@ -83,6 +83,7 @@
 .footer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
 .footer-social { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .footer-social-link { display: flex; color: var(--quiet); }
+.footer-social-link[href] { color: var(--ink); }
 .footer-social-link svg { display: block; width: 16px; height: 16px; }
 @media (min-width: 52.125em) {
   .footer-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-rows: auto 1fr; }

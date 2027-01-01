@@ -2441,6 +2441,8 @@ dialog.sw.sheet .sw-nav { display: none; }
   .sw-devices tbody .sw-dev-end > .sw-more { grid-column: 3; grid-row: 1; justify-self: end; }
   .sw-devices tbody .sw-dev-end > .sw-said.asks { grid-column: 1 / -1; margin: 0; text-align: right; white-space: normal; }
 }
+.sw-row:has(> .sw-text > .sw-label > .sw-name-field) { align-items: flex-start; }
+@media not (min-width: 30rem) { .sw-label:has(> .sw-name-field) { display: flex; } }
 /* 付款记录: where a row's link and its amount do not fit side by side, the amount keeps its place and the link stands under it. */
 section[aria-labelledby="sw-g-pays"] .sw-ctl { flex-wrap: wrap-reverse; row-gap: var(--space-2); }
 

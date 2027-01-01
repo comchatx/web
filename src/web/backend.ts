@@ -180,6 +180,8 @@ export type SeatsPrice = { readonly due: number; readonly next?: number; readonl
 export type SeatsBuy = { readonly seats: number; readonly at: number };
 /** A count of seats set: the count held now, and the count a cut sets for the renewal. */
 export type SeatsSet = { readonly seats: number; readonly next?: number };
+/** The provider took no such address (`email_invalid`). */
+export class AddressRefused extends Error {}
 /**
  * Why the platform did not change the count, which stays as it was: `declined`, `seats_limit`, `seats_taken`, `no_subscription`, `cancelling`,
  * `retrying`, or `changed` where another count is held than the one asked on; a decline carries the payment provider's own message, where it gave one. A bank's step refused, left or closed is `declined`.
@@ -1085,6 +1087,10 @@ export interface Backend {
   watchPhoto(changed: () => void): void;
   /** The cards the provider keeps for the account; none where the platform names no billing. */
   cards(): Promise<readonly SavedCard[]>;
+  /** Where the provider mails the account's receipts: its payer's address; none where no payment has made it a payer. */
+  receiptsTo(): Promise<string | undefined>;
+  /** Changes that address: the one the provider kept. Rejects with `AddressRefused` where it takes no such address. */
+  setReceiptsTo(email: string): Promise<string>;
   /** The payments the ledger was credited for, newest first: the first page, or the page after the place `after` names. */
   payments(after?: string): Promise<Payments>;
   /** A payment session for the provider's form in the page, paid the way asked: its secret. Rejects with the platform's refusal. */

@@ -238,7 +238,7 @@ const ENDED_KEY = "cmx-organization-ended";
 /** The words in the message box not yet sent, kept in this tab across a reload and an ended sign-in: an entry for each person, account and organisation they were written in. */
 export const DRAFT_KEY = "cmx-draft";
 
-/** The whole board in a window of its own: `#/board`, or `#/board/<address>` for the tab it opens on (`tabAddress`). */
+/** The whole board in a window of its own: `#/board`, or `#/board/<address>` for the tab it opens on (`tabAddress`) or the file, `<tab>/<file>`. */
 const BOARD_WINDOW = "#/board";
 const BOARD_WINDOW_NAME = "cmx-board";
 /** The tab a window of the board is asked to open on, `""` for none; undefined where the address is no board's window. */
@@ -797,8 +797,7 @@ export class App {
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
       ...(backend.pagesOrigin === undefined || backend.boardPage === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => backend.boardPage!(tab), asks: this.#pageAsks(), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(""), ...this.#autoOff(), board: "own" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
-      // In a board's window the seller's own choice is what it shows: a tab asked at its opening and not yet shown is asked no more.
-      chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); if (this.#boardWindowed) { this.#windowShows = undefined; this.#windowAsked = undefined; queueMicrotask(() => this.#titleWindow()); } },
+      chose: (tab) => this.#chose(tab),
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "own",
       computer: {
@@ -835,7 +834,7 @@ export class App {
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
       ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), ...this.#autoOff(), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
-      chose: (tab) => { if (!isFileKey(tab)) this.#door.chose(tab); },
+      chose: (tab) => this.#chose(tab),
       pressed: (tab) => this.#pressedOn(tab),
       inSight: () => this.#column.open && this.#showing === "organization",
       title: () => this.#say("board.orgBoard"),
@@ -3970,6 +3969,15 @@ export class App {
     this.#sidebar.inert = column.over;
   }
 
+  /** A tab chosen on either board. In a board's window the seller's own choice is what it shows: what its address asked for and is not yet shown is asked no more. */
+  #chose(tab: string): void {
+    if (!isFileKey(tab)) this.#door.chose(tab);
+    if (!this.#boardWindowed) return;
+    this.#windowShows = undefined;
+    this.#windowAsked = undefined;
+    queueMicrotask(() => this.#titleWindow());
+  }
+
   /**
    * A board's window is named by the tab it shows, and its address says that tab, in place: a second 在新窗口中打开 on the tab the window
    * left then names another address, which brings the window back to it.
@@ -3984,11 +3992,27 @@ export class App {
     if (location.hash !== address) history.replaceState(history.state, "", `${location.pathname}${location.search}${address}`);
   }
 
+  /**
+   * The board's window at what its address names: a tab, or a file of the board shown by its path there, `<tab>/<file>`, opened as a press on
+   * its name does. A file that board does not list leaves the window on the tab, another board's file of that path never being shown for it.
+   */
+  #toAddress(): void {
+    const asked = this.#windowShows;
+    if (asked === undefined || this.#me?.kind !== "signed_in" || this.#board.shown !== true) return;
+    // A folder may be named `file` as a mark's address begins: the mark of a file open here is that file, anything else a path.
+    const tab = isFileKey(asked) || this.#board.marked(asked) !== undefined || !asked.includes("/") ? undefined : asked.slice(0, asked.indexOf("/"));
+    const key = `${this.#showing === "organization" ? ORGANIZATION_TAB : ""}${tab}`;
+    // A tab's files are read after the tabs.
+    if (tab !== undefined && this.#board.tabs.includes(tab) && this.#namesBy?.has(key) !== true) return;
+    this.#windowShows = undefined;
+    const file = tab === undefined ? undefined : this.#namesBy?.get(key)?.find((one) => one.path === asked);
+    if (file === undefined) this.#board.show(tab !== undefined && this.#board.tabs.includes(tab) ? tab : asked); else this.#board.openFile(file.tree, "page");
+  }
+
   /** The board or its column changed: the frame is drawn again. */
   #boardChanged(): void {
     if (this.#boardWindowed) {
-      const asked = this.#windowShows;
-      if (asked !== undefined && this.#me?.kind === "signed_in" && this.#board.shown === true) { this.#windowShows = undefined; this.#board.show(asked); }
+      this.#toAddress();
       this.#titleWindow();
     }
     this.#noticeWaits();
@@ -4317,6 +4341,7 @@ export class App {
       this.#drawStream();
       this.#board.draw();
       this.#ownBoard.whoChanged(); this.#orgBoard?.whoChanged();
+      this.#toAddress();
       return now.again ? this.#readNames() : undefined;
     });
   }

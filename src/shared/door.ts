@@ -2,6 +2,10 @@
 export const DOOR_PATH = "/login";
 /** The road from the sign-in card to the chat page, which an account without a computer meets (`src/web/road.ts`). */
 export const ROAD_PATH = "/start";
+/** The door's address, and the one a new account leaves it by, name the page's language under this key, `en` for English and anything else for Chinese, as the site's links name it. */
+export const LANGUAGE_PARAM = "lang";
+/** Where the door sends an account just made: the road, in the language of the page it signed up on. */
+export const newcomerPath = (language: string, work: boolean): string => `${ROAD_PATH}?${new URLSearchParams({ ...(work ? { create: "work" } : {}), [LANGUAGE_PARAM]: language })}`;
 /** What `/me` answered once of an invitation's link the person followed, handed on to the road with the move: it lets the link go as it answers. */
 export type InvitationLink = "elsewhere" | "gone";
 export const INVITATION_PARAM = "invitation";
@@ -15,8 +19,6 @@ export const invitationLinkOf = (value: string | null): InvitationLink | undefin
 export const PLANS_FROM = "from=billing";
 /** Where on the chat page the plans page was opened from, kept in the tab for its way back. */
 export const PLANS_BACK = "cmx-plans-back";
-/** The door's address names its language under this key, `en` for English and anything else for Chinese, as the site's links name it. */
-export const LANGUAGE_PARAM = "lang";
 /** The door's page in each language, as the platform holds them: Chinese at the door's path, English under a key no address's path can be. */
 export const DOOR_PAGES = Object.freeze({ zh: DOOR_PATH, en: `${DOOR_PATH}?${LANGUAGE_PARAM}=en` } as const);
 /** The door's address names why the person is back under this key, the prototype's own, and the door says it once. */
