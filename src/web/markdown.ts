@@ -274,6 +274,24 @@ function linkPaths(root: Node, link: PathLink): void {
   }
 }
 
+/** Chinese, Japanese and Korean, and their full-width signs: a line may break between any two of them. */
+const WIDE = /[\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/g;
+
+/**
+ * A table too wide for its place scrolls before it stands such words one character to a line: a cell of them keeps four to a line, six where it holds
+ * more than twelve, or stays whole where it holds fewer, and leaves none alone on a line. One word of up to 24 letters stays whole, so that a product's
+ * code does not break at its hyphen; a longer one, an address, breaks where it can. Set through the object model, and with it the alignment the table
+ * was written with: the page's policy refuses a style attribute.
+ */
+function cellStyles(root: HTMLElement): void {
+  for (const cell of root.querySelectorAll<HTMLElement>("th, td")) {
+    const words = cell.textContent ?? "", wide = words.match(WIDE)?.length ?? 0, aligned = cell.getAttribute("style") ?? "";
+    const size = wide + (words.length - wide) / 2, least = size > 12 ? 6 : 4, code = wide === 0 && /^\S{2,24}$/.test(words);
+    const kept = code || (wide > 0 && size <= least) ? "white-space: nowrap" : wide === 0 ? "" : `box-sizing: content-box; min-width: ${least}em; text-wrap: pretty`;
+    if (aligned !== "" || kept !== "") cell.style.cssText = `${aligned}; ${kept}`;
+  }
+}
+
 /**
  * The session's markdown as elements, each span of inline code, and each link to a path, that is one file the board lists drawn as the
  * file box; a link to any other path is its words. Prose, a link to an address and a code block stay as written; no `link`, no box.
@@ -281,6 +299,7 @@ function linkPaths(root: Node, link: PathLink): void {
 export function renderMarkdown(source: string, link: PathLink | undefined): HTMLElement {
   const holder = h("div", { class: "markdown" });
   holder.innerHTML = markdownHtml(source);
+  cellStyles(holder);
   // Before the links are taken: a link's words name no file of their own, whatever becomes of the link.
   if (link !== undefined) linkPaths(holder, link);
   for (const anchor of holder.querySelectorAll("a")) {

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PAGE_FILE, type BoardEntry, type PageMaker } from "../shared/board.js";
 import type { BoardRead, OpenRead } from "./backend.js";
-import { FILES_PREFIX, OpenFiles } from "./board-files.js";
+import { CLOSED_PREFIX, FILES_PREFIX, OpenFiles } from "./board-files.js";
 import { PAIRS_PREFIX } from "./board-pairs.js";
 import { ORDER_PREFIX, OUT_PREFIX, StripPlaces } from "./board-strip.js";
 import { BoardView } from "./board-view.js";
@@ -71,6 +71,97 @@ describe("the files that stay open", () => {
     const store = memory();
     store.kept.set(`${FILES_PREFIX}a`, '["reports/w46.md"]');
     expect(new OpenFiles(store, () => "a").all).toEqual([]);
+  });
+});
+
+describe("the files closed last", () => {
+  const at = (from: string): string[] => JSON.parse(from).map((one: { path: string }) => one.path);
+  it("are kept in their own list, the newest first and twenty at most: one closed, and the one let go for want of room; opened again, one leaves it and stands beside the page that opened it while that is there", () => {
+    const store = memory(), files = new OpenFiles(store, () => "a");
+    files.add("plan.md", "inbox", true);
+    files.note("plan.md", { title: "The plan" });
+    files.add("old.md", "gone", true);
+    files.remove("old.md"); files.remove("plan.md");
+    expect([files.closed.map((one) => one.path), at(store.kept.get(`${CLOSED_PREFIX}a`)!)]).toEqual([["plan.md", "old.md"], ["plan.md", "old.md"]]);
+    const again = new OpenFiles(store, () => "a"), stands = (key: string): boolean => key === "inbox", group = (): string => "";
+    again.again("plan.md", stands, group);
+    again.again("old.md", stands, group);
+    expect([again.closed, again.of("plan.md"), again.of("old.md")]).toEqual([[], { path: "plan.md", from: "inbox", page: true, title: "The plan", seen: expect.any(Number) }, { path: "old.md", seen: expect.any(Number) }]);
+    expect(store.kept.has(`${CLOSED_PREFIX}a`)).toBe(false);
+    for (let n = 1; n <= 30; n += 1) again.add(`${n}.csv`);
+    expect([again.all.length, again.closed.length, again.closed[0]!.path]).toEqual([5, 20, "25.csv"]);
+    // One whose file is no more is not listed.
+    again.remove("30.csv", false);
+    expect(again.closed[0]!.path).toBe("25.csv");
+  });
+
+  it("are each person's own, where several share an account and a browser", () => {
+    const store = memory();
+    let person = "org:ann";
+    const files = new OpenFiles(store, () => "org", () => person);
+    files.add("salary.csv"); files.remove("salary.csv");
+    person = "org:ben";
+    expect(files.closed).toEqual([]);
+    files.add("stock.csv"); files.remove("stock.csv");
+    person = "org:ann";
+    expect(files.closed.map((one) => one.path)).toEqual(["salary.csv"]);
+  });
+
+  it("never take what another person left open: not by the sixth of a group, not at a press, nor what was opened before anybody was named", () => {
+    const store = memory();
+    store.write(`${FILES_PREFIX}org`, JSON.stringify([{ path: "before.csv", seen: 1 }]));
+    let person = "org:ann";
+    const files = new OpenFiles(store, () => "org", () => person);
+    files.add("salary.csv"); files.note("salary.csv", { title: "Salaries" });
+    for (const ben of [files, new OpenFiles(store, () => "org", () => person)]) {
+      person = "org:ben";
+      for (let n = 1; n <= 5; n += 1) ben.add(`${n}.csv`);
+      ben.remove("before.csv"); ben.remove("salary.csv");
+      expect([ben.has("salary.csv"), ben.closed, [...store.kept].filter(([key, value]) => key.startsWith(CLOSED_PREFIX) && /salar|before/i.test(value))]).toEqual([false, [], []]);
+      ben.remove("5.csv");
+      expect(ben.closed.map((one) => one.path)).toEqual(["5.csv"]);
+      store.kept.clear(); store.write(`${FILES_PREFIX}org`, JSON.stringify([{ path: "before.csv", seen: 1 }, { path: "salary.csv", title: "Salaries", seen: 2, by: "org:ann" }]));
+    }
+  });
+});
+
+describe("看板和文件", () => {
+  it("lists what is open, each under what opened it, the one shown marked, and below a line what was closed last, a press on which opens it where it stood", async () => {
+    const { view, backend } = board({ language: "zh" });
+    Object.assign(backend, { boardOpened: async (paths: readonly string[]) => paths.map((file) => ({ file, size: 1, modified: 1 })) });
+    await view.read();
+    view.showTab("buy-box");
+    view.openFile("board/a/buy-box/w46.csv", "page");
+    await settle();
+    view.openFile("board/a/buy-box/w47.csv", "page");
+    await settle();
+    const list = (): string[] => rows().map((row) => (row.matches(".f-menu-rule") ? "—" : row.matches(".closed-rows") ? [...row.children].map((one) => one.querySelector(".f-words")?.textContent ?? one.textContent).join(" / ") : `${row.matches(".under-page") ? "  " : row.matches(".under") ? " " : ""}${named(row)}${row.matches(".shown") ? "*" : ""}`));
+    expect(list().filter((one) => /w4|buy-box/.test(one))).toEqual(["buy-box", " w46.csv", "  w47.csv*"]);
+    expect(document.querySelector(".closed-rows")).toBeNull();
+    cross("w47.csv").click(); cross("w46.csv").click();
+    expect([strip().includes("buy-box*"), list().slice(-2)]).toEqual([true, ["—", "最近关闭 / w46.csv / w47.csv"]]);
+    document.querySelector<HTMLElement>(".closed-rows .f-menu-row")!.click();
+    await settle();
+    expect([strip().slice(1, 3), list().slice(-2)]).toEqual([["buy-box", "w46.csv*"], ["—", "最近关闭 / w47.csv"]]);
+  });
+
+  it("opens one closed here and dealt with after where the box moved it, in its tab's done/", async () => {
+    const { view, backend } = board();
+    const todo = "board/a/inbox/todo/reply.md", done = "board/a/inbox/done/reply.md";
+    await view.read();
+    view.openFile(todo, "chat");
+    await settle();
+    cross("reply.md").click();
+    backend.boardOpen.mockImplementation(async (path: string): Promise<OpenRead> => (path === todo ? { kind: "gone" } : { kind: "file", size: 1, modified: 1, text: path }));
+    Object.assign(backend, { boardOpened: vi.fn(async (paths: readonly string[]) => paths.map((file) => (file === done ? { file, size: 1, modified: 1 } : { file, missing: true }))) });
+    view.reopen(todo);
+    await settle(); await settle();
+    expect([view.shownKey, view.has(`/${todo}`)]).toEqual([`/${done}`, false]);
+    // An entry of the browser's may name it in todo/ again while it stands open in done/: the one is shown, no second tab beside it.
+    view.showTab("inbox");
+    view.reopen(todo);
+    await settle(); await settle();
+    expect([view.shownKey, view.has(`/${todo}`), strip().filter((one) => one.startsWith("reply"))]).toEqual([`/${done}`, false, ["reply.md*"]]);
   });
 });
 
@@ -406,19 +497,19 @@ describe("a page cx made for a plugin", () => {
     expect(groups()).toContain("[buy-box 日本* 英国站]");
   });
 
-  it("is put away at its ×, asking and deleting nothing, the plugin's own page shown, and stands grey under the plugin in 插件看板, whose press brings it back", async () => {
+  it("is put away at its ×, asking and deleting nothing, the plugin's own page shown, and stands grey under the plugin in 看板和文件, whose press brings it back", async () => {
     const { view, backend } = board();
     await view.read();
     view.showTab("日本站");
     cross("日本站").click();
     expect([document.querySelector("dialog"), backend.boardTab.mock.calls.length, view.tab, strip().includes("日本站")]).toEqual([null, 0, "buy-box", false]);
     const list = rows();
-    expect(list.map((row) => [named(row), row.querySelectorAll("button").length, row.matches(".off-strip") || row.querySelector(".off-strip") !== null])).toEqual([["buy-box", 0, false], ["日本站", 2, true], ["英国站", 2, false], ["inbox", 0, false]]);
+    expect(list.map((row) => [named(row), row.querySelectorAll("button").length, row.matches(".off-strip") || row.querySelector(".off-strip") !== null])).toEqual([["Reports", 0, false], ["buy-box", 0, false], ["日本站", 2, true], ["英国站", 2, false], ["inbox", 0, false], ["Old", 0, false]]);
     list.find((row) => named(row) === "日本站")!.querySelector("button")!.click();
     expect(strip()).toContain("日本站*");
   });
 
-  it("is deleted from 插件看板 after one question, which says the plugin goes on, and counts only what lies beside the page", async () => {
+  it("is deleted from 看板和文件 after one question, which says the plugin goes on, and counts only what lies beside the page", async () => {
     for (const [entries, language, said] of [
       [[entry(PAGE_FILE)], "zh", "删除页面不会停止亚马逊 Buy Box 守护。"],
       [[entry(PAGE_FILE), entry("prices.csv")], "zh", "其中的 1 条内容会一并删除。删除页面不会停止亚马逊 Buy Box 守护。"],

@@ -1,6 +1,6 @@
 import { BOARD_MAX_FILES, BOARD_PART, BOARD_ROOT, fileKind, listedName, PAGE_FILE, PAGE_KINDS, readEntry, TASKS_PACKAGE, TASKS_TAB, titleShown, todoOrder, writeCursor, type BoardChange, type BoardSaid, type BoardEntry, type BoardLabel, type PageMaker } from "../shared/board.js";
 import { BoardRefused, type Backend, type BoardPageRead, type OpenedFrom, type OpenRead } from "./backend.js";
-import { FILE_ADDRESS, FILES_PREFIX, fileBox, fileKey, fileMark, fileName, isFileKey, kindMark, OpenFiles } from "./board-files.js";
+import { CLOSED_PREFIX, FILE_ADDRESS, FILES_PREFIX, fileBox, fileKey, fileMark, fileName, isFileKey, kindMark, OpenFiles, type OpenFile } from "./board-files.js";
 import { dragAlong, ORDER_PREFIX, OUT_PREFIX, StripPlaces, UNPINNED_PREFIX, type Half, type Places } from "./board-strip.js";
 import { Pairs, PAIRS_PREFIX } from "./board-pairs.js";
 import { SIDE_LEAST_REM, splitIcon, wireEdge } from "./board-split.js";
@@ -51,10 +51,14 @@ export type BoardPorts = {
   /** Where the board keeps what it holds in the browser, one key each, for the account signed in: the pages' numbers, the files open, the cards seen. */
   readonly store?: DraftStorage;
   readonly account?: () => string | undefined;
+  /** Whose files closed last are listed, where one account has several people: the account's where it is not given. */
+  readonly person?: () => string | undefined;
   /** Where a tab's page is drawn and read, where the platform names the second site; without it a tab that holds a page is drawn as its cards. */
   readonly frame?: Omit<FramePorts, "say">;
   /** The seller showed a tab by their own press, on the strip: a board by its name, a file by its key. */
   readonly chose?: (tab: string) => void;
+  /** The board was drawn: what it shows may be another tab than before, `back` where its own key went back to it. */
+  readonly drew?: (back: boolean) => void;
   /** A press on the board shown, or a key in it: the seller took what it shows. */
   readonly pressed?: (tab: string) => void;
   /** Whether the board is in sight, the column open: the board shown is then seen, and its dot goes. */
@@ -78,6 +82,8 @@ const plusIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "16
 /** Chrome's mark for its extensions, a piece of a puzzle, in main's pen: the 插件看板 button. */
 export const puzzleIcon = (): SVGElement => svg("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round", "aria-hidden": "true", class: "icon" }, svg("path", { d: "M3.3 8.7h4.2a3 3 0 1 1 3.6 0h4.2v4.2a3 3 0 1 1 0 3.6v4.2H3.3z" }));
 /** A name for a board as the seller types it: one space for every run of them, none at either end. */
+/** Where the box moves a card dealt with, under the same name; any other path, as it is. */
+const doneOf = (path: string): string => path.replace(/^(board\/[^/]+\/[^/]+\/)todo\//, "$1done/");
 const plainName = (typed: string): string => typed.replace(/\s+/g, " ").trim();
 /** Whether the seller's system asks for less transparency: then the board's place while the computer is off has no glass. */
 const clearView = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-transparency: reduce)").matches;
@@ -208,6 +214,10 @@ export class BoardView {
   readonly #plugins: HTMLButtonElement;
   readonly #pluginList = h("div", { class: "f-menu board-plugin-menu", role: "menu" });
   readonly #pluginRows = new Map<string, HTMLElement>();
+  /** 最近关闭, below what is open. */
+  readonly #closedRule = h("div", { class: "f-menu-rule", role: "separator" });
+  readonly #closedHead = h("div", { class: "closed-head", id: "board-closed" });
+  readonly #closedRows = h("div", { class: "closed-rows", role: "group", "aria-labelledby": "board-closed" }, this.#closedHead);
   /** The strip's order as the seller set it, and the plugins' boards taken off it. */
   readonly #places: StripPlaces;
   /** A read named the board's tabs: an empty list then means no board, not a read that did not say. */
@@ -232,6 +242,8 @@ export class BoardView {
   #back: { readonly tab: string; readonly at: string } | undefined;
   /** Where each tab's side stood when it was last shown, by its key: shown again, it stands there. */
   readonly #stood = new Map<string, number>();
+  /** The key is going back now. */
+  #returned = false;
   /** The way back's key: the arrow alone, as the create-organisation page's 返回 draws it, in the landing tab's address row; no tip. */
   readonly #backKey = h("button", { type: "button", class: "page-icon f-icon frame-back", "data-key": "board-back", onclick: () => this.#goBack() },
     svg("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: "M19 12H5M11 18l-6-6 6-6" })));
@@ -337,14 +349,14 @@ export class BoardView {
     this.#seen = new SeenBoards(ports.store, () => ports.account?.());
     this.#add = tip(h("button", { type: "button", class: "page-icon f-icon board-add", hidden: true, onclick: () => { void this.#make(); } }, plusIcon()) as HTMLButtonElement, () => [ports.say("base.newBoard")]);
     this.#places = new StripPlaces(ports.store, () => ports.account?.(), () => (this.#model.shown === true ? this.#allOrder() : undefined));
-    this.#plugins = tip(h("button", { type: "button", class: "page-icon f-icon board-plugins", hidden: true }, puzzleIcon(), h("span", { class: "page-dot", "aria-hidden": "true", hidden: true })) as HTMLButtonElement, () => [ports.say("board.plugins")]);
+    this.#plugins = tip(h("button", { type: "button", class: "page-icon f-icon board-plugins", hidden: true }, chevron(), h("span", { class: "page-dot", "aria-hidden": "true", hidden: true })) as HTMLButtonElement, () => [ports.say("board.plugins")]);
     menu(this.#plugins, this.#pluginList);
     const asks = ports.frame?.asks;
     // A page's number is the board's to keep and draw; every other ask is the app's.
-    this.#openFiles = new OpenFiles(ports.store, () => ports.account?.());
+    this.#openFiles = new OpenFiles(ports.store, () => ports.account?.(), () => (ports.person ?? ports.account)?.());
     // Two windows of the browser keep one strip: the files open, their order and the boards taken off; each keeps the tab it shows.
     addEventListener("storage", (event) => {
-      if (event.key !== null && ![FILES_PREFIX, ORDER_PREFIX, UNPINNED_PREFIX, OUT_PREFIX, PAIRS_PREFIX].some((prefix) => event.key!.startsWith(prefix))) return;
+      if (event.key !== null && ![FILES_PREFIX, CLOSED_PREFIX, ORDER_PREFIX, UNPINNED_PREFIX, OUT_PREFIX, PAIRS_PREFIX].some((prefix) => event.key!.startsWith(prefix))) return;
       const order = this.#stripOrder();
       const shown = this.#shownKey();
       this.#openFiles.forget();
@@ -801,26 +813,37 @@ export class BoardView {
   #putBack(key: string): void { for (const one of [key, this.#group(key)]) this.#places.putBack(one); }
   #keyName(key: string): string { return isFileKey(key) ? fileName(key.slice(1)) : this.label(key); }
 
+  /** What a tab hangs under in the list: a page cx made, its plugin's board, wherever it stands; a file, the tab that opened it, while it stands in that one's group. */
+  #under(key: string): string | undefined {
+    if (!isFileKey(key)) return this.#homeOf(key);
+    const group = this.#group(key);
+    return group === key || group === "" ? undefined : this.#openFiles.of(key.slice(1))?.from;
+  }
   /**
-   * 插件看板, after the plus: a row for each plugin's board, its count or its dot as its tab carries them, shown where there is one, and
-   * under it the pages cx made for it, each with its 删除; one off the strip has its name quiet. The button carries a dot while a board
-   * off the strip has something new.
+   * 插件看板, after the plus: the strip written downwards, each name whole. A row for each board, its count or its dot as its tab carries
+   * them, under it the pages cx made for it, each with its 删除, and under each what it opened; what the chat opened stands last. The tab
+   * shown is marked, one off the strip has its name quiet. Below a line, 最近关闭: the files closed last, as Chrome's list of tabs goes on
+   * below the open ones. The button carries a dot while a board off the strip has something new.
    */
   #drawPlugins(live: boolean): void {
     const say = this.ports.say;
-    // In the seller's order, the boards off the strip where they stood.
-    const listed = this.#allOrder().filter((one) => !isFileKey(one) && this.#plugin(one));
-    const boards = listed.filter((one) => this.#homeOf(one) === undefined).flatMap((one) => [one, ...listed.filter((page) => this.#homeOf(page) === one)]);
-    this.#plugins.hidden = !live || boards.length === 0;
+    // In the seller's order, what is off the strip where it stood.
+    const all = this.#allOrder(), from = (key?: string): readonly string[] => all.filter((one) => this.#under(one) === key).flatMap((one) => [one, ...from(one)]);
+    const boards = from(), closed = this.#openFiles.closed;
+    // As before, none where no plugin gives a board, unless a file is open or was.
+    this.#plugins.hidden = !live || (closed.length === 0 && !boards.some((one) => isFileKey(one) || this.#plugin(one)));
+    const inUse: readonly (string | undefined)[] = this.#both ?? [this.shownKey];
     const comma = this.language() === "zh" ? "，" : ", ";
     let fresh = false;
     const rows = boards.map((tab) => {
+      if (isFileKey(tab)) return this.#openRow(tab, inUse.includes(tab));
       const name = this.label(tab);
       const share = this.#counts.of(tab);
       // The dot is what is unseen: a mark the door left, or a board off the strip whose newest card is newer than the seller saw. The
       // count is its last number, a thing of its own.
       const off = this.#offStrip(tab);
-      const dotted = this.#doorMarked.has(tab) || (off && this.#seen.fresh(tab, this.#newest(tab)));
+      // A board of the seller's own is always on the strip, and has its tab's dot.
+      const dotted = this.#doorMarked.has(tab) || (off && this.#seen.fresh(tab, this.#newest(tab))) || (!this.#plugin(tab) && this.#tabParts.get(tab)?.dot.hidden === false);
       if (off && dotted) fresh = true;
       let line = this.#pluginRows.get(tab);
       if (line === undefined) {
@@ -831,6 +854,7 @@ export class BoardView {
       }
       const row = line.matches(".f-menu-row") ? line : line.querySelector<HTMLElement>(".f-menu-row")!;
       row.classList.toggle("off-strip", off);
+      this.#markRow(line, row, inUse.includes(tab));
       const del = row === line ? null : line.lastElementChild as HTMLButtonElement;
       if (del !== null) { del.hidden = !this.#own(tab) || this.#off?.off !== undefined; del.setAttribute("aria-label", say("base.delNamed", { name })); del.firstElementChild!.textContent = say("base.del"); }
       row.querySelector(".f-words")!.textContent = name;
@@ -843,11 +867,51 @@ export class BoardView {
       else row.removeAttribute("aria-label");
       return line;
     });
-    for (const tab of [...this.#pluginRows.keys()]) if (!boards.includes(tab)) this.#pluginRows.delete(tab);
-    place(this.#pluginList, rows);
+    const gone = closed.map((one) => this.#closedRow(one));
+    for (const tab of [...this.#pluginRows.keys()]) if (!boards.includes(tab) && !closed.some((one) => tab === `closed:${one.path}`)) this.#pluginRows.delete(tab);
+    this.#closedHead.textContent = say("board.closed");
+    place(this.#closedRows, [this.#closedHead, ...gone]);
+    place(this.#pluginList, [...rows, ...(gone.length === 0 ? [] : rows.length === 0 ? [this.#closedRows] : [this.#closedRule, this.#closedRows])]);
     this.#pluginList.setAttribute("aria-label", say("board.plugins"));
     this.#plugins.setAttribute("aria-label", say(fresh ? "board.pluginsNew" : "board.plugins"));
     this.#plugins.querySelector<HTMLElement>(".page-dot")!.hidden = !fresh;
+  }
+
+  /** A file closed lately: its kind's mark and its whole name, quiet, as all that is off the strip. A press opens it again where it stood. */
+  #closedRow({ path, title = fileName(path) }: OpenFile): HTMLElement {
+    const key = `closed:${path}`;
+    let row = this.#pluginRows.get(key);
+    if (row === undefined) {
+      row = menuRow(title, () => { this.ports.chose?.(fileKey(path)); this.reopen(path); setTimeout(() => this.#shownButton()?.focus({ preventScroll: true }), 0); }, kindMark(path));
+      row.classList.add("off-strip");
+      this.#pluginRows.set(key, row);
+    }
+    row.querySelector(".f-words")!.textContent = title;
+    return row;
+  }
+  /** The row of the tab shown, as the strip marks that tab. */
+  #markRow(line: HTMLElement, row: HTMLElement, shown: boolean): void {
+    line.classList.toggle("shown", shown);
+    if (shown) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
+  }
+  /** An open file's row: its kind's mark and its whole name, its tab's dot, under what opened it. A press shows it, with the page it came from where that was put away. */
+  #openRow(key: string, shown: boolean): HTMLElement {
+    const path = key.slice(1), name = this.#fileTitle(path);
+    let row = this.#pluginRows.get(key);
+    if (row === undefined) {
+      row = menuRow(name, () => { this.#putBack(key); this.#reloadPages(); this.#chooseFile(path); setTimeout(() => this.#shownButton()?.focus({ preventScroll: true }), 0); }, kindMark(path));
+      row.append(h("span", { class: "tab-dot", "aria-hidden": "true" }));
+      this.#pluginRows.set(key, row);
+    }
+    row.querySelector(".f-words")!.textContent = name;
+    const by = this.#under(key), dotted = this.#fileTabs.get(path)?.dot.hidden === false;
+    row.classList.toggle("under", by !== undefined && this.#under(by) === undefined);
+    row.classList.toggle("under-page", by !== undefined && this.#under(by) !== undefined);
+    row.classList.toggle("off-strip", this.#offStrip(key));
+    row.querySelector<HTMLElement>(".tab-dot")!.hidden = !dotted;
+    if (dotted) row.setAttribute("aria-label", this.ports.say("frame.tabNew", { name })); else row.removeAttribute("aria-label");
+    this.#markRow(row, row, shown);
+    return row;
   }
 
   /** A tab moved one place along the strip by the keyboard, which stays on it; the move is said with its place. */
@@ -913,6 +977,15 @@ export class BoardView {
     if (from !== "chat") this.#shownButton()?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }
 
+  /** A file closed lately, open again where it stood, from the list or by the browser's own back; one no longer known, at the end as from the chat. */
+  reopen(path: string): void {
+    const page = this.#openFiles.closed.find((one) => one.path === path)?.page === true;
+    this.#openFiles.again(path, (key) => this.has(key), (one) => this.#group(fileKey(one)));
+    this.openFile(path, page ? "page" : "chat");
+  }
+  /** Whether a tab of this key can be shown now: a board there is, or a file open. */
+  has(key: string): boolean { return isFileKey(key) ? this.#openFiles.has(key.slice(1)) : this.#model.tabs.includes(key); }
+
   /** The seller's own press on a file's tab, as `#setTab` is on a board's. */
   #chooseFile(path: string): void { this.ports.chose?.(fileKey(path)); this.#showFile(path); }
 
@@ -954,7 +1027,7 @@ export class BoardView {
   #closeFile(path: string, to?: string): void {
     const shown = this.#shownFile() === path;
     const next = this.#next(fileKey(path));
-    this.#openFiles.remove(path);
+    this.#openFiles.remove(path, this.#fileReads.get(path)?.state !== "gone");
     this.#forget(path);
     if (shown) this.#select(to ?? next);
     this.#frame?.keep(this.#allFramed());
@@ -982,7 +1055,19 @@ export class BoardView {
     const was = this.#fileReads.get(path);
     if (was === undefined || (was.state !== "page" && was.state !== "plain")) this.#fileReads.set(path, { from, state: "opening" });
     let read: FileRead;
-    try { read = await this.#fileOf(path, from); } catch (error) { read = { from, state: error instanceof BoardRefused && error.reason === "box_not_running" ? "off" : "unreadable" }; }
+    try {
+      read = await this.#fileOf(path, from);
+      // A card closed here and dealt with after stands in its tab's done/, and a browser's entry or 最近关闭 still names it in todo/.
+      const done = read.state === "gone" ? doneOf(path) : path;
+      if (done !== path && await this.#there(done)) {
+        if (this.#fileTurns.get(path) !== turn || !this.#openFiles.has(path)) return;
+        if (!this.#openFiles.has(done)) this.#follow(path, done);
+        else { const shown = this.#file === path; this.#openFiles.remove(path, false); this.#forget(path); if (shown) this.#select(fileKey(done)); }
+        this.draw();
+        this.ports.changed();
+        return;
+      }
+    } catch (error) { read = { from, state: error instanceof BoardRefused && error.reason === "box_not_running" ? "off" : "unreadable" }; }
     if (this.#fileTurns.get(path) !== turn || !this.#openFiles.has(path)) return;
     this.#fileReads.set(path, read);
     if (read.title !== undefined) this.#openFiles.note(path, { title: read.title });
@@ -1046,6 +1131,8 @@ export class BoardView {
     return { from, state: "page", size: open.size, modified: open.modified, page: { html: viewer.html, by: viewer.by, ...(viewer.kit === undefined ? {} : { kit: viewer.kit }), opened: { path: path, name, size: open.size, modified: open.modified, ...body } } };
   }
 
+  async #there(path: string): Promise<boolean> { return (await this.ports.backend.boardOpened?.([path]).catch(() => []) ?? []).some((one) => !("missing" in one)); }
+
   /**
    * The open files as they are now, looked at after each read of the board: the file shown is read again where it changed; another's tab
    * takes the dot and is read when it is next shown. No file is watched between reads.
@@ -1064,8 +1151,8 @@ export class BoardView {
       const moved = gone ? read.state !== "gone" : read.state === "gone" || read.state === "off" || read.state === "unreadable" || read.modified !== row.modified;
       if (!moved) continue;
       // A card dealt with is moved to its tab's done/ by the box under the same name: its tab follows it there.
-      const done = gone ? row.file.replace(/^(board\/[^/]+\/[^/]+\/)todo\//, "$1done/") : row.file;
-      if (done !== row.file && (await backend.boardOpened([done]).catch(() => [])).some((one) => !("missing" in one))) { this.#follow(row.file, done); marked = true; continue; }
+      const done = gone ? doneOf(row.file) : row.file;
+      if (done !== row.file && await this.#there(done)) { this.#follow(row.file, done); marked = true; continue; }
       if (row.file === this.#shownFile() && this.ports.inSight?.() === true) { void this.#readFile(row.file, read.from); continue; }
       this.#fileReads.set(row.file, { ...read, stale: true });
       if (row.file !== this.#shownFile()) { this.#fileFresh.add(row.file); marked = true; }
@@ -1101,7 +1188,9 @@ export class BoardView {
     this.ports.chose?.(to);
     if (file !== undefined) { this.#closeFile(file, to); return; }
     this.#tab = to;
+    this.#returned = true;
     this.draw();
+    this.#returned = false;
     if (keyboard) this.#shownButton()?.focus({ preventScroll: true });
   }
 
@@ -1660,7 +1749,7 @@ export class BoardView {
     const parts = this.#tabOf(tab);
     // Asked from the × of a tab not shown, the keyboard goes back to the tab shown, which stays shown.
     const inUse = this.#shownFile() === undefined && this.tab === tab;
-    const from = this.#pluginRows.has(tab) ? this.#plugins : !inUse ? this.#shownButton() ?? parts.button : parts.wrap.contains(document.activeElement) ? document.activeElement as HTMLElement : parts.button;
+    const from = this.#homeOf(tab) !== undefined ? this.#plugins : !inUse ? this.#shownButton() ?? parts.button : parts.wrap.contains(document.activeElement) ? document.activeElement as HTMLElement : parts.button;
     const say = this.ports.say;
     // The page cx wrote is the board itself: what is counted is what lies beside it.
     const paged = this.#entriesOf(tab).some((one) => one.file === PAGE_FILE) ? 1 : 0;
@@ -1826,7 +1915,7 @@ export class BoardView {
     side.emptyLine.hidden = look.length > 0;
     const offBoards = this.#model.tabs.some((one) => this.#offStrip(one));
     side.emptyTitle.textContent = say(none ? "board.noneOpenTitle" : "board.neverYetTitle");
-    side.emptyWords.textContent = say(none && offBoards ? "board.noneOpen" : "board.neverYet");
+    side.emptyWords.textContent = say(none && (offBoards || this.#openFiles.closed.length > 0) ? "board.noneOpen" : "board.neverYet");
   }
 
   /**
@@ -2175,6 +2264,7 @@ export class BoardView {
     this.#drawBack();
     this.#fall();
     this.#drawOff(whole, active !== undefined, under);
+    this.ports.drew?.(this.#returned);
   }
 }
 

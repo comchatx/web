@@ -5,8 +5,12 @@ import type { StringKey } from "./strings.js";
 
 /** Where the browser keeps the files open as tabs of the board, one key for each account. */
 export const FILES_PREFIX = "cmx-board-files:";
-/** The files of one group that stay open: a small number, since each is one press away where it was opened. */
+/** Where it keeps the files closed last, one key for each person: nothing of it leaves the browser. */
+export const CLOSED_PREFIX = "cmx-board-closed:";
+/** The files of one group that stay open: a small number, since one let go is the first of those closed last. */
 const FILES_KEPT = 5;
+/** The files closed last that are kept, the newest first: as many as VS Code reopens. */
+const CLOSED_KEPT = 20;
 
 type Say = (key: StringKey, values?: Readonly<Record<string, string | number>>) => string;
 
@@ -63,7 +67,9 @@ export const pageFileBox = (path: string, say: Say, name = fileName(path)): HTML
  * A file open as a tab: its tree path; its name on the strip as last read, a card's title; the tab shown when it was opened, which closing
  * it shows again; whether a page there opened it, so that it stands beside that page's tab and has the way back; and when it was last shown.
  */
-export type OpenFile = { readonly path: string; readonly title?: string; readonly from?: string; readonly page?: true; readonly seen: number };
+export type OpenFile = { readonly path: string; readonly title?: string; readonly from?: string; readonly page?: true; readonly seen: number;
+  /** Who opened it, where several people share the account. */
+  readonly by?: string };
 const isOpenFile = (one: unknown): one is OpenFile => typeof (one as OpenFile | null)?.path === "string" && !(one as OpenFile).path.startsWith("/");
 
 /**
@@ -73,39 +79,51 @@ const isOpenFile = (one: unknown): one is OpenFile => typeof (one as OpenFile | 
 export class OpenFiles {
   #account: string | undefined;
   #held: OpenFile[] = [];
-  constructor(readonly storage: Pick<DraftStorage, "read" | "write" | "remove"> | undefined, readonly account: () => string | undefined) {}
+  #closed: OpenFile[] = [];
+  #person: string | undefined;
+  constructor(readonly storage: Pick<DraftStorage, "read" | "write" | "remove"> | undefined, readonly account: () => string | undefined, readonly person: () => string | undefined = account) {}
 
   #files(): OpenFile[] {
-    const account = this.account();
-    if (account !== this.#account) {
-      this.#account = account;
-      this.#held = [];
-      if (account === undefined) return this.#held;
-      try {
-        const kept = JSON.parse(this.storage?.read(`${FILES_PREFIX}${account}`) ?? "[]") as unknown;
-        if (Array.isArray(kept)) this.#held = kept.filter(isOpenFile);
-      } catch { /* none kept */ }
-    }
+    const kept = (prefix: string, whose: string | undefined): OpenFile[] => {
+      if (whose === undefined) return [];
+      try { const list = JSON.parse(this.storage?.read(`${prefix}${whose}`) ?? "[]") as unknown; return Array.isArray(list) ? list.filter(isOpenFile) : []; } catch { return []; }
+    };
+    const account = this.account(), person = this.person();
+    if (account !== this.#account) { this.#account = account; this.#held = kept(FILES_PREFIX, account); }
+    if (person !== this.#person) { this.#person = person; this.#closed = kept(CLOSED_PREFIX, person); }
     return this.#held;
   }
 
   #keep(): void {
-    if (this.#account === undefined) return;
-    const name = `${FILES_PREFIX}${this.#account}`;
-    try { if (this.#held.length === 0) this.storage?.remove(name); else this.storage?.write(name, JSON.stringify(this.#held)); } catch { /* the copy is not kept */ }
+    for (const [prefix, whose, list] of [[FILES_PREFIX, this.#account, this.#held], [CLOSED_PREFIX, this.#person, this.#closed]] as const) {
+      if (whose === undefined) continue;
+      try { if (list.length === 0) this.storage?.remove(`${prefix}${whose}`); else this.storage?.write(`${prefix}${whose}`, JSON.stringify(list)); } catch { /* the copy is not kept */ }
+    }
   }
 
   /** Another window of the browser changed the list: the next look reads it again. */
-  forget(): void { this.#account = undefined; this.#held = []; }
+  forget(): void { this.#account = undefined; this.#person = undefined; this.#held = []; this.#closed = []; }
 
   get all(): readonly string[] { return this.#files().map((one) => one.path); }
   has(path: string): boolean { return this.of(path) !== undefined; }
   of(path: string): OpenFile | undefined { return this.#files().find((one) => one.path === path); }
+  /** The files closed last, by the seller or for want of room, the newest first. */
+  get closed(): readonly OpenFile[] { this.#files(); return this.#closed; }
+
+  /** One closed lately, open again as it was: beside the page that opened it while `stands` still says so of that page, else at the end. */
+  again(path: string, stands: (key: string) => boolean, groupOf: (path: string) => string): void {
+    const was = this.closed.find((one) => one.path === path);
+    if (was === undefined) return;
+    const from = was.from !== undefined && stands(was.from) ? was.from : undefined;
+    this.add(path, from, from !== undefined && was.page === true, groupOf);
+    if (was.title !== undefined) this.note(path, { title: was.title });
+  }
 
   /** Opens a file's tab from the tab shown, `page` where a page there asked for it; the one of its group not shown for the longest goes where there is no room. */
   add(path: string, from?: string, page = false, groupOf: (path: string) => string = () => ""): void {
     if (this.has(path)) return;
-    this.#held = [...this.#files(), { path, ...(from === undefined ? {} : { from }), ...(page ? { page } : {}), seen: Date.now() }];
+    this.#closed = this.#closed.filter((one) => one.path !== path);
+    this.#held = [...this.#files(), { path, ...(from === undefined ? {} : { from }), ...(page ? { page } : {}), seen: Date.now(), ...(this.#person === undefined || this.#person === this.#account ? {} : { by: this.#person }) }];
     const beside = this.#held.filter((one) => groupOf(one.path) === groupOf(path));
     if (beside.length > FILES_KEPT) this.remove(beside.reduce((least, one) => (one.seen < least.seen ? one : least)).path);
     this.#keep();
@@ -123,10 +141,12 @@ export class OpenFiles {
   /** A tab under a new key: the files opened from it go with it. */
   renamed(from: string, to: string): void { this.#held = this.#files().map((one) => (one.from === from ? { ...one, from: to } : one)); this.#keep(); }
 
-  /** Closes a file's tab; the files opened from it came from where it did. */
-  remove(path: string): void {
+  /** Closes a file's tab; the files opened from it came from where it did. It is the first of those closed last, unless there is no such file any more. */
+  remove(path: string, there = true): void {
     const gone = this.of(path);
     if (gone === undefined) return;
+    // Where several people share the account, one's list takes what they opened themselves: never what another left open, nor what nobody is known to have opened.
+    if (there && (this.#person === this.#account || (gone.by !== undefined && gone.by === this.#person))) this.#closed = [gone, ...this.#closed.filter((one) => one.path !== path)].slice(0, CLOSED_KEPT);
     this.#held = this.#files().filter((one) => one !== gone).map((one) => {
       if (one.from !== fileKey(path)) return one;
       const { from: _, ...rest } = one;

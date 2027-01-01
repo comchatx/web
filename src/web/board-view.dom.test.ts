@@ -1246,6 +1246,7 @@ describe("the strip's order and the plugins' boards", () => {
   const key = (target: Element, name: string, more: KeyboardEventInit = {}): void => { target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, ...more })); };
   const said = async (): Promise<string> => { await new Promise((resolve) => setTimeout(resolve, 80)); return document.querySelector<HTMLElement>(".unseen[role=status]")!.textContent ?? ""; };
   const plugs = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>(".board-plugins")!;
+  const listed = (name: string): HTMLElement => [...document.querySelectorAll<HTMLElement>(".board-plugin-menu [role=menuitem]")].find((one) => one.querySelector(".f-words")!.textContent === name)!;
 
   it("moves the tab shown one place at Control+Shift+arrow, the keyboard staying on it, says where, and keeps the order for the account", async () => {
     const store = new Map<string, string>();
@@ -1351,13 +1352,13 @@ describe("the strip's order and the plugins' boards", () => {
     expect([here.view.tab, shownOf(here.view), there.view.tab]).toEqual(["Watch", "Watch", "Reports"]);
   });
 
-  it("takes a plugin's board off the strip at its ×, asking nothing and deleting nothing, and brings it back to its place from 插件看板", async () => {
+  it("takes a plugin's board off the strip at its ×, asking nothing and deleting nothing, and brings it back to its place from 看板和文件", async () => {
     const store = new Map<string, string>();
     const { view, backend } = strip([TASKS_TAB, "Restock", "Watch"], { plugins: ["Restock"], store });
     await view.read();
     view.showTab("Restock");
     const close = document.querySelector<HTMLButtonElement>(".board-tab-wrap.on .tab-close")!;
-    expect([close.hidden, close.getAttribute("aria-label"), close.hasAttribute("title"), plugs().hidden, plugs().getAttribute("aria-label"), plugs().classList.contains("f-icon")]).toEqual([false, "Close “Restock”", false, false, "Plugin boards", true]);
+    expect([close.hidden, close.getAttribute("aria-label"), close.hasAttribute("title"), plugs().hidden, plugs().getAttribute("aria-label"), plugs().classList.contains("f-icon")]).toEqual([false, "Close “Restock”", false, false, "Boards and files", true]);
     close.click();
     expect([names(), view.tab, document.activeElement, backend.boardTab.mock.calls.length, document.querySelector("dialog[open], .board-ask:not([hidden])")]).toEqual([[TASKS_TAB, "Watch"], "Watch", tabNamed("Watch"), 0, null]);
     expect(JSON.parse(store.get("cmx-board-unpinned:acct-1")!)).toEqual(["Restock"]);
@@ -1366,18 +1367,18 @@ describe("the strip's order and the plugins' boards", () => {
     expect(document.querySelector(".board-tab-wrap.on .tab-close")!.getAttribute("aria-label")).toBe(`Delete “${TASKS_TAB}”`);
     plugs().click();
     const rows = [...document.querySelectorAll<HTMLElement>(".board-plugin-menu [role=menuitem]")];
-    expect([rows.map((one) => one.querySelector(".f-words")!.textContent), plugs().getAttribute("aria-expanded"), document.activeElement]).toEqual([["Restock"], "true", rows[0]]);
-    rows[0]!.click();
+    expect([rows.map((one) => one.querySelector(".f-words")!.textContent), plugs().getAttribute("aria-expanded"), document.activeElement]).toEqual([[TASKS_TAB, "Restock", "Watch"], "true", rows[0]]);
+    rows[1]!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect([names(), view.tab, document.activeElement, plugs().getAttribute("aria-expanded"), store.has("cmx-board-unpinned:acct-1")]).toEqual([[TASKS_TAB, "Restock", "Watch"], "Restock", tabNamed("Restock"), "false", false]);
   });
 
-  it("says where boards come back when every tab is off the strip, and draws no 插件看板 where no plugin draws a board", async () => {
+  it("says where boards come back when every tab is off the strip, and draws no 看板和文件 where no plugin draws a board", async () => {
     const { view } = strip(["Restock"], { plugins: ["Restock"] });
     await view.read();
     view.showTab("Restock");
     key(tabNamed("Restock"), "Delete");
-    expect([document.querySelector<HTMLElement>(".board-tabs")!.hidden, [...document.querySelectorAll("#board-pending .board-empty > :is(h3, p)")].map((one) => one.textContent), document.activeElement]).toEqual([true, ["Open boards and files appear here", "Reopen one from Plugin boards."], plugs()]);
+    expect([document.querySelector<HTMLElement>(".board-tabs")!.hidden, [...document.querySelectorAll("#board-pending .board-empty > :is(h3, p)")].map((one) => one.textContent), document.activeElement]).toEqual([true, ["Open boards and files appear here", "Reopen one from Boards and files."], plugs()]);
     document.body.replaceChildren();
     const own = strip([TASKS_TAB, "Reports"]);
     await own.view.read();
@@ -1394,29 +1395,29 @@ describe("the strip's order and the plugins' boards", () => {
     expect(view.visible).toBe("Restock");
     key(tabNamed("Restock"), "Delete");
     expect(view.visible).toBe(undefined);
-    // The door marks it: drawn again, the mark stands, on its row and on 插件看板.
+    // The door marks it: drawn again, the mark stands, on its row and on 看板和文件.
     view.doorMarked("Restock");
     view.draw();
     const row = (): HTMLElement => { if (plugs().getAttribute("aria-expanded") !== "true") plugs().click(); return document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!; };
-    expect([row().querySelector<HTMLElement>(".tab-dot")!.hidden, row().getAttribute("aria-label"), plugs().getAttribute("aria-label")]).toEqual([false, "Restock, new", "Plugin boards, new"]);
+    expect([row().querySelector<HTMLElement>(".tab-dot")!.hidden, row().getAttribute("aria-label"), plugs().getAttribute("aria-label")]).toEqual([false, "Restock, new", "Boards and files, new"]);
     key(document.querySelector(".board-plugin-menu")!, "Escape");
     // Shown again, as an accepted show does: back on the strip, seen, the mark gone.
     view.showTab("Restock");
-    expect([names(), view.visible, row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual([["Restock"], "Restock", true, "Plugin boards"]);
+    expect([names(), view.visible, row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual([["Restock"], "Restock", true, "Boards and files"]);
     key(document.querySelector(".board-plugin-menu")!, "Escape");
-    // Off the strip again, it gains a card at the next read: its row and 插件看板 carry the dot.
+    // Off the strip again, it gains a card at the next read: its row and 看板和文件 carry the dot.
     key(tabNamed("Restock"), "Delete");
     entries.set("Restock", [entry("20261101-0900-a.md", "finding", 5), entry("20261101-1000-b.md", "finding", 9)]);
     await view.read();
-    expect([row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual([false, "Plugin boards, new"]);
+    expect([row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual([false, "Boards and files, new"]);
   });
 
-  it("puts no dot on 插件看板 for a board's last count alone, and keeps the count beside the row's dot", async () => {
+  it("puts no dot on 看板和文件 for a board's last count alone, and keeps the count beside the row's dot", async () => {
     const store = new Map<string, string>([["cmx-board-unpinned:acct-1", JSON.stringify(["Restock"])]]);
     const { view } = strip([TASKS_TAB, "Restock"], { plugins: ["Restock"], store, counts: { Restock: { n: 3 } } });
     await view.read();
-    const row = (): HTMLElement => { if (plugs().getAttribute("aria-expanded") !== "true") plugs().click(); return document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!; };
-    expect([row().querySelector(".page-count")!.textContent, row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual(["3", true, "Plugin boards"]);
+    const row = (): HTMLElement => { if (plugs().getAttribute("aria-expanded") !== "true") plugs().click(); return listed("Restock"); };
+    expect([row().querySelector(".page-count")!.textContent, row().querySelector<HTMLElement>(".tab-dot")!.hidden, plugs().getAttribute("aria-label")]).toEqual(["3", true, "Boards and files"]);
     view.doorMarked("Restock");
     expect([row().querySelector(".page-count")!.textContent, row().querySelector<HTMLElement>(".tab-dot")!.hidden, row().getAttribute("aria-label")]).toEqual(["3", false, "Restock, new"]);
   });
@@ -1458,7 +1459,7 @@ describe("the strip's order and the plugins' boards", () => {
     expect(names()).toEqual([TASKS_TAB]);
     expect(close().hidden).toBe(true);
     plugs().click();
-    document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!.click();
+    listed("Restock").click();
     expect([names(), view.tab]).toEqual([[TASKS_TAB, "Restock"], "Restock"]);
   });
 
@@ -1467,9 +1468,9 @@ describe("the strip's order and the plugins' boards", () => {
     const { view, backend } = strip(["A", "Ads", "B", "C", "Zed"], { plugins: ["Ads", "Zed"], store });
     await view.read();
     expect(names()).toEqual(["A", "C", "B"]);
-    // 插件看板 lists its boards in the seller's order.
+    // 看板和文件 lists the boards in the seller's order.
     plugs().click();
-    expect([...document.querySelectorAll(".board-plugin-menu [role=menuitem] .f-words")].map((one) => one.textContent)).toEqual(["Zed", "Ads"]);
+    expect([...document.querySelectorAll(".board-plugin-menu [role=menuitem] .f-words")].map((one) => one.textContent)).toEqual(["A", "C", "B", "Zed", "Ads"]);
     key(document.querySelector(".board-plugin-menu")!, "Escape");
     // Deleting A shows the tab after it on the strip, C.
     view.showTab("A");
@@ -1521,7 +1522,7 @@ describe("the strip's order and the plugins' boards", () => {
     expect([names(), view.tab, document.activeElement]).toEqual([[TASKS_TAB, "A"], "A", tabNamed("A")]);
     // The computer off: a plugin's board still leaves the strip, the base's own keep no ×, shown or not.
     plugs().click();
-    document.querySelector<HTMLElement>(".board-plugin-menu [role=menuitem]")!.click();
+    listed("Ads").click();
     view.showTab("A");
     off.now = "off";
     view.draw();

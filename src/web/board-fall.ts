@@ -10,7 +10,9 @@ export function fall(list: HTMLElement): void {
   for (const card of list.children) { (card as HTMLElement).style.gridColumn = ""; (card as HTMLElement).style.gridRow = ""; }
   const look = getComputedStyle(list);
   const cards = [...list.children].filter((card): card is HTMLElement => card instanceof HTMLElement && !card.hidden);
-  const columns = look.display === "grid" && list.getClientRects().length > 0 ? look.gridTemplateColumns.split(" ").filter((one) => one !== "").length : 1;
+  // One card alone stands in the middle, as wide as its widest table needs (`lone`, app.css). A column no card reached is folded to 0 px (`auto-fit`), and is none.
+  list.classList.toggle("lone", cards.length === 1);
+  const columns = look.display === "grid" && list.getClientRects().length > 0 ? look.gridTemplateColumns.split(" ").filter((one) => parseFloat(one) > 0).length : 1;
   if (columns < 2 || cards.length < 2) { list.classList.remove("fall"); return; }
   list.classList.add("fall");
   const gap = parseFloat(look.columnGap) || 0;

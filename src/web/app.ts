@@ -4,6 +4,7 @@ import { formatMoney } from "../shared/money.js";
 import type { DoorReason, InvitationLink } from "../shared/door.js";
 import { answerTitle, HELPERS_PACKAGE, readCard, type BoardChange, type BoardFileRow, type CardRow } from "../shared/board.js";
 import { fileName, isFileKey, tabAddress } from "./board-files.js";
+import { BoardHistory, holdsBoard, type BoardPlace } from "./board-history.js";
 import { FileNames, type BoardName } from "./paths.js";
 import { lineTone } from "./box-state.js";
 import { OFFER, balanceLine, cause, closedLine, linked, stoppedSince, unlinked, type BoxLine } from "./box-words.js";
@@ -395,9 +396,13 @@ export class App {
   /** The page is the whole board in a window of its own (`#/board`), opened by 在新窗口中打开. */
   readonly #boardWindowed = boardWindowKey(location.hash) !== undefined;
   /** The tab the window was asked to show, shown once the board is read for the account. */
-  #windowShows = boardWindowKey(location.hash) || undefined;
+  #windowShows = holdsBoard(history.state) ? undefined : boardWindowKey(location.hash) || undefined;
   /** The tab the window's address asked for, until the window shows it or the seller chooses another: the address names it meanwhile. */
   #windowAsked = this.#windowShows === undefined ? undefined : tabAddress(this.#windowShows);
+  /** The tab that address led to, or left the window on. */
+  #windowStands: string | undefined;
+  /** The window goes where its address says: nothing drawn on the way is a step of the seller's. */
+  #addressing = false;
   /** The board cards the chat draws rows for, as last read: `fresh` until the board's files change, or a page writes the card. */
   /** The chat's board cards by tab, then by file: each as last read, at the file's time its tab's list gave, and how often it was told since. */
   readonly #cardRows = new Map<string, Map<string, HeldCard>>();
@@ -785,6 +790,8 @@ export class App {
     });
     const me = (): SignedIn | undefined => (this.#me?.kind === "signed_in" ? this.#me : undefined);
     this.#ownBoard = new BoardView({
+      drew: (back) => { if (this.#showing === "own") this.#boardHistory.drawn(back); },
+      person: () => this.#boardOwner("own"),
       backend, say: this.#say, now: () => backend.now(),
       time: (time) => rowTime(time, backend.now(), this.language, this.#dayWords()), clock: clockTime,
       day: (time) => dayName(time, backend.now(), this.language, this.#dayWords()),
@@ -831,6 +838,8 @@ export class App {
       },
       // Its counts, seen marks, strip and file tabs are kept apart from the member's own, whose account id an organization's session shares.
       account: () => { const id = this.#organization()?.id; return id === undefined ? undefined : `${ORGANIZATION_STORE}${id}`; },
+      person: () => this.#boardOwner("organization"),
+      drew: (back) => { if (this.#showing === "organization") this.#boardHistory.drawn(back); },
       ...(backend.boardOpen === undefined ? {} : { openFile: (path: string, from: OpenedFrom) => this.#openFile(path, from), names: () => this.#names }),
       ...(this.#boardWindowed ? {} : { quote: (words: string, from: QuoteFrom) => this.quoteFromBoard(words, from) }),
       ...(backend.pagesOrigin === undefined ? {} : { frame: { origin: backend.pagesOrigin, namesWait: () => this.#namesWait, read: (tab: string) => organization.boardPage(tab), asks: this.#orgAsks(organization), plugin: (npm: string) => this.#catalogue.packageName(npm), names: () => this.#names, who: () => ({ ...this.#who(), ...this.#atWorkOn(ORGANIZATION_TAB), ...this.#autoOff(), board: "organization" as const }), again: () => this.#againMay(), connected: (by) => this.#catalogue.connectedOf(by, this.#sourcesReads.latest ?? []) } }),
@@ -1130,6 +1139,8 @@ export class App {
     });
     // A page taken down draws nothing more: the address is the page that stands now.
     window.addEventListener("hashchange", () => { if (root.isConnected) this.#moved(); });
+    // The browser's own back and forward, by its keys, a mouse's or a swipe, walk what the board showed.
+    window.addEventListener("popstate", () => { if (root.isConnected) this.#boardHistory.walked(); });
     // A link to settings anywhere on the page opens the window over the page it is on, as the menu's 设置 does.
     root.addEventListener("click", (event) => {
       const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href^='#/settings'], a[href^='#/organization']");
@@ -1166,7 +1177,8 @@ export class App {
 
   #moved(): void {
     // A second 在新窗口中打开 brings the window it opened to the tab shown at that press.
-    const asked = this.#boardWindowed ? boardWindowKey(location.hash) : undefined;
+    // An entry gone back to holds what it showed, and its address is not asked.
+    const asked = this.#boardWindowed && !holdsBoard(history.state) ? boardWindowKey(location.hash) : undefined;
     if (asked !== undefined && asked !== "") { this.#windowShows = asked; this.#windowAsked = tabAddress(asked); this.#boardChanged(); }
     this.#pick.hide(); if (this.route !== "plugins") this.#catalogue.leave(); this.draw(); this.#showPage();
     // Settings opened from a part of the computer's window gives the window back as it closes over the conversation; the press that
@@ -3937,6 +3949,8 @@ export class App {
     const shown = this.#ownBoard.shown ?? (this.#me?.kind === "signed_in" ? this.#me.boardShown : undefined);
     column.install(waits || (!bare && this.#me?.kind === "signed_in" && shown === true));
     this.root.classList.toggle("board-window", this.#boardWindowed && column.installed);
+    // Back from full screen the column has its width before the chat is laid out again: at any other, a chat at its bottom would be held short of it.
+    if (!column.full && this.root.classList.contains("board-full")) column.drawWidth();
     // The column is shown before the board in it is drawn, so what the board hands the keyboard to can take it: the page's draw
     // clears the root's classes first.
     this.root.classList.toggle("board-shown", column.installed && column.open);
@@ -3979,17 +3993,25 @@ export class App {
   }
 
   /**
-   * A board's window is named by the tab it shows, and its address says that tab, in place: a second 在新窗口中打开 on the tab the window
-   * left then names another address, which brings the window back to it.
+   * A board's window is named by the tab it shows, and its address says that tab (`#windowAddress`): a second 在新窗口中打开 on the tab the
+   * window left then names another address, which brings the window back to it.
    */
   #titleWindow(): void {
     document.title = this.#say("board.windowTitle", { name: this.#board.shownName ?? this.#say("board.board") });
     const shown = this.#board.shownKey;
     const key = shown === undefined ? undefined : tabAddress(shown);
     if (key === this.#windowAsked) this.#windowAsked = undefined;
-    if (key === undefined || this.#windowShows !== undefined || this.#windowAsked !== undefined) return;
-    const address = `${BOARD_WINDOW}/${encodeURIComponent(key)}`;
-    if (location.hash !== address) history.replaceState(history.state, "", `${location.pathname}${location.search}${address}`);
+    // The browser's entries name whose board it is; until that is read, the address alone follows the tab, in place.
+    if (shown === undefined || this.#windowShows !== undefined || this.#addressing || this.#boardOwner(this.#showing) !== undefined) return;
+    const address = this.#windowAddress({ whose: "", tab: shown });
+    if (address !== undefined) history.replaceState(history.state, "", address);
+  }
+  /** The address of a place in the board's own window; beside the chat the page keeps its own. What a window was asked for stays its address while the tab it led to is shown. */
+  #windowAddress(place: BoardPlace): string | undefined {
+    if (!this.#boardWindowed || place === null) return undefined;
+    if (this.#windowAsked !== undefined && place.tab === this.#windowStands) return undefined;
+    this.#windowAsked = undefined;
+    return `${location.pathname}${location.search}${BOARD_WINDOW}/${encodeURIComponent(tabAddress(place.tab))}`;
   }
 
   /**
@@ -4006,8 +4028,42 @@ export class App {
     if (tab !== undefined && this.#board.tabs.includes(tab) && this.#namesBy?.has(key) !== true) return;
     this.#windowShows = undefined;
     const file = tab === undefined ? undefined : this.#namesBy?.get(key)?.find((one) => one.path === asked);
-    if (file === undefined) this.#board.show(tab !== undefined && this.#board.tabs.includes(tab) ? tab : asked); else this.#board.openFile(file.tree, "page");
+    this.#addressing = true;
+    try { if (file === undefined) this.#board.show(tab !== undefined && this.#board.tabs.includes(tab) ? tab : asked); else this.#board.openFile(file.tree, "page"); } finally { this.#addressing = false; }
+    this.#windowStands = this.#board.shownKey;
+    this.#titleWindow();
+    this.#boardHistory.drawn();
   }
+
+  /** Whose board: the key its files closed last and the browser's entries are kept under, the person's own in an organization's session too. */
+  #boardOwner(which: ShownBoard): string | undefined {
+    // An organization's session has one account id for all its members, who may share a browser: the person's own is known once they are read.
+    const organization = this.#organization()?.id, person = this.#who().person;
+    return person === undefined || (which === "organization" && organization === undefined) ? undefined
+      : organization === undefined ? person : `${which === "organization" ? ORGANIZATION_STORE : ""}${organization}:${person}`;
+  }
+
+  readonly #boardHistory = new BoardHistory({
+    place: () => {
+      const whose = this.#boardOwner(this.#showing), step = (history.state as { step?: true } | null)?.step === true;
+      if (this.#windowShows !== undefined || this.#addressing || this.#windowed || step || this.#column?.installed !== true || this.#board.shown !== true || whose === undefined) return undefined;
+      const tab = this.#column.open ? this.#board.shownKey : undefined;
+      return tab !== undefined ? { whose, tab } : this.#boardWindowed ? undefined : null;
+    },
+    address: (place) => this.#windowAddress(place),
+    ready: (place) => this.#ownerOf(place) === undefined || this.#boardOf(place)?.shown !== undefined,
+    stands: (place) => place !== null && this.#boardOf(place)?.has(place.tab) === true,
+    show: (place) => {
+      if (place === null) { this.#column.set(false); return; }
+      const which = this.#ownerOf(place), board = this.#boardOf(place);
+      if (which === undefined || board === undefined || (!isFileKey(place.tab) && !board.has(place.tab))) return;
+      this.#show(which);
+      if (isFileKey(place.tab) && !board.has(place.tab)) board.reopen(place.tab.slice(1)); else board.show(place.tab);
+      if (!this.#column.open) this.#column.set(true);
+    },
+  });
+  #ownerOf(place: BoardPlace): ShownBoard | undefined { return place === null ? this.#showing : (["own", "organization"] as const).find((which) => this.#boardOwner(which) === place.whose); }
+  #boardOf(place: BoardPlace): BoardView | undefined { const which = this.#ownerOf(place); return which === undefined ? undefined : which === "own" ? this.#ownBoard : this.#orgBoard; }
 
   /** The board or its column changed: the frame is drawn again. */
   #boardChanged(): void {
@@ -4017,6 +4073,7 @@ export class App {
     }
     this.#noticeWaits();
     this.#drawBoard();
+    this.#boardHistory.drawn();
     // A read that brought other tabs than the files were last read for reads the files again; a change to a tab's files is said apart.
     const namesTabs = this.#namedTabs().join("/");
     if (namesTabs !== this.#namesTabs) { this.#namesTabs = namesTabs; this.#namesDue(this.#readNames()); }
@@ -4431,16 +4488,20 @@ export class App {
 
   /** An organization's members, read once for each organization the session has active and after a removal; the pages and the chat are told who is who. */
   #readPeople(): void {
-    const organization = this.#me?.kind === "signed_in" ? this.#me.organization?.id : undefined;
-    if (organization === undefined || organization === this.#peopleOf) return;
-    this.#peopleOf = organization;
+    const me = this.#me?.kind === "signed_in" && this.#me.organization !== undefined ? this.#me : undefined;
+    // Another member signed in from another window of the browser: who `you` is was read for the one before.
+    const asker = me === undefined ? undefined : `${me.organization!.id} ${me.email ?? ""}`;
+    if (asker === undefined || asker === this.#peopleOf) return;
+    if (this.#peopleOf !== undefined) this.#people = undefined;
+    this.#peopleOf = asker;
     void this.backend.members().then((read) => {
-      if (this.#peopleOf !== organization) return;
+      if (this.#peopleOf !== asker) return;
       this.#people = read.members;
       this.#ownBoard.whoChanged();
       this.#orgBoard?.whoChanged();
+      this.#boardChanged();
       this.#drawStream();
-    }, () => { if (this.#peopleOf === organization) this.#peopleOf = undefined; });
+    }, () => { if (this.#peopleOf === asker) this.#peopleOf = undefined; });
   }
 
   /** The column shows a board, the person's own or the organization's; the browser keeps which, as it keeps the column's width. */

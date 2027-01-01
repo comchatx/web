@@ -45,6 +45,8 @@ const REM = 16;
 const ROOM = 1280 - 248;
 const MOST = ROOM - CHAT_STRIP * REM;
 const MEET = ROOM - CHAT_LEAST * REM;
+/** The width it opens at and 退出全屏 returns to: half of what the chat and the board share, 34rem at least. */
+const STANDARD = Math.min(MEET, Math.max(34 * REM, ROOM / 2));
 
 describe("the board's column", () => {
   it("draws 在新窗口中打开 before full screen while the column is open, its word its name and its tip, and a press opens the window", () => {
@@ -186,7 +188,7 @@ describe("the board's column", () => {
     const none = column(true, 248, "nothing");
     none.made.install(true);
     none.made.set(true);
-    expect(parseFloat(none.made.element.style.width)).toBe(Math.min(MEET, 30 * REM, Math.max(24 * REM, 0.26 * innerWidth)));
+    expect(parseFloat(none.made.element.style.width)).toBe(STANDARD);
   });
 
   it("gives the keyboard back, at Escape over the chat, to the row that opened it, found again where the row was drawn anew meanwhile", () => {
@@ -345,7 +347,8 @@ describe("the board's column", () => {
     made.install(true);
     made.set(true);
     // It first opens beside the chat; only the seller's drag or key takes it over.
-    expect([root.classList.contains("board-over"), made.divider.style.marginLeft]).toEqual([false, ""]);
+    // At 1280 px half the room ends 8px short of the chat's least, where the edge already turns over the chat, by half its turn.
+    expect([made.covers, made.divider.style.marginLeft]).toEqual([false, "-8px"]);
     const width = (): number => parseFloat(made.element.style.width);
     changed.mockClear();
     const start = width();
@@ -376,7 +379,7 @@ describe("the board's column", () => {
     expect([made.full, root.classList.contains("board-full"), storedOver.at(-1)]).toEqual([true, true, "0"]);
     // Escape leaves full screen first, the column open beside the chat at its first-open width; full screen again by the keyboard.
     expect(made.took(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true);
-    expect([made.full, root.classList.contains("board-full"), made.open, root.classList.contains("board-over"), width()]).toEqual([false, false, true, false, start]);
+    expect([made.full, root.classList.contains("board-full"), made.open, made.covers, width()]).toEqual([false, false, true, false, start]);
     made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
     expect(made.full).toBe(true);
     // Closed, the chat comes back and full screen is not kept; opened again, the column lies where the seller left it before full screen:
@@ -384,7 +387,7 @@ describe("the board's column", () => {
     made.set(false);
     expect([made.full, root.classList.contains("board-over")]).toEqual([false, false]);
     made.set(true);
-    expect([root.classList.contains("board-over"), made.full, width()]).toEqual([false, false, start]);
+    expect([made.covers, made.full, width()]).toEqual([false, false, start]);
     // A window too narrow for the column beside the chat draws it as the sheet, never dragged over the chat.
     flip(false);
     made.set(true);
@@ -568,7 +571,7 @@ describe("the pull of the column's edge", () => {
 
   it("returns to its first-open width on 退出全屏 and on Escape, and keeps it, whether full screen came by its button, the pull or End", () => {
     const { made, width, stored, storedOver } = pulled();
-    const first = Math.min(MEET, 30 * REM, Math.max(24 * REM, 0.26 * innerWidth));
+    const first = STANDARD;
     const button = made.head.querySelector<HTMLButtonElement>(".board-full")!;
     const key = (key: string): void => { made.divider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); vi.advanceTimersByTime(120); };
     const ways: readonly [string, () => void][] = [
@@ -594,12 +597,12 @@ describe("the pull of the column's edge", () => {
     const reloaded = column(true, 248, stored.at(-1), storedOver.at(-1));
     reloaded.made.install(true);
     reloaded.made.set(true);
-    expect([reloaded.made.full, parseFloat(reloaded.made.element.style.width), reloaded.root.classList.contains("board-over")]).toEqual([false, first, false]);
+    expect([reloaded.made.full, parseFloat(reloaded.made.element.style.width), reloaded.made.covers]).toEqual([false, first, false]);
   });
 
   it("keeps the width it had before a drag into full screen for the next opening, and Escape after the drag lands on its first-open width", () => {
     const { made, width, stored } = pulled();
-    const first = Math.min(MEET, 30 * REM, Math.max(24 * REM, 0.26 * innerWidth));
+    const first = STANDARD;
     made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
     const hand = dragging(made);
     hand.far(2);
@@ -618,7 +621,7 @@ describe("the pull of the column's edge", () => {
   });
 
   it("takes an Escape that comes while it glides to full screen, by End or by a pull let go before it arrived, and leaves at its first-open width", () => {
-    const first = Math.min(MEET, 30 * REM, Math.max(24 * REM, 0.26 * innerWidth));
+    const first = STANDARD;
     const ways: readonly [string, (made: BoardColumn) => void][] = [
       ["End", (made) => { made.divider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); }],
       ["a pull let go", (made) => { const hand = dragging(made); hand.far(2); hand.up(); }],

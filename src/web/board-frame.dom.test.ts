@@ -819,7 +819,7 @@ describe("what a page asks of the board", () => {
     const words = "**Restock** by Friday:\n\n- 200 kettles\n\n| SKU | Units |\n|---|---|\n| B01 | 3 |\n\n[Report](https://example.com/r) <b>raw</b>";
     expect(await ask(1, { verb: "markdown", text: words })).toEqual([{ cx: "answer", id: 1, ok: true, value: renderMarkdown(words, undefined).innerHTML }, PAGES]);
     const drawn = (await ask(2, { verb: "markdown", text: words }))![0] as { value: string };
-    expect(["<strong>Restock</strong>", "<li>200 kettles</li>", "<td>B01</td>", 'target="_blank"', "&lt;b&gt;raw&lt;/b&gt;"].map((one) => drawn.value.includes(one))).toEqual([true, true, true, true, true]);
+    expect(["<strong>Restock</strong>", "<li>200 kettles</li>", '<td style="white-space: nowrap;">B01</td>', 'target="_blank"', "&lt;b&gt;raw&lt;/b&gt;"].map((one) => drawn.value.includes(one))).toEqual([true, true, true, true, true]);
     // A path in the words is the kit's file box, its press the page's own script's to take.
     const boxed = (await ask(50, { verb: "markdown", text: "See `reports/w46.md`." }))![0] as { value: string };
     const holder = document.createElement("div");

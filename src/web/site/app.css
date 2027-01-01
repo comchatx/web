@@ -251,6 +251,17 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-page-row > .f-menu-row:first-child { flex: 1; padding-left: calc(var(--space-4) + var(--space-6)); }
 .board-page-row > .f-menu-row:last-child { flex: none; color: var(--quiet); }
 .board-page-row > .f-menu-row:last-child:is(:hover, :focus-visible) { color: var(--ink); }
+/* What a page opened hangs under that page, one step in for each. The tab shown is drawn as the strip draws it. A list taller than the window scrolls. */
+.board-plugin-menu { max-height: calc(100dvh - 3 * var(--space-8)); overflow-y: auto; overscroll-behavior: contain; }
+.board-plugin-menu > * { flex: none; border-radius: var(--radius); }
+.board-plugin-menu > .under { padding-left: calc(var(--space-4) + var(--space-6)); }
+.board-plugin-menu > .under-page { padding-left: calc(var(--space-4) + 2 * var(--space-6)); }
+.board-plugin-menu > .shown:not(.f-menu-row:hover) { background: var(--wash); }
+.board-plugin-menu .f-menu-row > .icon { flex: none; }
+/* The files closed last, below the line: their heading, then a row each. */
+.board-plugin-menu > .closed-rows { display: flex; flex-direction: column; }
+.closed-rows > * { flex: none; }
+.closed-rows > .closed-head { padding: var(--space-1) var(--space-4) var(--space-2); color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }
 /* One put away, its name quiet, as a hidden sheet's is in Google Sheets' list of all sheets: a press brings it back. */
 .board-plugin-menu .off-strip > .f-words { color: var(--quiet); }
 .board-plugin-menu :is(.page-count, .tab-dot)[hidden] { display: none; }
@@ -454,10 +465,13 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .board-off.glass.starting .off-shape, .board-body.under-glass.starting > :not(.board-off), .board-body.unglass > :not(.board-off) { animation: none; } }
 .board-list { display: flex; flex-direction: column; gap: var(--space-5); }
 /*
- * A board of the base's own: its cards in as many columns as the board's width holds, none narrower than 20rem, falling as a waterfall
+ * A board of the base's own: its cards in as many columns as the board's width holds and there are cards for, none narrower than 20rem, falling as a waterfall
  * (`board-fall.ts`): each card, in the board's order, goes to the column shortest so far, its rows spanned by its height.
  */
-.board-list.board-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); align-items: start; }
+.board-list.board-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; }
+/* One card alone: as wide as its widest table needs, 46rem at least and the board at most, in the middle. Its words keep the line 46rem gives them. */
+.board-list.board-cols.lone { grid-template-columns: minmax(min(100%, 46rem), max-content); justify-content: center; }
+.lone > .board-entry > :not(.board-meta, .board-words), .lone > .board-entry > .board-words > :not(table) { box-sizing: border-box; max-width: calc(46rem - 2 * var(--space-5) - 2px); }
 .board-list.board-cols > * { min-width: 0; }
 /* A file of a tab that is no card, as the file-tab sheet's list draws one: the file box, then its time, which wraps under a long name. */
 .board-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
@@ -693,6 +707,18 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
    whose one word is wider than the column scrolls sideways in its own box. */
 .markdown th, .markdown td { padding: var(--space-2) var(--space-4); border: 1px solid var(--line); text-align: left; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .markdown th { background: var(--wash); }
+/* A table that goes on past an edge fades there, as the strip of tabs does, so a figure cut in two never reads as a whole one: 3,547 as 3. Its own scroll says
+   which edge: its end while it stands at its start, both on the way, its start once it is at its end. A table that fits has no scroll, and nothing fades. */
+@supports (animation-timeline: scroll()) {
+  .markdown table { animation: table-cut linear both; animation-timeline: scroll(self inline); }
+  @keyframes table-cut {
+    from { mask-image: linear-gradient(to right, var(--ground) calc(100% - var(--space-7)), transparent); }
+    1%, 99% { mask-image: linear-gradient(to right, transparent, var(--ground) var(--space-7), var(--ground) calc(100% - var(--space-7)), transparent); }
+    to { mask-image: linear-gradient(to left, var(--ground) calc(100% - var(--space-7)), transparent); }
+  }
+}
+/* The fade would take the ring round the table with it: it stands inside. */
+.markdown table:focus-visible { outline-offset: -2px; }
 .markdown pre { padding: var(--space-4) var(--space-5); border-radius: var(--radius); background: var(--wash); }
 .markdown code { padding: 0 var(--space-1); border-radius: var(--radius-small); background: var(--wash); }
 .markdown pre code { padding: 0; background: none; }

@@ -44,10 +44,11 @@ const WINDOW = ["M13.5 4.5h6v6", "M19.5 4.5l-7.5 7.5", "M17 13.5v5a1 1 0 0 1-1 1
 const FULL_EXIT = ["M9 4v5H4", "M20 9h-5V4", "M15 20v-5h5", "M4 15h5v5"];
 
 /**
- * The column's first-open width, in px: the board's own, from 24rem to 30rem by the window, never past `meet`, the widest it stands
- * beside the chat. 退出全屏 returns to it (ruled 2026-11-12).
+ * The column's standard width, in px: half of `room`, what the chat and the column share, 34rem at least, never past `meet`, the widest
+ * it stands beside the chat. It opens at it until the seller drags it, and 退出全屏 returns to it (ruled 2026-11-12).
  */
-const firstOpen = (meet: number, rem: number): number => Math.min(meet, 30 * rem, Math.max(24 * rem, 0.26 * innerWidth));
+const STANDARD_LEAST = 34;
+const standard = (meet: number, room: number, rem: number): number => Math.min(meet, Math.max(STANDARD_LEAST * rem, room / 2));
 const remOf = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 /** ln(1 + eˣ), which is x itself long before eˣ leaves the floating point's range. */
 const softplus = (x: number): number => (x > 30 ? x : Math.log1p(Math.exp(x)));
@@ -192,11 +193,11 @@ export class BoardColumn {
     this.ports.changed();
   }
   /**
-   * 退出全屏, by its button or by Escape: the board returns to its first-open width beside the chat and keeps it, however full screen was
+   * 退出全屏, by its button or by Escape: the board returns to its standard width beside the chat and keeps it, however full screen was
    * entered (ruled 2026-11-12). Over the chat the sheet keeps its own width, and the column's beside it is left as it was.
    */
   #leaveFull(): void {
-    if (this.#beside.matches) { this.#width = Math.round(firstOpen(this.#bounds().meet, remOf())); this.#wantedOver = false; this.#keepWidth(); }
+    if (this.#beside.matches) { const { meet, room } = this.#bounds(); this.#width = Math.round(standard(meet, room, remOf())); this.#wantedOver = false; this.#keepWidth(); }
     this.setFull(false);
   }
   get installed(): boolean { return this.#installed; }
@@ -328,7 +329,7 @@ export class BoardColumn {
     const rem = remOf();
     const { least, most, meet, room } = this.#bounds();
     // The column first opens beside the chat; only the seller's own drag or key takes it over the chat, and the browser keeps that.
-    const first = firstOpen(meet, rem);
+    const first = standard(meet, room, rem);
     const kept = this.#width === undefined ? undefined : Math.min(this.#width, this.#wantedOver ? most : meet);
     // While the pull has the edge it stands where the pull puts it, past the column's most, for as long as the drag lasts.
     const width = this.#pulled !== undefined ? Math.round(Math.min(room, Math.max(least, this.#pulled))) : Math.round(Math.min(most, Math.max(least, kept ?? first)));
